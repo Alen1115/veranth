@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 675" width="1200" height="675" role="img" aria-label="VERANTH 產品展示示意圖（非截圖、練習資料）：14 個帳號同批加入，12 個協同帳號給阻擋建議、2 名共用宿舍網路真人放行，管理員只看 1 個群集單位，每條建議附理由，被誤會的人有申訴路徑。">
+  <title>VERANTH 產品展示示意圖（非截圖 · 練習資料）</title>
+  <rect width="1200" height="675" fill="#0a0a0a"/>
+  <defs>
+    <pattern id="dots" width="36" height="36" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1.4" fill="#1c1c1c"/>
+    </pattern>
+  </defs>
+  <rect width="1200" height="675" fill="url(#dots)"/>
+
+  <!-- header -->
+  <g transform="translate(56 40) scale(0.75)">
+    <path d="M10 12 L32 54 L54 12" fill="none" stroke="#f4f4f4" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M22.5 43 Q32 35 41.5 43" fill="none" stroke="#f4f4f4" stroke-width="3.6" stroke-linecap="round"/>
+    <circle cx="10" cy="12" r="4.6" fill="#f4f4f4"/>
+    <circle cx="54" cy="12" r="4.6" fill="#f4f4f4"/>
+    <circle cx="32" cy="54" r="4.6" fill="#f4f4f4"/>
+    <circle cx="32" cy="26" r="5.2" fill="#0a0a0a" stroke="#f4f4f4" stroke-width="3.6"/>
+  </g>
+  <text x="124" y="68" font-family="system-ui,-apple-system,'Segoe UI',sans-serif" font-size="24" font-weight="700" letter-spacing="5" fill="#f4f4f4">VERANTH</text>
+  <text x="126" y="90" font-family="system-ui,-apple-system,'Segoe UI',sans-serif" font-size="10.5" letter-spacing="2.2" fill="#949494">ACCOUNT TRUST INFRASTRUCTURE</text>
+  <rect x="880" y="46" width="264" height="38" rx="19" fill="none" stroke="#3a3a3a"/>
+  <text x="1012" y="70" text-anchor="middle" font-family="system-ui,-apple-system,'Segoe UI','Microsoft JhengHei','PingFang TC','Noto Sans TC',sans-serif" font-size="15" fill="#b0b0b0">私人測試 · 只建議模式</text>
+
+  <text x="56" y="156" font-family="system-ui,-apple-system,'Segoe UI','Microsoft JhengHei','PingFang TC','Noto Sans TC',sans-serif" font-size="35" font-weight="700" fill="#f4f4f4">一批新帳號，管理員只看 1 個單位</text>
+  <text x="56" y="188" font-family="system-ui,-apple-system,'Segoe UI','Microsoft JhengHei','PingFang TC','Noto Sans TC',sans-serif" font-size="16.5" fill="#a8a8a8">14 個帳號同批加入（範例實跑的練習資料）：12 個協同 raid 帳號 ＋ 2 名共用宿舍網路的真人</text>
+
+  <!-- left: cluster recommendation card -->
+  <rect x="56" y="216" width="640" height="336" rx="16" fill="#101010" stroke="#262626"/>
+  <text x="88" y="256" font-family="system-ui,-apple-system,'Segoe UI','Microsoft JhengHei','PingFang TC','Noto Sans TC',sans-serif" font-size="15" letter-spacing="1.5" fill="#949494">群集單位</text>
+  <text x="88" y="290" font-family="system-ui,-apple-system,'Segoe UI',sans-serif" font-size="27" font-weight="700" fill="#f4f4f4">cluster-1</text>
+  <text x="664" y="256" text-anchor="end" font-family="system-ui,-apple-system,'Segoe UI','Microsoft JhengHei','PingFang TC','Noto Sans TC',sans-serif" font-size="15" fill="#949494">群集風險（越高越危險）</text>
+  <text x="664" y="292" text-anchor="end" font-family="system-ui,-apple-system,'Segoe UI',sans-serif" font-size="30" font-weight="700" fill="#f4f4f4">79.1</text>
+  <rect x="88" y="310" width="576" height="8" rx="4" fill="#262626"/>
+  <rect x="88" y="310" width="455" height="8" rx="4" fill="#f4f4f4"/>
+
+  <text x="88" y="356" font-family="system-ui,-apple-system,'Segoe UI','Microsoft JhengHei','PingFang TC','Noto Sans TC',sans-serif" font-size="17" fill="#f4f4f4">阻擋建議</text>
+  <text x="664" y="356" text-anchor="end" font-family="system-ui,-apple-system,'Segoe UI','Microsoft JhengHei','PingFang TC','Noto Sans TC',sans-serif" font-size="17" fill="#f4f4f4">12 個協同帳號</text>
+  <rect x="88" y="368" width="576" height="10" rx="5" fill="#262626"/>
+  <rect x="88" y="368" width="494" height="10" rx="5" fill="#d8d8d8"/>
+  <text x="88" y="408" font-family="system-ui,-apple-system,'Segoe UI','Microsoft JhengHei','PingFang TC','Noto Sans TC',sans-serif" font-size="17" fill="#f4f4f4">放行</text>
+  <text x="664" y="408" text-anchor="end" font-family="system-ui,-apple-system,'Segoe UI','Microsoft JhengHei','PingFang TC','Noto Sans TC',sans-serif" font-size="17" fill="#b0b0b0">2 名共用網路真人，不連坐</text>
+  <rect x="88" y="420" width="576" height="10" rx="5" fill="#262626"/>
+  <rect x="88" y="420" width="82" height="10" rx="5" fill="#8a8a8a"/>
+
+  <g font-family="system-ui,-apple-system,'Segoe UI','Microsoft JhengHei','PingFang TC','Noto Sans TC',sans-serif" font-size="14.5" fill="#d8d8d8">
+    <rect x="88" y="450" width="172" height="34" rx="17" fill="#171717" stroke="#2a2a2a"/>
+    <text x="174" y="472" text-anchor="middle">共用裝置／IP 雜湊</text>
+    <rect x="272" y="450" width="104" height="34" rx="17" fill="#171717" stroke="#2a2a2a"/>
+    <text x="324" y="472" text-anchor="middle">同步活動</text>
+    <rect x="388" y="450" width="104" height="34" rx="17" fill="#171717" stroke="#2a2a2a"/>
+    <text x="440" y="472" text-anchor="middle">內容相似</text>
+    <rect x="504" y="450" width="104" height="34" rx="17" fill="#171717" stroke="#2a2a2a"/>
+    <text x="556" y="472" text-anchor="middle">共同目標</text>
+  </g>
+  <text x="88" y="524" font-family="system-ui,-apple-system,'Segoe UI','Microsoft JhengHei','PingFang TC','Noto Sans TC',sans-serif" font-size="16.5" font-weight="600" fill="#f4f4f4">建議：整群審核 · 不自動封鎖 · 每條建議都附白話理由</text>
+
+  <!-- right: what the moderator actually sees -->
+  <rect x="720" y="216" width="424" height="336" rx="16" fill="#101010" stroke="#262626"/>
+  <text x="752" y="256" font-family="system-ui,-apple-system,'Segoe UI','Microsoft JhengHei','PingFang TC','Noto Sans TC',sans-serif" font-size="15" letter-spacing="1.5" fill="#949494">管理員要看的</text>
+  <text x="752" y="330" font-family="system-ui,-apple-system,'Segoe UI',sans-serif" font-size="72" font-weight="700" fill="#f4f4f4">1</text>
+  <text x="806" y="330" font-family="system-ui,-apple-system,'Segoe UI','Microsoft JhengHei','PingFang TC','Noto Sans TC',sans-serif" font-size="24" font-weight="600" fill="#f4f4f4">個單位</text>
+  <text x="752" y="364" font-family="system-ui,-apple-system,'Segoe UI','Microsoft JhengHei','PingFang TC','Noto Sans TC',sans-serif" font-size="16" fill="#a8a8a8">不用逐帳號看 14 個；最後決定永遠是人。</text>
+  <line x1="752" y1="392" x2="1112" y2="392" stroke="#262626"/>
+  <text x="752" y="428" font-family="system-ui,-apple-system,'Segoe UI','Microsoft JhengHei','PingFang TC','Noto Sans TC',sans-serif" font-size="17" font-weight="600" fill="#f4f4f4">被誤會了，怎麼辦？</text>
+  <text x="752" y="456" font-family="system-ui,-apple-system,'Segoe UI','Microsoft JhengHei','PingFang TC','Noto Sans TC',sans-serif" font-size="15.5" fill="#b0b0b0">有申訴路徑，管理員可以改判（要填理由），</text>
+  <text x="752" y="480" font-family="system-ui,-apple-system,'Segoe UI','Microsoft JhengHei','PingFang TC','Noto Sans TC',sans-serif" font-size="15.5" fill="#b0b0b0">全部進稽核紀錄。</text>
+  <line x1="752" y1="502" x2="1112" y2="502" stroke="#262626"/>
+  <text x="752" y="534" font-family="system-ui,-apple-system,'Segoe UI','Microsoft JhengHei','PingFang TC','Noto Sans TC',sans-serif" font-size="15.5" fill="#b0b0b0">經授權的 AI 代理分辨得出，不當農場打。</text>
+
+  <!-- footer: honest labelling -->
+  <text x="56" y="604" font-family="system-ui,-apple-system,'Segoe UI','Microsoft JhengHei','PingFang TC','Noto Sans TC',sans-serif" font-size="15" fill="#949494">示意圖，非截圖 · 練習資料 · 合成指標不代表真實準確率（問題帳號佔 1% 時換算約 34.7%）</text>
+  <text x="1144" y="604" text-anchor="end" font-family="system-ui,-apple-system,'Segoe UI',sans-serif" font-size="14" letter-spacing="2" fill="#949494">BUILT WITH MUSE</text>
+</svg>
