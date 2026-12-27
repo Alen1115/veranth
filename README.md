@@ -1,0 +1,190 @@
+# VERANTH
+
+<img src="assets/logo.svg" alt="VERANTH — Account Trust Infrastructure（logo A：人，在網絡裡）" width="320">
+
+`開源 · Apache-2.0` `只建議模式（shadow）` `完全離線可用` `零成本自架` `209 個測試全過` `Built with Muse`
+
+**中型 Discord 社群被 raid／假帳號農場淹沒時，管理員不用再一個一個看帳號。**
+VERANTH 把一批新帳號先分群、給出處置建議和理由，管理員只審「群集單位」，
+最後決定永遠是人。它也能分辨經授權的 AI 代理，不把合法自動化當農場打。
+
+> 狀態：**開源（Apache-2.0）、零成本自架**（v0.4.0）。
+> 練習資料為合成資料、完全離線可用、不託管、不收款、不簽約。授權見 [LICENSE](LICENSE) 與 [NOTICE](NOTICE)。英文版：[README.en.md](README.en.md)
+> 署名：本專案由 **Muse** 撰寫（Built with Muse）。
+
+![VERANTH 產品展示示意圖：14 個帳號同批加入，管理員只看 1 個群集單位，2 名共用網路真人放行](assets/showcase.svg)
+
+*上圖是照下方範例實跑數字畫的**示意圖，不是截圖**，資料是練習資料；
+合成指標不代表真實準確率（問題帳號佔 1% 時換算約 34.7%，見下方比例警告）。
+品牌資產與 logo 守則見 [assets/README.md](assets/README.md)，
+常見問題先看 [docs/FAQ.md](docs/FAQ.md)。*
+
+## 30 秒看懂：一個範例
+
+12 個協同 raid 帳號 + 2 名共用宿舍網路的真人，同一批加入（範例實跑輸出）：
+
+```text
+批次摘要：共 14 個帳號 → 放行 2、阻擋建議 12；群集 1 個，管理員只要看 1 個單位
+批次審核佇列：群集單位 cluster-1（14 人，群集風險 79.1，越高越危險）← 只看這 1 個
+證據：共用裝置/IP 雜湊、同步活動、內容相似、共同目標、長窗協同
+共用網路真人處置（不連坐）：dorm-real-1＝放行、dorm-real-2＝放行
+```
+
+也就是：**14 個帳號 → 管理員看 1 個單位**，而且每條建議都附白話理由，
+被誤判的人有申訴路徑。自己跑一次：`npm run example:discord`，最後看到「✅ 跑完了」就是成功
+（預期輸出見 [examples/README.md](examples/README.md)）。
+
+## ⚠️ 先講比例，再看任何準確率數字
+
+合成基準裡問題帳號佔 52%，真實社群通常低得多。用合成的召回 100.0%、
+誤標率 1.9% 示意換算：問題帳號佔 **1%** 時，被標記者真的有問題的只剩約
+**34.7%**；每 1000 名正常新成員約 **19 人會被挑戰**（軟性處置：延遲權限／
+額外驗證／限速／觀察，不是封鎖、不是 CAPTCHA，見
+[docs/CHALLENGE_MENU.md](docs/CHALLENGE_MENU.md)）。
+佔 0.1% 時精確率約 5.0%。**合成指標不代表真實世界準確率**，
+完整換算見 [BENCHMARK.md](BENCHMARK.md)「先講比例」。這也是為什麼預設是
+shadow mode（只建議模式：只給建議、不執行）。還有知規則底線：農場若讀懂規則、把協同訊號
+壓到約 0.38 以下或拆成 5 人以下小群，仍可能被放行——公開後效果會下降，
+不能宣傳成「抓得到所有假帳號」（見 [BENCHMARK.md](BENCHMARK.md) 與 [docs/FAQ.md](docs/FAQ.md)）。
+
+## 你是誰？從這裡進去
+
+| 你是 | 先看 |
+|---|---|
+| 社群管理員／想試用的人 | [simulation/README.md](simulation/README.md)（先玩模擬）→ [bot/SETUP.md](bot/SETUP.md)（裝 bot）；bot 正式用放雲端 24 小時跑：[docs/CLOUD_DEPLOY.md](docs/CLOUD_DEPLOY.md) |
+| 開發者，想接 SDK | [docs/QUICKSTART.md](docs/QUICKSTART.md) → [docs/DEVELOPER.md](docs/DEVELOPER.md) → [docs/API.md](docs/API.md) |
+| 想先玩玩看（不用裝） | 雙擊 `simulation/index.html`（10 分鐘模擬）→ 再開 `index.html`（主儀表板） |
+| 評估可信度／隱私 | [docs/FAQ.md](docs/FAQ.md)（白話問答）→ [BENCHMARK.md](BENCHMARK.md)、[docs/PRIVACY_SECURITY.md](docs/PRIVACY_SECURITY.md)、[SECURITY.md](SECURITY.md) |
+| 想貢獻／看維護節奏 | [CONTRIBUTING.md](CONTRIBUTING.md)、[docs/MAINTENANCE.md](docs/MAINTENANCE.md) |
+| 全部文件地圖 | [docs/INDEX.md](docs/INDEX.md) |
+
+## 怎麼打開（不用安裝、不用網路）
+
+1. 用瀏覽器直接打開 `home.html`（首頁）或 `index.html`（儀表板）（Chrome／Edge／Safari／Firefox 皆可，斷網也能用）。
+2. 第一次來先玩 `simulation/index.html`（自己伺服器模擬，約 10 分鐘，
+   說明見 [simulation/README.md](simulation/README.md)；它是簡化演示，
+   公式與主引擎不同，結果不能推論主引擎）。
+3. 手機也能開，版面自動調整；關係圖在手機上建議搭配帳號列表看。
+
+開發者（需 Node.js 20+，零外部依賴，不用 `npm install`）：
+
+```powershell
+# Windows PowerShell：在專案資料夾空白處 Shift+右鍵「在終端機中開啟」，或 cd 進來
+node --version
+npm test            # 209 個測試（2026-12-27 實跑 209/209 全過）
+npm run benchmark   # 重跑合成基準（數字見 BENCHMARK.md）
+npm run examples    # 網站註冊 / Discord 加入（mock）/ Agent 授權 / 訊號管線
+```
+
+macOS／Linux 同樣三條指令。預期輸出與常見卡點見
+[examples/README.md](examples/README.md) 與 [docs/QUICKSTART.md](docs/QUICKSTART.md)。
+
+## 定位：先打一個楔子
+
+第一個楔子是**中型 Discord 社群（約 1,000–20,000 成員）的批次審核省時**：
+加入事件集中、群集訊號最容易取得、管理員已有審核流程可比對。
+分辨授權 AI 代理是同引擎的能力，但不是現在的主打痛點。
+不做：CAPTCHA、KYC、生物辨識、反 AI、託管 bot、雲端 API、收款——
+守住「不託管、不收款、不簽約」，個人維護才做得起。
+
+## 判斷原則
+
+- **不亂封真人**：資料不足、訊號衝突或模稜兩可 → 挑戰或審核，不直接阻擋。
+- **共用網路不是罪證**：宿舍／公司出口要結合身分、內容與共同目標，不能全員連坐。
+- **合法 AI 不是敵人**：授權已證明且在範圍內的 agent 不因自動化被重罰；越界失去保護。
+- **自動化單獨不定罪**；**老帳號也會被盜**，年齡不能洗白行為突變。
+- **每個處置都要有理由**，被誤判者要有申訴管道；分數是風險建議，不是事實宣判。
+
+## 合成基準（讀完上面的比例警告再看）
+
+v0.3 固定基準（360 帳號，問題帳號佔 52%）：Precision 98.3%、Recall 100.0%、
+F1 99.1%、FPR 1.9%、Hard FP 0.0%、負例零阻擋（TP 172 / FP 3 / TN 155 / FN 0）；
+慢速與真人代操農場標記率皆 100%（多為挑戰）。人工逐帳號審核負擔 22.2%，
+批次審核 46 單位（12.8%，含被盜帳號逐帳號復原審核）。Held-out（換種子＋參數擾動，1080 帳號）：
+Precision 97.1%、Recall 98.6%。本輪弱點修復後誤標只剩 3 人軟挑戰（宿舍真人、稀疏新用戶摩擦大幅下降），Hard FP 仍 0.0%；代價是人工審核負擔上升（被盜帳號改逐帳號復原審核）。可用 `npm run benchmark` 重跑驗證。
+方法、分片、校準、消融與錯誤分析見 [BENCHMARK.md](BENCHMARK.md)。
+Risk Score 不是機率，只能排序，不能講成「幾 % 是假帳號」。
+
+## 這版能測什麼
+
+- **六種情境**：預設混合、正常社群、Discord 大量湧入、抽獎農場、授權 AI 代理群、最難的一批（對抗測試）。
+- **帳號審核**：搜尋／篩選／排序；點帳號看分數、理由與群集證據。
+- **關係圖、政策預設**（保守／平衡（預設）／抓更多）、門檻滑桿即時重算。
+- **申訴與改判**：批准／拒絕申訴、管理員改判（填理由），全部進稽核紀錄。
+- **匯入匯出**：本機貼 JSON 訊號評分；匯出 JSON／CSV 審核報告。
+- **SDK**：`src/` 零依賴引擎、`schemas/`、`examples/`（未發布 npm、無託管 API）。
+- **Discord bot（自架）**：`bot/` 是自架、只建議不執行的 bot（不會踢人／封鎖），
+  說明見 `bot/README.md`；尚未在真實大型社群長期驗證，先 shadow 觀察再談處置。
+  本機終端機跑法只適合測試；正式用推薦放到雲端 24 小時跑（不用開終端機），
+  教學見 [docs/CLOUD_DEPLOY.md](docs/CLOUD_DEPLOY.md)，範例設定檔
+  `Dockerfile`／`Procfile`／`render.yaml`／`fly.toml` 在專案根目錄。
+
+建議測試順序：切「最難的一批（對抗測試）」看評估區 → 點慢速／真人代操農場看證據 →
+點誤標的共用網路真人 → 比較授權／越界／過期 Agent → 看疑似被盜老帳號 →
+拉門檻滑桿 → 批准一個申訴查稽核紀錄 → 匯入範例再匯出報告。
+
+回報時請講：哪個帳號判不準、為什麼；漏判還缺什麼證據；哪個理由看不懂；
+門檻拉到多少開始不能接受；還缺什麼才能給第一個社群試用。
+
+## 怎麼開始用
+
+- 先玩 [simulation/index.html](simulation/index.html) 模擬器（10 分鐘、離線、練習資料）。
+- 社群管理員：照 [bot/SETUP.md](bot/SETUP.md) 自架 bot，先 shadow 只建議觀察；
+  正式用放雲端，見 [docs/CLOUD_DEPLOY.md](docs/CLOUD_DEPLOY.md)。
+- 開發者：[docs/QUICKSTART.md](docs/QUICKSTART.md) → [docs/DEVELOPER.md](docs/DEVELOPER.md) → [docs/API.md](docs/API.md)。
+
+## 授權與維護
+
+**Apache-2.0 開源**，見 [LICENSE](LICENSE) 與 [NOTICE](NOTICE)：可以自由使用、
+修改、商用，保留授權與署名即可；VERANTH 名稱與 logo 不授予冒充官方的權利。
+維護節奏、版本政策與停更政策（個人維護、盡力而為、歡迎 fork）見
+[docs/MAINTENANCE.md](docs/MAINTENANCE.md)；安全通報見 [SECURITY.md](SECURITY.md)。
+本專案不託管、不收款、不簽約；簽約、付費、合作邀約一律不理，純開源。
+
+## 常見問題（先看這裡，省得猜）
+
+完整白話問答（誤封、隱私、資料放哪、收費、AI 代理、申訴、雲端、開源狀態，
+中英摘要）：[docs/FAQ.md](docs/FAQ.md)。先講最常被問的六題：
+
+- **它會自動封人嗎？** 不會。預設 shadow mode 只給建議卡與理由，
+  程式裡沒有踢人／封鎖功能，最後決定永遠是管理員。
+- **98.3% 是真實準確率嗎？** 不是。那是問題帳號佔 52% 的合成基準；
+  真實比例 1% 時換算精確率約 34.7%（見上方比例警告）。
+- **要花錢／要裝東西嗎？** 看畫面雙擊 HTML 就好、零成本；
+  跑範例要 Node.js 20+（bot 要 22+），零外部依賴、不用 `npm install`。
+- **bot 要一直開著電腦嗎？** 本機終端機只適合測試；正式用放雲端
+  24 小時跑，見 [docs/CLOUD_DEPLOY.md](docs/CLOUD_DEPLOY.md)。
+- **真人被誤判怎麼辦？** 挑戰是軟性處置（延遲權限／額外驗證等，
+  不是封鎖），且要有申訴與管理員改判路徑；共用宿舍網路不連坐。
+- **現在能公開用／商用嗎？** 可以。Apache-2.0 開源，保留授權與署名即可，
+  見「授權與維護」。
+
+## 術語白話表
+
+| 術語 | 白話 |
+|---|---|
+| Precision（精確率） | 被標記的人裡真的有問題的比例；假帳號越少，這數字越低 |
+| Recall（召回） | 真有問題的人裡被抓到的比例 |
+| FPR | 正常人被誤標的比例；1.9% ≈ 每 1000 名正常新成員約 19 人被挑戰 |
+| Hard FP | 正常人被建議「審核／阻擋」的比例（挑戰不算） |
+| Flagged / Human Review / Batch Review Burden | 被標記比例／需逐帳號人工看的比例／合併群集後實際要看的單位比例 |
+| Shadow mode | 只給建議、不執行；管理員做最後決定 |
+| Challenge（挑戰） | 軟性處置：延遲權限／額外驗證／限速／觀察，不是封鎖、不是 CAPTCHA |
+| Held-out | 換種子與參數的合成測試；仍是同一生成器，不代表真實泛化 |
+| 改判（override） | 管理員不照建議、改成自己決定的處置（要填理由） |
+| Benchmark（基準測試） | 用固定合成資料重跑評分、看數字有沒有變差的檢查；不是真實準確率 |
+| Fail-open（出錯先放行） | 系統出錯或資料不足時先放行／挑戰，不亂封真人；相反的 fail-closed 是出錯先擋下 |
+| 群集（cluster） | 一群一起行動的帳號（同時加入、做同樣的事）；管理員整群一起審，不用逐個看 |
+| 假名化 | 用雜湊代號代替原始識別碼；仍可能被反推，不等於匿名 |
+
+## 文件與交付狀態
+
+- 品牌資產（logo A 黑底／白底／單色／透明、分享圖、展示示意圖、使用守則）：
+  [assets/README.md](assets/README.md)，瀏覽器開 `assets/logo-preview.html` 看品牌頁。
+- 版本紀錄：[CHANGELOG.md](CHANGELOG.md)（最新在上）。
+- 全部文件地圖：[docs/INDEX.md](docs/INDEX.md)。
+- 授權：[LICENSE](LICENSE)（Apache-2.0）與 [NOTICE](NOTICE)（署名 Muse）。
+
+## 署名
+
+VERANTH 由 Muse 撰寫（Built with Muse）——程式碼、文件與介面皆然。
