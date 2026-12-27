@@ -1,56 +1,56 @@
-name: Bug 回報
-description: 程式或文件壞掉（只用合成資料，勿貼真人個資）
+name: Bug report
+description: Something in the code or documentation is broken (synthetic data only; never paste real people's personal data)
 title: "[Bug] "
 labels: ["bug"]
 body:
   - type: markdown
     attributes:
       value: |
-        感謝回報。**請只用合成資料**：不要貼真人個資、原始 IP、私訊、token 或試用資料。
-        安全漏洞請勿開公開 issue，見 SECURITY.md。維護節奏見 docs/MAINTENANCE.md（個人維護、盡力而為）。
+        Thanks for reporting. **Please use synthetic data only**: do not paste real people's personal data, raw IP addresses, private messages, tokens, or trial data.
+        Do not open a public issue for security vulnerabilities; see SECURITY.md. For the maintenance pace, see docs/MAINTENANCE.md (one maintainer, best effort).
   - type: input
     id: version
     attributes:
-      label: 版本
-      description: 例如 0.4.0，或 commit 短碼
+      label: Version
+      description: For example 0.4.0, or a short commit hash
       placeholder: "0.4.0"
     validations:
       required: true
   - type: dropdown
     id: area
     attributes:
-      label: 壞在哪裡
+      label: Where is it broken?
       options:
-        - 主儀表板 index.html
-        - 模擬器 simulation/
+        - Main dashboard index.html
+        - Simulator simulation/
         - SDK src/
-        - 範例 examples/
-        - 文件
-        - 其他
+        - Examples examples/
+        - Documentation
+        - Other
     validations:
       required: true
   - type: textarea
     id: repro
     attributes:
-      label: 重現步驟（合成資料）
-      description: 一步一步寫，讓維護者能重跑
+      label: Steps to reproduce (synthetic data)
+      description: Step by step, so the maintainer can re-run it
     validations:
       required: true
   - type: textarea
     id: expected
     attributes:
-      label: 預期 vs 實際
+      label: Expected vs actual
     validations:
       required: true
   - type: input
     id: env
     attributes:
-      label: 環境
-      description: 例如 Windows 11 + Edge、Node v22
+      label: Environment
+      description: For example Windows 11 + Edge, Node v22
   - type: checkboxes
     id: checks
     attributes:
-      label: 確認
+      label: Confirmation
       options:
-        - label: 我確認內容不含真人個資、原始 IP、私訊或 token
+        - label: I confirm this contains no real people's personal data, raw IP addresses, private messages, or tokens
           required: true

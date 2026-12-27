@@ -1,130 +1,154 @@
-# 範例：跑法與預期輸出
+# Examples: How to Run Them and What to Expect
 
-> [文件總覽](../docs/INDEX.md) · [快速開始](../docs/QUICKSTART.md) · [開發者接入](../docs/DEVELOPER.md)
-> 全部 mock（假資料示範）／合成資料，無 token（鑰匙）、不連網、不真的封任何人。預設 shadow mode（只建議、不執行）。
-> 輸出以白話為主，括號裡的英文是給開發者對照的代碼（allow＝放行、challenge＝先多驗證、review＝管理員親自看、block＝阻擋建議），一般讀者不用管。跑完每個範例最後都會有一行「✅ 跑完了」加下一步，看到就是成功。
+> [Documentation index](../docs/INDEX.md) · [Quickstart](../docs/QUICKSTART.md) · [Developer integration](../docs/DEVELOPER.md) · [繁體中文](README.zh-TW.md)
+> Everything here is mock / synthetic data: no tokens, no network, and nobody
+> actually gets banned. The default is shadow mode (recommend only, never
+> enforce). Output is written in plain language, with the English code in
+> parentheses for developers to cross-reference (allow, challenge = extra
+> verification first, review = a moderator looks personally, block = block
+> recommendation); general readers can ignore the codes. Every example ends
+> with a "✅ Done" line plus a next step — seeing it means it worked.
 
-## 怎麼跑
+## How to run
 
-前置：Node.js 20+，在專案根目錄（有 `package.json` 那層）執行，不用 `npm install`。
+Prerequisite: Node.js 20+, run from the project root (the level with
+`package.json`); no `npm install` needed.
 
 ```powershell
-# Windows PowerShell（資料夾空白處 Shift+右鍵「在終端機中開啟」）
-npm run examples          # 四個全跑
-npm run example:web       # 只跑網站註冊
-npm run example:discord   # 只跑 Discord 加入（mock）
-npm run example:agent     # 只跑 Agent 授權
-npm run example:signals   # 只跑訊號管線（事件 CSV → 訊號 → 批次建議）
+# Windows PowerShell (Shift+right-click in an empty part of the folder, "Open in Terminal")
+npm run examples          # run all four
+npm run example:web       # website signup only
+npm run example:discord   # Discord joins only (mock)
+npm run example:agent     # agent authorization only
+npm run example:signals   # signal pipeline only (event CSV -> signals -> batch recommendations)
 ```
 
-macOS／Linux 指令相同。中文亂碼先跑 `chcp 65001` 或用 Windows Terminal。
-切換執行模式（只影響範例的 mock 動作，仍是假資料）：
-PowerShell `$env:VERANTH_MODE="enforce"; npm run example:web`；
-bash `VERANTH_MODE=enforce npm run example:web`。
+The commands are the same on macOS/Linux. If Chinese text renders as garbled
+characters, run `chcp 65001` first or use Windows Terminal.
+Switching the run mode (only affects the examples' mock actions; still fake data):
+PowerShell `$env:VERANTH_MODE="enforce"; npm run example:web`;
+bash `VERANTH_MODE=enforce npm run example:web`.
 
-## 預期輸出（2026-12-27 實跑節錄）
+## Expected output (excerpted from a real run, 2026-12-27)
 
-數字可能因隨機 salt／時間戳小幅不同；**處置方向**應一致。
-看到「建議 阻擋建議 / 實際 放行」是只建議模式，不是壞掉。
+Numbers may differ slightly with random salts/timestamps; the **direction of
+each recommendation** should match. Seeing "recommended: block recommendation
+/ actual: allow" is recommend-only mode working as intended, not a bug.
+(Console wording is shown in English here; exact phrasing may vary by version.)
 
-### 1. 網站註冊 `example:web`
+### 1. Website signup `example:web`
 
-示範：註冊當下給建議、HTTP 只回 `next` 不回分數理由、壞輸入回 400 不建帳號。
+Shows: a recommendation at signup time, HTTP returning only `next` (no scores
+or reasons), and bad input returning 400 without creating an account.
 
 ```text
---- 正常真人 ---
-HTTP 201 → 建立帳號（create-account）（建議 放行 / 實際 放行）
-  信任 82.4｜像機器人程度（越高越危險） 15｜一起行動風險（越高越危險） 2｜身分可信程度 84｜判斷把握 60
+--- Normal real person ---
+HTTP 201 -> create account (create-account) (recommended: allow / actual: allow)
+  Trust 82.4 | Bot-likeness (higher = riskier) 15 | Coordination risk (higher = riskier) 2 | Identity assurance 84 | Confidence 60
 
---- 新註冊合法用戶 ---
-HTTP 201 → 建立帳號（create-account）（建議 放行 / 實際 放行）   ← 資料稀疏但無協同證據，傾向放行觀察
+--- Newly registered legitimate user ---
+HTTP 201 -> create account (create-account) (recommended: allow / actual: allow)   <- sparse data but no coordination evidence; lean allow-and-observe
 
---- 疑似協同註冊（單帳號視角） ---
-HTTP 201 → 建立帳號（create-account）（建議 阻擋建議 / 實際 放行）
-  信任 36.2｜像機器人程度（越高越危險） 88.7｜一起行動風險（越高越危險） 87.6｜身分可信程度 8.6｜判斷把握 74.7
-  [風險] 與 13 個帳號共用裝置/IP 雜湊群集。 (shared-hash)
-  [風險] 長窗累積證據偏高（74）：共同目標、受益者集中、模板家族…
+--- Suspected coordinated signup (single-account view) ---
+HTTP 201 -> create account (create-account) (recommended: block recommendation / actual: allow)
+  Trust 36.2 | Bot-likeness (higher = riskier) 88.7 | Coordination risk (higher = riskier) 87.6 | Identity assurance 8.6 | Confidence 74.7
+  [Risk] Shares a device/IP hash cluster with 13 accounts. (shared-hash)
+  [Risk] Long-window accumulated evidence is high (74): shared targets, concentrated beneficiaries, template family...
 
---- 輸入錯誤（示範：400，不建立帳號） ---
-HTTP 400 → 請對方修正輸入（不建立帳號）（fix-request）（建議 管理員親自看 / 實際 放行）  ← 失敗送審核，永不自動阻擋
+--- Bad input (demo: 400, no account created) ---
+HTTP 400 -> ask them to fix the input (no account created) (fix-request) (recommended: moderator review / actual: allow)  <- failures go to review, never auto-blocked
 ```
 
-### 2. Discord 加入 `example:discord`（楔子場景）
+### 2. Discord joins `example:discord` (the wedge scenario)
 
-示範：逐一加入看不到協同；**批次評分**才看得到群集，管理員只審 1 個單位，
-共用網路真人不連坐。
+Shows: joining one by one hides coordination; **batch scoring** reveals the
+cluster, the moderator reviews just 1 unit, and real people on a shared
+network aren't punished by association.
 
 ```text
---- Raid 批次（12 個協同帳號 + 2 名共用網路真人）---
-批次摘要：共 14 個帳號 → 放行 2、先多驗證 0、管理員親自看 0、阻擋建議 12；
-           群集 1 個，管理員只要看 1 個單位（不用逐個看 14 人）
-群集 cluster-1：14 人，群集風險 79.1（0–100，越高越危險），
-                證據：共用裝置/IP 雜湊、同步活動、內容相似、共同目標/任務窗口、長窗協同
-批次審核佇列：群集單位 cluster-1（14 人，審核優先序 51.8，越高越先看）
-共用網路真人處置（不連坐）：dorm-real-1＝放行（allow）、dorm-real-2＝放行（allow）
-[只建議不執行 shadow] member-normal：建議放行（allow），實際上什麼都沒做
+--- Raid batch (12 coordinated accounts + 2 real people on a shared network) ---
+Batch summary: 14 accounts total -> allow 2, challenge 0, moderator review 0, block recommendation 12;
+               1 cluster; the moderator only reviews 1 unit (not 14 people one by one)
+Cluster cluster-1: 14 people, cluster risk 79.1 (0-100, higher = riskier),
+                evidence: shared device/IP hash, synchronized activity, similar content, shared target/task window, long-window coordination
+Batch review queue: cluster unit cluster-1 (14 people, review priority 51.8, higher = sooner)
+Shared-network real people (no guilt by association): dorm-real-1 = allow, dorm-real-2 = allow
+[Recommend-only shadow] member-normal: recommended allow; in reality nothing was done
 ```
 
-### 3. Agent 授權 `example:agent`
+### 3. Agent authorization `example:agent`
 
-示範：授權憑證簽發／驗證／撤銷；範圍內自動化不重罰，越界失去保護。
-（原型金鑰管理，勿直接上線。）
+Shows: issuing/verifying/revoking authorization credentials; in-scope
+automation isn't heavily penalized, out-of-scope behavior loses protection.
+(Prototype key management — do not ship as-is.)
 
 ```text
---- 範圍內動作：回覆（reply） ---
-驗證結果：授權已證明（verified），受授權保護：是 → 建議處置：放行（信任 83.8，越高越好）
-  [風險] 活動節奏過度規律（0.85），不像自然使用。 (cadence-regular)
-  [信任] Agent 授權已證明（授權者 principal-alice，範圍 reply/schedule），範圍內自動化不重罰。
+--- In-scope action: reply ---
+Verification result: authorization proven (verified), protected: yes -> recommended action: allow (trust 83.8, higher = better)
+  [Risk] Activity rhythm is overly regular (0.85), unlike natural use. (cadence-regular)
+  [Trust] Agent authorization proven (principal principal-alice, scope reply/schedule); in-scope automation is not heavily penalized.
 
---- 越界動作：轉帳（transfer-funds，不在授權範圍） ---
-驗證結果：超出授權範圍（out-of-scope），受授權保護：否 → 建議處置：管理員親自看
+--- Out-of-scope action: transfer-funds (not in the authorized scope) ---
+Verification result: out of authorized scope (out-of-scope), protected: no -> recommended action: moderator review
 ```
 
-### 4. 訊號管線 `example:signals`
+### 4. Signal pipeline `example:signals`
 
-示範：把事件匯出（CSV/JSON）聚合成帳號訊號，再批次評分。
-這是給「我只有事件紀錄、還沒有訊號」的接入者看的原型管線
-（`parseEventsCsv`／`parseEventsJson` → `eventsToAccounts` → `assessBatchSafe`），
-**未經真實資料驗證**；量不到的訊號直接省略、降低完整度與信心，不假造。
+Shows: aggregating an event export (CSV/JSON) into account signals, then
+batch-scoring them. This is a prototype pipeline for integrators who "only
+have event logs, no signals yet"
+(`parseEventsCsv` / `parseEventsJson` -> `eventsToAccounts` -> `assessBatchSafe`),
+**not validated on real data**; signals that can't be measured are simply
+omitted, lowering completeness and confidence — never fabricated.
 
 ```text
-VERANTH signal pipeline（訊號管線範例）：365 筆事件 → 11 個帳號（只建議模式 shadow：只記錄、不執行）
-  dorm-1：32 筆事件，共用雜湊群集大小 3，缺：受益者集中、越界分數、...
-  farm-1：39 筆事件，共用雜湊群集大小 6，缺：越界分數、關係網絡聚集、同步活動
-建議處置（只建議模式：實際一律放行，先跟人工決定比對）：
-  dorm-1：放行（allow）（信任 81 越高越好、判斷把握 44.2、資料完整度 0.62）— ...
-  farm-1：先多驗證（軟性，不封鎖）（challenge）（信任 58.1 ...）— ...
-  new-1：先多驗證（軟性，不封鎖）（challenge）（信任 54、判斷把握 4 ...）— 帳號很新...
-摘要：共 11 個帳號 → 放行 4、先多驗證 7、管理員親自看 0、阻擋建議 0；群集 2 個。
-批次審核單位：0 個（這批沒有需要整群審的單位）
+VERANTH signal pipeline: 365 events -> 11 accounts (recommend-only shadow: record only, never enforce)
+  dorm-1: 32 events, shared-hash cluster size 3, missing: beneficiary concentration, out-of-scope score, ...
+  farm-1: 39 events, shared-hash cluster size 6, missing: out-of-scope score, relationship-network clustering, synchronized activity
+Recommended actions (recommend-only: actual is always allow; compare against human decisions first):
+  dorm-1: allow (trust 81, higher = better; confidence 44.2; data completeness 0.62) — ...
+  farm-1: challenge (soft, not a ban) (trust 58.1 ...) — ...
+  new-1: challenge (soft, not a ban) (trust 54; confidence 4 ...) — account is very new...
+Summary: 11 accounts total -> allow 4, challenge 7, moderator review 0, block recommendation 0; 2 clusters.
+Batch review units: 0 (nothing in this batch needs whole-cluster review)
 ```
 
-看懂三件事：共用網路的 dorm 帳號放行（不連坐）；farm 帳號因行為單一被
-軟挑戰（不是封鎖）；資料太少的新帳號信心只有 4，所以只挑戰、不硬判。
-換自己的資料：`node examples/signal-pipeline/index.js my.csv`
-（或 `my.json`）。CSV 必填欄位 `type,accountId,timestamp`，其餘只准用
-附帶 `events.csv` 表頭的欄位；識別碼必須先雜湊，**不准匯出原始 IP／
-裝置 id／email**，欄位不對會直接報錯（見下方錯誤情境）。
+Three things to take away: the shared-network dorm accounts are allowed (no
+guilt by association); the farm accounts get a soft challenge for one-note
+behavior (not a ban); and the data-poor new account has confidence of only 4,
+so it gets challenged rather than judged harshly.
+To use your own data: `node examples/signal-pipeline/index.js my.csv`
+(or `my.json`). Required CSV columns are `type,accountId,timestamp`; the only
+other allowed columns are those in the bundled `events.csv` header.
+Identifiers must be hashed first — **never export raw IPs / device ids /
+emails** — and wrong columns error out immediately (see the error cases below).
 
-## 錯誤情境（故意試，確認它不會亂封人）
+## Error cases (try them on purpose; confirm it never bans anyone by accident)
 
-| 情境 | 實際行為（2026-12-27 實跑） | 白話意思 |
+| Scenario | Actual behavior (real run, 2026-12-27) | In plain language |
 |---|---|---|
-| 網站註冊送壞輸入 | HTTP 400 → `fix-request`，不建帳號，建議 review | 壞資料送人工看，不自動阻擋、也不放行 |
-| `web-signup --serve` 沒設 `VERANTH_HASH_SALT` | 直接拒絕啟動（exit 1）並說明要設 32 字元以上隨機 salt | 沒秘密鑰匙就不開伺服器，避免雜湊被反推 |
-| 訊號管線 CSV 欄位寫錯 | 報 `unknown column`＋缺必填欄位（exit 1），不產生建議 | 欄位不對就停，不猜、不硬算 |
-| 訊號管線檔案路徑打錯 | 報 `ENOENT`（exit 1） | 先確認路徑；這不是引擎壞掉 |
-| 切 `VERANTH_MODE=enforce` | 只影響範例的 mock 動作紀錄，仍是假資料 | 範例永遠不會真的封任何人；真接入也先 shadow |
-| Agent 憑證過期／撤銷／越界／竄改 | 保護失效，處置升為 challenge／review（見範例 3） | 宣稱不算數；任一驗證不過就不給授權保護 |
+| Website signup sends bad input | HTTP 400 -> `fix-request`, no account created, recommendation: review | Bad data goes to a human; not auto-blocked, not waved through |
+| `web-signup --serve` without `VERANTH_HASH_SALT` set | Refuses to start (exit 1) and explains a random salt of 32+ characters is required | No secret key, no server — so hashes can't be reversed |
+| Signal-pipeline CSV has a wrong column | Reports `unknown column` plus the missing required columns (exit 1); produces no recommendations | Wrong columns stop the run; no guessing, no forced scoring |
+| Signal-pipeline file path is wrong | Reports `ENOENT` (exit 1) | Check the path first; the engine isn't broken |
+| Switching to `VERANTH_MODE=enforce` | Only affects the examples' mock action records; still fake data | The examples never actually ban anyone; real integrations also start in shadow |
+| Agent credential expired / revoked / out of scope / tampered | Protection lapses; action escalates to challenge/review (see example 3) | Claims don't count; any failed check means no authorization protection |
 
-## 訊號數字是怎麼來的？（不是魔法數字）
+## Where do the signal numbers come from? (Not magic numbers)
 
-範例 1–3 的訊號（`cadenceRegularity: 0.9` 之類）是**手寫的合成假設**，
-模擬「平台已從事件算好訊號」的狀態。範例 4 是訊號管線原型，能把事件
-匯出聚合成部分訊號，但跨帳號訊號（長窗協同、受益者集中等）多半仍要
-平台自己算，且管線未經真實資料驗證——合成範例跑得順，不代表真實
-社群也準。真實比例 1% 時精確率換算約 34.7%、每 1000 名正常新成員約
-19 人被軟挑戰；農場壓低協同訊號或拆小群仍可能漏放（知規則底線）。
-所以接入順序永遠是：先 shadow 比對管理員決定，再談 enforce。
-欄位定義與推估方向見 [../docs/DEVELOPER.md](../docs/DEVELOPER.md) 與
-[../schemas/account-signals.schema.json](../schemas/account-signals.schema.json)。
+The signals in examples 1–3 (`cadenceRegularity: 0.9` and the like) are
+**hand-written synthetic assumptions**, simulating a state where "the platform
+has already computed signals from events." Example 4 is a signal-pipeline
+prototype that can aggregate an event export into some signals, but
+cross-account signals (long-window coordination, beneficiary concentration,
+etc.) mostly still have to be computed by the platform itself, and the
+pipeline has not been validated on real data — synthetic examples running
+smoothly doesn't mean a real community would be scored accurately. At a
+realistic 1% rate, converted precision is about 34.7%, and roughly 19 of every
+1,000 normal new members get a soft challenge; a farm that suppresses
+coordination signals or splits into small clusters may still slip through
+(the known-rules floor). So the integration order is always: shadow first and
+compare against moderator decisions, then talk about enforce.
+For field definitions and estimation guidance, see
+[../docs/DEVELOPER.md](../docs/DEVELOPER.md) and
+[../schemas/account-signals.schema.json](../schemas/account-signals.schema.json).

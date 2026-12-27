@@ -1,58 +1,58 @@
-# VERANTH 文件總覽
+# VERANTH Documentation Index
 
-> [README (English)](../README.md) · [README.zh-TW.md（繁體中文）](../README.zh-TW.md)
-> 狀態：開源（Apache-2.0，見 ../LICENSE）。繁中為準；英文目前只有 README 與快速開始。
-> 署名：本專案由 Muse 撰寫（Built with Muse）。
+> [README (English)](../README.md) · [README.zh-TW.md (Traditional Chinese)](../README.zh-TW.md) · [This page in Traditional Chinese](INDEX.zh-TW.md)
+> Status: open source (Apache-2.0, see ../LICENSE). English is the primary version; Traditional Chinese versions are kept alongside as `.zh-TW.md`.
+> Attribution: VERANTH was written by Muse (Built with Muse).
 
-## 30 秒入口（不知道從哪開始就看這裡）
+## Start here (30 seconds)
 
-- **只想看懂它在幹嘛**：[../README.zh-TW.md](../README.zh-TW.md) 開頭 30 秒範例
-- **想自己跑跑看**：[QUICKSTART.md](QUICKSTART.md) 路線 A（不用裝）或 B（跑範例，看到「✅ 跑完了」就是成功）
-- **想裝 Discord bot 測試**：[../bot/SETUP.md](../bot/SETUP.md)（白話步驟；只建議、不踢人）
-- **擔心誤封／隱私／申訴**：[PRIVACY_SECURITY.md](PRIVACY_SECURITY.md) 開頭白話版
+- **Just want to understand what it does**: the 30-second example at the top of [../README.md](../README.md)
+- **Want to try it yourself**: Route A (no install) or Route B (run the examples; seeing the "✅ done" line means success) in [QUICKSTART.md](QUICKSTART.md)
+- **Want to install the Discord bot for testing**: [../bot/SETUP.md](../bot/SETUP.md) (plain-language steps; recommends only, never kicks)
+- **Worried about false bans, privacy, or appeals**: the plain-language opening of [PRIVACY_SECURITY.md](PRIVACY_SECURITY.md)
 
-## 依身分走
+## By role
 
-### 社群管理員／試用者
-1. [../simulation/README.md](../simulation/README.md) — 先玩模擬器（離線、練習資料）
-2. [../bot/SETUP.md](../bot/SETUP.md) — 自架 Discord bot 白話步驟
-3. [CHALLENGE_MENU.md](CHALLENGE_MENU.md) — 「挑戰」到底做什麼：軟性處置選單
-4. [../simulation/README.md](../simulation/README.md) — 自己伺服器模擬說明
-5. [../bot/README.md](../bot/README.md) — Discord bot（自架、只建議不執行）
-6. [CLOUD_DEPLOY.md](CLOUD_DEPLOY.md) — 把 bot 放到雲端 24 小時跑（正式用推薦；本機終端機只適合測試）
+### Community admins / trial users
+1. [../simulation/README.md](../simulation/README.md) — play with the simulator first (offline, practice data)
+2. [../bot/SETUP.md](../bot/SETUP.md) — plain-language steps for self-hosting the Discord bot
+3. [CHALLENGE_MENU.md](CHALLENGE_MENU.md) — what a "challenge" actually does: the soft-action menu
+4. [../simulation/README.md](../simulation/README.md) — simulating your own server
+5. [../bot/README.md](../bot/README.md) — the Discord bot (self-hosted, recommends only, enforces nothing)
+6. [CLOUD_DEPLOY.md](CLOUD_DEPLOY.md) — run the bot in the cloud 24/7 (recommended for real use; a local terminal is for testing only)
 
-### 開發者
-1. [QUICKSTART.md](QUICKSTART.md) / [../QUICKSTART.en.md](../QUICKSTART.en.md) — 10 分鐘跑起來（含 Windows 指令與預期輸出）
-2. [../examples/README.md](../examples/README.md) — 四個範例的預期輸出與訊號來源
-3. [DEVELOPER.md](DEVELOPER.md) — 接入指南：訊號、批次、事件、Agent 憑證
-4. [API.md](API.md) — API 參考
-5. [PRIVACY_SECURITY.md](PRIVACY_SECURITY.md) — 隱私與安全底線
-6. [../ARCHITECTURE.md](../ARCHITECTURE.md) — 架構規劃
+### Developers
+1. [QUICKSTART.md](QUICKSTART.md) / [../QUICKSTART.en.md](../QUICKSTART.en.md) — up and running in 10 minutes (with Windows commands and expected output)
+2. [../examples/README.md](../examples/README.md) — expected output and signal sources for the four examples
+3. [DEVELOPER.md](DEVELOPER.md) — integration guide: signals, batches, events, agent credentials
+4. [API.md](API.md) — API reference
+5. [PRIVACY_SECURITY.md](PRIVACY_SECURITY.md) — privacy and security floor
+6. [../ARCHITECTURE.md](../ARCHITECTURE.md) — architecture plan
 
-### 評估可信度／做決策
-- [../BENCHMARK.md](../BENCHMARK.md) — 合成基準、比例換算（先看）、分片、消融
+### Evaluating credibility / making a decision
+- [../BENCHMARK.md](../BENCHMARK.md) — synthetic benchmark, base-rate conversion (read first), slices, ablation
 
-### 維護與社群
-- [MAINTENANCE.md](MAINTENANCE.md) — 版本政策、維護節奏、停更政策、文件核心集
-- [../SECURITY.md](../SECURITY.md) — 安全通報政策
-- [../CONTRIBUTING.md](../CONTRIBUTING.md) — 貢獻指南
-- [../CODE_OF_CONDUCT.md](../CODE_OF_CONDUCT.md) — 行為準則
-- [../LICENSE](../LICENSE) / [../NOTICE](../NOTICE) — Apache-2.0 授權與署名（Muse）
-- [../CHANGELOG.md](../CHANGELOG.md) — 版本紀錄
+### Maintenance and community
+- [MAINTENANCE.md](MAINTENANCE.md) — version policy, maintenance cadence, end-of-maintenance policy, core documentation set
+- [../SECURITY.md](../SECURITY.md) — security reporting policy
+- [../CONTRIBUTING.md](../CONTRIBUTING.md) — contributing guide
+- [../CODE_OF_CONDUCT.md](../CODE_OF_CONDUCT.md) — code of conduct
+- [../LICENSE](../LICENSE) / [../NOTICE](../NOTICE) — Apache-2.0 license and attribution (Muse)
+- [../CHANGELOG.md](../CHANGELOG.md) — release history
 
-## 誠實限制速查（任何對外說法先對這四條）
+## Honest limits at a glance (check any public claim against these four)
 
-1. **合成 ≠ 真實**：合成指標不代表真實準確率，引用必附問題帳號比例。
-2. **1% 換算**：合成精確率 98.3%（52% 比例）→ 真實 1% 時約 34.7%；
-   每 1000 名正常新成員約 19 人被軟挑戰。詳見 `../BENCHMARK.md`「先講比例」。
-3. **知規則底線**：協同訊號壓到約 0.38 以下或拆成 ≤5 人小群仍可能放行；
-   公開後效果下降，宣傳不得超過這條。詳見 [../BENCHMARK.md](../BENCHMARK.md)。
-4. **Shadow only**：只建議、不執行、不自動封鎖；管理員永遠是最後決定者，
-   被標記者要有申訴路徑。挑戰是軟性處置，見 [CHALLENGE_MENU.md](CHALLENGE_MENU.md)。
+1. **Synthetic is not real**: synthetic metrics do not represent real-world accuracy; any citation must include the problem-account rate.
+2. **The 1% conversion**: synthetic precision of 98.3% (at a 52% rate) becomes about 34.7% at a realistic 1% rate;
+   about 19 of every 1000 normal newcomers get a soft challenge. See "Base rates first" in `../BENCHMARK.md`.
+3. **Known-rules floor**: diluting coordination signals to about 0.38 or below, or splitting into groups of ≤5, can still pass;
+   effectiveness drops after publication, and marketing must not claim more than this. See [../BENCHMARK.md](../BENCHMARK.md).
+4. **Shadow only**: recommends only, enforces nothing, never auto-blocks; the admin is always the final decision-maker,
+   and anyone flagged must have an appeal path. A challenge is a soft action; see [CHALLENGE_MENU.md](CHALLENGE_MENU.md).
 
-## 文件維護規則（防雙語與文件量爆炸）
+## Documentation maintenance rules (avoid bilingual and volume blow-up)
 
-- **核心集**（每次改版必同步）：README.md（英文）、README.zh-TW.md（繁中）、QUICKSTART（中英）、
-  BENCHMARK.md、docs/DEVELOPER.md、docs/API.md。其餘文件標日期，過時先標「可能過時」不硬撐。
-- 英文只維護 README.md 與 QUICKSTART.en.md；其他文件在英文版中連結並註明中文為準。
-- 新文件先問：能不能併進既有文件？能就不開新檔。詳見 [MAINTENANCE.md](MAINTENANCE.md)。
+- **Core set** (sync on every release): README.md (English), README.zh-TW.md (Traditional Chinese), QUICKSTART (both languages),
+  BENCHMARK.md, docs/DEVELOPER.md, docs/API.md. Other documents carry a date; when outdated, mark them "may be outdated" instead of pretending otherwise.
+- Documentation is bilingual: English is the primary version and Traditional Chinese versions are kept alongside as `.zh-TW.md`; keep both in sync when editing.
+- Before adding a new document, ask: can this merge into an existing one? If yes, do not create a new file. See [MAINTENANCE.md](MAINTENANCE.md).

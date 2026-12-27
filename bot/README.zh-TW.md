@@ -1,0 +1,40 @@
+# VERANTH Discord bot（自架、只建議）
+
+真 bot 程式，零依賴（不用裝任何套件）：Node ≥22 內建 WebSocket
+（即時連線）直連 Discord Gateway（Discord 的即時事件通道），
+fetch（內建網路請求）貼建議卡。不用 discord.js、不用 npm install。
+第一次裝照 [SETUP.md](SETUP.zh-TW.md) 一步步做就好，這頁是給開發者看的摘要。
+
+- 有人加入 → 算公開加入訊號（帳號年齡、1/10/30 分鐘加入速率、同批同齡比例、
+  無頭像比例、名稱模板、pending＝還沒完成入群篩選、public_flags＝公開徽章等）→ VERANTH 批次評估
+  （看得到群集）→ 管理員頻道貼白話建議卡（含這波加入上下文與誠實限制）
+- 極端 raid（多個新帳號、無頭像、同模板同時湧入）建議可到 review／block；
+  一群老朋友同時加入最多 challenge。量不到的訊號（受益者、IP、檢舉等）
+  直接省略不假造，把握因此有上限——見 [SETUP.md](SETUP.zh-TW.md)「它怎麼判斷」
+- **Shadow only（只建議模式）**：程式裡沒有踢人／封鎖／改身分組的 API（呼叫介面），永遠只建議；卡片含分數方向、管理員下一步與申訴提醒
+- 權限最小：View Channels + Send Messages + Embed Links（建議卡是 embed，私人頻道少了會 403）+ SERVER MEMBERS INTENT；
+  不開 MESSAGE CONTENT INTENT，不讀訊息內容
+- 健壯性：斷線退避＋jitter（隨機抖動，避免大家同時重連）重連、session resume（接續舊連線）、心跳 ACK（確認連線還活著的回應）殭屍偵測、
+  貼卡 429/5xx 自動重試、重複加入去重、記憶體上限、設定驗證白話錯誤
+- token 只從 `bot/.env` 或環境變數讀，`.env` 已 gitignore，絕不上傳
+
+開始：照 [SETUP.md](SETUP.zh-TW.md) 一步步做；啟動／重啟看專案根目錄 `launch.html`
+（離線單檔，一鍵複製指令）或 `bot/start.bat`／`bot/start.sh` 範本，
+也可以 `npm run bot`。本機終端機跑法只適合測試；
+**正式用推薦放到雲端 24 小時跑**（不用開終端機），教學見
+[../docs/CLOUD_DEPLOY.md](../docs/CLOUD_DEPLOY.zh-TW.md)，範例設定檔
+`Dockerfile`／`Procfile`／`render.yaml`／`fly.toml` 在專案根目錄，
+鑰匙放平台環境變數、不進程式碼。
+假測試（免鑰匙免網路，跑完看到「✅ 假測試跑完」就是成功）：`node bot/mock-test.js`
+
+## 誠實限制（裝之前先懂）
+
+- 合成校準不代表真實準確率：合成精確率 98.3% 是問題帳號佔 52% 時的
+  數字；真實比例 1% 時換算約 34.7%，被標記者多數是正常人，所以建議卡
+  以軟性挑戰為主、永遠不自動封鎖（shadow only）。
+- 量不到的訊號（IP、訊息內容、檢舉、受益者）直接省略，卡片上的
+  「判斷把握」有上限（約 62）；前幾個 raid 帳號證據未累積時可能先被
+  建議放行，要看卡片的「這波加入」上下文。
+- 農場讀懂規則、壓低協同訊號或拆成小群慢慢進來，仍可能漏放
+  （知規則底線）；bot 是幫管理員省審核時間，不是保證抓光假帳號。
+- 版本注意：bot 要 Node 22+，SDK 範例只要 Node 20+，別裝錯版。

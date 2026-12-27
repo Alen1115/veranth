@@ -1,0 +1,168 @@
+# VERANTH 開發者接入（內部原型）
+
+> [文件總覽](INDEX.zh-TW.md) · [README（繁中）](../README.zh-TW.md) · [快速開始](QUICKSTART.zh-TW.md)
+
+> 內部測試原型：未發布到 npm、沒有託管 API、合成資料校準。
+> 目標是證明「外部開發者 10 分鐘能在本機接上並得到可解釋分數」，
+> 不是宣稱可直接上線。先用 **shadow mode（只建議模式：只記錄建議、不執行處置）**，不要一開始就封人。
+>
+> **誠實限制**：合成指標不代表真實準確率（98.3% 是問題帳號佔 52% 時的
+> 合成數字；真實比例 1% 時換算約 34.7%，每 1000 名正常新成員約 19 人被
+> 軟挑戰）。農場壓低協同訊號（約 0.38 以下）或拆成 5 人以下小群仍可能
+> 漏放（知規則底線）。接入順序：shadow 記錄 → `recordFeedback` 比對
+> 管理員決定 → 看誤標分片（哪些正常人被誤標）→ 才談 enforce（真的執行處置）。
+
+## 0. 前置條件
+
+- Node.js 20 以上（只用內建模組，零外部依賴，不需 `npm install`）
+  - Windows：到 nodejs.org 下載 LTS 安裝程式，一路下一步；裝完開 PowerShell 輸入 `node --version` 確認。
+  - 解壓 zip 後在資料夾空白處按右鍵「在終端機中開啟」（或 PowerShell `cd` 到該資料夾）再跑下面指令。
+- 本專案資料夾（解壓 `veranth-developer-prototype.zip` 後進入；zip 可能落後於本資料夾現況，數字以本資料夾為準）
+
+## 1. 跑測試與範例（2 分鐘）
+
+```bash
+npm test
+npm run examples
+```
+
+四個範例分別示範網站註冊、Discord 加入（mock＝假資料示範，無 token＝不用鑰匙）、
+Agent 授權憑證（簽發／驗證／撤銷／越界）、訊號管線（事件 CSV/JSON 轉訊號）。
+
+## 2. 最小接入（3 分鐘）
+
+把下面這段存成專案根目錄的 `.mjs` 檔再跑（`./src/index.js` 相對專案根目錄）：
+
+```js
+import { createVeranthClient, explain } from './src/index.js';
+
+const veranth = createVeranthClient({
+  policy: 'balanced',   // conservative | balanced | high-recall
+  mode: 'shadow',       // 先 shadow：只記錄建議，不執行處置
+  failMode: 'closed'    // 註冊／獎勵流程建議 closed：失敗送審核（永不自動阻擋）；open 僅限低風險流程
+});
+
+const assessment = veranth.assessAccountSafe({
+  id: 'user-123',
+  platform: 'web',
+  declaredType: 'human',
+  signals: {
+    accountAgeDays: 0,
+    activeDays: 1,
+    cadenceRegularity: 0.3,      // 0–1，越高越像機器節奏
+    contentSimilarity: 0.15,     // 0–1，與其他帳號內容相似度
+    sharedHashClusterSize: 1,    // 共用裝置/IP 雜湊群集大小（雜湊後）
+    networkClustering: 0.2,      // 0–1，關係網絡聚集
+    verificationLevel: 'email',  // none|email|phone|oauth|community
+    behaviorEntropy: 0.75,       // 0–1，行為多樣性
+    syncScore: 0.1,              // 0–1，同步活動
+    reportsUpheld: 0,
+    dataCompleteness: 0.55,      // 缺資料只降信心，不證明有罪
+    dataFreshness: 0.95
+  }
+});
+
+console.log(assessment.recommendedAction); // allow 放行 | challenge 先多驗證 | review 管理員親自看 | block 阻擋建議
+console.log(assessment.effectiveAction);   // shadow mode 永遠 allow
+console.log(explain(assessment).join('\n'));
+```
+
+## 3. 批次與群集（raid／抽獎農場）
+
+單帳號看不出協同；一批一起評才看得到群集與批次審核佇列：
+
+```js
+const batch = veranth.assessBatch(accounts); // accounts: AccountInput[]
+console.log(batch.summary);      // allow/challenge/review/block 計數
+console.log(batch.clusters);     // 群集、證據、clusterRisk
+console.log(batch.reviewQueue);  // 管理員看「單位」，不逐帳號看
+```
+
+群集證據來自共用群組 id（先雜湊，不要傳原始 IP／裝置 id）：
+
+```js
+import { hashIdentifier } from './src/index.js';
+// salt（保護雜湊的秘密字串）是每個租戶的秘密，放 secret manager（保管秘密的工具），不要寫死在程式碼
+const hashGroup = hashIdentifier(rawIp, { salt: process.env.VERANTH_HASH_SALT });
+```
+
+## 4. 事件轉訊號（原型）
+
+平台已有事件流時，可先用原型聚合器把單帳號事件轉成訊號；
+跨帳號訊號（共用雜湊群集大小、網絡聚集、長窗協同）仍由平台計算。
+
+```js
+import { aggregateEvents } from './src/index.js';
+
+const { signals, groups } = aggregateEvents([
+  { type: 'account.created', accountId: 'user-123',
+    timestamp: '2026-12-01T00:00:00Z',
+    metadata: { verificationLevel: 'email', hashedNetworkId: hashGroup } },
+  { type: 'content.posted', accountId: 'user-123',
+    timestamp: '2026-12-20T00:00:00Z',
+    metadata: { templateId: 'promo-a', targetId: 'reward:x' } }
+]);
+const assessment = veranth.assessAccountSafe({ id: 'user-123', signals, groups });
+```
+
+事件類型：`account.created`、`community.joined`、`content.posted`、
+`invite.sent`、`reward.claimed`、`report.filed`、`appeal.submitted`、`agent.action`。
+
+只有事件匯出、還沒有訊號時，用訊號管線原型（未經真實資料驗證）：
+`parseEventsCsv`／`parseEventsJson` 解析匯出 → `eventsToAccounts`
+逐帳號聚合（量不到的訊號省略並列在 `report[].missingSignals`，
+只降信心、不證明清白）→ `assessBatchSafe` 批次評分。直接跑
+`npm run example:signals`，或換自己的檔案：
+`node examples/signal-pipeline/index.js my.csv`。CSV 必填
+`type,accountId,timestamp`，識別碼先雜湊、不准匯出原始 IP／email；
+欄位不對會報錯停下，不會硬算。預期輸出與錯誤情境見
+`../examples/README.zh-TW.md` 範例 4。
+
+## 5. Agent 授權
+
+合法 AI agent 不該被當農場；宣稱不算數，要驗簽章、範圍、到期、撤銷：
+
+```js
+import { createAgentIssuer, agentFromVerification } from './src/index.js';
+
+const issuer = createAgentIssuer(); // 原型：金鑰在記憶體，無註冊/輪替/HSM（專用金鑰保管硬體）
+const credential = issuer.issue({
+  principalId: 'principal-alice', agentId: 'agent-1',
+  scopes: ['reply', 'schedule'],
+  expiresAt: new Date(Date.now() + 180 * 86400000).toISOString()
+});
+const verification = issuer.verify(credential, { scope: 'reply', revocations: [] });
+// verification.status: verified | declared | expired | revoked | out-of-scope | invalid | none
+// 只有 verified 且在範圍內才受保護；越界時把 scopeViolationScore 拉高一起評估
+```
+
+完整範例：`node examples/agent-authorization/index.js`。
+
+## 6. 從 shadow 到 enforce
+
+1. **Shadow（預設）**：記錄 `recommendedAction` 與理由，和管理員實際決定比對。
+2. 看誤判分片：共用網路真人、AI 輔助真人、新用戶是否被大量挑戰。
+3. 調政策預設：`conservative` 少誤傷、`high-recall` 攻擊期間多審核。
+4. 確認申訴與人工改判流程存在後，才切 `mode: 'enforce'`，
+   且先只執行 challenge/review，block 留給多證據高信心案例。
+
+## 7. 常見錯誤
+
+- 傳原始 IP／email／裝置 id → 先 `hashIdentifier`，只傳群組 id。
+- 把 Risk Score 講成「幾 % 是假帳號」→ 它是排序分數，不是機率。
+- 一開始就 enforce + block → 先 shadow，保留申訴管道。
+- 只評單帳號抓農場 → 用 `assessBatch` 看群集與批次佇列。
+- 讓 agent 自行宣稱授權 → 驗簽章與範圍，宣稱不給保護。
+- 把用戶端送來的 JSON 直接餵進評估 → signals 與 agent 狀態只能由你的後端計算／驗證後填。
+- 用 `innerHTML` 顯示 `explain()`／理由文字 → 一律 `textContent`，避免 XSS（把用戶輸入當程式碼執行）。
+- 註冊／領獎流程用 `failMode: 'open'` → 壞資料會被放行；改 `'closed'` 送審核。
+- `hashIdentifier` 報 salt 太弱 → salt 要 16 字元以上且字元多樣
+  （建議 32+ 隨機字元放 secret manager）；全是同一個字元會被拒。
+- `assessBatch` 報超過 1000 → 拆批，或用 `assessBatchSafe` 分塊
+  （但跨塊群集看不到，raid 批次盡量同一批）。
+- 批次裡有重複 id／壞資料整批失敗 → `assessBatch` 是全有全無；
+  想要壞的單獨 fallback（備援處置：壞資料送審核、不亂封）、用 `assessBatchSafe` 並看 `errors[]`。
+- 看到建議 block 但實際 allow 以為壞掉 → 那是 shadow mode；
+  先用 `recordFeedback` 比對管理員決定，不要急著切 enforce。
+
+更多：`API.zh-TW.md`、`PRIVACY_SECURITY.zh-TW.md`、`../schemas/`。

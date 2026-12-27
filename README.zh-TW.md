@@ -9,15 +9,15 @@ VERANTH 把一批新帳號先分群、給出處置建議和理由，管理員只
 最後決定永遠是人。它也能分辨經授權的 AI 代理，不把合法自動化當農場打。
 
 > 狀態：**開源（Apache-2.0）、零成本自架**（v0.4.0）。
-> 練習資料為合成資料、完全離線可用、不託管、不收款、不簽約。授權見 [LICENSE](LICENSE) 與 [NOTICE](NOTICE)。英文版：[README.md](README.md)
+> 練習資料為合成資料、完全離線可用、不託管、不收款、不簽約。授權見 [LICENSE](LICENSE) 與 [NOTICE](NOTICE)。英文版：[README.md](README.zh-TW.md)
 > 署名：本專案由 **Muse** 撰寫（Built with Muse）。
 
-![VERANTH 產品展示示意圖：14 個帳號同批加入，管理員只看 1 個群集單位，2 名共用網路真人放行](assets/showcase.svg)
+![VERANTH 產品展示示意圖：14 個帳號同批加入，管理員只看 1 個群集單位，2 名共用網路真人放行](assets/showcase.zh-TW.svg)
 
 *上圖是照下方範例實跑數字畫的**示意圖，不是截圖**，資料是練習資料；
 合成指標不代表真實準確率（問題帳號佔 1% 時換算約 34.7%，見下方比例警告）。
-品牌資產與 logo 守則見 [assets/README.md](assets/README.md)，
-常見問題先看 [docs/FAQ.md](docs/FAQ.md)。*
+品牌資產與 logo 守則見 [assets/README.md](assets/README.zh-TW.md)，
+常見問題先看 [docs/FAQ.md](docs/FAQ.zh-TW.md)。*
 
 ## 30 秒看懂：一個範例
 
@@ -32,7 +32,7 @@ VERANTH 把一批新帳號先分群、給出處置建議和理由，管理員只
 
 也就是：**14 個帳號 → 管理員看 1 個單位**，而且每條建議都附白話理由，
 被誤判的人有申訴路徑。自己跑一次：`npm run example:discord`，最後看到「✅ 跑完了」就是成功
-（預期輸出見 [examples/README.md](examples/README.md)）。
+（預期輸出見 [examples/README.md](examples/README.zh-TW.md)）。
 
 ## ⚠️ 先講比例，再看任何準確率數字
 
@@ -40,29 +40,29 @@ VERANTH 把一批新帳號先分群、給出處置建議和理由，管理員只
 誤標率 1.9% 示意換算：問題帳號佔 **1%** 時，被標記者真的有問題的只剩約
 **34.7%**；每 1000 名正常新成員約 **19 人會被挑戰**（軟性處置：延遲權限／
 額外驗證／限速／觀察，不是封鎖、不是 CAPTCHA，見
-[docs/CHALLENGE_MENU.md](docs/CHALLENGE_MENU.md)）。
+[docs/CHALLENGE_MENU.md](docs/CHALLENGE_MENU.zh-TW.md)）。
 佔 0.1% 時精確率約 5.0%。**合成指標不代表真實世界準確率**，
-完整換算見 [BENCHMARK.md](BENCHMARK.md)「先講比例」。這也是為什麼預設是
+完整換算見 [BENCHMARK.md](BENCHMARK.zh-TW.md)「先講比例」。這也是為什麼預設是
 shadow mode（只建議模式：只給建議、不執行）。還有知規則底線：農場若讀懂規則、把協同訊號
 壓到約 0.38 以下或拆成 5 人以下小群，仍可能被放行——公開後效果會下降，
-不能宣傳成「抓得到所有假帳號」（見 [BENCHMARK.md](BENCHMARK.md) 與 [docs/FAQ.md](docs/FAQ.md)）。
+不能宣傳成「抓得到所有假帳號」（見 [BENCHMARK.md](BENCHMARK.zh-TW.md) 與 [docs/FAQ.md](docs/FAQ.zh-TW.md)）。
 
 ## 你是誰？從這裡進去
 
 | 你是 | 先看 |
 |---|---|
-| 社群管理員／想試用的人 | [simulation/README.md](simulation/README.md)（先玩模擬）→ [bot/SETUP.md](bot/SETUP.md)（裝 bot）；bot 正式用放雲端 24 小時跑：[docs/CLOUD_DEPLOY.md](docs/CLOUD_DEPLOY.md) |
-| 開發者，想接 SDK | [docs/QUICKSTART.md](docs/QUICKSTART.md) → [docs/DEVELOPER.md](docs/DEVELOPER.md) → [docs/API.md](docs/API.md) |
+| 社群管理員／想試用的人 | [simulation/README.md](simulation/README.zh-TW.md)（先玩模擬）→ [bot/SETUP.md](bot/SETUP.zh-TW.md)（裝 bot）；bot 正式用放雲端 24 小時跑：[docs/CLOUD_DEPLOY.md](docs/CLOUD_DEPLOY.zh-TW.md) |
+| 開發者，想接 SDK | [docs/QUICKSTART.md](docs/QUICKSTART.zh-TW.md) → [docs/DEVELOPER.md](docs/DEVELOPER.zh-TW.md) → [docs/API.md](docs/API.zh-TW.md) |
 | 想先玩玩看（不用裝） | 雙擊 `simulation/index.html`（10 分鐘模擬）→ 再開 `index.html`（主儀表板） |
-| 評估可信度／隱私 | [docs/FAQ.md](docs/FAQ.md)（白話問答）→ [BENCHMARK.md](BENCHMARK.md)、[docs/PRIVACY_SECURITY.md](docs/PRIVACY_SECURITY.md)、[SECURITY.md](SECURITY.md) |
-| 想貢獻／看維護節奏 | [CONTRIBUTING.md](CONTRIBUTING.md)、[docs/MAINTENANCE.md](docs/MAINTENANCE.md) |
-| 全部文件地圖 | [docs/INDEX.md](docs/INDEX.md) |
+| 評估可信度／隱私 | [docs/FAQ.md](docs/FAQ.zh-TW.md)（白話問答）→ [BENCHMARK.md](BENCHMARK.zh-TW.md)、[docs/PRIVACY_SECURITY.md](docs/PRIVACY_SECURITY.zh-TW.md)、[SECURITY.md](SECURITY.zh-TW.md) |
+| 想貢獻／看維護節奏 | [CONTRIBUTING.md](CONTRIBUTING.zh-TW.md)、[docs/MAINTENANCE.md](docs/MAINTENANCE.zh-TW.md) |
+| 全部文件地圖 | [docs/INDEX.md](docs/INDEX.zh-TW.md) |
 
 ## 怎麼打開（不用安裝、不用網路）
 
 1. 用瀏覽器直接打開 `home.html`（首頁）或 `index.html`（儀表板）（Chrome／Edge／Safari／Firefox 皆可，斷網也能用）。
 2. 第一次來先玩 `simulation/index.html`（自己伺服器模擬，約 10 分鐘，
-   說明見 [simulation/README.md](simulation/README.md)；它是簡化演示，
+   說明見 [simulation/README.md](simulation/README.zh-TW.md)；它是簡化演示，
    公式與主引擎不同，結果不能推論主引擎）。
 3. 手機也能開，版面自動調整；關係圖在手機上建議搭配帳號列表看。
 
@@ -77,7 +77,7 @@ npm run examples    # 網站註冊 / Discord 加入（mock）/ Agent 授權 / �
 ```
 
 macOS／Linux 同樣三條指令。預期輸出與常見卡點見
-[examples/README.md](examples/README.md) 與 [docs/QUICKSTART.md](docs/QUICKSTART.md)。
+[examples/README.md](examples/README.zh-TW.md) 與 [docs/QUICKSTART.md](docs/QUICKSTART.zh-TW.md)。
 
 ## 定位：先打一個楔子
 
@@ -102,7 +102,7 @@ F1 99.1%、FPR 1.9%、Hard FP 0.0%、負例零阻擋（TP 172 / FP 3 / TN 155 / 
 慢速與真人代操農場標記率皆 100%（多為挑戰）。人工逐帳號審核負擔 22.2%，
 批次審核 46 單位（12.8%，含被盜帳號逐帳號復原審核）。Held-out（換種子＋參數擾動，1080 帳號）：
 Precision 97.1%、Recall 98.6%。本輪弱點修復後誤標只剩 3 人軟挑戰（宿舍真人、稀疏新用戶摩擦大幅下降），Hard FP 仍 0.0%；代價是人工審核負擔上升（被盜帳號改逐帳號復原審核）。可用 `npm run benchmark` 重跑驗證。
-方法、分片、校準、消融與錯誤分析見 [BENCHMARK.md](BENCHMARK.md)。
+方法、分片、校準、消融與錯誤分析見 [BENCHMARK.md](BENCHMARK.zh-TW.md)。
 Risk Score 不是機率，只能排序，不能講成「幾 % 是假帳號」。
 
 ## 這版能測什麼
@@ -116,7 +116,7 @@ Risk Score 不是機率，只能排序，不能講成「幾 % 是假帳號」。
 - **Discord bot（自架）**：`bot/` 是自架、只建議不執行的 bot（不會踢人／封鎖），
   說明見 `bot/README.md`；尚未在真實大型社群長期驗證，先 shadow 觀察再談處置。
   本機終端機跑法只適合測試；正式用推薦放到雲端 24 小時跑（不用開終端機），
-  教學見 [docs/CLOUD_DEPLOY.md](docs/CLOUD_DEPLOY.md)，範例設定檔
+  教學見 [docs/CLOUD_DEPLOY.md](docs/CLOUD_DEPLOY.zh-TW.md)，範例設定檔
   `Dockerfile`／`Procfile`／`render.yaml`／`fly.toml` 在專案根目錄。
 
 建議測試順序：切「最難的一批（對抗測試）」看評估區 → 點慢速／真人代操農場看證據 →
@@ -129,22 +129,22 @@ Risk Score 不是機率，只能排序，不能講成「幾 % 是假帳號」。
 ## 怎麼開始用
 
 - 先玩 [simulation/index.html](simulation/index.html) 模擬器（10 分鐘、離線、練習資料）。
-- 社群管理員：照 [bot/SETUP.md](bot/SETUP.md) 自架 bot，先 shadow 只建議觀察；
-  正式用放雲端，見 [docs/CLOUD_DEPLOY.md](docs/CLOUD_DEPLOY.md)。
-- 開發者：[docs/QUICKSTART.md](docs/QUICKSTART.md) → [docs/DEVELOPER.md](docs/DEVELOPER.md) → [docs/API.md](docs/API.md)。
+- 社群管理員：照 [bot/SETUP.md](bot/SETUP.zh-TW.md) 自架 bot，先 shadow 只建議觀察；
+  正式用放雲端，見 [docs/CLOUD_DEPLOY.md](docs/CLOUD_DEPLOY.zh-TW.md)。
+- 開發者：[docs/QUICKSTART.md](docs/QUICKSTART.zh-TW.md) → [docs/DEVELOPER.md](docs/DEVELOPER.zh-TW.md) → [docs/API.md](docs/API.zh-TW.md)。
 
 ## 授權與維護
 
 **Apache-2.0 開源**，見 [LICENSE](LICENSE) 與 [NOTICE](NOTICE)：可以自由使用、
 修改、商用，保留授權與署名即可；VERANTH 名稱與 logo 不授予冒充官方的權利。
 維護節奏、版本政策與停更政策（個人維護、盡力而為、歡迎 fork）見
-[docs/MAINTENANCE.md](docs/MAINTENANCE.md)；安全通報見 [SECURITY.md](SECURITY.md)。
+[docs/MAINTENANCE.md](docs/MAINTENANCE.zh-TW.md)；安全通報見 [SECURITY.md](SECURITY.zh-TW.md)。
 本專案不託管、不收款、不簽約；簽約、付費、合作邀約一律不理，純開源。
 
 ## 常見問題（先看這裡，省得猜）
 
 完整白話問答（誤封、隱私、資料放哪、收費、AI 代理、申訴、雲端、開源狀態，
-中英摘要）：[docs/FAQ.md](docs/FAQ.md)。先講最常被問的六題：
+中英摘要）：[docs/FAQ.md](docs/FAQ.zh-TW.md)。先講最常被問的六題：
 
 - **它會自動封人嗎？** 不會。預設 shadow mode 只給建議卡與理由，
   程式裡沒有踢人／封鎖功能，最後決定永遠是管理員。
@@ -153,7 +153,7 @@ Risk Score 不是機率，只能排序，不能講成「幾 % 是假帳號」。
 - **要花錢／要裝東西嗎？** 看畫面雙擊 HTML 就好、零成本；
   跑範例要 Node.js 20+（bot 要 22+），零外部依賴、不用 `npm install`。
 - **bot 要一直開著電腦嗎？** 本機終端機只適合測試；正式用放雲端
-  24 小時跑，見 [docs/CLOUD_DEPLOY.md](docs/CLOUD_DEPLOY.md)。
+  24 小時跑，見 [docs/CLOUD_DEPLOY.md](docs/CLOUD_DEPLOY.zh-TW.md)。
 - **真人被誤判怎麼辦？** 挑戰是軟性處置（延遲權限／額外驗證等，
   不是封鎖），且要有申訴與管理員改判路徑；共用宿舍網路不連坐。
 - **現在能公開用／商用嗎？** 可以。Apache-2.0 開源，保留授權與署名即可，
@@ -180,9 +180,9 @@ Risk Score 不是機率，只能排序，不能講成「幾 % 是假帳號」。
 ## 文件與交付狀態
 
 - 品牌資產（logo A 黑底／白底／單色／透明、分享圖、展示示意圖、使用守則）：
-  [assets/README.md](assets/README.md)，瀏覽器開 `assets/logo-preview.html` 看品牌頁。
-- 版本紀錄：[CHANGELOG.md](CHANGELOG.md)（最新在上）。
-- 全部文件地圖：[docs/INDEX.md](docs/INDEX.md)。
+  [assets/README.md](assets/README.zh-TW.md)，瀏覽器開 `assets/logo-preview.html` 看品牌頁。
+- 版本紀錄：[CHANGELOG.md](CHANGELOG.zh-TW.md)（最新在上）。
+- 全部文件地圖：[docs/INDEX.md](docs/INDEX.zh-TW.md)。
 - 授權：[LICENSE](LICENSE)（Apache-2.0）與 [NOTICE](NOTICE)（署名 Muse）。
 
 ## 署名

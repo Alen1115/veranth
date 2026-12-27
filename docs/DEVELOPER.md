@@ -1,45 +1,45 @@
-# VERANTH 開發者接入（內部原型）
+# VERANTH Developer Integration (internal prototype)
 
-> [文件總覽](INDEX.md) · [README（繁中）](../README.zh-TW.md) · [快速開始](QUICKSTART.md)
+> [Documentation index](INDEX.md) · [README (English)](../README.md) · [Quickstart](QUICKSTART.md) · [Traditional Chinese](DEVELOPER.zh-TW.md)
 
-> 內部測試原型：未發布到 npm、沒有託管 API、合成資料校準。
-> 目標是證明「外部開發者 10 分鐘能在本機接上並得到可解釋分數」，
-> 不是宣稱可直接上線。先用 **shadow mode（只建議模式：只記錄建議、不執行處置）**，不要一開始就封人。
+> Internal-test prototype: not published to npm, no hosted API, calibrated on synthetic data.
+> The goal is to prove that "an external developer can integrate locally in 10 minutes and get explainable scores",
+> not to claim production readiness. Start with **shadow mode (recommendations only: record them, enforce nothing)**; do not start by banning people.
 >
-> **誠實限制**：合成指標不代表真實準確率（98.3% 是問題帳號佔 52% 時的
-> 合成數字；真實比例 1% 時換算約 34.7%，每 1000 名正常新成員約 19 人被
-> 軟挑戰）。農場壓低協同訊號（約 0.38 以下）或拆成 5 人以下小群仍可能
-> 漏放（知規則底線）。接入順序：shadow 記錄 → `recordFeedback` 比對
-> 管理員決定 → 看誤標分片（哪些正常人被誤標）→ 才談 enforce（真的執行處置）。
+> **Honest limits**: synthetic metrics are not real-world accuracy (98.3% is the
+> synthetic figure at a 52% problem-account rate; at a realistic 1% rate it converts to about 34.7%, and about 19 of every 1000
+> normal newcomers get a soft challenge). A farm that dilutes coordination signals (to about 0.38 or below) or splits into groups of 5 or fewer can still
+> slip through (known-rules floor). Integration order: shadow recording -> `recordFeedback` against
+> admin decisions -> inspect false-flag slices (which normal people get flagged) -> only then discuss enforce (actually applying actions).
 
-## 0. 前置條件
+## 0. Prerequisites
 
-- Node.js 20 以上（只用內建模組，零外部依賴，不需 `npm install`）
-  - Windows：到 nodejs.org 下載 LTS 安裝程式，一路下一步；裝完開 PowerShell 輸入 `node --version` 確認。
-  - 解壓 zip 後在資料夾空白處按右鍵「在終端機中開啟」（或 PowerShell `cd` 到該資料夾）再跑下面指令。
-- 本專案資料夾（解壓 `veranth-developer-prototype.zip` 後進入；zip 可能落後於本資料夾現況，數字以本資料夾為準）
+- Node.js 20 or later (built-in modules only, zero external dependencies, no `npm install` needed)
+  - Windows: download the LTS installer from nodejs.org and click through; then open PowerShell and run `node --version` to confirm.
+  - After unzipping, right-click empty space in the folder and choose "Open terminal here" (or `cd` to the folder in PowerShell), then run the commands below.
+- This project folder (enter it after unzipping `veranth-developer-prototype.zip`; the zip may lag behind this folder's current state — this folder's numbers govern)
 
-## 1. 跑測試與範例（2 分鐘）
+## 1. Run tests and examples (2 minutes)
 
 ```bash
 npm test
 npm run examples
 ```
 
-四個範例分別示範網站註冊、Discord 加入（mock＝假資料示範，無 token＝不用鑰匙）、
-Agent 授權憑證（簽發／驗證／撤銷／越界）、訊號管線（事件 CSV/JSON 轉訊號）。
+The four examples demonstrate website signup, Discord join (mock = fake-data demo, no token needed),
+agent authorization credentials (issue / verify / revoke / out-of-scope), and the signal pipeline (event CSV/JSON to signals).
 
-## 2. 最小接入（3 分鐘）
+## 2. Minimal integration (3 minutes)
 
-把下面這段存成專案根目錄的 `.mjs` 檔再跑（`./src/index.js` 相對專案根目錄）：
+Save this as an `.mjs` file in the project root and run it (`./src/index.js` is relative to the project root):
 
 ```js
 import { createVeranthClient, explain } from './src/index.js';
 
 const veranth = createVeranthClient({
   policy: 'balanced',   // conservative | balanced | high-recall
-  mode: 'shadow',       // 先 shadow：只記錄建議，不執行處置
-  failMode: 'closed'    // 註冊／獎勵流程建議 closed：失敗送審核（永不自動阻擋）；open 僅限低風險流程
+  mode: 'shadow',       // start in shadow: record recommendations, enforce nothing
+  failMode: 'closed'    // signup/reward flows should use closed: failure -> review (never auto-block); open only for low-risk flows
 });
 
 const assessment = veranth.assessAccountSafe({
@@ -49,47 +49,47 @@ const assessment = veranth.assessAccountSafe({
   signals: {
     accountAgeDays: 0,
     activeDays: 1,
-    cadenceRegularity: 0.3,      // 0–1，越高越像機器節奏
-    contentSimilarity: 0.15,     // 0–1，與其他帳號內容相似度
-    sharedHashClusterSize: 1,    // 共用裝置/IP 雜湊群集大小（雜湊後）
-    networkClustering: 0.2,      // 0–1，關係網絡聚集
+    cadenceRegularity: 0.3,      // 0-1, higher = more machine-like rhythm
+    contentSimilarity: 0.15,     // 0-1, content similarity to other accounts
+    sharedHashClusterSize: 1,    // shared device/IP hash cluster size (after hashing)
+    networkClustering: 0.2,      // 0-1, relationship-network clustering
     verificationLevel: 'email',  // none|email|phone|oauth|community
-    behaviorEntropy: 0.75,       // 0–1，行為多樣性
-    syncScore: 0.1,              // 0–1，同步活動
+    behaviorEntropy: 0.75,       // 0-1, behavior diversity
+    syncScore: 0.1,              // 0-1, synchronized activity
     reportsUpheld: 0,
-    dataCompleteness: 0.55,      // 缺資料只降信心，不證明有罪
+    dataCompleteness: 0.55,      // missing data only lowers confidence; it does not prove guilt
     dataFreshness: 0.95
   }
 });
 
-console.log(assessment.recommendedAction); // allow 放行 | challenge 先多驗證 | review 管理員親自看 | block 阻擋建議
-console.log(assessment.effectiveAction);   // shadow mode 永遠 allow
+console.log(assessment.recommendedAction); // allow | challenge (verify more first) | review (admin looks personally) | block (block recommended)
+console.log(assessment.effectiveAction);   // always allow in shadow mode
 console.log(explain(assessment).join('\n'));
 ```
 
-## 3. 批次與群集（raid／抽獎農場）
+## 3. Batches and clusters (raids / giveaway farms)
 
-單帳號看不出協同；一批一起評才看得到群集與批次審核佇列：
+Coordination is invisible one account at a time; scoring a batch together reveals clusters and the batch review queue:
 
 ```js
 const batch = veranth.assessBatch(accounts); // accounts: AccountInput[]
-console.log(batch.summary);      // allow/challenge/review/block 計數
-console.log(batch.clusters);     // 群集、證據、clusterRisk
-console.log(batch.reviewQueue);  // 管理員看「單位」，不逐帳號看
+console.log(batch.summary);      // allow/challenge/review/block counts
+console.log(batch.clusters);     // clusters, evidence, clusterRisk
+console.log(batch.reviewQueue);  // admins review "units", not account by account
 ```
 
-群集證據來自共用群組 id（先雜湊，不要傳原始 IP／裝置 id）：
+Cluster evidence comes from shared group ids (hash first; never send raw IP/device ids):
 
 ```js
 import { hashIdentifier } from './src/index.js';
-// salt（保護雜湊的秘密字串）是每個租戶的秘密，放 secret manager（保管秘密的工具），不要寫死在程式碼
+// The salt (the secret string protecting the hash) is a per-tenant secret; keep it in a secret manager, never hard-code it
 const hashGroup = hashIdentifier(rawIp, { salt: process.env.VERANTH_HASH_SALT });
 ```
 
-## 4. 事件轉訊號（原型）
+## 4. Events to signals (prototype)
 
-平台已有事件流時，可先用原型聚合器把單帳號事件轉成訊號；
-跨帳號訊號（共用雜湊群集大小、網絡聚集、長窗協同）仍由平台計算。
+If your platform already has an event stream, the prototype aggregator converts single-account events into signals;
+cross-account signals (shared hash cluster size, network clustering, long-window coordination) are still computed by the platform.
 
 ```js
 import { aggregateEvents } from './src/index.js';
@@ -105,27 +105,27 @@ const { signals, groups } = aggregateEvents([
 const assessment = veranth.assessAccountSafe({ id: 'user-123', signals, groups });
 ```
 
-事件類型：`account.created`、`community.joined`、`content.posted`、
-`invite.sent`、`reward.claimed`、`report.filed`、`appeal.submitted`、`agent.action`。
+Event types: `account.created`, `community.joined`, `content.posted`,
+`invite.sent`, `reward.claimed`, `report.filed`, `appeal.submitted`, `agent.action`.
 
-只有事件匯出、還沒有訊號時，用訊號管線原型（未經真實資料驗證）：
-`parseEventsCsv`／`parseEventsJson` 解析匯出 → `eventsToAccounts`
-逐帳號聚合（量不到的訊號省略並列在 `report[].missingSignals`，
-只降信心、不證明清白）→ `assessBatchSafe` 批次評分。直接跑
-`npm run example:signals`，或換自己的檔案：
-`node examples/signal-pipeline/index.js my.csv`。CSV 必填
-`type,accountId,timestamp`，識別碼先雜湊、不准匯出原始 IP／email；
-欄位不對會報錯停下，不會硬算。預期輸出與錯誤情境見
-`../examples/README.md` 範例 4。
+If you only have an event export and no signals yet, use the signal-pipeline prototype (unvalidated on real data):
+`parseEventsCsv` / `parseEventsJson` parse the export -> `eventsToAccounts`
+aggregates per account (unmeasurable signals are omitted and listed in `report[].missingSignals`;
+omission only lowers confidence, it does not prove innocence) -> `assessBatchSafe` scores the batch. Run
+`npm run example:signals` directly, or with your own file:
+`node examples/signal-pipeline/index.js my.csv`. CSV requires
+`type,accountId,timestamp`; hash identifiers first and never export raw IP/email;
+wrong columns error out and stop rather than computing garbage. Expected output and error cases:
+example 4 in `../examples/README.md`.
 
-## 5. Agent 授權
+## 5. Agent authorization
 
-合法 AI agent 不該被當農場；宣稱不算數，要驗簽章、範圍、到期、撤銷：
+Legitimate AI agents should not be treated as farms; declarations do not count — verify signature, scope, expiry, and revocation:
 
 ```js
 import { createAgentIssuer, agentFromVerification } from './src/index.js';
 
-const issuer = createAgentIssuer(); // 原型：金鑰在記憶體，無註冊/輪替/HSM（專用金鑰保管硬體）
+const issuer = createAgentIssuer(); // prototype: keys in memory, no registry/rotation/HSM (dedicated key-storage hardware)
 const credential = issuer.issue({
   principalId: 'principal-alice', agentId: 'agent-1',
   scopes: ['reply', 'schedule'],
@@ -133,36 +133,36 @@ const credential = issuer.issue({
 });
 const verification = issuer.verify(credential, { scope: 'reply', revocations: [] });
 // verification.status: verified | declared | expired | revoked | out-of-scope | invalid | none
-// 只有 verified 且在範圍內才受保護；越界時把 scopeViolationScore 拉高一起評估
+// Only verified and in-scope is protected; when out of scope, raise scopeViolationScore and assess together
 ```
 
-完整範例：`node examples/agent-authorization/index.js`。
+Full example: `node examples/agent-authorization/index.js`.
 
-## 6. 從 shadow 到 enforce
+## 6. From shadow to enforce
 
-1. **Shadow（預設）**：記錄 `recommendedAction` 與理由，和管理員實際決定比對。
-2. 看誤判分片：共用網路真人、AI 輔助真人、新用戶是否被大量挑戰。
-3. 調政策預設：`conservative` 少誤傷、`high-recall` 攻擊期間多審核。
-4. 確認申訴與人工改判流程存在後，才切 `mode: 'enforce'`，
-   且先只執行 challenge/review，block 留給多證據高信心案例。
+1. **Shadow (default)**: record `recommendedAction` and reasons; compare against admins' actual decisions.
+2. Inspect false-positive slices: are shared-network real users, AI-assisted real users, or new users being challenged en masse?
+3. Tune the policy preset: `conservative` for fewer false flags, `high-recall` for more review during an attack.
+4. Only after confirming appeal and human-override processes exist, switch to `mode: 'enforce'`,
+   and enforce only challenge/review first; reserve block for multi-evidence, high-confidence cases.
 
-## 7. 常見錯誤
+## 7. Common mistakes
 
-- 傳原始 IP／email／裝置 id → 先 `hashIdentifier`，只傳群組 id。
-- 把 Risk Score 講成「幾 % 是假帳號」→ 它是排序分數，不是機率。
-- 一開始就 enforce + block → 先 shadow，保留申訴管道。
-- 只評單帳號抓農場 → 用 `assessBatch` 看群集與批次佇列。
-- 讓 agent 自行宣稱授權 → 驗簽章與範圍，宣稱不給保護。
-- 把用戶端送來的 JSON 直接餵進評估 → signals 與 agent 狀態只能由你的後端計算／驗證後填。
-- 用 `innerHTML` 顯示 `explain()`／理由文字 → 一律 `textContent`，避免 XSS（把用戶輸入當程式碼執行）。
-- 註冊／領獎流程用 `failMode: 'open'` → 壞資料會被放行；改 `'closed'` 送審核。
-- `hashIdentifier` 報 salt 太弱 → salt 要 16 字元以上且字元多樣
-  （建議 32+ 隨機字元放 secret manager）；全是同一個字元會被拒。
-- `assessBatch` 報超過 1000 → 拆批，或用 `assessBatchSafe` 分塊
-  （但跨塊群集看不到，raid 批次盡量同一批）。
-- 批次裡有重複 id／壞資料整批失敗 → `assessBatch` 是全有全無；
-  想要壞的單獨 fallback（備援處置：壞資料送審核、不亂封）、用 `assessBatchSafe` 並看 `errors[]`。
-- 看到建議 block 但實際 allow 以為壞掉 → 那是 shadow mode；
-  先用 `recordFeedback` 比對管理員決定，不要急著切 enforce。
+- Sending raw IP/email/device ids -> `hashIdentifier` first; send only group ids.
+- Describing the Risk Score as "X% likely a fake account" -> it is a ranking score, not a probability.
+- Starting with enforce + block -> shadow first, keep an appeal channel.
+- Scoring single accounts to catch farms -> use `assessBatch` for clusters and the batch queue.
+- Letting agents self-declare authorization -> verify signature and scope; declarations earn no protection.
+- Feeding client-supplied JSON straight into assessment -> signals and agent state must be computed/verified by your backend.
+- Rendering `explain()` / reason text with `innerHTML` -> always `textContent`, to avoid XSS (executing user input as code).
+- Using `failMode: 'open'` for signup/reward flows -> bad data gets allowed; use `'closed'` to route to review.
+- `hashIdentifier` complaining the salt is too weak -> salts need 16+ characters with character diversity
+  (32+ random characters in a secret manager recommended); a single repeated character is rejected.
+- `assessBatch` complaining about more than 1000 -> split the batch, or use `assessBatchSafe` chunking
+  (but cross-chunk clusters become invisible; keep raid batches in one batch where possible).
+- Duplicate ids / bad records failing the whole batch -> `assessBatch` is all-or-nothing;
+  for per-record fallback (bad records go to review, never random bans), use `assessBatchSafe` and inspect `errors[]`.
+- Seeing recommended block but effective allow and assuming it is broken -> that is shadow mode;
+  compare against admin decisions with `recordFeedback` first; do not rush to enforce.
 
-更多：`API.md`、`PRIVACY_SECURITY.md`、`../schemas/`。
+More: `API.md`, `PRIVACY_SECURITY.md`, `../schemas/`.

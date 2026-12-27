@@ -1,46 +1,63 @@
-# 安全政策
+# Security Policy
 
-> [文件總覽](docs/INDEX.md) · [README（繁中）](README.zh-TW.md) · [維護政策](docs/MAINTENANCE.md) · [隱私與安全](docs/PRIVACY_SECURITY.md)
+> [Documentation index](docs/INDEX.md) · [README](README.md) · [Maintenance policy](docs/MAINTENANCE.md) · [Privacy and security](docs/PRIVACY_SECURITY.md) · [繁體中文](SECURITY.zh-TW.md)
 
-狀態：生效中（2026-12-27）。本專案開源（Apache-2.0）、無託管服務、
-不保管任何用戶資料；資料都在採用者自己家裡。由 **Muse** 撰寫。
+Status: in effect (2026-12-27). This project is open source (Apache-2.0),
+runs no hosted service, and holds no user data; all data stays with whoever
+deploys it. Written by **Muse**.
 
-## 通報方式
+## How to report
 
-- 優先使用 GitHub repo 的 **Private vulnerability reporting**
-  （repo 的 Security 分頁 → Report a vulnerability），安全問題**不要開公開 issue**。
-- 沒有專用信箱；零成本原則下只用 GitHub 私下通報。
-- 通報請勿附真人個資、原始 IP、私訊內容或可用於攻擊他人的細節；合成重現步驟即可。
+- Prefer GitHub's **Private vulnerability reporting** for this repository
+  (Security tab → Report a vulnerability). **Do not open a public issue** for
+  security problems.
+- There is no dedicated email address; under the zero-cost principle, private
+  reporting on GitHub is the only channel.
+- Do not include real people's personal data, raw IP addresses, private
+  message content, or details that could be used to attack others in a
+  report; synthetic reproduction steps are enough.
 
-## 回應預期（個人維護，盡力而為）
+## Response expectations (one maintainer, best effort)
 
-- 確認收到：目標 7 天內（個人因素可能更久）；修復時程依嚴重度與維護者時間，
-  **不承諾修復期限或賠償**，見 [docs/MAINTENANCE.md](docs/MAINTENANCE.md)。
-- 涉及採用者資料外洩疑慮：本專案不保管資料，請採用者依其平台流程處理；
-  若與本專案程式有關，修復後於 CHANGELOG 公告。
-- 修復後在 [CHANGELOG.md](CHANGELOG.md) 記錄；通報者同意時致謝，不同意不具名。
+- Acknowledgement: target within 7 days (personal circumstances may make it
+  longer). Fix timelines depend on severity and maintainer availability;
+  **no fix deadline or compensation is promised** — see
+  [docs/MAINTENANCE.md](docs/MAINTENANCE.md).
+- Suspected leaks of an adopter's data: this project holds no data, so
+  adopters should follow their own platform's process. If the issue is in
+  this project's code, it will be announced in the CHANGELOG after the fix.
+- Fixes are recorded in [CHANGELOG.md](CHANGELOG.md). Reporters are credited
+  only with their consent.
 
-## 支援版本
+## Supported versions
 
-| 版本 | 支援 |
+| Version | Support |
 |---|---|
-| 0.4.x（目前） | 安全修復（盡力而為）；1.0 前無相容性承諾 |
-| 更舊版本 | 不支援，請升級或 fork 自行維護 |
+| 0.4.x (current) | Security fixes (best effort); no compatibility promise before 1.0 |
+| Older versions | Not supported; please upgrade or fork and maintain your own copy |
 
-版本政策全文見 [docs/MAINTENANCE.md](docs/MAINTENANCE.md)。
+See [docs/MAINTENANCE.md](docs/MAINTENANCE.md) for the full version policy.
 
-## 範圍
+## Scope
 
-- 在範圍：`src/` 引擎與驗證、schemas、範例伺服器、儀表板匯入處理、
-  Agent 授權驗證邏輯。
-- 不在範圍：第三方平台本身、使用者自架環境的設定錯誤、合成資料的「誤判」
-  （那是準確率議題，請走一般 issue 並附合成重現）。
-- 已知限制（合成校準、知規則底線、範例伺服器僅供本機）見 [BENCHMARK.md](BENCHMARK.md)
-  與 [docs/FAQ.md](docs/FAQ.md)；範例伺服器不要公開部署。
+- In scope: the `src/` engine and validation, schemas, the example server,
+  dashboard import handling, and agent authorization verification logic.
+- Out of scope: third-party platforms themselves, misconfiguration of a
+  self-hosted deployment, and "false positives" on synthetic data (that is an
+  accuracy topic — use a regular issue with a synthetic reproduction).
+- Known limitations (synthetic calibration, the known-rules floor, the
+  example server being local-only) are documented in
+  [BENCHMARK.md](BENCHMARK.md) and [docs/FAQ.md](docs/FAQ.md). Do not deploy
+  the example server publicly.
 
-## 安全原則（現行）
+## Security principles (current)
 
-- Shadow mode 預設；評估失敗永不自動阻擋；低信心／單一訊號不 block。
-- 識別碼先雜湊（假名化，非匿名）；不收私訊內容、證件、生物特徵。
-- Agent 授權狀態只能由平台後端驗證後填寫，永遠不接受用戶端宣稱（見 [docs/API.md](docs/API.md)）。
-- 試用資料最小化、短保留、可刪除；疑似外洩立即停收集並通知。
+- Shadow mode by default; a failed evaluation never blocks automatically;
+  low confidence or a single signal never blocks.
+- Identifiers are hashed first (pseudonymization, not anonymization); no
+  private message content, identity documents, or biometrics are collected.
+- Agent authorization status may only be filled in after verification by the
+  platform backend; client-side claims are never accepted (see
+  [docs/API.md](docs/API.md)).
+- Trial data is minimized, kept briefly, and deletable; on a suspected leak,
+  collection stops immediately and affected parties are notified.

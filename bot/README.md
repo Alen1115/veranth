@@ -1,40 +1,63 @@
-# VERANTH Discord bot（自架、只建議）
+# VERANTH Discord bot (self-hosted, suggestions only)
 
-真 bot 程式，零依賴（不用裝任何套件）：Node ≥22 內建 WebSocket
-（即時連線）直連 Discord Gateway（Discord 的即時事件通道），
-fetch（內建網路請求）貼建議卡。不用 discord.js、不用 npm install。
-第一次裝照 [SETUP.md](SETUP.md) 一步步做就好，這頁是給開發者看的摘要。
+A real bot with zero dependencies (nothing to install): Node ≥22's built-in
+WebSocket connects straight to the Discord Gateway (Discord's real-time
+event channel), and built-in `fetch` posts the suggestion cards. No
+discord.js, no `npm install`. For a first install, follow
+[SETUP.md](SETUP.md) step by step; this page is the developer summary.
+Traditional Chinese version: [README.zh-TW.md](README.zh-TW.md).
 
-- 有人加入 → 算公開加入訊號（帳號年齡、1/10/30 分鐘加入速率、同批同齡比例、
-  無頭像比例、名稱模板、pending＝還沒完成入群篩選、public_flags＝公開徽章等）→ VERANTH 批次評估
-  （看得到群集）→ 管理員頻道貼白話建議卡（含這波加入上下文與誠實限制）
-- 極端 raid（多個新帳號、無頭像、同模板同時湧入）建議可到 review／block；
-  一群老朋友同時加入最多 challenge。量不到的訊號（受益者、IP、檢舉等）
-  直接省略不假造，把握因此有上限——見 [SETUP.md](SETUP.md)「它怎麼判斷」
-- **Shadow only（只建議模式）**：程式裡沒有踢人／封鎖／改身分組的 API（呼叫介面），永遠只建議；卡片含分數方向、管理員下一步與申訴提醒
-- 權限最小：View Channels + Send Messages + Embed Links（建議卡是 embed，私人頻道少了會 403）+ SERVER MEMBERS INTENT；
-  不開 MESSAGE CONTENT INTENT，不讀訊息內容
-- 健壯性：斷線退避＋jitter（隨機抖動，避免大家同時重連）重連、session resume（接續舊連線）、心跳 ACK（確認連線還活著的回應）殭屍偵測、
-  貼卡 429/5xx 自動重試、重複加入去重、記憶體上限、設定驗證白話錯誤
-- token 只從 `bot/.env` 或環境變數讀，`.env` 已 gitignore，絕不上傳
+- Someone joins → public join signals are computed (account age, join rate
+  over 1/10/30 minutes, same-cohort same-age share, no-avatar share, name
+  templates, pending = has not finished membership screening,
+  public_flags = public badges, and more) → VERANTH evaluates in batch (so
+  clusters are visible) → a plain-language suggestion card is posted to the
+  admin channel, including this wave's join context and the honest limits.
+- An extreme raid (many new accounts, no avatars, same name template
+  arriving together) can be suggested up to review/block; a group of old
+  friends joining together tops out at challenge. Signals that cannot be
+  measured (beneficiary, IP, reports, etc.) are omitted, never fabricated,
+  so confidence has a ceiling — see "How it decides" in [SETUP.md](SETUP.md).
+- **Shadow only (suggestions-only mode)**: the code contains no kick, ban, or
+  role-change API calls; it only ever suggests. Cards include the score
+  direction, the admin's next step, and an appeal reminder.
+- Minimal permissions: View Channels + Send Messages + Embed Links (the
+  suggestion card is an embed; without this permission, posting to a private
+  admin-only channel fails with 403) + SERVER MEMBERS INTENT. MESSAGE
+  CONTENT INTENT stays off; message content is never read.
+- Robustness: reconnect with backoff and jitter (random spread so clients do
+  not all reconnect at once), session resume, heartbeat-ACK zombie
+  detection, automatic retry on card-posting 429/5xx, duplicate-join
+  de-duplication, memory caps, and plain-language configuration errors.
+- The token is read only from `bot/.env` or environment variables; `.env` is
+  gitignored and must never be uploaded.
 
-開始：照 [SETUP.md](SETUP.md) 一步步做；啟動／重啟看專案根目錄 `launch.html`
-（離線單檔，一鍵複製指令）或 `bot/start.bat`／`bot/start.sh` 範本，
-也可以 `npm run bot`。本機終端機跑法只適合測試；
-**正式用推薦放到雲端 24 小時跑**（不用開終端機），教學見
-[../docs/CLOUD_DEPLOY.md](../docs/CLOUD_DEPLOY.md)，範例設定檔
-`Dockerfile`／`Procfile`／`render.yaml`／`fly.toml` 在專案根目錄，
-鑰匙放平台環境變數、不進程式碼。
-假測試（免鑰匙免網路，跑完看到「✅ 假測試跑完」就是成功）：`node bot/mock-test.js`
+Getting started: follow [SETUP.md](SETUP.md) step by step. For starting and
+restarting, see `launch.html` in the project root (an offline single file
+with one-click copy commands) or the `bot/start.bat` / `bot/start.sh`
+templates, or run `npm run bot`. Running in a local terminal is for testing
+only; **for real use, run it in the cloud 24/7** (no terminal to keep open)
+— see [../docs/CLOUD_DEPLOY.md](../docs/CLOUD_DEPLOY.md). Example config
+files `Dockerfile` / `Procfile` / `render.yaml` / `fly.toml` live in the
+project root; the token goes in the platform's environment variables, never
+in code.
+Mock test (no token, no network; success means it finishes with
+"✅ 假測試跑完", i.e. "mock test finished"): `node bot/mock-test.js`
 
-## 誠實限制（裝之前先懂）
+## Honest limitations (know these before installing)
 
-- 合成校準不代表真實準確率：合成精確率 98.3% 是問題帳號佔 52% 時的
-  數字；真實比例 1% 時換算約 34.7%，被標記者多數是正常人，所以建議卡
-  以軟性挑戰為主、永遠不自動封鎖（shadow only）。
-- 量不到的訊號（IP、訊息內容、檢舉、受益者）直接省略，卡片上的
-  「判斷把握」有上限（約 62）；前幾個 raid 帳號證據未累積時可能先被
-  建議放行，要看卡片的「這波加入」上下文。
-- 農場讀懂規則、壓低協同訊號或拆成小群慢慢進來，仍可能漏放
-  （知規則底線）；bot 是幫管理員省審核時間，不是保證抓光假帳號。
-- 版本注意：bot 要 Node 22+，SDK 範例只要 Node 20+，別裝錯版。
+- Synthetic calibration is not real-world accuracy: the synthetic precision
+  of 98.3% is measured when problem accounts make up 52% of joins; at a
+  realistic 1% share the conversion gives about 34.7%, so most flagged
+  accounts are normal people. That is why suggestion cards lean on soft
+  challenges and never auto-ban (shadow only).
+- Signals that cannot be measured (IP, message content, reports,
+  beneficiary) are omitted, so the card's "confidence" has a ceiling (about
+  62). The first few raid accounts may be suggested for allow before
+  evidence accumulates; read the card's "this wave of joins" context.
+- A farm that reads the rules, suppresses coordination signals, or trickles
+  in as small groups can still slip through (the known-rules floor). The bot
+  saves admins review time; it is not a guarantee of catching every fake
+  account.
+- Version note: the bot needs Node 22+; the SDK examples only need Node 20+.
+  Do not install the wrong one.

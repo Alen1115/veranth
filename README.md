@@ -22,7 +22,7 @@ is not treated as a farm.
 screenshot**, and the data is synthetic practice data. Synthetic metrics do not
 represent real-world accuracy (about 34.7% precision at a 1% problem rate; see
 the base-rate warning below). Brand assets and logo rules:
-[assets/README.md](assets/README.md) (Chinese). FAQ with English summaries:
+[assets/README.md](assets/README.md). FAQ:
 [docs/FAQ.md](docs/FAQ.md).*
 
 ## 30-second example
@@ -41,7 +41,7 @@ Shared-network real users (no guilt by association): dorm-real-1 = allow, dorm-r
 **14 accounts → 1 unit to review**, every recommendation carries reasons, and
 anyone flagged has an appeal path. Run it yourself: `npm run example:discord`
 (the last line is a "done" confirmation in Chinese — that means it worked)
-(expected output: [examples/README.md](examples/README.md), in Chinese).
+(expected output: [examples/README.md](examples/README.md)).
 
 ## ⚠️ Read the base-rate warning before any accuracy number
 
@@ -51,29 +51,31 @@ at a **1%** problem rate, only about **34.7%** of flagged accounts are actually
 problem accounts, and about **19 of every 1,000 normal newcomers get challenged**
 (a soft action — delayed permissions / extra verification / rate limit /
 observation; not a ban, not a CAPTCHA; see
-[docs/CHALLENGE_MENU.md](docs/CHALLENGE_MENU.md), Chinese).
+[docs/CHALLENGE_MENU.md](docs/CHALLENGE_MENU.md)).
 At 0.1% the precision is about 5.0%. **Synthetic metrics do not represent
-real-world accuracy.** Full math: [BENCHMARK.md](BENCHMARK.md) (Chinese).
+real-world accuracy.** Full math: [BENCHMARK.md](BENCHMARK.md).
 This is why the default is shadow mode: recommend only, never enforce.
 Known-rules floor: a farm that reads the rules and dilutes coordination
 signals to about 0.38 or below, or splits into groups of 5 or fewer, can
 still be allowed through — publishing the rules will reduce detection, so
 never claim it catches every fake account
-(see [BENCHMARK.md](BENCHMARK.md), Chinese).
+(see [BENCHMARK.md](BENCHMARK.md)).
 
 ## Who are you? Start here
 
 | You are | Start with |
 |---|---|
-| A community moderator | [simulation/README.md](simulation/README.md) (play the simulation, Chinese) → [bot/SETUP.md](bot/SETUP.md) (self-host the bot, Chinese); for real use run the bot in the cloud 24/7: [docs/CLOUD_DEPLOY.md](docs/CLOUD_DEPLOY.md) (Chinese) |
-| A developer integrating the SDK | [QUICKSTART.en.md](QUICKSTART.en.md) → [docs/DEVELOPER.md](docs/DEVELOPER.md) → [docs/API.md](docs/API.md) (Chinese) |
+| A community moderator | [simulation/README.md](simulation/README.md) (play the simulation) → [bot/SETUP.md](bot/SETUP.md) (self-host the bot); for real use run the bot in the cloud 24/7: [docs/CLOUD_DEPLOY.md](docs/CLOUD_DEPLOY.md) |
+| A developer integrating the SDK | [QUICKSTART.en.md](QUICKSTART.en.md) → [docs/DEVELOPER.md](docs/DEVELOPER.md) → [docs/API.md](docs/API.md) |
 | Just want to try it (no install) | Open `simulation/index.html` (10-min simulation) → then `index.html` (dashboard) |
-| Evaluating trust / privacy | [docs/FAQ.md](docs/FAQ.md) (plain-language Q&A, English summaries) → [BENCHMARK.md](BENCHMARK.md), [docs/PRIVACY_SECURITY.md](docs/PRIVACY_SECURITY.md), [SECURITY.md](SECURITY.md) |
+| Evaluating trust / privacy | [docs/FAQ.md](docs/FAQ.md) (plain-language Q&A) → [BENCHMARK.md](BENCHMARK.md), [docs/PRIVACY_SECURITY.md](docs/PRIVACY_SECURITY.md), [SECURITY.md](SECURITY.md) |
 | Contributing / maintenance pace | [CONTRIBUTING.md](CONTRIBUTING.md), [docs/MAINTENANCE.md](docs/MAINTENANCE.md) |
 | Full document map | [docs/INDEX.md](docs/INDEX.md) |
 
-Note: beyond this README and the English quickstart, documentation and the UI are
-currently in Traditional Chinese, which is the authoritative version.
+Documentation is in English, with Traditional Chinese versions alongside
+(`*.zh-TW.md`). The offline demo pages (`home.html`, `index.html`,
+`simulation/index.html`, `launch.html`) are currently in Traditional Chinese;
+`home.html` carries an English summary at the top.
 
 ## Open it (no install, no network)
 
@@ -127,7 +129,7 @@ Recall 100.0%, F1 99.1%, FPR 1.9%, Hard FP 0.0%, zero negative-example blocks
 (mostly challenge). Per-account human review burden 22.2%; batch review needs
 46 units (12.8%, including per-account takeover-recovery reviews). Held-out (different seeds + parameter perturbation,
 1,080 accounts): Precision 97.1%, Recall 98.6%. After this weakness-fix round only 3 false positives remain, all soft challenges (dorm/shared-network and sparse-new-user friction dropped sharply); Hard FP is still 0.0%, at the cost of higher human review burden (takeover cases now go to per-account recovery review). Re-run with `npm run benchmark`. Method, slices, calibration, ablation, and error
-analysis: [BENCHMARK.md](BENCHMARK.md) (Chinese).
+analysis: [BENCHMARK.md](BENCHMARK.md).
 A risk score is not a probability; it only ranks.
 
 ## What's in this version
@@ -142,9 +144,9 @@ A risk score is not a probability; it only ranks.
 - **SDK prototype**: zero-dependency engine in `src/`, `schemas/`, `examples/`
   (not on npm, no hosted API).
 - **Discord bot (private test)**: `bot/` is a self-hosted, recommend-only bot
-  prototype (never kicks/bans; see `bot/README.md`, Chinese). Local terminal
+  prototype (never kicks/bans; see `bot/README.md`). Local terminal
   runs are for testing; for real use deploy it to the cloud 24/7
-  ([docs/CLOUD_DEPLOY.md](docs/CLOUD_DEPLOY.md), Chinese; example configs
+  ([docs/CLOUD_DEPLOY.md](docs/CLOUD_DEPLOY.md); example configs
   `Dockerfile` / `Procfile` / `render.yaml` / `fly.toml` are in the repo root).
 
 Suggested test order: open the adversarial v0.3 scenario and its evaluation area →
@@ -160,9 +162,9 @@ becomes unacceptable; what is still missing before a first community pilot.
 ## Getting started
 
 - Play the simulation first: `simulation/index.html` (10 minutes, offline, practice data).
-- Moderators: self-host the bot via [bot/SETUP.md](bot/SETUP.md) (Chinese), shadow mode first;
+- Moderators: self-host the bot via [bot/SETUP.md](bot/SETUP.md), shadow mode first;
   for real use deploy to the cloud: [docs/CLOUD_DEPLOY.md](docs/CLOUD_DEPLOY.md).
-- Developers: [QUICKSTART.en.md](QUICKSTART.en.md) → [docs/DEVELOPER.md](docs/DEVELOPER.md) → [docs/API.md](docs/API.md) (Chinese).
+- Developers: [QUICKSTART.en.md](QUICKSTART.en.md) → [docs/DEVELOPER.md](docs/DEVELOPER.md) → [docs/API.md](docs/API.md).
 
 ## License and maintenance
 
@@ -170,7 +172,7 @@ becomes unacceptable; what is still missing before a first community pilot.
 and commercial use are allowed with license and attribution kept; the VERANTH name
 and logo do not grant any right to imply official status.
 Maintenance pace, version policy, and pause policy (one maintainer, best-effort,
-forks welcome): [docs/MAINTENANCE.md](docs/MAINTENANCE.md) (Chinese).
+forks welcome): [docs/MAINTENANCE.md](docs/MAINTENANCE.md).
 Security reporting: [SECURITY.md](SECURITY.md).
 No hosting, no payments, no contracts — contract, payment, and partnership
 offers are declined; this is purely open source.
@@ -178,8 +180,7 @@ offers are declined; this is purely open source.
 ## FAQ
 
 Full plain-language Q&A (false bans, privacy, where data lives, pricing,
-AI agents, appeals, cloud, open-source status; Chinese with English
-summaries): [docs/FAQ.md](docs/FAQ.md). The six most-asked, up front:
+AI agents, appeals, cloud, open-source status): [docs/FAQ.md](docs/FAQ.md). The six most-asked, up front:
 
 - **Does it ban people automatically?** No. Shadow mode only posts
   recommendation cards with reasons; there is no kick/ban code path.
@@ -192,7 +193,7 @@ summaries): [docs/FAQ.md](docs/FAQ.md). The six most-asked, up front:
   dependencies, no `npm install`.
 - **Must my computer stay on for the bot?** Local terminal runs are for
   testing; for real use deploy it to the cloud 24/7
-  ([docs/CLOUD_DEPLOY.md](docs/CLOUD_DEPLOY.md), with an English summary).
+  ([docs/CLOUD_DEPLOY.md](docs/CLOUD_DEPLOY.md)).
 - **What if a real user is flagged?** Challenge is a soft action (delayed
   permissions / extra verification, not a ban), with an appeal and
   moderator-override path; shared dorm networks are not guilt by association.
@@ -221,9 +222,9 @@ summaries): [docs/FAQ.md](docs/FAQ.md). The six most-asked, up front:
 
 - Brand assets (logo A on dark/light, mono, transparent, share image,
   showcase illustration, usage rules): [assets/README.md](assets/README.md)
-  (Chinese); open `assets/logo-preview.html` for the brand page.
-- Changelog: [CHANGELOG.md](CHANGELOG.md) (newest first, Chinese).
-- Full document map: [docs/INDEX.md](docs/INDEX.md) (Chinese).
+ ; open `assets/logo-preview.html` for the brand page.
+- Changelog: [CHANGELOG.md](CHANGELOG.md) (newest first).
+- Full document map: [docs/INDEX.md](docs/INDEX.md).
 - License: [LICENSE](LICENSE) (Apache-2.0) and [NOTICE](NOTICE) (attribution: Muse).
 
 ## Attribution

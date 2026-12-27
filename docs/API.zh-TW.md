@@ -1,0 +1,198 @@
+# VERANTH API 參考（v0.4.0）
+
+> [文件總覽](INDEX.zh-TW.md) · [README（繁中）](../README.zh-TW.md) · [快速開始](QUICKSTART.zh-TW.md)
+
+未發布、無託管 API（沒有雲端服務可呼叫）。以下為本機 SDK（接進自己程式的工具包）原型介面；版本未穩定，
+公開前可能改名或改欄位。型別定義見 `../src/index.d.ts`，
+JSON Schema 見 `../schemas/`。
+
+> **信任邊界警告（必讀）**：`signals` 與 agent 授權狀態（`proofLevel`、`authorizationStatus`、
+> scopes＝授權範圍、revoked＝已撤銷等）**只能由平台後端計算／驗證後填寫，永遠不要接受用戶端或帳號本人送來的值**。
+> 把註冊者 POST 的 JSON 直接餵進評估，等於讓對方自己宣稱「已授權」或自己填低風險訊號。
+> Agent 保護只來自後端驗證函式（簽章、範圍、到期、撤銷）的結果；宣稱不算數。
+> 完整度等訊號同理：由後端依實際欄位計算，不要相信自報值。
+
+## createVeranthClient(options)
+
+```js
+createVeranthClient({
+  policy: 'balanced',  // 'conservative' | 'balanced' | 'high-recall'
+  mode: 'shadow',      // 'shadow'（預設，只記錄）| 'enforce'（執行建議）
+  failMode: 'closed'   // 註冊／獎勵／權限提升建議 'closed'（失敗送審核，永不自動阻擋）；'open' 僅限低風險、可用性優先流程
+})
+```
+
+政策預設（沿用 v0.3 dashboard 門檻）：
+
+| 預設 | 取向 | 合成基準參考 |
+|---|---|---|
+| conservative | 少誤傷、人力有限 | Precision（被標記者真的有問題的比例）98.8%、Recall（真問題被抓到的比例）99.4%、Batch（批次審核單位比例）12.5% |
+| balanced | 預設，批次審核 + 高危害優先 | Precision 98.3%、Recall 100.0%、Batch 12.8% |
+| high-recall | 攻擊期間，多挑戰多審核 | Precision 97.2%、Recall 100.0%、Batch 13.9% |
+
+合成指標不代表真實世界準確率（見 `../BENCHMARK.zh-TW.md`）。
+
+## client.assessAccount(input) → Assessment
+
+驗證失敗丟 `VeranthValidationError`（含 `errors: [{path, message}]`）。
+
+輸入 `AccountInput`：
+
+| 欄位 | 說明 |
+|---|---|
+| `id` | 必填，平台內部帳號 id |
+| `displayName` / `platform` / `declaredType` | 選填；declaredType 只是宣稱 |
+| `signals` | 見下方訊號表；缺欄位只降信心 |
+| `agent` | `{principalId, agentId, scopes, proofLevel, expiresInDays/expiresAt, revoked}` |
+| `hashGroup` / `contentGroup` / `syncGroup` / `goalGroup` / `longWindowGroup` | 群集證據群組 id（先雜湊）；也可用 `groups: {hash, content, sync, goal, longWindow}` |
+
+訊號（0–1 除非註明）：`accountAgeDays`（天）、`activeDays`（天）、
+`cadenceRegularity`、`contentSimilarity`、`sharedHashClusterSize`（個數）、
+`networkClustering`、`verificationLevel`（none|email|phone|oauth|community）、
+`behaviorEntropy`、`syncScore`、`reportsUpheld`（次）、`appealsApproved`（次）、
+`appealsRejected`（次）、`dataCompleteness`、`dataFreshness`、
+`behaviorChangeScore`、`scopeViolationScore`、`signalConflictScore`、
+`goalCoordinationScore`、`longWindowCoordination`、`beneficiaryConcentration`、
+`templateFamilyScore`、`lifecycleSyncScore`。
+
+輸出 `Assessment` 主要欄位：
+
+| 欄位 | 說明 |
+|---|---|
+| `trustScore` / `riskScore` | 0–100 排序分數，不是機率 |
+| `automationRisk` / `coordinationRisk` / `identityAssurance` | 子分數 0–100 |
+| `takeoverRisk` / `scopeViolationRisk` / `cumulativeEvidence` / `clusterRisk` | v0.3 擴充子分數 |
+| `confidence` | 資料支持判斷的程度；低信心永不 block |
+| `agentAuthorization` | none / declared / verified / expired / revoked |
+| `recommendedAction` | allow / challenge / review / block |
+| `effectiveAction` | shadow mode 永遠 allow；enforce 等於建議 |
+| `reviewPriority` | 審核佇列排序 0–100 |
+| `clusterId` | 所屬候選群集或 null |
+| `reasons[]` | `{code, direction, strength, text}`，每個處置必有理由 |
+
+安全不變量：低信心不 block、單一訊號不 block、共用網路本身不 block、
+授權範圍內 agent 放行、越界失去保護、模稜兩可進 challenge/review。
+未證明／過期／撤銷 agent 執行自動化動作時至少 challenge（SDK 政策守衛）。
+
+## client.assessAccountSafe(input) → Assessment
+
+同上，但不丟例外：失敗時依 `failMode`（出錯時的預設做法）回傳 fallback（備援）assessment
+（open → allow；closed → review），並附 `error` 與 `assessment-failed` 理由。
+
+## client.assessBatch(inputs) / assessCluster(inputs)
+
+回傳 `{ assessments, clusters, reviewQueue, summary, config }`。
+`clusters[]` 含成員、證據、`clusterRisk`、良性／可疑占比與處置計數；
+`reviewQueue[]` 是批次審核單位（同群集只計一單位），依 `reviewPriority` 排序。
+重複帳號 id 或任一輸入無效時丟 `VeranthValidationError`。
+單批上限 1000 個帳號（`VERANTH_LIMITS.maxBatchSize`）；超過請拆批，
+或用下面的 `assessBatchSafe`（注意：分塊後看不到跨塊群集）。
+
+## client.assessBatchSafe(inputs)
+
+不因單筆問題丟例外：無效／重複的帳號拿到 fallback assessment 並進
+`errors[]`，有效帳號一起評（內部分塊、每塊 1000，總量上限 100000）。
+訊號管線範例（`examples/signal-pipeline/`）用的就是它。
+代價：分塊邊界兩側的群集看不到，raid 批次請盡量同一批送。
+
+## 驗證函式
+
+- `validateAccountSignals(signalsOrAccount)` → `{ok, errors, value}`
+- `validateAccount(input)` → 正規化帳號或錯誤清單
+- `validateEvent(event)` → 事件類型／accountId／timestamp 檢查
+
+事件類型：`account.created`、`community.joined`、`content.posted`、
+`invite.sent`、`reward.claimed`、`report.filed`、`appeal.submitted`、`agent.action`。
+
+## aggregateEvents(events, {now})
+
+把單一帳號事件聚合為原型訊號與群組 id。不是 feature store（特徵資料庫）；
+跨帳號訊號（共用雜湊群集大小、網絡聚集、同步）仍由平台計算。
+metadata 只放已最小化／已雜湊的值（`hashedNetworkId`、`templateId`、
+`targetId`、`verificationLevel`、`inScope`、`reportUpheld`、`appealApproved` 等）。
+
+## 事件匯出轉帳號（訊號管線原型）
+
+- `parseEventsCsv(text)` / `parseEventsJson(text)` → 事件陣列。
+  CSV 必填欄位 `type,accountId,timestamp`，其餘只准
+  `verificationLevel,hashedNetworkId,templateId,targetId,beneficiaryId,
+  syncGroupId,goalGroupId,longWindowGroupId,inScope,reportUpheld,
+  appealApproved`；未知欄位或缺必填欄位丟 `VeranthValidationError`
+  （逐欄位說明）。原始 IP／裝置 id／email 不准匯出，先雜湊。
+- `eventsToAccounts(events, {now})` → `{accounts, report, notes}`：
+  逐帳號聚合訊號、算共用雜湊群集大小；`report[].missingSignals`
+  列出量不到而省略的訊號（省略只降完整度／信心，不證明清白）。
+  原型，未經真實資料驗證；完整範例見 `../examples/README.zh-TW.md` 範例 4。
+
+## 人工回饋（shadow 比對用，不自動調參）
+
+- `client.recordFeedback({accountId, recommendedAction, humanLabel, ...})`
+  記錄管理員的最終判斷（`humanLabel`：`confirmed-abuse`／
+  `confirmed-legit`／`authorized-agent`／`ambiguous`／`unknown`；
+  另可帶 `source`、`appealOutcome`、`clusterId`、`decidedAt`）。
+- `client.summarizeFeedback()` → 觀察到的精確率／召回／誤標率與申訴
+  統計（樣本不足時為 null 並附 notes）；**永遠不會自動改門檻**。
+- `client.listFeedback()` / `client.feedbackEvents()` /
+  `client.clearFeedback()`；獨立版：`createFeedbackStore()`、
+  `summarizeFeedback(records)`、`validateFeedbackRecord()`、
+  `applyAppealOutcome(assessment, outcome)`。
+- 用法：shadow 期間每筆管理員決定都記一筆，週期看 summarize，
+  再人工決定要不要調政策——這是從合成數字走向真實證據的路。
+
+## Agent 授權
+
+- `createAgentIssuer()` → 記憶體 Ed25519（簽章演算法）金鑰對 + `issue` / `verify`（原型）
+- `issueAgentCredential({principalId, agentId, scopes, expiresAt}, privateKey)`
+- `verifyAgentAuthorization(credential, {scope, now, revocations, publicKey})`
+  → `{status, protected, reasons, payload}`；只有 `verified` 受保護
+- `agentFromVerification(result)` → 轉成 `account.agent` 形狀餵給評估
+
+狀態：`verified`、`declared`（只宣稱）、`expired`、`revoked`、
+`out-of-scope`、`invalid`（簽章／結構錯誤）、`none`。
+越界時除狀態外，呼叫端應把 `scopeViolationScore` 拉高一起評估。
+
+## explain(assessment) → string[]
+
+給管理員介面／稽核紀錄的人類可讀說明行。
+
+## hashIdentifier(value, {salt}) → string
+
+SHA-256 加鹽雜湊群組 id。salt（保護雜湊的秘密字串）至少 16 字元、每租戶不同、放 secret manager（保管秘密的工具）。
+原始 IP／裝置 id／email 永遠不要傳進 VERANTH。
+
+## 理由代碼（節錄）
+
+風險：`cadence-regular`、`low-entropy`、`content-similar`、`shared-hash`、
+`sync-activity`、`network-cluster`、`cumulative-weak-evidence`、
+`cumulative-evidence-v03`、`beneficiary-concentration`、`template-family`、
+`cluster-member`、`reports-upheld`、`behavior-change`、`scope-violation`、
+`agent-expired`、`agent-revoked`。
+信任／中性：`agent-verified`、`shared-network-protected`、
+`shared-network-autoclear`、`sparse-benign`、`ai-assisted-context`、
+`agent-declared-only`、`agent-unverified-action`、`signal-conflict`、
+`long-history`、`strong-verification`、`new-account`、`low-data`、
+`stale-signals`、`no-anomaly`、`assessment-failed`。
+
+## 錯誤與版本
+
+- 輸入錯誤：`VeranthValidationError`，`errors[]` 逐欄位說明。
+- 設定錯誤（policy/mode/failMode 不合法）：`TypeError`。
+- 版本 `0.4.0`：1.0 之前無相容性承諾；API 可能調整、
+  定義錯誤碼與棄用政策。
+
+## 處置與顯示提醒
+
+- `challenge` 是軟性處置選單（延遲權限、限速、額外驗證、觀察期、獎勵保留），
+  不是 CAPTCHA；平台須選定組合、設期限與申訴方式，見 `CHALLENGE_MENU.md`。
+- `failMode`：註冊、領獎、權限提升等流程建議 `'closed'`（失敗送審核、永不自動阻擋），
+  避免攻擊者故意送壞資料繞過；`'open'` 只用於低風險且可用性優先的流程，並監控錯誤率。
+- `explain()` 與 `reasons[].text` 顯示到網頁時一律用 `textContent`，**不要用 `innerHTML`**：
+  理由文字可能含帳號名稱等用戶輸入，innerHTML 會變成 XSS（把用戶輸入當程式碼執行）入口。
+- 合成指標比例提醒：Precision 98.3% 是問題帳號佔 52% 時的合成數字，
+  不代表真實準確率；1% 時換算約 34.7%，每 1000 名新成員約 24 人被挑戰
+  （其中約 19 人是正常人，即每 1000 名正常新成員約 19 人被軟挑戰）。
+  Hard FP 0.0%（誤標 3 人全為軟挑戰）；可用 `npm run benchmark` 重跑。
+  對外引用附比例與 FPR，見 `../BENCHMARK.zh-TW.md`。
+- 知規則底線：農場讀懂規則、把協同訊號壓到約 0.38 以下或拆成 5 人
+  以下小群，仍可能被放行。公開權重／門檻後偵測效果會下降，不要把
+  合成召回講成真實保證（見 `../BENCHMARK.zh-TW.md`）。

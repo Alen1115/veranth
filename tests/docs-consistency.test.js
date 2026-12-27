@@ -109,7 +109,8 @@ test('user-facing docs explain jargon and do not claim the bot does not exist', 
   const readme = read('README.zh-TW.md');
   assert.match(readme, /Shadow mode \| 只給建議/);
   assert.match(readme, /改判（override）/);
-  assert.match(read('bot/README.md'), /只建議/);
+  assert.match(read('bot/README.md'), /shadow only|suggestions only/i);
+  assert.match(read('bot/README.zh-TW.md'), /只建議/);
   assert.doesNotMatch(read('home.html'), /覆寫|fail-open/);
   // bot/ exists as a private self-hosted prototype; docs must not deny it.
   assert.doesNotMatch(read('README.zh-TW.md'), /無真實 Discord bot|還沒有真正接入 Discord/);

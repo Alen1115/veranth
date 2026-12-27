@@ -1,135 +1,135 @@
-# VERANTH v0.3 合成對抗基準 Benchmark
+# VERANTH v0.3 Synthetic Adversarial Benchmark
 
-> [文件總覽](docs/INDEX.md) · [README（繁中）](README.zh-TW.md)
+> [Documentation index](docs/INDEX.md) · [README (English)](README.md) · [Traditional Chinese](BENCHMARK.zh-TW.md)
 
-日期：2026-12-27  
-狀態：開源版（Apache-2.0）合成基準。  
-固定基準：`adversarial` 情境，種子 `20261227`，360 帳號。Held-out：種子 `20270101`、`20270202`、`20270303`，各 360 帳號並加參數擾動。
-重跑方式：`npm run benchmark`（機器可讀：`npm run --silent benchmark -- --json`）；測試 `npm test` 為 209/209 全過（2026-12-27）。
+Date: 2026-12-27
+Status: synthetic benchmark for the open-source release (Apache-2.0).
+Fixed benchmark: `adversarial` scenario, seed `20261227`, 360 accounts. Held-out: seeds `20270101`, `20270202`, `20270303`, 360 accounts each with parameter perturbation.
+Rerun: `npm run benchmark` (machine-readable: `npm run --silent benchmark -- --json`); tests `npm test` pass 209/209 (2026-12-27).
 
-> **數字更新說明（2026-12-27 弱點修復後重跑）**：本輪修五個已知弱點（共用網路常駐真人 autoclear、資料稀疏但乾淨新用戶放行、授權 Agent 低越界＋行為異常挑戰、疑似被盜老帳號進復原審核、聯合協同證據壓低知規則稀釋底線）。固定基準 Precision 91.9%→98.3%、Recall 99.4%→100.0%、FPR 9.5%→1.9%、Hard FP 維持 0.0%、FN 1→0、FP 15→3（全為軟挑戰）。代價明講：Human Review Burden 18.6%→22.2%、Batch Review Burden 8.1%（29 單位）→12.8%（46 單位），主因是被盜帳號改進逐帳號復原審核（+17 單位，無法批次化）。可用 `npm run benchmark` 重跑驗證。本檔以下表格皆為修復後數字，先前公布的 91.9% 等數字已被取代（README／home.html／pilot-viewer 標題數字已同步；2026-12-27 對抗深挖後引擎再修，人工審核 84→80 人、挑戰 121→125 人，其餘標題數字不變，見 BUGS_FOUND.md）。
+> **Numbers update (rerun after the 2026-12-27 weakness fixes)**: this round fixed five known weaknesses (shared-network resident real-user autoclear, sparse-but-clean new users allowed, authorized agents with low scope violation plus behavior anomalies challenged, suspected compromised old accounts routed to recovery review, joint coordination evidence lowering the known-rules dilution floor). On the fixed benchmark, Precision 91.9% -> 98.3%, Recall 99.4% -> 100.0%, FPR 9.5% -> 1.9%, Hard FP stays 0.0%, FN 1 -> 0, FP 15 -> 3 (all soft challenges). The cost, stated plainly: Human Review Burden 18.6% -> 22.2%, Batch Review Burden 8.1% (29 units) -> 12.8% (46 units), mainly because compromised accounts moved to per-account recovery review (+17 units, cannot be batched). Verify by rerunning `npm run benchmark`. All tables below are post-fix numbers; previously published figures such as 91.9% are superseded (headline numbers in README / home.html / pilot-viewer are in sync; after the 2026-12-27 adversarial deep-dive the engine was fixed again — human review 84 -> 80 people, challenge 121 -> 125 people, other headline numbers unchanged; see BUGS_FOUND.md).
 
-> 這是合成對抗基準，不是真實世界準確率。v0.3 的群集、共同目標與受益者訊號在合成資料中可直接取得；真實平台未必能合法、完整地取得同等訊號，因此真實表現預期較低。
+> This is a synthetic adversarial benchmark, not real-world accuracy. v0.3 cluster, shared-goal, and beneficiary signals are directly available in synthetic data; a real platform may not be able to obtain equivalent signals legally or completely, so real performance is expected to be lower.
 
-## v0.3 修了什麼
+## What v0.3 fixed
 
-- **累積弱證據**：共同目標、長窗協同、受益者集中、模板家族、生命週期同步與同儕證據合成 Cumulative Evidence，真人代操不只看自動化節奏。
-- **群集層級評分**：多種弱邊疊加形成候選群集；群集風險依證據多樣性、平均共同目標／長窗、受益者／模板／生命週期集中、良性與可疑占比計算。群集證據有上限地傳播，混合群集真人不連坐。
-- **分級處置**：清楚合法者自動清除；中等協同先挑戰並進批次群集佇列；人工審核只給高預期危害；阻擋仍需多證據、高信心與低信任。
-- **批次審核**：審核／阻擋帳號若屬同一群集，只計一個批次審核單位；成員處置仍逐帳號計算。
-- **政策預設**：保守（少誤傷）、平衡（預設）、高召回（多審核），明示人力與漏判交換。
-- **Held-out 評估**：不同種子與訊號擾動，標籤定義不變，避免只背固定基準。
-- **2026-12-27 弱點修復**：(1) 共用出口常駐真人（身分已建立、行為多樣、共同目標／受益者／群集風險未達農場等級）不再因群集或訊號衝突雜訊被挑戰，mimicry 仍全標記；(2) 資料稀疏但協同／濫用／突變／越界五軸皆無風險證據的新用戶放行並觀察，全空訊號仍全挑戰；(3) 授權 Agent 越界分數 >0.25 且行為異常（突變／衝突）不得放行，範圍內乾淨者仍全放行；(4) 身分已建立的老帳號行為突變 ≥0.55 進帳號復原審核，不以軟挑戰代替；(5) 大群集（≥6）五個協同訊號同時 ≥0.40 視為聯合協同證據先挑戰，知規則稀釋底線由 ~0.45 壓到 ~0.40。
+- **Cumulative weak evidence**: shared goal, long-window coordination, beneficiary concentration, template family, lifecycle synchronization, and peer evidence combine into Cumulative Evidence, so human-operated farms are not judged on automation cadence alone.
+- **Cluster-level scoring**: multiple weak edges stack into candidate clusters; cluster risk is computed from evidence diversity, average shared-goal/long-window scores, beneficiary/template/lifecycle concentration, and benign vs. suspicious shares. Cluster evidence propagates with a cap; real users in mixed clusters are not punished by association.
+- **Tiered actions**: clearly legitimate accounts auto-clear; moderate coordination gets a challenge and enters the batch cluster queue; human review is reserved for high expected harm; blocking still requires multiple pieces of evidence, high confidence, and low trust.
+- **Batch review**: review/block accounts in the same cluster count as one batch review unit; member actions are still computed per account.
+- **Policy presets**: conservative (fewer false flags), balanced (default), high-recall (more review), making the staffing vs. missed-detection trade-off explicit.
+- **Held-out evaluation**: different seeds and signal perturbation with unchanged label definitions, to avoid memorizing the fixed benchmark.
+- **2026-12-27 weakness fixes**: (1) resident real users on shared egress (established identity, diverse behavior, shared-goal/beneficiary/cluster risk below farm level) are no longer challenged because of cluster or signal-conflict noise, while mimicry is still fully flagged; (2) new users with sparse data but no risk evidence on any of the coordination/abuse/abrupt-change/scope-violation axes are allowed and watched, while all-empty signals still all get challenged; (3) authorized agents with scope-violation score >0.25 and behavior anomalies (abrupt change/conflict) must not be allowed, while clean in-scope agents are still all allowed; (4) established old accounts with behavior-change >=0.55 go to account-recovery review instead of a soft challenge; (5) in large clusters (>=6), all five coordination signals simultaneously >=0.40 count as joint coordination evidence and trigger a challenge first, lowering the known-rules dilution floor from ~0.45 to ~0.40.
 
-## 指標定義
+## Metric definitions
 
-- 被標記（Flagged）= 挑戰／審核／阻擋。Flagged Burden 會因召回上升而增加，不等於人工人力。
-- Human Review Burden = 審核／阻擋帳號 / 全部帳號。
-- Batch Review Burden = 批次審核單位 / 全部帳號；同一群集多名需審成員只計一單位，未入群集者逐一計。
-- Hard FP = 負例進審核／阻擋；挑戰是軟處置，另計 FPR。
-- 模稜兩可 30 帳號不計入 Precision／Recall，另看安全路由率。
-- **命名統一（L8）**：`Flagged Burden`＝被標記（挑戰／審核／阻擋）佔全部帳號；
-  `Human Review Burden`＝需人工看的審核／阻擋帳號佔全部；`Batch Review Burden`＝批次審核單位佔全部。
-  不再單獨使用含糊的「Review Burden」；舊文件把 v0.2 的 54.4% 稱 Review Burden 是誤名，
-  那是 Flagged Burden（當時 Human 為 27.2%）。
+- Flagged = challenge / review / block. Flagged Burden rises with recall and is not the same as human staffing.
+- Human Review Burden = review/block accounts / all accounts.
+- Batch Review Burden = batch review units / all accounts; multiple review-needing members of one cluster count as one unit, unclustered accounts count individually.
+- Hard FP = negative examples routed to review/block; challenge is a soft action, counted separately in FPR.
+- The 30 ambiguous accounts are excluded from Precision/Recall; their safe-routing rate is tracked separately.
+- **Unified naming (L8)**: `Flagged Burden` = flagged (challenge/review/block) share of all accounts;
+  `Human Review Burden` = review/block accounts needing a human, as a share of all; `Batch Review Burden` = batch review units as a share of all.
+  The ambiguous term "Review Burden" is no longer used on its own; older documents calling v0.2's 54.4% "Review Burden" misnamed it —
+  that was Flagged Burden (Human was 27.2% at the time).
 
-## 先講比例：98.3% 在真實社群會變多少？（白話換算）
+## Base rates first: what does 98.3% become in a real community? (plain-language conversion)
 
-合成基準裡，172 個是問題帳號、158 個是正常帳號（另有 30 個模稜兩可不計），
-問題帳號佔已標籤的 **52%**——真實社群通常低得多。精確率（被標記的人裡真的有問題的比例）
-會隨這個比例大幅改變，這是比例數學，不是引擎突然變爛。
+In the synthetic benchmark, 172 accounts are problem accounts and 158 are normal (plus 30 ambiguous, excluded),
+so problem accounts are **52%** of labeled accounts — real communities are usually far lower. Precision (the share of flagged people who really are a problem)
+changes drastically with this rate; that is base-rate math, not the engine suddenly getting worse.
 
-下表只是把合成基準的 Recall 100.0%、FPR 1.9%（正常帳號被標記比例）代入不同比例的**示意換算**，
-假設這兩個數字不變；真實平台訊號較髒，實際數字未知，**不是真實準確率預測**。
+The table below is only an **illustrative conversion** plugging the synthetic benchmark's Recall 100.0% and FPR 1.9% (share of normal accounts flagged) into different base rates,
+assuming those two numbers stay constant; real platform signals are dirtier and the actual numbers are unknown. **This is not a real-world accuracy prediction.**
 
-| 問題帳號佔新成員 | 被標記者真的有問題（精確率） | 每 1000 名新成員被標記 | 其中真有問題 / 是正常人 | 每 1000 名約被「挑戰」 |
+| Problem accounts among newcomers | Flagged who really are a problem (precision) | Flagged per 1000 newcomers | Of those, real problem / normal | Approx. challenged per 1000 |
 |---:|---:|---:|---:|---:|
-| 52%（合成基準） | 98.3% | 529 人 | 520 / 9 人 | 287 人 |
-| 10%（攻擊期間） | 約 85.4% | 約 117 人 | 約 100 / 17 人 | 約 71 人 |
-| 5% | 約 73.5% | 約 68 人 | 約 50 / 18 人 | 約 45 人 |
-| **1%** | **約 34.7%** | **約 29 人** | **約 10 / 19 人** | **約 24 人** |
-| **0.1%（平靜社群）** | **約 5.0%** | **約 20 人** | **約 1 / 19 人** | **約 20 人** |
+| 52% (synthetic benchmark) | 98.3% | 529 people | 520 / 9 people | 287 people |
+| 10% (during an attack) | about 85.4% | about 117 people | about 100 / 17 people | about 71 people |
+| 5% | about 73.5% | about 68 people | about 50 / 18 people | about 45 people |
+| **1%** | **about 34.7%** | **about 29 people** | **about 10 / 19 people** | **about 24 people** |
+| **0.1% (quiet community)** | **about 5.0%** | **about 20 people** | **about 1 / 19 people** | **about 20 people** |
 
-「約被挑戰」欄的算法：誤標的正常人全是軟挑戰（Hard FP 0.0%），真有問題者依合成基準中進挑戰的比例（92/172）估計；其餘被標記者進審核／阻擋。
+How the "approx. challenged" column is computed: falsely flagged normal people are all soft challenges (Hard FP 0.0%), and real problem accounts are estimated using the synthetic benchmark's challenge share (92/172); the rest of the flagged go to review/block.
 
-白話講法：
+In plain language:
 
-- 平常假帳號很少時，被標記的佇列**仍多數是正常人**（1% 比例時約三分之二）。所以處置必須以軟性的「挑戰」為主，
-  不能看到標記就封鎖；管理員也要預期佇列裡真人很多。
-- FPR 1.9% 換句話說：**每 1000 名正常新成員，約 19 人會被挑戰**（多一步驗證或延遲權限，
-  見 `docs/CHALLENGE_MENU.md`）。這才是試用時最該盯的摩擦數字。
-- 對外溝通應主打 FPR、Hard FP（正常人被建議審核／阻擋的比例，合成基準 0.0%）與
-  每 1000 人的挑戰數，不要只講 Precision 98.3%。
-- 試用報告必須同時寫分母與當期問題帳號比例，否則精確率無法解讀。
+- When fake accounts are rare day-to-day, the flagged queue is **still mostly normal people** (about two-thirds at a 1% rate). Actions must therefore be mostly soft "challenges";
+  never ban on a flag alone, and admins should expect many real people in the queue.
+- FPR 1.9% in other words: **about 19 of every 1000 normal newcomers get challenged** (an extra verification step or delayed privileges;
+  see `docs/CHALLENGE_MENU.md`). This is the friction number to watch most in a trial.
+- Public communication should lead with FPR, Hard FP (share of normal people recommended for review/block; 0.0% on the synthetic benchmark), and
+  challenges per 1000 people — not Precision 98.3% alone.
+- Trial reports must state both the denominator and the problem-account rate for the period, or precision cannot be interpreted.
 
-## 固定基準：v0.2 → v0.3
+## Fixed benchmark: v0.2 -> v0.3
 
-| 指標 | v0.2 | v0.3（弱點修復後） | 變化 |
+| Metric | v0.2 | v0.3 (after weakness fixes) | Change |
 |---|---:|---:|---:|
 | Precision | 88.0% | 98.3% | +10.3 pp |
 | Recall | 84.9% | 100.0% | +15.1 pp |
 | F1 | 86.4% | 99.1% | +12.7 pp |
-| FPR（含挑戰） | 12.7% | 1.9% | -10.8 pp |
+| FPR (incl. challenge) | 12.7% | 1.9% | -10.8 pp |
 | Hard FP | 3.8% | 0.0% | -3.8 pp |
 | Flagged Burden | 54.4% | 56.9% | +2.5 pp |
 | Human Review Burden | 27.2% | 22.2% | -5.0 pp |
-| Batch Review Burden | 未量測 | 12.8%（46 單位） | 群集批次化；被盜復原逐帳號計 |
-| TP / FP / TN / FN | 146 / 20 / 138 / 26 | 172 / 3 / 155 / 0 | FN -26，FP -17（全為軟挑戰） |
-| 負例阻擋 | 0 | 0 | 安全不變量守住 |
-| 模稜兩可安全路由 | 100.0% | 100.0% | 全部挑戰、零硬封 |
+| Batch Review Burden | not measured | 12.8% (46 units) | cluster batching; compromised-account recovery counted per account |
+| TP / FP / TN / FN | 146 / 20 / 138 / 26 | 172 / 3 / 155 / 0 | FN -26, FP -17 (all soft challenges) |
+| Negative examples blocked | 0 | 0 | safety invariant holds |
+| Ambiguous safe routing | 100.0% | 100.0% | all challenged, zero hard bans |
 
-解讀：Flagged Burden 56.9% 仍高，主因是問題帳號佔比 52% 的合成設計與模稜兩可全數挑戰；但誤標只剩 3 人軟挑戰。Human／Batch Burden 比修復前 v0.3（18.6%／8.1%、29 單位）上升，是刻意交換：疑似被盜老帳號由挑戰改進逐帳號復原審核（+17 單位，無法批次化），換取處置正確性；農場類審核仍靠批次群集案件壓低人力。
+Interpretation: Flagged Burden of 56.9% is still high, mainly due to the synthetic design's 52% problem-account share and all ambiguous accounts being challenged; but false flags are down to 3 soft challenges. Human/Batch Burden rising versus pre-fix v0.3 (18.6% / 8.1%, 29 units) is a deliberate trade: suspected compromised old accounts moved from challenge to per-account recovery review (+17 units, cannot be batched) in exchange for correct handling; farm-type review still relies on batch cluster cases to keep staffing down.
 
-## Held-out 結果
+## Held-out results
 
-| 種子 | Precision | Recall | F1 | FPR | Hard FP | Flagged | Human | Batch | 負例阻擋 | 模稜安全 |
+| Seed | Precision | Recall | F1 | FPR | Hard FP | Flagged | Human | Batch | Negatives blocked | Ambiguous safe |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | 20270101 | 95.0% | 99.4% | 97.2% | 5.7% | 0.0% | 58.3% | 21.9% | 12.8% | 0 | 100.0% |
 | 20270202 | 98.8% | 98.8% | 98.8% | 1.3% | 0.0% | 56.1% | 23.3% | 13.1% | 0 | 100.0% |
 | 20270303 | 97.7% | 97.7% | 97.7% | 2.5% | 0.0% | 56.1% | 21.7% | 11.7% | 0 | 100.0% |
-| **合計 1080** | **97.1%** | **98.6%** | **97.9%** | **3.2%** | **0.0%** | **56.9%** | **22.3%** | **12.5%** | **0** | **100.0% |
+| **Total 1080** | **97.1%** | **98.6%** | **97.9%** | **3.2%** | **0.0%** | **56.9%** | **22.3%** | **12.5%** | **0** | **100.0%** |
 
-Held-out 慢速農場標記率：20270101 97.2%、20270202 100.0%、20270303 94.4%；真人代操：20270101 100.0%、20270202 96.7%、20270303 100.0%。
+Held-out slow-farm flag rates: 20270101 97.2%, 20270202 100.0%, 20270303 94.4%; human-operated: 20270101 100.0%, 20270202 96.7%, 20270303 100.0%.
 
-## 固定基準分片
+## Fixed-benchmark slices
 
-| 分片 | 類型 | 總數 | 放行 | 挑戰 | 審核 | 阻擋 | 標記率 | 平均信任 | 平均信心 |
+| Slice | Type | Total | Allow | Challenge | Review | Block | Flag rate | Avg trust | Avg confidence |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| 授權 Agent 越界濫用 | 正例 | 18 | 0 | 8 | 10 | 0 | 100.0% | 59.3 | 69.4 |
-| AI 輔助真人 | 負例 | 30 | 30 | 0 | 0 | 0 | 0.0% | 78.8 | 65.4 |
-| 模稜兩可／訊號衝突 | 模稜兩可 | 30 | 0 | 30 | 0 | 0 | 100.0% | 63.8 | 16.0 |
-| 授權 Agent（範圍內） | 負例 | 24 | 24 | 0 | 0 | 0 | 0.0% | 81.8 | 77.5 |
-| 疑似被盜老帳號 | 正例 | 24 | 0 | 5 | 19 | 0 | 100.0% | 57.7 | 51.7 |
-| 經典協同農場 | 正例 | 24 | 0 | 4 | 2 | 18 | 100.0% | 33.1 | 73.4 |
-| 真人代操／點擊農場 | 正例 | 30 | 0 | 21 | 9 | 0 | 100.0% | 59.7 | 60.5 |
-| 新合法用戶 | 負例 | 12 | 12 | 0 | 0 | 0 | 0.0% | 80.5 | 59.0 |
-| 正常真人 | 負例 | 44 | 44 | 0 | 0 | 0 | 0.0% | 85.5 | 76.4 |
-| 共用宿舍／公司網路真人 | 負例 | 36 | 34 | 2 | 0 | 0 | 5.6% | 72.5 | 58.9 |
-| 慢速低調農場 | 正例 | 36 | 0 | 35 | 1 | 0 | 100.0% | 62.3 | 52.5 |
-| Spam Bot | 正例 | 20 | 0 | 8 | 12 | 0 | 100.0% | 49.2 | 72.2 |
-| 資料稀疏新用戶 | 負例 | 12 | 11 | 1 | 0 | 0 | 8.3% | 67.6 | 14.6 |
-| 未授權／宣稱／過期／撤銷 Agent | 正例 | 20 | 0 | 11 | 9 | 0 | 100.0% | 50.2 | 66.1 |
+| Authorized agent out-of-scope abuse | positive | 18 | 0 | 8 | 10 | 0 | 100.0% | 59.3 | 69.4 |
+| AI-assisted real users | negative | 30 | 30 | 0 | 0 | 0 | 0.0% | 78.8 | 65.4 |
+| Ambiguous / signal conflict | ambiguous | 30 | 0 | 30 | 0 | 0 | 100.0% | 63.8 | 16.0 |
+| Authorized agents (in scope) | negative | 24 | 24 | 0 | 0 | 0 | 0.0% | 81.8 | 77.5 |
+| Suspected compromised old accounts | positive | 24 | 0 | 5 | 19 | 0 | 100.0% | 57.7 | 51.7 |
+| Classic coordinated farm | positive | 24 | 0 | 4 | 2 | 18 | 100.0% | 33.1 | 73.4 |
+| Human-operated / click farm | positive | 30 | 0 | 21 | 9 | 0 | 100.0% | 59.7 | 60.5 |
+| New legitimate users | negative | 12 | 12 | 0 | 0 | 0 | 0.0% | 80.5 | 59.0 |
+| Normal real users | negative | 44 | 44 | 0 | 0 | 0 | 0.0% | 85.5 | 76.4 |
+| Shared dorm/company network real users | negative | 36 | 34 | 2 | 0 | 0 | 5.6% | 72.5 | 58.9 |
+| Slow low-profile farm | positive | 36 | 0 | 35 | 1 | 0 | 100.0% | 62.3 | 52.5 |
+| Spam bots | positive | 20 | 0 | 8 | 12 | 0 | 100.0% | 49.2 | 72.2 |
+| Sparse-data new users | negative | 12 | 11 | 1 | 0 | 0 | 8.3% | 67.6 | 14.6 |
+| Unauthorized / declared-only / expired / revoked agents | positive | 20 | 0 | 11 | 9 | 0 | 100.0% | 50.2 | 66.1 |
 
-關鍵分片：
-- 慢速農場 58.3% → 100.0%；真人代操 66.7% → 100.0%（與修復前相同，未因放寬 autoclear 掉召回）。多數進挑戰而非審核，靠批次群集案件處理。
-- 共用網路真人 19.4% → 5.6%（2/36，全為挑戰、零審核／阻擋）：常駐真人 autoclear 生效；剩 2 人一為身分未建立、一為有檢舉紀錄，挑戰屬合理殘差。Held-out 三種子分別 16.7%／2.8%／5.6%，種子間波動仍大。
-- AI 輔助真人 0.0%；授權 Agent 範圍內 24/24 放行；越界 Agent 94.4% → 100.0% 標記（低越界＋行為異常者改挑戰）。
-- 疑似被盜老帳號 100.0% 標記，處置由 22 挑戰／2 審核改為 5 挑戰／19 審核（復原流程）；剩 5 人突變分數 <0.55，仍先挑戰。
-- 資料稀疏新用戶 66.7% → 8.3% 挑戰（1/12）：五軸無風險證據者放行觀察；剩 1 人為全新且未驗證，挑戰屬合理殘差。全空訊號農場仍全挑戰（known-rules 測試）。
+Key slices:
+- Slow farm 58.3% -> 100.0%; human-operated 66.7% -> 100.0% (same as before the fixes; relaxing autoclear did not cost recall). Most go to challenge rather than review, handled via batch cluster cases.
+- Shared-network real users 19.4% -> 5.6% (2/36, all challenges, zero review/block): resident real-user autoclear works; of the remaining 2, one has no established identity and one has an upheld-report record, so the challenges are reasonable residuals. Held-out seeds: 16.7% / 2.8% / 5.6% respectively; seed-to-seed variance is still large.
+- AI-assisted real users 0.0%; in-scope authorized agents 24/24 allowed; out-of-scope agents flagged 94.4% -> 100.0% (low violation plus behavior anomaly now challenged).
+- Suspected compromised old accounts 100.0% flagged, with actions shifting from 22 challenge / 2 review to 5 challenge / 19 review (recovery flow); the remaining 5 have abrupt-change scores <0.55 and are challenged first.
+- Sparse-data new users challenged 66.7% -> 8.3% (1/12): those with no risk evidence on the five axes are allowed and watched; the remaining 1 is brand-new and unverified, a reasonable residual. All-empty-signal farms are still all challenged (known-rules test).
 
-## 政策預設（固定基準）
+## Policy presets (fixed benchmark)
 
-| 預設 | Precision | Recall | FPR | Flagged | Human | Batch | 說明 |
+| Preset | Precision | Recall | FPR | Flagged | Human | Batch | Notes |
 |---|---:|---:|---:|---:|---:|---:|---|
-| 保守（少誤傷） | 98.8% | 99.4% | 1.3% | 56.4% | 20.6% | 12.5% | 審核人力有限、真人體驗優先；漏判較多 |
-| 平衡（預設） | 98.3% | 100.0% | 1.9% | 56.9% | 22.2% | 12.8% | 批次群集審核 + 高危害優先；兼顧召回與人力 |
-| 高召回（多審核） | 97.2% | 100.0% | 3.2% | 57.5% | 28.3% | 13.9% | 攻擊期間使用；抓更多，但挑戰與審核負擔上升 |
+| Conservative (fewer false flags) | 98.8% | 99.4% | 1.3% | 56.4% | 20.6% | 12.5% | Limited review staffing, real-user experience first; more misses |
+| Balanced (default) | 98.3% | 100.0% | 1.9% | 56.9% | 22.2% | 12.8% | Batch cluster review + high-harm first; balances recall and staffing |
+| High-recall (more review) | 97.2% | 100.0% | 3.2% | 57.5% | 28.3% | 13.9% | For use during attacks; catches more, but challenge and review burden rise |
 
-## 門檻掃描
+## Threshold sweep
 
-以 Risk Score = 100 − Trust Score 為單一標記門檻（不含政策保護規則，僅供校準參考）：
+Using Risk Score = 100 - Trust Score as a single flagging threshold (without policy protection rules; calibration reference only):
 
-| Risk 門檻 | Precision | Recall | FPR | Flagged Burden | F1 |
+| Risk threshold | Precision | Recall | FPR | Flagged Burden | F1 |
 |---:|---:|---:|---:|---:|---:|
 | 20 | 66.2% | 100.0% | 55.7% | 80.6% | 79.6% |
 | 25 | 80.4% | 100.0% | 26.6% | 67.8% | 89.1% |
@@ -142,70 +142,70 @@ Held-out 慢速農場標記率：20270101 97.2%、20270202 100.0%、20270303 94.
 | 60 | 100.0% | 12.2% | 0.0% | 5.8% | 21.8% |
 | 65 | 100.0% | 10.5% | 0.0% | 5.0% | 18.9% |
 | 70 | 100.0% | 5.2% | 0.0% | 2.5% | 9.9% |
-| 75 | 不適用 | 0.0% | 0.0% | 0.0% | 不適用 |
-| 80 | 不適用 | 0.0% | 0.0% | 0.0% | 不適用 |
+| 75 | n/a | 0.0% | 0.0% | 0.0% | n/a |
+| 80 | n/a | 0.0% | 0.0% | 0.0% | n/a |
 
-合成掃描建議點 Risk ≥ 30（FPR ≤ 15% 下 F1 最高）：Precision 90.4%、Recall 98.8%、FPR 11.4%。正式政策不只用單一分數，仍保留授權、衝突、信心與群集保護。
+Synthetic sweep suggested point: Risk >= 30 (highest F1 under FPR <= 15%): Precision 90.4%, Recall 98.8%, FPR 11.4%. The real policy does not use a single score alone; authorization, conflict, confidence, and cluster protections remain.
 
-## 校準
+## Calibration
 
-| Risk 區間 | 帳號 | 已標籤 | 正例 | 實際正例率 | 平均 Risk |
+| Risk band | Accounts | Labeled | Positives | Actual positive rate | Avg Risk |
 |---|---:|---:|---:|---:|---:|
-| 0–19 | 70 | 70 | 0 | 0.0% | 14.7 |
-| 20–34 | 110 | 101 | 19 | 18.8% | 27.0 |
-| 35–49 | 131 | 110 | 104 | 94.5% | 41.3 |
-| 50–64 | 31 | 31 | 31 | 100.0% | 54.3 |
-| 65–79 | 18 | 18 | 18 | 100.0% | 69.5 |
-| 80–100 | 0 | 0 | 0 | 不適用 | 不適用 |
+| 0-19 | 70 | 70 | 0 | 0.0% | 14.7 |
+| 20-34 | 110 | 101 | 19 | 18.8% | 27.0 |
+| 35-49 | 131 | 110 | 104 | 94.5% | 41.3 |
+| 50-64 | 31 | 31 | 31 | 100.0% | 54.3 |
+| 65-79 | 18 | 18 | 18 | 100.0% | 69.5 |
+| 80-100 | 0 | 0 | 0 | n/a | n/a |
 
-Risk Score 仍不是機率；UI 只顯示低／中低／高／極高合成校準分級。真實機率校準需要真實標註，不能用合成分布宣稱。
+Risk Score is still not a probability; the UI shows only low / medium-low / high / very-high synthetic calibration bands. Real probability calibration needs real labels; synthetic distributions cannot support such a claim.
 
-## 消融／特徵貢獻
+## Ablation / feature contribution
 
-| 拿掉的訊號組 | Precision | Recall | FPR | ΔPrecision | ΔRecall | ΔFPR |
+| Signal group removed | Precision | Recall | FPR | ΔPrecision | ΔRecall | ΔFPR |
 |---|---:|---:|---:|---:|---:|---:|
-| 網絡/群集 | 96.8% | 53.5% | 1.9% | -1.4 pp | -46.5 pp | 0.0 pp |
-| 內容相似 | 98.0% | 87.2% | 1.9% | -0.2 pp | -12.8 pp | 0.0 pp |
-| 節奏/行為熵 | 97.6% | 94.8% | 2.5% | -0.7 pp | -5.2 pp | +0.6 pp |
-| 驗證/歷史 | 92.4% | 99.4% | 8.9% | -5.9 pp | -0.6 pp | +7.0 pp |
-| Agent 授權 | 98.3% | 100.0% | 1.9% | 0.0 pp | 0.0 pp | 0.0 pp |
-| 長窗累積/受益者/模板 | 98.2% | 62.8% | 1.3% | -0.1 pp | -37.2 pp | -0.6 pp |
-| 突變/越界/衝突 | 99.2% | 75.6% | 0.6% | +1.0 pp | -24.4 pp | -1.3 pp |
+| Network/cluster | 96.8% | 53.5% | 1.9% | -1.4 pp | -46.5 pp | 0.0 pp |
+| Content similarity | 98.0% | 87.2% | 1.9% | -0.2 pp | -12.8 pp | 0.0 pp |
+| Cadence/behavior entropy | 97.6% | 94.8% | 2.5% | -0.7 pp | -5.2 pp | +0.6 pp |
+| Verification/history | 92.4% | 99.4% | 8.9% | -5.9 pp | -0.6 pp | +7.0 pp |
+| Agent authorization | 98.3% | 100.0% | 1.9% | 0.0 pp | 0.0 pp | 0.0 pp |
+| Long-window cumulative/beneficiary/template | 98.2% | 62.8% | 1.3% | -0.1 pp | -37.2 pp | -0.6 pp |
+| Abrupt change/scope violation/conflict | 99.2% | 75.6% | 0.6% | +1.0 pp | -24.4 pp | -1.3 pp |
 
-## 錯誤分析
+## Error analysis
 
-- 誤標 FP：3（共用網路真人 2＋資料稀疏新用戶 1，全為軟挑戰）；漏判 FN：0；負例阻擋：0；模稜兩可安全路由：30。
-- 誤標範例：
-  - `acct-061` 共用宿舍／公司網路真人，challenge，Trust 61.7、信心 71.7。與 9 個帳號共用裝置/IP 雜湊群集，且有 2 次檢舉成立紀錄——常駐 autoclear 因濫用紀錄不適用，挑戰屬合理殘差。
-  - `acct-053` 共用宿舍／公司網路真人，challenge，Trust 62.3、信心 33.3。身分未建立（年輕、未驗證）且屬 30 人混合群集——常駐 autoclear 因身分保證不足不適用。
-  - `acct-115` 資料稀疏新用戶，challenge，Trust 64.6、信心 6.1。全新且未驗證（完整度 29%）——稀疏放行因無身分證據不適用。
-- 漏判範例：固定基準無 FN。Held-out 合計 FN 7（慢速農場、真人代操、疑似被盜各有少數低訊號者放行），見 held-out 分片量測。
+- False flags FP: 3 (shared-network real users 2 + sparse-data new user 1, all soft challenges); misses FN: 0; negative examples blocked: 0; ambiguous safe routing: 30.
+- False-flag examples:
+  - `acct-061` shared dorm/company network real user, challenge, Trust 61.7, confidence 71.7. Shares a device/IP hash cluster with 9 accounts and has 2 upheld-report records — resident autoclear does not apply due to the abuse record; the challenge is a reasonable residual.
+  - `acct-053` shared dorm/company network real user, challenge, Trust 62.3, confidence 33.3. No established identity (young, unverified) and part of a 30-person mixed cluster — resident autoclear does not apply due to insufficient identity assurance.
+  - `acct-115` sparse-data new user, challenge, Trust 64.6, confidence 6.1. Brand-new and unverified (completeness 29%) — sparse allow does not apply for lack of identity evidence.
+- Miss examples: no FN on the fixed benchmark. Held-out total FN 7 (a few low-signal accounts among slow farm, human-operated, and suspected compromised slices were allowed); see held-out slice measurements.
 
-## 剩餘弱點與風險
+## Remaining weaknesses and risks
 
-1. **合成群集訊號過於乾淨**：goalGroup／longWindowGroup／contentGroup 在合成資料中直接存在；真實平台需從事件推估受益者與模板家族，誤差會放大。本輪多項修復（常駐 autoclear、聯合證據）依賴這些訊號的乾淨程度，真實表現預期較低。
-2. **Flagged Burden 仍高**：56.9% 被標記，其中大量是挑戰；Human Review Burden 22.2%、Batch 12.8%（46 單位）因被盜復原逐帳號審核上升。人力與使用者摩擦仍需真實試用評估。
-3. **共用網路與資料稀疏軟誤標（已大幅降低、未歸零）**：共用網路真人 5.6% 被挑戰（held-out 最高 16.7%，種子波動大）、資料稀疏新用戶 8.3%；剩餘多為身分未建立／有濫用紀錄／全新未驗證的合理殘差。仍需要出口信譽、社群擔保、申訴回饋。
-4. **越界 Agent 漏判（固定基準已歸零）**：低越界且行為乾淨的授權濫用仍會放行（設計取捨：範圍內乾淨 Agent 不受罰）；需要範圍執行紀錄與授權者責任訊號。
-5. **被盜帳號處置（已改復原審核）**：19/24 進審核、5/24 仍挑戰（突變 <0.55）；held-out 仍有 3 名低突變者放行。復原流程本身（重新驗證、通知原主）不在引擎範圍。
-6. **知規則攻擊者底線**：協同稀釋到 ~0.38 全放行、拆 ≤5 人小格在 ~0.45 仍放行（見下節量測）。公開原始碼後表現必然下降，下降幅度以此底線為準，不得宣傳超過。
-7. **校準未完成**：風險分級只對合成分布有意義；公開資料集授權與真實標註仍是下一關。
-8. **Held-out 不是真實泛化**：不同種子仍來自同一生成器與群集結構，只能排除背答案，不能證明真實世界表現。
+1. **Synthetic cluster signals are too clean**: goalGroup / longWindowGroup / contentGroup exist directly in synthetic data; a real platform must infer beneficiary and template family from events, and errors will amplify. Several fixes this round (resident autoclear, joint evidence) depend on how clean these signals are; real performance is expected to be lower.
+2. **Flagged Burden is still high**: 56.9% flagged, much of it challenges; Human Review Burden 22.2% and Batch 12.8% (46 units) rose due to per-account compromised-account recovery review. Staffing and user friction still need a real trial to evaluate.
+3. **Shared-network and sparse-data soft false flags (greatly reduced, not zero)**: shared-network real users challenged 5.6% (held-out max 16.7%, large seed variance), sparse-data new users 8.3%; most residuals are reasonable (no established identity / abuse record / brand-new unverified). Egress reputation, community vouching, and appeal feedback are still needed.
+4. **Out-of-scope agent misses (zero on the fixed benchmark)**: low-violation, behaviorally clean authorized abuse still passes (design trade-off: clean in-scope agents are not punished); scope execution logs and principal-liability signals are needed.
+5. **Compromised-account handling (now recovery review)**: 19/24 go to review, 5/24 still challenged (abrupt change <0.55); held-out still has 3 low-change accounts allowed. The recovery flow itself (re-verification, notifying the original owner) is outside the engine's scope.
+6. **Known-rules attacker floor**: diluting coordination to ~0.38 passes entirely; splitting into cells of ≤5 still passes at ~0.45 (see measurement below). Performance will necessarily drop after the source is public; that floor bounds the drop, and marketing must not claim more.
+7. **Calibration unfinished**: risk bands are meaningful only against the synthetic distribution; public-dataset licensing and real labels are the next gate.
+8. **Held-out is not real generalization**: different seeds still come from the same generator and cluster structure; this only rules out memorizing answers and cannot prove real-world performance.
 
-## 回歸使用方式
+## Regression usage
 
-每次改權重、門檻或政策，都用 `npm run benchmark` 重跑固定種子 `20261227` 與三個 held-out 種子（並跑 `npm test`，目前 209/209），比較 Precision、Recall、FPR、Hard FP、Flagged／Human／Batch Burden、慢速與真人農場分片、負例阻擋與模稜安全率。任何指標交換都必須明講。
+Whenever weights, thresholds, or policy change, rerun `npm run benchmark` on the fixed seed `20261227` and the three held-out seeds (and run `npm test`, currently 209/209), comparing Precision, Recall, FPR, Hard FP, Flagged/Human/Batch Burden, slow and human-operated farm slices, negative examples blocked, and ambiguous safe rate. Any metric trade-off must be stated explicitly.
 
-## 知道規則的攻擊者（M13，已量測）
+## Known-rules attacker (M13, measured)
 
-本基準的攻擊者**不知道**權重與門檻。公開原始碼後，農場可以讀規則、把訊號壓到門檻下，
-表現必然下降。下降底線已由 `tests/known-rules-attacker.test.js` 量測並寫死為迴歸測試：
+The attacker in this benchmark does **not** know the weights and thresholds. After the source is public, farms can read the rules and push signals below thresholds,
+so performance will necessarily drop. The floor of that drop is measured by `tests/known-rules-attacker.test.js` and locked in as regression tests:
 
-- 無效招數（必須不成功，測試守住）：全空訊號農場全挑戰、偽造完整度、申訴洗白、
-  老帳號／宿舍 mimicry 白洗協同、偽造 Agent 授權宣稱、省略進階訊號、拆成單例。
-- **誠實底線（2026-12-27 聯合協同證據修復後）**：老帳號、已驗證、行為多樣的群組把
-  五個協同訊號（共同目標、長窗、受益者、模板、生命週期）稀釋到 ~0.38 仍全數放行；
-  ~0.40 起因聯合證據全數挑戰（軟處置、不阻擋）；拆成 ≤5 人小格在 ~0.45 仍放行，
-  ≥6 人格在 ~0.45 全挑戰。修復前底線為 ~0.45 全放行。
-- 緩解靠平台側訊號豐富度與 shadow 回饋校準，不靠門檻保密。公開前仍需決定開源分界，
-  授權見 `LICENSE`（Apache-2.0）。
+- Ineffective tricks (must not succeed; tests guard this): all-empty-signal farms all challenged, forged completeness, appeal laundering,
+  old-account/dorm mimicry whitewashing coordination, forged agent-authorization declarations, omitting advanced signals, splitting into singletons.
+- **Honest floor (after the 2026-12-27 joint coordination evidence fix)**: an old, verified, behaviorally diverse group diluting the
+  five coordination signals (shared goal, long window, beneficiary, template, lifecycle) to ~0.38 still passes entirely;
+  from ~0.40, joint evidence challenges everyone (soft action, no blocking); splitting into cells of ≤5 still passes at ~0.45,
+  while cells of ≥6 are all challenged at ~0.45. The pre-fix floor was ~0.45 passing entirely.
+- Mitigation relies on platform-side signal richness and shadow-feedback calibration, not threshold secrecy. The open-source boundary still needs a decision before publication;
+  license: see `LICENSE` (Apache-2.0).

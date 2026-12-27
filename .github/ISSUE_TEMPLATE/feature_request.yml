@@ -1,35 +1,35 @@
-name: 功能建議
-description: 建議新功能或判斷改進（附合成證據，不承諾實作）
-title: "[建議] "
+name: Feature request
+description: Suggest a new feature or a judgement improvement (attach synthetic evidence; implementation is not promised)
+title: "[Feature] "
 labels: ["enhancement"]
 body:
   - type: markdown
     attributes:
       value: |
-        先看 README 的定位與 docs/MAINTENANCE.md：不託管、不收款、單人維護。
-        建議被採納與否由維護者決定；歡迎 fork 自行實作。請只用合成資料舉例。
+        First check the positioning in the README and docs/MAINTENANCE.md: no hosting, no payments, one maintainer.
+        Whether a suggestion is adopted is the maintainer's decision; you are welcome to fork and implement it yourself. Please use synthetic data in examples.
   - type: textarea
     id: problem
     attributes:
-      label: 你遇到的問題是什麼
-      description: 哪種社群、哪種帳號情境（合成描述即可）
+      label: What problem are you hitting?
+      description: What kind of community and account scenario (a synthetic description is fine)
     validations:
       required: true
   - type: textarea
     id: proposal
     attributes:
-      label: 你建議怎麼做
+      label: What do you propose?
     validations:
       required: true
   - type: textarea
     id: tradeoff
     attributes:
-      label: 代價與風險
-      description: 會不會增加誤判真人、審核負擔或維護量？附分母與比例，不要只給百分比
+      label: Costs and risks
+      description: Could it increase false positives on real people, review burden, or maintenance load? Include denominators and shares, not just percentages
   - type: checkboxes
     id: checks
     attributes:
-      label: 確認
+      label: Confirmation
       options:
-        - label: 我確認內容不含真人個資、原始 IP、私訊或 token
+        - label: I confirm this contains no real people's personal data, raw IP addresses, private messages, or tokens
           required: true

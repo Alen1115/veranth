@@ -1,117 +1,153 @@
-# 版本紀錄（CHANGELOG）
+# Changelog
 
-> [文件總覽](docs/INDEX.md) · [README（繁中）](README.zh-TW.md) · [常見問題](docs/FAQ.md)
+> [Documentation index](docs/INDEX.md) · [README](README.md) · [FAQ](docs/FAQ.md) · [繁體中文](CHANGELOG.zh-TW.md)
 
-VERANTH 以 **Apache-2.0** 開源（見 [LICENSE](LICENSE)、[NOTICE](NOTICE)）；
-首個公開版為 v0.4.0。最新在最上面。由 **Muse** 撰寫（Built with Muse）。
+VERANTH is open source under **Apache-2.0** (see [LICENSE](LICENSE) and
+[NOTICE](NOTICE)); the first public release is v0.4.0. Newest entries first.
+Written by **Muse** (Built with Muse).
 
-讀數字前先知道：所有準確率都是**合成練習資料**的結果，不代表真實世界
-準確率。合成基準裡問題帳號佔 52%；換算到真實一點的 1% 比例，
-被標記的人裡真的有問題的只剩約 34.7%（見 [BENCHMARK.md](BENCHMARK.md)
-「先講比例」）。這也是為什麼預設是只建議模式：只給建議、不執行。
+Before reading any numbers: every accuracy figure here comes from
+**synthetic practice data** and does not represent real-world accuracy. In
+the synthetic benchmark, problem accounts make up 52% of joins; converted to
+a more realistic 1% share, only about 34.7% of flagged people are actually
+problem accounts (see "base rates first" in [BENCHMARK.md](BENCHMARK.md)).
+That is why the default is shadow mode: suggestions only, no enforcement.
 
-## v0.4.0 — 2026-12-27（首個公開版）
+## v0.4.0 — 2026-12-27 (first public release)
 
-### 定案
+### Settled
 
-- 授權定案 **Apache-2.0**：正式 [LICENSE](LICENSE) 與 [NOTICE](NOTICE)
-  （署名：由 Muse 撰寫）；repo 名建議 `veranth`。
-- 安全政策、貢獻指南、行為準則、維護政策全部生效；不託管、不收款、
-  不簽約，簽約／付費／合作邀約一律不理，純開源。
-- 內部過程文件（稽核、決策草稿、私人測試包等）不進公開 repo。
-- 測試 209 個全過；合成基準數字同下（不代表真實準確率）。
+- Licence settled as **Apache-2.0**: the formal [LICENSE](LICENSE) and
+  [NOTICE](NOTICE) (attribution: written by Muse); recommended repository
+  name `veranth`.
+- Security policy, contributing guide, code of conduct, and maintenance
+  policy all in effect; no hosting, no payments, no contracts — contract,
+  payment, and partnership offers are ignored. Pure open source.
+- Internal process documents (audits, decision drafts, private test packs,
+  etc.) do not go into the public repository.
+- All 209 tests pass; synthetic benchmark numbers as below (not real-world
+  accuracy).
 
-## 未發布 — 2026-12-27（品牌資產與文件呈現）
+## Unreleased — 2026-12-27 (brand assets and documentation presentation)
 
-### 新增
+### Added
 
-- 品牌資產補齊（[assets/README.md](assets/README.md)）：logo A 白底版、
-  單色黑／白、黑圖標、社群分享圖 `og-image.svg`（1200×630）、
-  產品展示示意圖 `showcase.svg`（標明示意圖、非截圖、練習資料），
-  以及 logo 使用說明（間距、最小尺寸、不要怎麼用）。
-- `assets/logo-preview.html` 升級為品牌頁：大小尺寸、底色對照、
-  間距與顏色守則、不要這樣用、下載表，離線單檔可直接開。
-- [docs/FAQ.md](docs/FAQ.md)：白話問答 10 題（誤封、準確率、隱私、
-  資料放哪、收費、AI 代理、申訴、雲端、共用網路、開源狀態），
-  每題附英文摘要；README 中英版首屏加徽章列與展示圖並連結 FAQ。
+- Brand assets completed ([assets/README.md](assets/README.md)): logo A on
+  white, monochrome black/white versions, black icon, social sharing image
+  `og-image.svg` (1200×630), product showcase illustration `showcase.svg`
+  (labelled as an illustration, not a screenshot, with practice data), and
+  logo usage guidance (clear space, minimum size, what not to do).
+- `assets/logo-preview.html` upgraded into a brand page: sizes, background
+  comparisons, spacing and colour rules, misuse examples, and a download
+  table; a single offline file that opens directly.
+- [docs/FAQ.md](docs/FAQ.md): 10 plain-language questions (false bans,
+  accuracy, privacy, where data lives, pricing, AI agents, appeals, cloud,
+  shared networks, open-source status), each with an English summary; the
+  Chinese and English READMEs gained a badge row and showcase image above
+  the fold, linking to the FAQ.
 
-### 現況（這一天的數字）
+### Status (that day's numbers)
 
-- 測試 **209 個，209/209 全過**（`npm test`，2026-12-27 實跑）。
-- 合成固定基準（360 帳號，問題帳號佔 52%）：Precision 98.3%、
-  Recall 100.0%、FPR 1.9%、Hard FP 0.0%、負例零阻擋；
-  held-out（換種子 1080 帳號）Precision 97.1%、Recall 98.6%。
-- 當時尚未公開（v0.4.0 起開源）；未發 npm、未買網域。
+- Tests: **209 total, 209/209 passing** (`npm test`, run on 2026-12-27).
+- Synthetic fixed benchmark (360 accounts, problem accounts at 52%):
+  Precision 98.3%, Recall 100.0%, FPR 1.9%, Hard FP 0.0%, zero blocks among
+  negatives; held-out (different seed, 1080 accounts) Precision 97.1%,
+  Recall 98.6%.
+- Not yet public at that point (open source from v0.4.0); not published to
+  npm, no domain purchased.
 
-## 未發布 — 2026-12-27（深挖 bug 與安心驗收）
+## Unreleased — 2026-12-27 (deep bug hunt and reassurance checks)
 
-### 修復
+### Fixed
 
-- 全專案深挖：bot、引擎、介面／文件三波修復，對照表見
-  `BUGS_FOUND.md`（內部紀錄）；測試由 106 個增至 207 個，
-  之後再補到 209 個，全過。
-- 文件數字全面對齊（209 測試、98.3%、34.7%），並加一致性測試守住，
-  之後數字漂移會自動變紅，不再靠人記得同步。
-- 介面白話化與安心驗收：只建議模式、申訴路徑、成功確認在每個頁面
-  都看得到；術語改白話（例如「覆寫」改「改判」）。
+- Whole-project deep dive: three waves of fixes across the bot, the engine,
+  and the interface/documentation, tracked in `BUGS_FOUND.md` (internal
+  record); tests grew from 106 to 207, then to 209, all passing.
+- Documentation numbers aligned everywhere (209 tests, 98.3%, 34.7%), with a
+  consistency test guarding them so future drift turns red automatically
+  instead of relying on someone remembering to sync.
+- Plain-language interface pass and reassurance checks: shadow mode, the
+  appeal path, and success confirmation are visible on every page; jargon
+  replaced with plain words (for example, "override" became "change the
+  decision").
 
-### 誠實限制（修不掉的，明講）
+### Honest limitations (cannot be fixed away; stated plainly)
 
-- 知規則的農場把協同訊號壓到約 0.38 以下、或拆成 5 人以下小群，
-  仍可能被放行；公開後效果會下降，不能宣傳成抓得到所有假帳號。
-- 沒連真 Discord 驗證新版 bot、沒真部署雲端、沒真機手機實測；
-  合成數字不代表真實準確率。
+- A farm that knows the rules and suppresses coordination signals to about
+  0.38 or below, or splits into groups of 5 or fewer, may still be allowed
+  through; effectiveness will drop after publication, and this must not be
+  marketed as catching every fake account.
+- The new bot was not verified against real Discord, nothing was actually
+  deployed to the cloud, and there was no real-device phone testing;
+  synthetic numbers do not represent real-world accuracy.
 
-## 未發布 — 2026-12-27（弱點修復，數字更新）
+## Unreleased — 2026-12-27 (weakness fixes, updated numbers)
 
-### 改善
+### Improved
 
-- 修五個已知弱點：共用網路常駐真人不再被挑戰、資料稀疏但乾淨的
-  新用戶放行、授權 AI 代理越界必挑戰、疑似被盜老帳號進復原審核、
-  聯合協同證據壓低知規則稀釋底線。對照表見
-  `WEAKNESSES_FIXED.md`（內部紀錄）。
-- 合成基準因此更新為 Precision 98.3%、Recall 100.0%、FPR 1.9%
-  （誤標只剩 3 人、全是軟挑戰）；代價是人工審核負擔上升
-  （被盜帳號改逐帳號復原審核，無法批次化），文件有明講。
-- 此前公布的較低精確率數字已被本條取代，不得再對外引用。
+- Five known weaknesses fixed: long-standing real users on shared networks
+  are no longer challenged, clean new users with sparse data are allowed,
+  authorized AI agents acting out of scope are always challenged, suspected
+  compromised old accounts go to recovery review, and joint coordination
+  evidence lowers the known-rules dilution floor. Tracked in
+  `WEAKNESSES_FIXED.md` (internal record).
+- The synthetic benchmark therefore updated to Precision 98.3%, Recall
+  100.0%, FPR 1.9% (only 3 false flags left, all soft challenges); the cost
+  is a higher human review burden (compromised accounts now need
+  per-account recovery review and cannot be batched), stated plainly in the
+  documentation.
+- The lower precision figures published earlier are superseded by this entry
+  and must not be cited externally again.
 
-## 未發布 — 2026-12-27（文件一致性）
+## Unreleased — 2026-12-27 (documentation consistency)
 
-- 文件數字與連結一致性檢查補齊；授權草案其後於 v0.4.0 定案 Apache-2.0。
+- Documentation number and link consistency checks completed; the draft
+  licence was later settled as Apache-2.0 in v0.4.0.
 
-## 未發布 — 2026-12-27（門面、文件與維護）
+## Unreleased — 2026-12-27 (front door, documentation, and maintenance)
 
-### 新增
+### Added
 
-- README 重寫第一印象：楔子定位（中型 Discord 批次審核）、30 秒範例、
-  比例警告提前、身分分流；新增英文版 README、快速開始（中英）、
-  範例預期輸出與 Windows 指令。
-- 首頁 `home.html` 與 logo A「人，在網絡裡」整合進各頁與分頁圖示。
-- 真 Discord bot 私人測試版（`bot/`）：自架、只建議不執行、
-  沒有踢人／封鎖功能；雲端部署教學
-  [docs/CLOUD_DEPLOY.md](docs/CLOUD_DEPLOY.md)（未註冊、未部署）。
-- 公開準備：SECURITY 通報流程、維護／停更政策、授權比較（v0.4.0 定案）。
+- README rewritten for first impressions: wedge positioning (batch review
+  for mid-size Discord servers), a 30-second example, the base-rate warning
+  moved up front, and audience routing; added the English README, quickstart
+  (Chinese and English), expected example output, and Windows commands.
+- Homepage `home.html` and logo A ("a person, inside the network")
+  integrated into every page and the favicon.
+- Real Discord bot private test build (`bot/`): self-hosted, suggestions
+  only, no kick/ban functionality; cloud deployment guide
+  [docs/CLOUD_DEPLOY.md](docs/CLOUD_DEPLOY.md) (nothing registered, nothing
+  deployed).
+- Public-release preparation: SECURITY reporting process,
+  maintenance/end-of-maintenance policy, licence comparison (settled in
+  v0.4.0).
 
-## v0.3（內部）— 2026-12-27
+## v0.3 (internal) — 2026-12-27
 
-- 累積弱證據與群集層級評分，修復慢速／真人代操農場漏判；
-  分級處置與批次審核（管理員看群集單位，不逐帳號看）；
-  政策預設（保守／平衡／抓更多）；held-out 評估。
-- 開發者接入原型：零依賴 SDK、`schemas/`、四個範例。
-- 小型試用包準備完成（未聯絡任何人）。
+- Accumulated weak evidence and cluster-level scoring, fixing misses on
+  slow / human-operated farms; tiered actions and batch review (admins look
+  at clusters, not account by account); policy presets (conservative /
+  balanced / catch more); held-out evaluation.
+- Developer integration prototype: zero-dependency SDK, `schemas/`, and four
+  examples.
+- Small trial pack prepared (nobody contacted).
 
-## v0.2（內部）— 2026-12-27
+## v0.2 (internal) — 2026-12-27
 
-- 對抗基準 360 帳號上線；當時弱點是慢速／真人代操農場漏判
-  （v0.3 已修）。公開資料集盡職調查（未下載資料）。
+- Adversarial benchmark of 360 accounts online; the known weakness then was
+  missing slow / human-operated farms (fixed in v0.3). Public dataset due
+  diligence (no data downloaded).
 
-## v0.1（內部）— 2026-12-26
+## v0.1 (internal) — 2026-12-26
 
-- 首版離線單檔原型：合成情境、評分引擎、協同群集、保守政策、
-  申訴與介面。專案定位定案：Open Account Trust Infrastructure——
-  幫平台分辨真人、協同假帳號與經授權 AI 代理並說明理由；
-  不是 CAPTCHA、KYC、生物辨識，也不是反 AI。
+- First offline single-file prototype: synthetic scenarios, scoring engine,
+  coordination clusters, conservative policy, appeals, and interface.
+  Project positioning settled: Open Account Trust Infrastructure — helping
+  platforms tell real people, coordinated fake accounts, and authorized AI
+  agents apart, with reasons. Not a CAPTCHA, not KYC, not biometrics, and
+  not anti-AI.
 
 ---
 
-署名：VERANTH 由 Muse 撰寫（Built with Muse）——程式碼、文件與介面皆然。
+Attribution: VERANTH is written by Muse (Built with Muse) — code,
+documentation, and interface alike.

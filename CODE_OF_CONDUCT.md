@@ -1,25 +1,38 @@
-# 行為準則
+# Code of Conduct
 
-> [文件總覽](docs/INDEX.md) · [README（繁中）](README.zh-TW.md) · [貢獻指南](CONTRIBUTING.md) · [安全政策](SECURITY.md)
+> [Documentation index](docs/INDEX.md) · [README](README.md) · [Contributing](CONTRIBUTING.md) · [Security policy](SECURITY.md) · [繁體中文](CODE_OF_CONDUCT.zh-TW.md)
 
-狀態：生效中（2026-12-27）。適用於本 repo 的 issue、PR 與討論。
+Status: in effect (2026-12-27). Applies to issues, pull requests, and
+discussions in this repository.
 
-## 我們想要的討論方式
+## How we want discussions to work
 
-- 討論聚焦證據：合成重現步驟、數字與分母、理由，而不是標籤或猜測動機。
-- 不標籤、不騷擾任何帳號或個人；不公開羞辱被標記的帳號。
-- 不貼真人個資、原始 IP、私訊內容、token 或試用資料（見 [CONTRIBUTING.md](CONTRIBUTING.md)）。
-- 誠實指標：合成結果標明合成，不宣稱真實準確率；誤判與限制要講清楚。
-- 尊重維護節奏：個人維護、盡力而為、可能數週無回應（見 [docs/MAINTENANCE.md](docs/MAINTENANCE.md)）。
+- Keep discussion focused on evidence: synthetic reproduction steps, numbers
+  with denominators, and reasoning — not labels or guesses about motives.
+- Do not label or harass any account or person; do not publicly shame flagged
+  accounts.
+- Do not post real people's personal data, raw IP addresses, private message
+  content, tokens, or trial data (see [CONTRIBUTING.md](CONTRIBUTING.md)).
+- Be honest about metrics: label synthetic results as synthetic, do not claim
+  real-world accuracy, and state false positives and limitations clearly.
+- Respect the maintenance pace: one person, best effort, possibly weeks
+  without a reply (see [docs/MAINTENANCE.md](docs/MAINTENANCE.md)).
 
-## 不接受的行為
+## Unacceptable behavior
 
-- 騷擾、歧視、威脅、公開他人個資（doxxing）。
-- 利用本專案騷擾特定社群或個人，或繞過平台條款大量抓取資料。
-- 安全問題開公開 issue 揭露可攻擊細節（請走 [SECURITY.md](SECURITY.md) 私下通報）。
+- Harassment, discrimination, threats, or publishing someone else's personal
+  data (doxxing).
+- Using this project to harass a specific community or person, or scraping
+  data at scale in violation of a platform's terms.
+- Disclosing exploitable security details in a public issue (report privately
+  via [SECURITY.md](SECURITY.md)).
 
-## 處理方式
+## Enforcement
 
-- 維護者可編輯或刪除違規內容、關閉 issue／PR、封鎖違規帳號參與本 repo。
-- 涉及真實用戶資料的事件，先移除公開內容，再私下處理。
-- 不承諾即時處理或賠償；需要即時支援者請 fork 自架。
+- The maintainer may edit or remove violating content, close issues or pull
+  requests, and block violating accounts from participating in this
+  repository.
+- For incidents involving real user data, public content is removed first and
+  the matter is handled privately.
+- No promise of immediate handling or compensation; if you need immediate
+  support, fork and self-host.

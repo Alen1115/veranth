@@ -1,159 +1,207 @@
-# 把 VERANTH bot 放到雲端跑（24 小時，不用開終端機）
+# Run the VERANTH bot in the cloud (24/7, no terminal to keep open)
 
-> [文件總覽](INDEX.md) · [README（繁中）](../README.zh-TW.md) · [bot 設定指南](../bot/SETUP.md)
-> 狀態：開源（Apache-2.0）。預設 shadow mode：只建議、不執行。
-> 價格與免費額度是 2026-12 整理的大概數字，**以各平台官網為準**，隨時可能變。
+> [Documentation index](INDEX.md) · [README](../README.md) · [Bot setup guide](../bot/SETUP.md) · [繁體中文](CLOUD_DEPLOY.zh-TW.md)
+> Status: open source (Apache-2.0). Shadow mode by default: suggestions only, no enforcement.
+> Prices and free-tier allowances are approximate figures gathered in 2026-12; **each platform's official site governs**, and they can change at any time.
 
-## 一句話結論
+## The short version
 
-- **正式給社群用：把 bot 放到雲端**，24 小時自己跑，你不用開著電腦、不用開終端機。
-- **自己測試：本機終端機就好**（照 [bot/SETUP.md](../bot/SETUP.md) 第 7 步或雙擊 `launch.html`），
-  免費、馬上能試，關掉視窗 bot 就下線也沒關係。
-- 不管放哪，bot 都一樣：**只貼建議卡，不踢人、不封鎖、不改身分組**（shadow only 不變），
-  最後決定永遠是管理員。
+- **For a real community: put the bot in the cloud.** It runs 24/7 by itself;
+  you do not need to keep your computer or a terminal open.
+- **For your own testing: a local terminal is enough** (Step 7 of
+  [bot/SETUP.md](../bot/SETUP.md), or double-click `launch.html`). It is free
+  and instant, and the bot going offline when you close the window does not
+  matter.
+- Wherever it runs, the bot is the same: **it only posts suggestion cards —
+  no kicks, no bans, no role changes** (shadow only, unchanged). The final
+  decision always belongs to the admin.
 
-## 先懂三件事（選平台前必看）
+## Three things to understand first (read before choosing a platform)
 
-1. **這支 bot 是「背景工作者」，不是網站。** 它沒有網頁、不開 port（連接埠），
-   只是連著 Discord 等有人加入。所以在雲端平台上要選 **Background Worker（背景工作者）**，
-   不要選 Web Service（網站服務）。選錯的常見下場：免費網站方案沒人看網頁就睡著，
-   bot 跟著睡，raid 來的時候它不在。
-2. **同一支 bot 只能跑一份。** 本機開著、雲端又開著 = 每張建議卡出現兩次。
-   搬上雲端後，把本機終端機那份關掉（Ctrl+C）。
-3. **鑰匙放「環境變數」，不放進程式碼。** 雲端平台都有一個設定頁讓你填環境變數
-   （Environment Variables），把鑰匙填在那裡。不要把 `bot/.env` 上傳到雲端或 GitHub，
-   也不要把鑰匙寫進任何檔案再上傳。程式已經寫好：有環境變數就先用環境變數，
-   本機測試才讀 `bot/.env`。
+1. **This bot is a background worker, not a website.** It has no web pages
+   and opens no port; it just stays connected to Discord waiting for joins.
+   So on a cloud platform, choose **Background Worker**, not Web Service.
+   The usual consequence of choosing wrong: a free web tier sleeps when
+   nobody visits the page, the bot sleeps with it, and it is absent when a
+   raid arrives.
+2. **Only one copy of the bot may run.** Local plus cloud at the same time
+   means every suggestion card appears twice. After moving to the cloud,
+   stop the local terminal copy (Ctrl+C).
+3. **The token goes in environment variables, never in code.** Every cloud
+   platform has a settings page for environment variables; put the token
+   there. Do not upload `bot/.env` to the cloud or to GitHub, and never
+   write the token into any file and upload that. The program is already
+   wired for this: environment variables win when present, and `bot/.env` is
+   only read for local testing. Never share the token with anyone, and never
+   let it enter the code or the repository.
 
-## 選哪個平台
+## Choosing a platform
 
-| 平台 | 適合誰 | 大概成本 | 要注意 |
+| Platform | Who it suits | Approximate cost | Watch out for |
 |---|---|---|---|
-| **Railway** | 想最省事的人（推薦新手） | 試用額度用完後約每月 US$5 起，用多少算多少 | 沒有長期免費方案；帳單要設上限提醒 |
-| **Render** | 已經在用 Render 的人 | Background Worker 是付費方案，約每月 US$7 起 | **免費的只有網站服務，會睡著，不能拿來跑 bot** |
-| **Fly.io** | 願意打幾行指令、想便宜的人 | 小機器約每月 US$2–5，用多少算多少 | 要裝 flyctl 工具打指令；通常要綁卡 |
-| **Oracle 免費 VM** | 想完全免費、願意折騰的人 | Always Free 額度內 US$0 | 註冊要綁卡驗證、免費機器常搶不到、太閒可能被回收 |
-| **自己的 VPS**（如 Hetzner 等） | 想最穩、自己管的人 | 約每月 €4–5 起 | 系統更新、安全設定都要自己顧 |
+| **Railway** | People who want the least hassle (recommended for beginners) | About US$5/month and up after trial credit runs out, pay as you go | No long-term free tier; set a billing alert cap |
+| **Render** | People already using Render | Background Worker is a paid plan, about US$7/month and up | **The free tier is web services only, which sleep — it cannot run this bot** |
+| **Fly.io** | People willing to type a few commands who want it cheap | Small machine about US$2–5/month, pay as you go | Requires installing the flyctl tool and using the CLI; usually requires a card |
+| **Oracle free VM** | People who want it completely free and will put up with hassle | US$0 within the Always Free allowance | Registration requires card verification, free machines are often out of stock, and idle machines may be reclaimed |
+| **Your own VPS** (e.g. Hetzner) | People who want maximum stability and self-management | About €4–5/month and up | System updates and security settings are all on you |
 
-老實說：**沒有「免費又省事又 24 小時不睡」的完美選項。**
-免費的（Oracle）要折騰，省事的（Railway）要付一點錢。
-bot 本身很輕（零依賴、記憶體用量小），最小規格的機器就夠，不要買大的。
+Honestly: **there is no perfect "free, effortless, and awake 24/7" option.**
+The free route (Oracle) takes effort; the effortless route (Railway) costs a
+little money. The bot itself is lightweight (zero dependencies, small memory
+footprint), so the smallest machine size is enough — do not buy a big one.
 
-## 共通準備（每個平台都要）
+## Shared preparation (every platform)
 
-1. 先照 [bot/SETUP.md](../bot/SETUP.md) 第 1–5 步做好：建 bot 帳號、拿鑰匙、
-   打開 SERVER MEMBERS INTENT、邀 bot 進伺服器（只給看頻道＋發訊息＋嵌入連結 Embed Links）、
-   拿到管理員頻道 ID。雲端版跳過第 6 步的 `.env` 檔案，改填環境變數。
-2. 準備好三個環境變數（等一下填進平台的設定頁）：
+1. First complete Steps 1–5 of [bot/SETUP.md](../bot/SETUP.md): create the
+   bot account, get the token, turn on SERVER MEMBERS INTENT, invite the bot
+   to your server (granting only View Channels + Send Messages + Embed
+   Links), and get the admin channel ID. The cloud version skips Step 6's
+   `.env` file and uses environment variables instead.
+2. Have the three environment variables ready (you will enter them on the
+   platform's settings page):
 
-   | 名稱 | 填什麼 |
+   | Name | What to enter |
    |---|---|
-   | `DISCORD_BOT_TOKEN` | 第 2 步的鑰匙（整串，不要多空格） |
-   | `VERANTH_ADMIN_CHANNEL_ID` | 管理員頻道 ID（一串 17–20 位數字） |
-   | `VERANTH_GUILD_ID` | 伺服器 ID（選填；填了 bot 只看這個伺服器） |
+   | `DISCORD_BOT_TOKEN` | The token from Step 2 (the whole string, no extra spaces) |
+   | `VERANTH_ADMIN_CHANNEL_ID` | The admin channel ID (a string of 17–20 digits) |
+   | `VERANTH_GUILD_ID` | The server ID (optional; if set, the bot watches only that server) |
 
-3. 啟動指令永遠是同一行，不用先裝套件（零依賴）：
+3. The start command is always the same single line, with nothing to install
+   first (zero dependencies):
 
    ```text
    node bot/index.js
    ```
 
-   需要 Node.js **22 以上**（bot 用內建 WebSocket 連 Discord）。
-4. 程式碼怎麼上雲端：各平台通常是連你的 GitHub 倉庫自動部署，
-   或用平台的指令工具上傳。**上傳前確認 `bot/.env` 不在裡面**
-   （專案的 `.gitignore` 已排除它；不要手動把 `.env` 加回去）。
+   Node.js **22 or newer** is required (the bot uses the built-in WebSocket
+   to connect to Discord).
+4. Getting the code into the cloud: platforms usually deploy automatically
+   from your GitHub repository, or you upload with the platform's CLI tool.
+   **Before uploading, confirm `bot/.env` is not included** (the project's
+   `.gitignore` already excludes it; do not manually add `.env` back).
 
-專案根目錄已附好範例設定檔，平台會自動讀：
-`Dockerfile`（Fly.io／任何 Docker 平台）、`Procfile`（Railway 等）、
-`render.yaml`（Render）、`fly.toml`（Fly.io，記得改 app 名字）。
+Example config files are included in the project root and read automatically
+by the platforms: `Dockerfile` (Fly.io / any Docker platform), `Procfile`
+(Railway and similar), `render.yaml` (Render), and `fly.toml` (Fly.io —
+remember to change the app name).
 
-## 做法 A：Railway（最省事，推薦新手）
+## Option A: Railway (least hassle, recommended for beginners)
 
-1. 到 railway.app 註冊、綁付款方式（試用額度用完才開始扣，記得設用量提醒）。
-2. New Project → Deploy from GitHub repo，選放 VERANTH 的倉庫。
-   Railway 偵測到根目錄的 `Dockerfile` 會優先用它建置（啟動指令一樣是
-   `node bot/index.js`）；沒有 Dockerfile 時才讀 `Procfile` 的 worker。
-   不要給它公開網域／Public Networking（不用開 port、不用網域），它只是背景工作者。
-3. 進這個服務的 **Variables** 頁，把上面三個環境變數逐一填進去。
-4. 按 Deploy，等它跑完，看 **Logs**（紀錄）出現 `✅ VERANTH bot 上線` 就成功。
-5. 之後改程式推上 GitHub，它會自動重新部署。想停：服務頁按 Pause／Remove。
+1. Register at railway.app and add a payment method (charging starts only
+   after trial credit runs out; remember to set a usage alert).
+2. New Project → Deploy from GitHub repo, and choose the repository holding
+   VERANTH. If Railway detects the `Dockerfile` in the root it builds with
+   that first (the start command is still `node bot/index.js`); only without
+   a Dockerfile does it read the `Procfile` worker. Do not give it a public
+   domain / Public Networking (no port and no domain are needed) — it is
+   just a background worker.
+3. Open the service's **Variables** page and enter the three environment
+   variables above, one by one.
+4. Click Deploy, wait for it to finish, and check **Logs** for
+   `✅ VERANTH bot 上線` ("VERANTH bot is online") — that means success.
+5. Afterwards, pushing code changes to GitHub redeploys automatically. To
+   stop it, use Pause/Remove on the service page.
 
-注意：Railway 是用多少算多少，bot 24 小時跑著會持續計費，
-最小規格大概每月幾美元。先在 Billing 設好提醒，免得嚇到。
+Note: Railway is pay-as-you-go, and a bot running 24/7 bills continuously;
+the smallest size comes to a few US dollars a month. Set a Billing alert
+first so it does not surprise you.
 
-## 做法 B：Render（要用付費的 Background Worker）
+## Option B: Render (requires the paid Background Worker)
 
-1. 到 render.com 註冊。⚠️ 不要選 Web Service（免費網站方案閒置會睡著、
-   還要求開 port，bot 會跟著睡）；`render.yaml` 裡寫的是 Background Worker。
-2. 用 **New → Blueprint** 連 GitHub 倉庫，Render 才會讀專案根目錄的
-   `render.yaml`（手動 New → Background Worker 不會讀它，啟動指令與環境變數
-   就要自己逐項填）。方案選最小的付費方案（starter）。
-3. Blueprint 建立時它會請你填 `render.yaml` 裡標 `sync: false` 的兩個必填
-   環境變數：鑰匙與管理員頻道 ID（鑰匙只填在這裡，不進倉庫）。
-   `VERANTH_GUILD_ID` 是選填、不會被強制詢問：預設留空代表 bot 看它所在的
-   每個伺服器；想只看一個伺服器，之後到 Environment 頁把伺服器 ID 填上。
-4. 等部署完成，看 Logs 出現 `✅ VERANTH bot 上線`。
-5. 之後推程式到 GitHub 會自動重新部署。
+1. Register at render.com. ⚠️ Do not choose Web Service (the free web tier
+   sleeps when idle and requires an open port, so the bot would sleep with
+   it); `render.yaml` already specifies a Background Worker.
+2. Connect the GitHub repository via **New → Blueprint** so Render reads
+   `render.yaml` in the project root (a manual New → Background Worker does
+   not read it, and you would have to fill in the start command and
+   environment variables item by item yourself). Choose the smallest paid
+   plan (starter).
+3. When the Blueprint is created, it asks for the two required environment
+   variables marked `sync: false` in `render.yaml`: the token and the admin
+   channel ID (the token goes only here, never into the repository).
+   `VERANTH_GUILD_ID` is optional and is not prompted for: left blank, the
+   bot watches every server it is in; to watch only one server, fill in the
+   server ID later on the Environment page.
+4. Wait for deployment to finish and check Logs for `✅ VERANTH bot 上線`.
+5. Afterwards, pushing code to GitHub redeploys automatically.
 
-## 做法 C：Fly.io（便宜，要打指令）
+## Option C: Fly.io (cheap, command-line based)
 
-1. 到 fly.io 註冊、綁卡，照官網裝 `flyctl` 指令工具並登入（`fly auth login`）。
-2. 在專案資料夾改 `fly.toml` 的 app 名字，換成你自己的
-   （名字全站唯一、只能用小寫英文字母／數字／連字號，例如 `veranth-bot-mygroup`），
-   地區 `nrt`（東京）離台灣近。然後先建立這個 app（沒建就存密鑰會失敗）：
-   `fly apps create 你取的名字`（名字要和 `fly.toml` 裡一致）。
-3. 把鑰匙存進 Fly 的密鑰庫（不會進程式碼）。在專案資料夾跑，
-   把值換成你自己的（三個變數放同一行，只會重啟一次）：
+1. Register at fly.io, add a card, install the `flyctl` CLI tool following
+   the official site, and sign in (`fly auth login`).
+2. In the project folder, change the app name in `fly.toml` to your own
+   (globally unique; lowercase letters, digits, and hyphens only, e.g.
+   `veranth-bot-mygroup`); region `nrt` (Tokyo) is close to Taiwan. Then
+   create the app first — storing secrets before the app exists will fail —
+   with `fly apps create your-chosen-name` (the name must match `fly.toml`).
+   In other words, `fly apps create` must run before `fly secrets set`.
+3. Store the token in Fly's secret store (it never enters the code). Run
+   this in the project folder with your own values substituted (all three
+   variables on one line, so it restarts only once):
 
    ```text
-   fly secrets set DISCORD_BOT_TOKEN="你的鑰匙" VERANTH_ADMIN_CHANNEL_ID="你的頻道ID" VERANTH_GUILD_ID="你的伺服器ID"
+   fly secrets set DISCORD_BOT_TOKEN="your-token" VERANTH_ADMIN_CHANNEL_ID="your-channel-ID" VERANTH_GUILD_ID="your-server-ID"
    ```
 
-   ⚠️ 這行含有鑰匙：不要截圖傳給別人，而且它會留在終端機的指令歷史
-   （shell history）裡。跑完後清掉那段歷史（例如 PowerShell 的
-   `Clear-History` 並刪歷史檔，或 bash 的 `history -c`），
-   更穩的做法是事後在 Developer Portal Reset Token 換新鑰匙再更新密鑰。
-4. 部署：`fly deploy`（它會讀 `Dockerfile`）。完成後 `fly logs` 看紀錄，
-   出現 `✅ VERANTH bot 上線` 就成功。
-5. 確認只跑一份：`fly scale count 1`。想停：先 `fly scale count 0`，或 `fly apps destroy 你取的名字` 整個刪掉。
+   ⚠️ This line contains the token: never screenshot it or send it to
+   anyone, and note that it stays in your terminal's shell history. Clear
+   that history afterwards (for example, `Clear-History` plus deleting the
+   history file in PowerShell, or `history -c` in bash). The safer approach
+   is to afterwards Reset Token in the Developer Portal to get a fresh token
+   and update the secret with it.
+4. Deploy: `fly deploy` (it reads the `Dockerfile`). When it finishes, check
+   `fly logs` for `✅ VERANTH bot 上線` — that means success.
+5. Confirm only one instance runs: `fly scale count 1`. To stop: first
+   `fly scale count 0`, or delete everything with
+   `fly apps destroy your-chosen-name`.
 
-注意：`fly.toml` 裡故意沒有網站（http_service）設定，因為 bot 不是網站，不用開 port。
+Note: `fly.toml` deliberately has no website (`http_service`) configuration,
+because the bot is not a website and needs no port.
 
-## 做法 D：Oracle 免費 VM 或自己的 VPS（最省錢／最穩，自己管）
+## Option D: Oracle free VM or your own VPS (cheapest / most stable, self-managed)
 
-這條路是租（或免費領）一台 Linux 小電腦，把 bot 放在上面用系統服務跑，
-開機自動啟動、掛掉自動重啟。Oracle Always Free 和一般 VPS 步驟一樣，
-差別只在機器怎麼來：Oracle 註冊要綁卡、免費 ARM 機器常沒貨，
-搶到後記得偶爾登入看看（太閒的免費機器可能被回收）；VPS 就是付月費買穩定。
+This route rents (or claims for free) a small Linux machine and runs the bot
+there as a system service: it starts on boot and restarts automatically if
+it crashes. The steps are identical for Oracle Always Free and a regular
+VPS; only how you get the machine differs. Oracle registration requires a
+card and free ARM machines are often out of stock — once you get one, log in
+occasionally (an idle free machine may be reclaimed). A VPS is simply paying
+monthly for stability.
 
-1. 開好一台 Ubuntu 小機器，用 SSH 登入（平台會給你 IP 和登入方式）。
-2. 裝 Node.js 22 以上（照 nodejs.org 的 Linux 說明），確認 `node --version` 是 v22 以上。
-3. 把專案放上去（`git clone` 你的倉庫，或用 scp 上傳資料夾）。
-   **不要把本機的 `bot/.env` 一起傳上去。**
-4. 把鑰匙寫進一個只有你能讀的檔案（不在專案資料夾裡）。
-   先建好權限 600 的空檔再編輯，避免鑰匙短暫變成大家都能讀：
+1. Provision a small Ubuntu machine and log in over SSH (the platform gives
+   you the IP and login method).
+2. Install Node.js 22 or newer (following nodejs.org's Linux instructions)
+   and confirm `node --version` shows v22 or newer.
+3. Put the project on the machine (`git clone` your repository, or upload
+   the folder with scp). **Do not upload your local `bot/.env` with it.**
+4. Write the token into a file only you can read (outside the project
+   folder). Create the empty file with mode 600 first, then edit it, so the
+   token is never briefly readable by everyone:
 
    ```text
    sudo install -m 600 /dev/null /etc/veranth.env
    sudo nano /etc/veranth.env
    ```
 
-   內容三行（換成你自己的值）：
+   Three lines of content (with your own values substituted):
 
    ```text
-   DISCORD_BOT_TOKEN=你的鑰匙
-   VERANTH_ADMIN_CHANNEL_ID=你的頻道ID
-   VERANTH_GUILD_ID=你的伺服器ID
+   DISCORD_BOT_TOKEN=your-token
+   VERANTH_ADMIN_CHANNEL_ID=your-channel-ID
+   VERANTH_GUILD_ID=your-server-ID
    ```
 
-   存檔後再確認一次權限：`sudo chmod 600 /etc/veranth.env`（nano 存檔不會放寬權限，但確認無害）
-5. 建系統服務，讓它開機自動跑、掛掉自動重啟：
+   After saving, confirm the permissions once more:
+   `sudo chmod 600 /etc/veranth.env` (saving in nano does not loosen
+   permissions, but checking is harmless).
+5. Create a system service so it runs on boot and restarts on failure:
 
    ```text
    sudo nano /etc/systemd/system/veranth-bot.service
    ```
 
-   內容（`User` 和路徑換成你的帳號與專案位置）：
+   Content (replace `User` and the path with your account and project
+   location):
 
    ```ini
    [Unit]
@@ -175,10 +223,12 @@ bot 本身很輕（零依賴、記憶體用量小），最小規格的機器就�
    WantedBy=multi-user.target
    ```
 
-   （`ExecStart` 的 node 路徑用 `which node` 查到的為準。`StartLimit*` 是防止
-   鑰匙填錯時每 10 秒重啟一次、一直敲 Discord：5 分鐘內失敗 5 次就停，
-   修好設定後跑 `sudo systemctl reset-failed veranth-bot` 再啟動。）
-6. 啟動並設開機自動跑：
+   (Use the node path reported by `which node` for `ExecStart`. The
+   `StartLimit*` settings prevent a wrong token from restarting every 10
+   seconds and hammering Discord: after 5 failures within 5 minutes it
+   stops; once you fix the configuration, run
+   `sudo systemctl reset-failed veranth-bot` and start it again.)
+6. Start it and enable it on boot:
 
    ```text
    sudo systemctl daemon-reload
@@ -186,82 +236,75 @@ bot 本身很輕（零依賴、記憶體用量小），最小規格的機器就�
    journalctl -u veranth-bot -f
    ```
 
-   最後一行是看即時紀錄，看到 `✅ VERANTH bot 上線` 就成功，Ctrl+C 離開看紀錄
-   （bot 不會停）。之後常用：`sudo systemctl restart veranth-bot`（重啟）、
-   `sudo systemctl stop veranth-bot`（停掉）。
-7. 自己管機器就要自己顧：系統定期更新（`sudo apt update && sudo apt upgrade`）、
-   SSH 只用金鑰登入、不要把 `/etc/veranth.env` 傳給任何人。
+   The last line follows the live log; seeing `✅ VERANTH bot 上線` means
+   success, and Ctrl+C leaves the log view (the bot keeps running). Common
+   commands afterwards: `sudo systemctl restart veranth-bot` (restart) and
+   `sudo systemctl stop veranth-bot` (stop).
+7. Running your own machine means maintaining it yourself: update the system
+   regularly (`sudo apt update && sudo apt upgrade`), allow SSH key login
+   only, and never send `/etc/veranth.env` to anyone.
 
-## 上線後檢查（每個平台都一樣）
+## Post-launch checks (same on every platform)
 
-1. 看平台 Logs 有 `✅ VERANTH bot 上線`。
-2. **把本機終端機那份 bot 關掉**（如果還開著），避免建議卡出現兩次。
-3. 用小帳或請朋友加入伺服器，看管理員頻道有沒有出現建議卡。
-4. Discord 裡 bot 顯示綠點（線上）。雲端機器重啟或平台維護時它會短暫下線，
-   程式會自己退避重連，不用你動手。
+1. Check the platform Logs for `✅ VERANTH bot 上線`.
+2. **Stop the local terminal copy of the bot** (if it is still running) to
+   avoid duplicate suggestion cards.
+3. Join the server with an alt account, or ask a friend to join, and check
+   that a suggestion card appears in the admin channel.
+4. The bot shows a green dot (online) in Discord. During cloud machine
+   restarts or platform maintenance it goes offline briefly and reconnects
+   with backoff by itself; you do not need to do anything.
 
-## 常見問題
+## Common problems
 
-- **建議卡出現兩次**：bot 跑了兩份。檢查本機終端機是不是還開著、
-  平台是不是開了兩個實例（Fly.io 跑 `fly scale count 1`），只留一份。
-- **bot 一直睡著／沒反應**：多半選錯成網站服務（Web Service）的免費方案，
-  閒置就睡。改成 Background Worker，或換 Railway／VM。
-- **鑰匙錯誤／上線失敗**：環境變數裡的鑰匙貼錯或多了空格，
-  或鑰匙已被 Reset。回 Developer Portal 重新複製，更新平台的環境變數後重新部署。
-- **沒開 SERVER MEMBERS INTENT**：照 [bot/SETUP.md](../bot/SETUP.md) 第 3 步打開開關，
-  再重新部署／重啟。
-- **免費額度用完 bot 停了**：免費方案都有額度或休眠規則，
-  到平台的用量頁看還剩多少；要 24 小時穩定就升級最小付費方案。
-- **怎麼更新程式**：推新版到 GitHub（Railway／Render 自動重新部署），
-  Fly.io 重跑 `fly deploy`，VM 上 `git pull` 後 `sudo systemctl restart veranth-bot`。
-- **鑰匙好像外洩了**：立刻回 Developer Portal 按 Reset Token，
-  把新鑰匙更新到平台環境變數，重新部署。舊鑰匙立刻失效。
-- **想完全停掉**：平台上 Pause／刪除服務，或 VM 上 `sudo systemctl disable --now veranth-bot`。
-  bot 停掉只是不再貼建議卡，不影響你的伺服器和成員。
-- **上線了但貼卡失敗 403**：bot 在管理員頻道缺權限，私人頻道最常漏
-  Embed Links（嵌入連結）。回 [bot/SETUP.md](../bot/SETUP.md) 第 4 步
-  確認三個權限都有，並檢查頻道本身的權限覆寫；404 則是頻道 ID 填錯。
-- **Logs 沒出現「✅ VERANTH bot 上線」**：依序查——啟動指令是不是
-  `node bot/index.js`、Node 是不是 22 以上、三個環境變數有沒有填
-  （鑰匙多空格最常見）、SERVER MEMBERS INTENT 有沒有開。改完環境變數
-  要重新部署／重啟才生效。
+- **Suggestion cards appear twice**: the bot is running in two places. Check
+  whether the local terminal is still open and whether the platform is
+  running two instances (on Fly.io, run `fly scale count 1`); keep only one.
+- **The bot keeps sleeping / does not respond**: it was most likely deployed
+  as a free-tier Web Service, which sleeps when idle. Switch to a Background
+  Worker, or move to Railway / a VM.
+- **Token error / fails to come online**: the token in the environment
+  variables was pasted wrong, has extra spaces, or has been reset. Copy it
+  again from the Developer Portal, update the platform's environment
+  variables, and redeploy.
+- **SERVER MEMBERS INTENT is not enabled**: turn the switch on following
+  Step 3 of [bot/SETUP.md](../bot/SETUP.md), then redeploy / restart.
+- **The free allowance ran out and the bot stopped**: every free tier has
+  quotas or sleep rules; check the platform's usage page for what remains.
+  For stable 24/7 running, upgrade to the smallest paid plan.
+- **How to update the code**: push the new version to GitHub (Railway /
+  Render redeploy automatically), re-run `fly deploy` on Fly.io, or on a VM
+  run `git pull` followed by `sudo systemctl restart veranth-bot`.
+- **The token may have leaked**: immediately click Reset Token in the
+  Developer Portal, update the platform's environment variables with the new
+  token, and redeploy. The old token stops working immediately.
+- **Stopping completely**: Pause or delete the service on the platform, or
+  run `sudo systemctl disable --now veranth-bot` on a VM. Stopping the bot
+  only stops the suggestion cards; it does not affect your server or its
+  members.
+- **Online but posting cards fails with 403**: the bot lacks a permission in
+  the admin channel; private channels most often miss Embed Links. Recheck
+  all three permissions in Step 4 of [bot/SETUP.md](../bot/SETUP.md) and the
+  channel's own permission overwrites; 404 means the channel ID is wrong.
+- **Logs never show `✅ VERANTH bot 上線`**: check in order — is the start
+  command `node bot/index.js`, is Node 22 or newer, are all three
+  environment variables filled in (extra spaces in the token are the most
+  common cause), and is SERVER MEMBERS INTENT on? After changing environment
+  variables you must redeploy / restart for them to take effect.
 
-## 安全守則（雲端版）
+## Safety rules (cloud edition)
 
-- 鑰匙只放平台的環境變數／密鑰庫或 VM 的 `/etc/veranth.env`（權限 600），
-  不進程式碼、不進 GitHub、不截圖、不傳給任何人。
-- 雲端平台帳號開兩步驟驗證（2FA）；能登入平台的人等於能拿到鑰匙。
-- bot 權限維持最小：看頻道＋發訊息＋嵌入連結（Embed Links）＋SERVER MEMBERS INTENT；
-  不開訊息內容意圖，不給踢人／封鎖／管理員權限。
-- 資料只留在執行 bot 的那台機器記憶體裡（近 30 分鐘加入紀錄），
-  程式重啟就清空；不收集私訊、IP、證件。
-- 只裝在你自己有權管理的伺服器；成員加入前先公告這是只建議的測試、隨時可退出。
-
----
-
-## English summary
-
-VERANTH's Discord bot is a **background worker, not a website**: it opens no
-port and only posts suggestion cards (shadow mode — no kick/ban/role APIs).
-For real community use, run it in the cloud 24/7 instead of keeping a local
-terminal open; local terminal runs are for testing only.
-
-- **Pick a worker, not a web service.** Free web tiers sleep when idle and
-  require a port; the bot would sleep through raids. Options: Railway
-  (easiest, ~US$5/mo after trial), Render Background Worker (paid, ~US$7/mo;
-  the free web tier is unsuitable), Fly.io (cheap, CLI-based, ~US$2–5/mo),
-  Oracle Always Free VM (US$0 but card verification, scarce capacity, idle
-  reclaim), or your own VPS (~€4–5/mo, you maintain it). Prices as of
-  2026-12; check each platform. There is no free + effortless + always-on
-  option.
-- **Secrets go in environment variables**, never in code or the repo:
-  `DISCORD_BOT_TOKEN`, `VERANTH_ADMIN_CHANNEL_ID`, `VERANTH_GUILD_ID`
-  (optional). The bot reads env vars first and only falls back to a local
-  `bot/.env` for testing. Never upload `.env`.
-- **Start command:** `node bot/index.js` on Node.js 22+. Zero dependencies,
-  nothing to install. Example configs are included: `Dockerfile`,
-  `Procfile`, `render.yaml`, `fly.toml` (rename the app), plus a systemd
-  unit example above for VMs.
-- **Run exactly one instance** — local + cloud together means duplicate
-  cards. After deploying, stop the local copy and check the platform logs
-  for `✅ VERANTH bot 上線`.
+- The token lives only in the platform's environment variables / secret
+  store, or in the VM's `/etc/veranth.env` (mode 600). It never enters the
+  code or GitHub, is never screenshotted, and is never shared with anyone.
+- Turn on two-factor authentication (2FA) for your cloud platform account;
+  anyone who can sign in to the platform can effectively get the token.
+- Keep bot permissions minimal: View Channels + Send Messages + Embed Links
+  + SERVER MEMBERS INTENT. No message-content intent, and no kick, ban, or
+  administrator permissions.
+- Data lives only in the memory of the machine running the bot (join records
+  from roughly the last 30 minutes) and is cleared on restart; no private
+  messages, IP addresses, or identity documents are collected.
+- Install it only on servers you have the authority to manage, and announce
+  to members beforehand that this is a suggestions-only test they can leave
+  at any time.

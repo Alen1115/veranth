@@ -143,7 +143,8 @@ test('headline numbers in docs match BENCHMARK.md and the real test count', () =
   const pilot = readOpt('internal/pilot-viewer.html');
   matchIf(pilot, /conservative Batch 12\.5%/, 'pilot-viewer conservative Batch must match BENCHMARK.md');
   matchIf(pilot, /high-recall Batch 13\.9%/, 'pilot-viewer high-recall Batch must match BENCHMARK.md');
-  assert.match(read('docs/CHALLENGE_MENU.md'), /125 個進 challenge/, 'challenge count must match the rerun benchmark (125)');
+  assert.match(read('docs/CHALLENGE_MENU.md'), /125 of 360 accounts land in/, 'challenge count must match the rerun benchmark (125)');
+  assert.match(read('docs/CHALLENGE_MENU.zh-TW.md'), /125 個進 challenge/);
 });
 
 test('cloud and bot setup steps can actually be followed in order', () => {
@@ -164,7 +165,7 @@ test('cloud and bot setup steps can actually be followed in order', () => {
 test('docs do not claim unmeasured things that have since been measured', () => {
   assert.doesNotMatch(read('docs/PRIVACY_SECURITY.md'), /知規則攻擊者，目前未測/);
   noMatchIf(readOpt('internal/OPEN_SOURCE_BOUNDARY.md'), /只測「不知道規則」/);
-  assert.match(read('docs/DEVELOPER.md'), /四個範例/, 'DEVELOPER: there are four examples, not three');
+  assert.match(read('docs/DEVELOPER.md'), /four examples/i, 'DEVELOPER: there are four examples, not three');
   assert.doesNotMatch(read('README.zh-TW.md'), /pilot-viewer\.html` 是內部 widget 片段/,
     'README: pilot-viewer is a standalone page now, not a widget fragment');
   assert.doesNotMatch(read('README.md'), /internal widget fragment/);
@@ -193,8 +194,9 @@ test('no document tells the reader to paste a secret somewhere unsafe', () => {
     assert.doesNotMatch(text, /把(鑰匙|token)[^。\n]{0,12}(貼到|傳給|寄給)(聊天|GitHub|issue)/i,
       `${doc} must never instruct pasting the token into chat/GitHub`);
   }
-  assert.match(read('bot/SETUP.md'), /不要傳給任何人/);
-  assert.match(read('docs/CLOUD_DEPLOY.md'), /不進程式碼|不進倉庫|不進 GitHub/);
+  assert.match(read('bot/SETUP.md'), /never share (it )?with anyone/i);
+  assert.match(read('bot/SETUP.zh-TW.md'), /不要傳給任何人/);
+  assert.match(read('docs/CLOUD_DEPLOY.md'), /never (goes )?in(to)? (the )?(code|repo|GitHub)/i);
 });
 
 test('no white flash on entry: dark color-scheme, theme-color and html background', () => {

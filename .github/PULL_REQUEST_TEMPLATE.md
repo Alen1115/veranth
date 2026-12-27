@@ -1,18 +1,18 @@
-<!--規則見 CONTRIBUTING.md，維護節奏見 docs/MAINTENANCE.md -->
+<!-- Rules: see CONTRIBUTING.md. Maintenance pace: see docs/MAINTENANCE.md. -->
 
-## 這個 PR 做什麼
+## What this PR does
 
-<!-- 一句話 + 連結相關 issue -->
+<!-- One sentence + link the related issue -->
 
-## 檢查清單
+## Checklist
 
-- [ ] 只用合成資料；不含真人個資、原始 IP、私訊、token 或試用資料
-- [ ] `npm test` 全過（目前 209 個）
-- [ ] 若改權重／門檻：已重跑固定與 held-out 基準，並在下方報告指標交換（附分母與問題帳號比例）
-- [ ] 安全不變量未破壞：低信心／單一訊號／共用網路不 block、shadow 預設、agent 授權只認後端驗證、處置有理由與申訴路徑
-- [ ] 文件核心集已同步（README／QUICKSTART 中英／BENCHMARK／DEVELOPER／API，視改動範圍）
-- [ ] commit 含 DCO `Signed-off-by`（Apache-2.0，見 LICENSE）
+- [ ] Synthetic data only; no real people's personal data, raw IP addresses, private messages, tokens, or trial data
+- [ ] `npm test` passes in full (currently 209 tests)
+- [ ] If weights/thresholds changed: re-ran the fixed and held-out benchmarks and reported the metric trade-off below (with denominators and the problem-account share)
+- [ ] Safety invariants intact: low confidence / single signal / shared network never blocks, shadow mode by default, agent authorization verified by the backend only, every action has a reason and an appeal path
+- [ ] Documentation core set in sync (README / QUICKSTART in English and Traditional Chinese / BENCHMARK / DEVELOPER / API, as applicable to the change)
+- [ ] Commits include a DCO `Signed-off-by` line (Apache-2.0; see LICENSE)
 
-## 指標交換（改判斷邏輯時必填）
+## Metric trade-off (required when judgement logic changes)
 
-<!-- 例：Precision 98.3%→x、Recall 100.0%→y、FPR 1.9%→z（問題帳號佔 52%，合成；npm run benchmark 重跑） -->
+<!-- Example: Precision 98.3%→x, Recall 100.0%→y, FPR 1.9%→z (problem accounts at 52%, synthetic; re-run with npm run benchmark) -->

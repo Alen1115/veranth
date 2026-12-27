@@ -1,181 +1,272 @@
-# VERANTH bot 設定指南（白話版）
+# VERANTH bot setup guide (plain language)
 
-這支 bot 只做一件事：**有人加入你的私人伺服器時，在管理員頻道貼一張建議卡**（放行／挑戰／審核／阻擋建議＋分數＋理由）。
+This bot does exactly one thing: **when someone joins your private server, it
+posts a suggestion card in the admin channel** (allow / challenge / review /
+block suggestion, plus a score and the reasons).
 
-它**不會踢人、不會封鎖、不會改身分組**，程式裡根本沒有這些功能。最後決定永遠是你。
-這叫只建議模式（shadow only）。分數是風險建議，不是「這個人是假帳號」的宣判。
+It **cannot kick, ban, or change roles** — those features do not exist in the
+code. The final decision is always yours. This is called shadow only
+(suggestions-only mode). The score is a risk suggestion, not a verdict that
+"this person is a fake account".
 
-不用花錢、不用裝套件。需要：你的 Discord 帳號、一個你自己的私人伺服器、電腦有 Node.js（版本 22 以上）。
+It costs nothing and needs no packages. You need: your Discord account, a
+private server of your own, and Node.js (version 22 or newer) on your
+computer. Traditional Chinese version: [SETUP.zh-TW.md](SETUP.zh-TW.md).
 
-這份指南是**本機測試版**：bot 跑在你電腦的終端機裡，關掉視窗就下線，適合先試。
-**正式給社群用，推薦把 bot 放到雲端 24 小時跑**，不用開著電腦、不用開終端機：
-照 [docs/CLOUD_DEPLOY.md](../docs/CLOUD_DEPLOY.md) 做（Railway／Render／Fly.io／
-免費 VM／VPS 都有白話步驟）。前 5 步（建 bot、拿鑰匙、開開關、邀請、頻道 ID）
-兩邊都一樣，差別只在最後 bot 跑在哪裡、鑰匙填在哪裡。
+This guide is the **local test version**: the bot runs in a terminal on your
+computer and goes offline when you close the window, which is fine for a
+first try. **For real community use, run the bot in the cloud 24/7** so you
+do not need to keep your computer or a terminal open: follow
+[docs/CLOUD_DEPLOY.md](../docs/CLOUD_DEPLOY.md) (plain-language steps for
+Railway / Render / Fly.io / free VM / VPS). Steps 1–5 (create the bot, get
+the token, flip the switch, invite it, get the channel ID) are identical
+either way; only where the bot runs and where the token goes differ.
 
 ---
 
-## 第 1 步：建一個 bot 帳號
+## Step 1: Create a bot account
 
-1. 用瀏覽器開 Discord Developer Portal：https://discord.com/developers/applications （用你自己的 Discord 帳號登入）
-2. 右上角按 **New Application**，名字填 `VERANTH`，勾同意，按 Create。
-   - 📸 畫面位置：右上角藍色按鈕「New Application」
-3. 左邊選單按 **Bot**。
-   - 📸 畫面位置：左側清單裡的「Bot」
-4. 按 **Add Bot** → **Yes, do it!**（如果已經有 bot 就跳過）
+1. Open the Discord Developer Portal in your browser:
+   https://discord.com/developers/applications (sign in with your own Discord
+   account).
+2. Click **New Application** in the top-right, name it `VERANTH`, accept the
+   terms, and click Create.
+   - 📸 Where it is: the blue "New Application" button in the top-right.
+3. Click **Bot** in the left-hand menu.
+   - 📸 Where it is: "Bot" in the list on the left.
+4. Click **Add Bot** → **Yes, do it!** (skip this if a bot already exists).
 
-## 第 2 步：拿鑰匙（token）
+## Step 2: Get the token (the bot's key)
 
-1. 在 Bot 頁面找 **Reset Token**，按下去，複製出現的那串鑰匙。
-   - 📸 畫面位置：Bot 頁面上半部，bot 名字下方
-2. ⚠️ **這串鑰匙等於 bot 的密碼。**
-   - 不要傳給任何人（包括我）
-   - 不要貼到聊天室、截圖、GitHub
-   - 外洩了就回來按 Reset Token，舊鑰匙立刻失效
+1. On the Bot page, find **Reset Token**, click it, and copy the token that
+   appears.
+   - 📸 Where it is: the upper half of the Bot page, under the bot's name.
+2. ⚠️ **This token is the bot's password.**
+   - Never share it with anyone (including us — never share with anyone, period)
+   - Never paste it into a chat, a screenshot, or GitHub
+   - If it leaks, come back and click Reset Token; the old token stops
+     working immediately
 
-## 第 3 步：打開「看成員加入」開關
+## Step 3: Turn on the "see members joining" switch
 
-1. 還在 Bot 頁面，往下捲到 **Privileged Gateway Intents**（特殊權限開關區）。
-2. 打開 **SERVER MEMBERS INTENT** 這個開關，按 **Save Changes**。
-   - 📸 畫面位置：Bot 頁面下半部，三個開關中的第二個
-3. 其他開關不用開。特別是 MESSAGE CONTENT INTENT **不要開**，我們不看訊息內容。
+1. Still on the Bot page, scroll down to **Privileged Gateway Intents**.
+2. Turn on the **SERVER MEMBERS INTENT** switch and click **Save Changes**.
+   - 📸 Where it is: the lower half of the Bot page, the second of the three
+     switches.
+3. Leave the other switches off. In particular, do **not** turn on MESSAGE
+   CONTENT INTENT — we never read message content.
 
-## 第 4 步：邀請 bot 進你的伺服器
+## Step 4: Invite the bot to your server
 
-1. 左邊選單按 **OAuth2**（授權邀請）→ **URL Generator**（產生邀請連結）。
-2. SCOPES 勾 **bot**。
-3. BOT PERMISSIONS 只勾這三個：
-   - **View Channels**（看頻道）
-   - **Send Messages**（發訊息）
-   - **Embed Links**（嵌入連結）— 建議卡是嵌入卡片（embed），少了這個，
-     在只有管理員看得到的私人頻道會貼卡失敗（403）
-   - ⚠️ 不要勾 Administrator、Kick Members、Ban Members。給最小權限，程式出 bug 也害不了人。
-4. 複製最下面生成的連結，用瀏覽器打開，選你的私人伺服器，按授權。
-   - 📸 畫面位置：頁面最下方「GENERATED URL」那一欄
+1. In the left-hand menu, click **OAuth2** → **URL Generator**.
+2. Under SCOPES, tick **bot**.
+3. Under BOT PERMISSIONS, tick only these three:
+   - **View Channels**
+   - **Send Messages**
+   - **Embed Links** — the suggestion card is an embed; without this
+     permission, posting to a private admin-only channel fails (403)
+   - ⚠️ Do not tick Administrator, Kick Members, or Ban Members. Least
+     privilege means even a bug cannot hurt anyone.
+4. Copy the generated link at the bottom, open it in your browser, choose
+   your private server, and authorize.
+   - 📸 Where it is: the "GENERATED URL" field at the very bottom of the page.
 
-## 第 5 步：準備管理員頻道
+## Step 5: Prepare the admin channel
 
-1. 在你的伺服器建一個只有你看得到的頻道，例如 `#veranth-建議`。
-2. 開啟開發者模式：Discord 設定 → 進階 → **開發者模式**打開。
-3. 對著 `#veranth-建議` 按右鍵 → **複製頻道 ID**。
-   - 📸 畫面位置：頻道右鍵選單最下面「複製頻道 ID」
-4. （選填）對伺服器名稱按右鍵 → 複製伺服器 ID，bot 就只看這個伺服器。
+1. In your server, create a channel only you can see, for example
+   `#veranth-suggestions`.
+2. Turn on Developer Mode: Discord Settings → Advanced → **Developer Mode**.
+3. Right-click `#veranth-suggestions` → **Copy Channel ID**.
+   - 📸 Where it is: "Copy Channel ID" at the bottom of the channel's
+     right-click menu.
+4. (Optional) Right-click the server name → Copy Server ID, and the bot will
+   watch only that server.
 
-## 第 6 步：填設定檔
+## Step 6: Fill in the config file
 
-1. 進專案的 `bot` 資料夾，把 `.env.example` 複製一份，改名成 `.env`。
-   ⚠️ Windows 常把副檔名藏起來，改名後可能變成 `.env.txt`，bot 就讀不到。
-   先在檔案總管「檢視」打開「副檔名」顯示，確認檔名真的是 `.env`（不是 `.env.txt`）。
-2. 用記事本打開 `.env`，填三行：
+1. In the project's `bot` folder, copy `.env.example` and rename the copy to
+   `.env`.
+   ⚠️ Windows often hides file extensions, so the renamed file may actually
+   become `.env.txt`, which the bot cannot read. First turn on "File name
+   extensions" under View in File Explorer and confirm the name really is
+   `.env` (not `.env.txt`).
+2. Open `.env` in Notepad and fill in three lines:
 
 ```
-DISCORD_BOT_TOKEN=貼上第2步的鑰匙
-VERANTH_ADMIN_CHANNEL_ID=貼上第5步的頻道ID
-VERANTH_GUILD_ID=貼上伺服器ID（可留空）
+DISCORD_BOT_TOKEN=paste-the-token-from-step-2
+VERANTH_ADMIN_CHANNEL_ID=paste-the-channel-ID-from-step-5
+VERANTH_GUILD_ID=paste-the-server-ID-or-leave-blank
 ```
 
-3. 存檔。`.env` 已被 gitignore 排除，不會被上傳。
+3. Save. `.env` is excluded by gitignore and will not be uploaded. The token
+   must never go into code or the repository.
 
-## 第 7 步：啟動
+## Step 7: Start it
 
-最簡單：雙擊專案資料夾裡的 **`launch.html`**，照上面的一鍵複製指令做（離線檔案，不連網路）。
-或自己在專案資料夾開終端機，逐行跑：
+Easiest: double-click **`launch.html`** in the project folder and follow its
+one-click copy commands (an offline file; it makes no network requests).
+Or open a terminal in the project folder yourself and run, line by line:
 
 ```
 cd /d "%USERPROFILE%\Desktop\VERANTH"
 node bot/index.js
 ```
 
-（第一行是走進專案資料夾；如果你的資料夾不在桌面或名字不同，把引號裡換成你的資料夾路徑。
-也可以用 `npm run bot`，或雙擊 `bot/start.bat` 範本。）
+(The first line steps into the project folder; if your folder is not on the
+Desktop or has a different name, replace the quoted path with yours. You can
+also use `npm run bot`, or double-click the `bot/start.bat` template.)
 
-看到 `✅ VERANTH bot 上線` 加「成功了：有人加入伺服器時，建議卡會貼到管理員頻道」就成功了。bot 會一直跑著，**你關掉這個視窗或按 Ctrl+C，bot 就下線**——私人測試這樣完全可以，不用租伺服器。
-不想一直開著終端機、或要正式給社群用，就把 bot 搬到雲端：
-[docs/CLOUD_DEPLOY.md](../docs/CLOUD_DEPLOY.md)（推薦正式用；搬上去後記得把本機這份關掉，
-兩份一起跑建議卡會出現兩次）。
+Seeing `✅ VERANTH bot 上線` ("VERANTH bot is online") plus a message saying
+suggestion cards will be posted to the admin channel when someone joins
+means it worked. The bot keeps running; **closing the window or pressing
+Ctrl+C takes it offline** — perfectly fine for private testing, no server to
+rent.
+If you do not want to keep a terminal open, or this is for a real community,
+move the bot to the cloud: [docs/CLOUD_DEPLOY.md](../docs/CLOUD_DEPLOY.md)
+(recommended for real use; remember to stop the local copy afterwards, or
+every suggestion card will appear twice).
 
-先不想連真 Discord，可以先跑假測試確認程式正常（不用鑰匙、不用網路）：
+If you would rather not connect to real Discord yet, run the mock test first
+to confirm the program works (no token, no network):
 
 ```
 node bot/mock-test.js
 ```
 
-假測試會示範三種情境：老朋友加入（放行）、一群老朋友同時加入（放行，最多挑戰）、
-極端 raid 湧入（建議一路升到審核／阻擋建議）。
+The mock test demonstrates three scenarios: an old friend joining (allow), a
+group of old friends joining together (allow, challenge at most), and an
+extreme raid arriving (suggestions escalating to review / block suggestion).
 
-## 之後怎麼重啟（白話版）
+## Restarting later (plain language)
 
-- **bot 已經上線就不用管**：終端機視窗不要關（可以最小化）、電腦不要關機或睡眠。
-  看到「連線中斷，自動重連中」也不用管，它會自己退避重連、接續之前的連線。
-- **關機／關掉視窗之後**：按 Win + R → 輸入 `cmd` → Enter 開終端機，
-  把上面兩行**逐行**貼上（貼一行、按 Enter，再貼下一行），看到「✅ VERANTH bot 上線」就好。
-- **想關掉**：終端機按 Ctrl+C，或直接關視窗。
+- **Once the bot is online, leave it alone**: do not close the terminal
+  window (minimizing is fine) and do not shut down or sleep the computer. If
+  you see a "connection lost, reconnecting automatically" message, ignore it
+  too — it backs off, reconnects, and resumes the previous session by itself.
+- **After a shutdown or closing the window**: press Win + R, type `cmd`,
+  press Enter to open a terminal, then paste the two lines above **one at a
+  time** (paste one, press Enter, then paste the next). Seeing
+  `✅ VERANTH bot 上線` means it is back.
+- **To stop it**: press Ctrl+C in the terminal, or just close the window.
 
-## 第 8 步：測試
+## Step 8: Test it
 
-1. 先跟朋友講清楚：這是私人測試，bot 只會在管理員頻道貼建議卡，
-   不會踢人／封鎖，他隨時可退出。講好再邀他加入（或用小帳）。
-2. 看 `#veranth-建議` 有沒有出現建議卡。出現就是成功。
-3. 怎麼看卡：信任分數越高越好；「像機器人程度」「一起行動風險」
-   越高越危險；「判斷把握」越高越有把握（資料有限，上限不高）。
-   卡片最後有「管理員下一步（含申訴提醒）」，照那欄做就好。
-4. 記下：建議合理嗎？理由看得懂嗎？朋友被誤判了嗎？
-5. 測完把結果告訴 Muse，我們一起調整。
+1. Tell your friend clearly first: this is a private test, the bot only
+   posts suggestion cards in the admin channel, it will not kick or ban
+   them, and they can leave at any time. Then invite them to join (or use an
+   alt account).
+2. Check whether a suggestion card appears in `#veranth-suggestions`. If it
+   does, it works.
+3. Reading the card: a higher trust score is better; higher "bot-like" and
+   "coordinated-action risk" scores are more dangerous; higher "confidence"
+   means more certainty (the data is limited, so the ceiling is not high).
+   The card ends with "Admin next step (including appeal reminder)" — just
+   follow that section.
+4. Note down: Was the suggestion reasonable? Were the reasons understandable?
+   Was your friend misjudged?
+5. Tell Muse the results afterwards and we will tune it together.
 
-## 常見問題
+## Common problems
 
-- **「node」無法辨識**：電腦還沒裝 Node.js（22 版以上），或裝完還沒重開終端機。裝好後把終端機關掉重開，再跑啟動兩行。
-- **找不到模組／檔案**：多半是資料夾位置錯，第一行的路徑沒有走到專案資料夾。確認那個資料夾裡看得到 `bot` 資料夾。
-- **看到「沒開 SERVER MEMBERS INTENT」**：回第 3 步打開開關並存檔，再重啟。
-- **看到「鑰匙錯誤」**：回第 2 步重新 Reset Token，整串複製，不要多空格。注意：Reset 後舊鑰匙立刻失效，正在跑的舊 bot 會斷線，要用新鑰匙重啟。
-- **頻道 ID 格式不對**：它應該是一串 17～20 位數字，不是頻道名稱或連結。回第 5 步重新複製。
-- **貼卡片失敗 403／404**：403 是 bot 在管理員頻道缺權限（看頻道／發訊息／嵌入連結 Embed Links 三個都要，私人頻道尤其容易漏 Embed Links）；404 是頻道 ID 填錯或頻道被刪。429／5xx 會自動重試，不用管。
-- **bot 上線但沒貼卡**：檢查頻道 ID 對不對、bot 在那個頻道有沒有看頻道＋發訊息＋Embed Links 權限；也可以先跑 `node bot/mock-test.js` 確認程式正常。
-- **連線中斷，自動重連中**：正常，不用管。它會自己退避重連；心跳沒回應的殭屍連線也會自己重連。
-- **想關掉**：終端機按 Ctrl+C，或直接關視窗。
-- **鑰匙好像外洩了**：立刻回 Developer Portal 按 Reset Token。
-- **改了 `.env`／換了頻道，bot 沒反應**：設定只在啟動時讀一次。
-  改完要重啟（本機 Ctrl+C 後重跑；雲端改環境變數後重新部署）。
-- **建議卡出現兩次**：bot 跑了兩份（本機＋雲端，或雲端開了兩個實例）。
-  只留一份，另一份關掉。
-- **卡片說「判斷把握」不高、或前幾個 raid 帳號被建議放行**：正常。
-  bot 只看得到加入時的公開資料，證據要累積；看卡片上的「這波加入」
-  上下文自己判斷，別把單張卡當定罪或洗白。
-- **朋友正常加入卻被建議挑戰**：挑戰只是軟性建議（延遲權限／多看
-  一下），bot 不會真的處置他。記下原因回報，這正是私人測試要抓的誤判。
-- **真人被建議審核／阻擋怎麼辦**：先不要照做。看卡片「管理員下一步」：
-  核對是不是活動、共用網路或老朋友一起來，逐個看不要整群連坐，
-  不要公開說他是假帳號。若你最後真的限制／阻擋了某人，要告訴他
-  理由類別與申訴方法，誤判時改判並解除。
-- **bot 收集的資料去哪了**：只用加入時的公開資料（帳號年齡、加入
-  節奏、名字、頭像等），不看訊息內容、不收私訊／IP／證件；資料只
-  留在執行 bot 的那台機器記憶體裡，程式關掉就沒了。
-- **Node 版本夠跑範例、bot 卻啟動失敗**：bot 要 Node 22 以上
-  （範例只要 20 以上）；`node --version` 確認後升級 LTS 再重啟。
+- **"node" is not recognized**: Node.js (version 22 or newer) is not
+  installed yet, or the terminal was not reopened after installing. Close and
+  reopen the terminal, then run the two start lines again.
+- **Module or file not found**: usually the folder path is wrong and the
+  first line did not land in the project folder. Confirm you can see the
+  `bot` folder inside that folder.
+- **"SERVER MEMBERS INTENT is not enabled"**: go back to Step 3, turn the
+  switch on, save, and restart.
+- **"Token error"**: go back to Step 2, Reset Token again, and copy the whole
+  string with no extra spaces. Note that resetting kills the old token
+  immediately, so a running bot on the old token will disconnect and must be
+  restarted with the new one.
+- **Channel ID format is wrong**: it should be a string of 17–20 digits, not
+  a channel name or a link. Copy it again from Step 5.
+- **Posting the card fails with 403/404**: 403 means the bot lacks a
+  permission in the admin channel (View Channels, Send Messages, and Embed
+  Links are all required; private channels most often miss Embed Links);
+  404 means the channel ID is wrong or the channel was deleted. 429/5xx
+  errors retry automatically — ignore them.
+- **Bot is online but posts no card**: check the channel ID is correct and
+  the bot has View Channels + Send Messages + Embed Links in that channel;
+  you can also run `node bot/mock-test.js` to confirm the program itself is
+  fine.
+- **Connection lost, reconnecting automatically**: normal; ignore it. It
+  backs off and reconnects by itself, including zombie connections where the
+  heartbeat stops answering.
+- **To stop it**: press Ctrl+C in the terminal, or just close the window.
+- **The token may have leaked**: immediately go to the Developer Portal and
+  click Reset Token.
+- **Changed `.env` or the channel and the bot does not react**: configuration
+  is read once at startup. Restart after changing it (locally, Ctrl+C and
+  run again; in the cloud, redeploy after changing environment variables).
+- **Suggestion cards appear twice**: the bot is running in two places (local
+  plus cloud, or two cloud instances). Keep one and stop the other.
+- **The card says confidence is low, or the first few raid accounts are
+  suggested for allow**: normal. The bot only sees public data at join time
+  and evidence has to accumulate; use the card's "this wave of joins" context
+  to judge for yourself, and never treat a single card as a conviction or an
+  all-clear.
+- **A friend joined normally but was suggested for challenge**: a challenge
+  is only a soft suggestion (delay permissions / take a closer look); the
+  bot does not actually act on them. Note the reason and report it — catching
+  exactly these false positives is what private testing is for.
+- **A real person is suggested for review/block — what now?** Do not act on
+  it right away. Read the card's "Admin next step": check whether it is an
+  event, a shared network, or old friends arriving together; judge people
+  individually, never punish the whole group, and never publicly call
+  someone a fake account. If you do end up restricting or blocking someone,
+  tell them the reason category and how to appeal, and reverse the decision
+  if it was wrong.
+- **Where does the bot's data go?** It only uses public data at join time
+  (account age, join rhythm, name, avatar, etc.); it never reads message
+  content and never collects private messages, IP addresses, or identity
+  documents. Data lives only in the memory of the machine running the bot
+  and is gone when the program stops.
+- **Node is new enough for the examples but the bot fails to start**: the bot
+  needs Node 22 or newer (the examples only need 20+). Check with
+  `node --version`, upgrade to the current LTS, and restart.
 
-## 它怎麼判斷（誠實版）
+## How it decides (the honest version)
 
-只用**加入時的公開資料**，不看訊息內容：
+Only **public data at join time** is used; message content is never read:
 
-- 帳號年齡（從 ID 算）、1／10／30 分鐘加入速率與加入間隔規律
-- 這波加入者的共同特徵比例：同日／同週建帳號、7 天內新帳號、沒頭像、沒顯示名稱、
-  還沒完成入群篩選（pending）、名字同模板（數字尾巴／關鍵字／長度／熵）、bot 標記、公開徽章
-- 證據夠時才把「同目標湧入／長窗協同／同模板」群組填上；一群老朋友同時加入不會因為
-  「一起來」就被當 raid（最多挑戰，不會阻擋建議）
-- **量不到的就不假裝**：訊息內容、IP／裝置、誰受益、檢舉紀錄、活躍天數都量不到，
-  這些訊號直接省略，所以卡片上的「判斷把握」有上限（約 62）。極端 raid（例如 10 分鐘內
-  8 個 1 天內新帳號、沒頭像、名字同模板）證據一致時，建議可以到阻擋建議——但永遠只是
-  建議卡，bot 不執行任何處置。
-- 合成校準不代表真實準確率；前幾個 raid 帳號在證據還沒累積時可能先被建議放行，
-  卡片上的「這波加入」上下文會讓你自己看得出苗頭。合成精確率 98.3% 是
-  問題帳號佔 52% 時的數字；真實比例 1% 時換算約 34.7%，被標記者多數是
-  正常人——所以只給軟性建議、永遠不自動封鎖。農場壓低協同訊號或拆成
-  5 人以下小群慢慢進來，仍可能漏放（知規則底線）；bot 是省審核時間的
-  工具，不是「抓光假帳號」的保證。
+- Account age (derived from the ID), join rate over 1/10/30 minutes, and the
+  regularity of join intervals.
+- Shared-trait shares across this wave of joiners: created the same day /
+  same week, accounts under 7 days old, no avatar, no display name, still
+  pending membership screening, same name template (numeric suffix /
+  keywords / length / entropy), bot flag, public badges.
+- Grouping signals ("same-target influx / long-window coordination / same
+  template") are only filled in when the evidence is sufficient; a group of
+  old friends joining together is not treated as a raid just for arriving
+  together (challenge at most, never a block suggestion).
+- **What cannot be measured is not faked**: message content, IP/device, who
+  benefits, report history, and active days cannot be measured, so those
+  signals are omitted and the card's "confidence" has a ceiling (about 62).
+  In an extreme raid (for example, 8 accounts under a day old with no
+  avatars and the same name template within 10 minutes) with consistent
+  evidence, the suggestion can reach a block suggestion — but it is still
+  only a suggestion card; the bot never enforces anything.
+- Synthetic calibration is not real-world accuracy. The first few raid
+  accounts may be suggested for allow before evidence accumulates; the
+  card's "this wave of joins" context lets you spot the pattern yourself.
+  The synthetic precision of 98.3% is measured when problem accounts make up
+  52% of joins; at a realistic 1% share the conversion gives about 34.7%, so
+  most flagged accounts are normal people — hence soft suggestions only and
+  never an automatic ban. A farm that suppresses coordination signals or
+  trickles in as groups of 5 or fewer can still slip through (the
+  known-rules floor). The bot is a tool that saves review time, not a
+  guarantee of catching every fake account.
 
-## 安全守則
+## Safety rules
 
-- 只裝在你自己的私人伺服器，不碰別人的社群。
-- 只給建議，不自動處置；朋友加入前先講清楚這是測試、隨時可退出。
-- 不收集私訊、IP、證件；只用公開的加入訊號（帳號年齡、加入節奏、名稱、頭像等，見「它怎麼判斷」）。
-- 資料只留在執行 bot 的那台機器記憶體裡（本機或雲端），程式關掉就沒了。
+- Install it only on your own private server; do not touch other people's
+  communities.
+- Suggestions only, never automatic enforcement; tell friends before they
+  join that this is a test and they can leave at any time.
+- No private messages, IP addresses, or identity documents are collected;
+  only public join signals are used (account age, join rhythm, name, avatar,
+  etc. — see "How it decides").
+- Data lives only in the memory of the machine running the bot (local or
+  cloud) and is gone when the program stops.

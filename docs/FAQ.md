@@ -1,113 +1,106 @@
-# 常見問題 FAQ（白話版）
+# Frequently Asked Questions (FAQ, in plain language)
 
-> [文件總覽](INDEX.md) · [README（繁中）](../README.zh-TW.md) · [品牌資產](../assets/README.md)
+> [Documentation index](INDEX.md) · [README](../README.md) · [Brand assets](../assets/README.md) · [繁體中文](FAQ.zh-TW.md)
 
-先講狀態：VERANTH 是**開源（Apache-2.0）、零成本自架**。
-預設是只建議模式（shadow mode）：只給建議和理由，不執行任何處置，
-最後決定永遠是人。由 **Muse** 撰寫（Built with Muse）。
+First, the status: VERANTH is **open source (Apache-2.0) and free to
+self-host**. The default is recommend-only mode (shadow mode): it only gives
+recommendations and reasons, takes no action itself, and a human always makes
+the final call. Written by **Muse** (Built with Muse).
 
-每題先中文白話，後面一行英文摘要。
+## 1. Will it ban people automatically? What if a real person gets wrongly banned?
 
-## 1. 它會自動封人嗎？真人被誤封怎麼辦？
+No. There is no kick/ban functionality in the code — it only posts
+recommendation cards for moderators to look at, and the moderator decides
+whether to act. Even when a recommendation is wrong, a flagged person usually
+meets a "challenge" first — a soft measure (delayed privileges, extra
+verification, rate limiting, observation) — not a ban, and there is an appeal
+and override path (see question 7). When data is thin or signals conflict, the
+principle is to challenge or review first, not to recommend blocking outright.
 
-不會。程式裡沒有踢人／封鎖功能，它只貼建議卡給管理員看，
-管理員決定要不要動手。就算建議錯了，被標記的人通常先遇到的是
-「挑戰」這種軟性處置（延遲權限、額外驗證、限速、觀察），不是封鎖，
-而且有申訴與改判路徑（見第 7 題）。資料不足、訊號衝突時，
-原則是先挑戰或審核，不直接建議阻擋。
+## 2. Is 98.3% the real-world accuracy?
 
-*EN: It never bans anyone. There is no kick/ban code path — it only posts
-recommendation cards, and a moderator always decides.*
+No. That number comes from synthetic practice data in which problem accounts
+make up 52% — far higher than in a real community. Converting the same figures
+to a more realistic rate: when problem accounts are 1%, only about 34.7% of
+flagged people are actually a problem, and roughly 19 out of every 1,000
+normal new members get challenged (a soft measure, not a ban). That's exactly
+why it defaults to recommend-only and takes no action itself. See the full
+conversion in [../BENCHMARK.md](../BENCHMARK.md), under "Start with the base rate."
 
-## 2. 98.3% 是真實準確率嗎？
+## 3. Does it read my messages? What about privacy?
 
-不是。那是合成練習資料的數字，裡面問題帳號佔 52%，比真實社群高很多。
-把同樣的數字換算到真實一點的比例：問題帳號佔 1% 時，被標記的人裡
-真的有問題的只剩約 34.7%；每 1000 名正常新成員約 19 人會被挑戰
-（軟性處置，不是封鎖）。所以它才預設只建議、不執行。
-完整換算見 [../BENCHMARK.md](../BENCHMARK.md)「先講比例」。
+It does not read DMs, does not read message content, does not collect ID
+documents, does no face/biometric recognition, and does not require real
+names. What it looks at are signals from the moment of joining/registering:
+account age, join rhythm, whether names follow the same template, whether a
+crowd is flooding in at once, and the like. The Discord bot version only looks
+at public data available at join time. Identifiers (IP, device, etc.) are
+hashed into codes before use; hashing is pseudonymization, not full anonymity,
+and the documentation says so honestly. See [PRIVACY_SECURITY.md](PRIVACY_SECURITY.md)
+for details.
 
-*EN: No. 98.3% is a synthetic benchmark at a 52% problem-account rate;
-at a realistic 1% rate the same figures imply about 34.7% precision.*
+## 4. Where does the data live? Is it uploaded anywhere?
 
-## 3. 它會看我的訊息嗎？隱私怎麼辦？
+There is no VERANTH cloud server to upload to. The dashboard is an offline
+single file, and imported data is scored only inside your own browser; the bot
+version runs on a machine you choose, keeps data only in that machine's memory,
+and it's gone when the process stops. Exported review reports are files in
+your hands — guard them the way you'd guard personal data. All practice data
+is synthetic; there is no real user data.
 
-不看私訊、不看訊息內容、不收證件、不做人臉／生物辨識、不要求真名。
-它看的是加入／註冊當下的訊號：帳號年齡、加入節奏、名字是不是同一個
-模板、是不是一群人同時湧入這類。Discord bot 版只看加入時的公開資料。
-識別碼（IP、裝置等）先雜湊成代號再用；雜湊是假名化，不等於完全匿名，
-這點文件有老實寫。細節見 [PRIVACY_SECURITY.md](PRIVACY_SECURITY.md)。
+## 5. Does it cost money? Will it charge later?
 
-*EN: No message content, no DMs, no ID documents, no biometrics.
-It uses join-time signals only, with identifiers hashed first.*
+It's free today: double-click an HTML file to see the interface, and running
+the examples only needs Node.js, with zero external dependencies. There is
+currently no hosted service, no payments, and no paid tier. If charging ever
+comes up later, it will be explained up front (official payment collection,
+refund/cancellation terms) — no silent charges will start.
 
-## 4. 資料放在哪裡？會上傳到哪裡嗎？
+## 6. Will AI agents be treated as fake accounts?
 
-沒有 VERANTH 的雲端伺服器可以上傳。儀表板是離線單檔，匯入的資料只在
-你自己的瀏覽器裡評分；bot 版跑在你自己選的機器上，資料只留在那台
-機器的記憶體裡，關掉就沒了。匯出的審核報告是檔案，放在你手上，
-請比照個資等級保管。練習資料全部是合成的，沒有真實用戶資料。
+No — telling them apart is one of the things it's built to do. An authorized
+AI agent acting within its authorized scope is not heavily penalized just for
+being automated; but if it steps out of bounds (doing things outside its
+authorization), that protection disappears and it's challenged or reviewed
+like any other account. Automation alone isn't a conviction; what matters is
+whether it's authorized and whether its behavior makes sense.
 
-*EN: There is no VERANTH cloud to upload to. The dashboard scores locally
-in your browser; the bot keeps data in memory on your own machine.*
+## 7. If I'm wrongly flagged, how do I appeal?
 
-## 5. 要花錢嗎？之後會收費嗎？
+By design there must be an appeal channel that a real human reads: a
+restricted person should know what they're restricted from, for how long, and
+the reason category (for example, "new account + joined at the same time as a
+crowd of accounts"), without being publicly labeled a fake account. If an
+appeal succeeds, the restriction is lifted and the wrong label is corrected or
+deleted; moderator overrides require a stated reason, and everything goes into
+the audit log. Soft challenge restrictions themselves must also expire
+automatically — see [CHALLENGE_MENU.md](CHALLENGE_MENU.md). During private
+testing, appealing simply means going straight to a community moderator.
 
-現在零成本：看畫面雙擊 HTML 就好，跑範例只要 Node.js，零外部依賴。
-目前不託管、不收款，也沒有付費版。之後如果談到收費，會先講清楚
-（官方收款、退款／取消方式），不會偷偷開始扣錢——現在連公開都還沒。
+## 8. Does the bot have to keep my computer on? Can it run in the cloud?
 
-*EN: Free and self-hosted today; no hosted service, no payments,
-no paid tier exists.*
+Running it in a local terminal is only suitable for testing. For real use,
+put it in the cloud to run 24 hours a day so your computer doesn't have to
+stay on — see the guide in [CLOUD_DEPLOY.md](CLOUD_DEPLOY.md) (including
+free-tier steps). Keep the bot token only in your own cloud/computer settings;
+don't send it to anyone and don't write it into code. The cloud account is
+*yours*; VERANTH does not host anything.
 
-## 6. AI 代理（agent）會被當假帳號打嗎？
+## 9. On a shared dorm/company network, does everyone get punished together?
 
-不會——這正是它要分辨的其中一件事。經授權、且在授權範圍內做事的
-AI 代理，不會只因為「是自動化」就被重罰；但如果它越界（做授權外
-的事），保護就消失，跟一般帳號一樣被挑戰或審核。自動化本身不定罪，
-要看有沒有授權、行為合不合理。
+By design, no. A shared network by itself is not evidence of guilt; it has to
+be read together with identity, behavior, and shared targets. In the example,
+12 coordinated accounts get a block recommendation while 2 real people on a
+shared dorm network in the same batch are allowed through. Honestly, some
+residual error remains: in the synthetic benchmark, a small number of real
+people on shared networks still get challenged (a soft measure), which is why
+the appeal path matters and why a flag must never be treated as grounds to ban
+on sight.
 
-*EN: Authorized, in-scope AI agents are not punished for being automated;
-out-of-scope behavior loses that protection.*
+## 10. Is it open source now? Can I use it publicly or commercially?
 
-## 7. 被誤判了，怎麼申訴？
-
-設計上要有真的有人看的申訴管道：被限制的人要知道自己被限制什麼、
-多久、理由類別（例如「新帳號＋與一群帳號同時加入」），但不公開
-標籤他是假帳號；申訴成立就解除限制、修正或刪除錯誤標籤，
-管理員改判要填理由，全部進稽核紀錄。挑戰類軟性限制本身也要有
-自動解除期限，見 [CHALLENGE_MENU.md](CHALLENGE_MENU.md)。
-私人測試階段，申訴就是直接找社群管理員。
-
-*EN: Flagged users get a reason category and a real appeal path;
-a successful appeal clears the label, and overrides are audited.*
-
-## 8. bot 要一直開著我的電腦嗎？可以放雲端嗎？
-
-本機終端機跑法只適合測試。正式用建議放雲端 24 小時跑，不用一直開著
-電腦，教學見 [CLOUD_DEPLOY.md](CLOUD_DEPLOY.md)（有免費方案的步驟）。
-bot 的鑰匙只放在你自己的雲端／電腦設定裡，不要傳給任何人，
-也不要寫進程式碼。雲端是「你自己的」雲端帳號，VERANTH 不託管。
-
-*EN: Local terminal runs are for testing; for real use, deploy the bot
-to your own cloud account. VERANTH does not host anything.*
-
-## 9. 共用宿舍／公司網路，會不會全員連坐？
-
-設計上不會。共用網路本身不是罪證，要結合身分、行為與共同目標一起看：
-範例裡 12 個協同帳號被建議阻擋，同批的 2 名共用宿舍網路真人被放行。
-老實說殘差還在：合成基準裡共用網路真人仍有少數會被挑戰（軟性處置），
-所以才需要申訴路徑，不能看到標記就封。
-
-*EN: Shared dorm/company networks are not guilt by association;
-the example allows the 2 shared-network real users while flagging the raid.*
-
-## 10. 現在開源了嗎？我可以公開用或商用嗎？
-
-可以。VERANTH 以 **Apache-2.0** 開源，見 [../LICENSE](../LICENSE) 與
-[../NOTICE](../NOTICE)：可以公開使用、修改、商用，保留授權與署名
-（由 Muse 撰寫）即可；VERANTH 名稱與 logo 不能拿來冒充官方。
-詳細使用步驟見 [QUICKSTART.md](QUICKSTART.md) 與 [../QUICKSTART.en.md](../QUICKSTART.en.md)。
-
-*EN: Yes — Apache-2.0 open source; public and commercial use allowed
-with license and attribution kept.*
+Yes. VERANTH is open source under **Apache-2.0**; see [../LICENSE](../LICENSE)
+and [../NOTICE](../NOTICE): you may use it publicly, modify it, and use it
+commercially, as long as you keep the license and attribution (written by
+Muse); the VERANTH name and logo may not be used to impersonate the official
+project. For detailed usage steps, see [QUICKSTART.md](QUICKSTART.md).

@@ -1,28 +1,48 @@
-# 貢獻指南
+# Contributing Guide
 
-> [文件總覽](docs/INDEX.md) · [README（繁中）](README.zh-TW.md) · [維護／版本／停更政策](docs/MAINTENANCE.md) · [安全政策](SECURITY.md)
+> [Documentation index](docs/INDEX.md) · [README](README.md) · [Maintenance, versioning, and end-of-maintenance policy](docs/MAINTENANCE.md) · [Security policy](SECURITY.md) · [繁體中文](CONTRIBUTING.zh-TW.md)
 
-狀態：生效中（2026-12-27）。本專案以 Apache-2.0 開源（見 [LICENSE](LICENSE)），
-歡迎 issue 與 PR；由 **Muse** 撰寫。簽約、付費、合作邀約一律不理，純開源。
+Status: in effect (2026-12-27). This project is open source under Apache-2.0
+(see [LICENSE](LICENSE)); issues and pull requests are welcome. Written by
+**Muse**. Contract, payment, and partnership offers are ignored — this is
+pure open source.
 
-## 先知道維護節奏
+## Know the maintenance pace first
 
-個人維護、盡力而為、可能數週無回應；版本與停更政策見
-[docs/MAINTENANCE.md](docs/MAINTENANCE.md)。需要即時支援或保證的人請 fork 自架。
+One maintainer, best effort, possibly weeks without a reply; see
+[docs/MAINTENANCE.md](docs/MAINTENANCE.md) for the versioning and
+end-of-maintenance policy. If you need immediate support or guarantees, fork
+and self-host.
 
-## 基本規則
+## Ground rules
 
-1. **只用合成資料**：issue、PR、測試不得含真人個資、原始 IP、私訊、token 或試用資料；
-   含個資的內容會被編輯或刪除。安全問題不要開公開 issue，見 [SECURITY.md](SECURITY.md)。
-2. **誠實指標**：任何效能宣稱附分母、問題帳號比例與 FPR；合成結果標明合成，
-   不宣稱真實準確率（比例換算見 [BENCHMARK.md](BENCHMARK.md)）。
-3. **安全不變量**：低信心／單一訊號／共用網路不 block；shadow 預設；
-   agent 授權只能後端驗證；每個處置有理由與申訴路徑。改動這些需附測試與說明。
-4. **命名**：指標用 Flagged／Human Review／Batch Review Burden 定義（見 [BENCHMARK.md](BENCHMARK.md)），
-   不用含糊的「Review Burden」。
-5. **測試**：`npm test` 全過（目前 209 個，209/209）；改權重／門檻用 `npm run benchmark` 重跑固定與 held-out 基準，
-   並在 PR 報告指標交換。CI 會自動跑測試與範例（`.github/workflows/ci.yml`）。
-6. **文件**：改行為就同步文件核心集（清單見 [docs/MAINTENANCE.md](docs/MAINTENANCE.md)）；
-   英文只同步 README.md 與 QUICKSTART.en.md，其餘繁中為準。
-7. **授權**：貢獻即同意以 Apache-2.0 授權；commit 請加 DCO `Signed-off-by`，不簽 CLA。
-8. **行為準則**：見 [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)。
+1. **Synthetic data only**: issues, pull requests, and tests must not contain
+   real people's personal data, raw IP addresses, private messages, tokens,
+   or trial data. Content containing personal data will be edited or
+   removed. Do not open public issues for security problems — see
+   [SECURITY.md](SECURITY.md).
+2. **Honest metrics**: every performance claim must include its denominator,
+   the problem-account share, and the FPR. Label synthetic results as
+   synthetic and never claim real-world accuracy (see
+   [BENCHMARK.md](BENCHMARK.md) for the base-rate conversion).
+3. **Safety invariants**: low confidence, a single signal, or a shared
+   network never blocks; shadow mode is the default; agent authorization is
+   verified by the backend only; every action has a reason and an appeal
+   path. Changes to these need tests and an explanation.
+4. **Naming**: use the Flagged / Human Review / Batch Review Burden
+   definitions (see [BENCHMARK.md](BENCHMARK.md)), not the ambiguous
+   "Review Burden".
+5. **Tests**: `npm test` must pass in full (currently 209 tests, 209/209).
+   If you change weights or thresholds, re-run the fixed and held-out
+   benchmarks with `npm run benchmark` and report the metric trade-off in
+   your pull request. CI runs the tests and examples automatically
+   (`.github/workflows/ci.yml`).
+6. **Documentation**: when behavior changes, update the documentation core
+   set in the same change (list in [docs/MAINTENANCE.md](docs/MAINTENANCE.md)).
+   Documentation is bilingual: the English file is canonical and each
+   `*.zh-TW.md` file is its Traditional Chinese counterpart — keep both in
+   sync.
+7. **Licensing**: by contributing you agree to license your contribution
+   under Apache-2.0. Add a DCO `Signed-off-by` line to commits; there is no
+   CLA.
+8. **Code of conduct**: see [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).

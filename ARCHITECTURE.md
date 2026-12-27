@@ -1,302 +1,302 @@
-# VERANTH 內部測試版架構規劃
+# VERANTH Internal-Test Architecture Plan
 
-> [文件總覽](docs/INDEX.md) · [README（繁中）](README.zh-TW.md)
+> [Documentation index](docs/INDEX.md) · [README (English)](README.md) · [Traditional Chinese](ARCHITECTURE.zh-TW.md)
 
-日期：2026-12-26（原始規劃）；本頁狀態更新：2026-12-27
-狀態：使用者已於 2026-12-26 23:55 確認照本架構開始實作內部測試版。
-**現況以其他文件為準**：v0.3 引擎與合成基準見 `BENCHMARK.md`，開發者 SDK 見
-`docs/DEVELOPER.md`／`docs/API.md`，
-challenge 定義見 `docs/CHALLENGE_MENU.md`，授權見 `LICENSE`。
-本檔是當時的規劃紀錄，欄位與範圍可能落後實作；衝突時以實作與上述文件為準。
-原則：先內部測試；未經使用者確認完成與同意，不上傳、不推 GitHub、不公開。
+Date: 2026-12-26 (original plan); status on this page updated: 2026-12-27
+Status: the user confirmed on 2026-12-26 23:55 to start building the internal-test version following this architecture.
+**Current state is governed by the other documents**: v0.3 engine and synthetic benchmark in `BENCHMARK.md`, developer SDK in
+`docs/DEVELOPER.md` / `docs/API.md`,
+challenge definition in `docs/CHALLENGE_MENU.md`, license in `LICENSE`.
+This file is the planning record from that time; fields and scope may lag the implementation. On conflict, the implementation and the documents above govern.
+Principle: internal testing first; without the user's confirmation of completion and consent, do not upload, push to GitHub, or publish.
 
-## 0. 深度沉思結論
+## 0. Conclusions from deep reflection
 
-VERANTH 不能做成「看起來很厲害的儀表板，裡面只有假分數」。內測版要先證明四件事：
+VERANTH must not become "an impressive-looking dashboard with fake scores inside". The internal-test version must first prove four things:
 
-1. **判斷邏輯站得住**：每個分數都能拆解成訊號、權重與理由。
-2. **不會亂封真人**：資料不足或模稜兩可時，進挑戰或人工審核，不直接封鎖。
-3. **分得清合法 AI**：經授權的 AI agent 不是敵人；未授權、協同操縱才是風險。
-4. **抓的是網絡，不只是單帳號**：假帳號農場的特徵在關係與同步行為，不只在單一帳號資料。
+1. **The judgment logic holds up**: every score decomposes into signals, weights, and reasons.
+2. **It does not ban real people carelessly**: with insufficient data or ambiguity, route to challenge or human review, never straight to blocking.
+3. **It can tell legitimate AI apart**: an authorized AI agent is not the enemy; unauthorized, coordinated manipulation is the risk.
+4. **It catches networks, not just single accounts**: account farms show up in relationships and synchronized behavior, not only in single-account data.
 
-因此實作順序是：**資料模型 → 評分引擎 → 決策政策 → 評估方法 → 介面**。介面最後做，避免先做漂亮外殼再硬湊邏輯。
+Implementation order is therefore: **data model -> scoring engine -> decision policy -> evaluation method -> interface**. The interface comes last, to avoid building a pretty shell first and forcing logic to fit.
 
-## 1. 問題定義
+## 1. Problem definition
 
-平台每天面對四種帳號：
+Platforms face four kinds of accounts every day:
 
-- 真人正常用戶
-- 新註冊但合法的用戶
-- 機器人、假帳號與協同帳號農場
-- AI agent：有些經真人授權，有些未經授權或冒充真人
+- Normal real users
+- Newly registered but legitimate users
+- Bots, fake accounts, and coordinated account farms
+- AI agents: some authorized by real people, some unauthorized or impersonating real people
 
-VERANTH 的工作不是宣判「這是機器人」，而是回答：
+VERANTH's job is not to declare "this is a bot", but to answer:
 
-- 這個帳號有多可信？
-- 自動化程度多高？
-- 是否與其他帳號協同行動？
-- 身分保證到什麼等級？
-- 若是 AI agent，誰授權、能做什麼、何時到期、能否撤銷？
-- 平台下一步應該放行、挑戰驗證、人工審核，還是阻擋？
-- 為什麼？證據夠不夠？被誤判時如何申訴？
+- How trustworthy is this account?
+- How automated is it?
+- Is it acting in coordination with other accounts?
+- What level of identity assurance does it have?
+- If it is an AI agent, who authorized it, what may it do, when does it expire, and can it be revoked?
+- Should the platform next allow, challenge-verify, human-review, or block?
+- Why? Is the evidence sufficient? How does a misjudged account appeal?
 
-### 非目標
+### Non-goals
 
-- 不做 CAPTCHA
-- 不做 KYC／證件驗證
-- 不做人臉、虹膜等生物辨識
-- 不公開羞辱或標籤化帳號
-- 不宣稱 100% 偵測率
-- 內測版不接真實平台、不收集真人資料、不上傳任何資料
+- No CAPTCHA
+- No KYC / identity-document verification
+- No face, iris, or other biometrics
+- No public shaming or labeling of accounts
+- No claim of 100% detection
+- The internal-test version connects to no real platform, collects no real people's data, and uploads nothing
 
-## 2. 核心使用者流程
+## 2. Core user flows
 
-### 管理員審核
+### Admin review
 
-1. 管理員看到待審帳號與風險摘要。
-2. 點開帳號，看到分數、理由、關係網絡與歷史訊號。
-3. 系統建議放行／挑戰／審核／阻擋，管理員可改判。
-4. 所有決定寫入稽核紀錄。
+1. The admin sees pending accounts and risk summaries.
+2. Opening an account shows scores, reasons, relationship network, and historical signals.
+3. The system recommends allow/challenge/review/block; the admin can override.
+4. Every decision is written to the audit log.
 
-### 攻擊情境模擬
+### Attack scenario simulation
 
-1. 選擇情境：正常社群、Discord raid、抽獎農場、授權 agent 群。
-2. 系統產生或載入合成帳號。
-3. 調整門檻，即時看到誤判、漏判與處置變化。
+1. Choose a scenario: normal community, Discord raid, giveaway farm, authorized agent group.
+2. The system generates or loads synthetic accounts.
+3. Adjust thresholds and see false positives, misses, and action changes in real time.
 
-### 申訴
+### Appeals
 
-1. 被標記帳號提出申訴。
-2. 管理員看原始理由與補充證據。
-3. 批准或拒絕申訴；結果回寫信任狀態並留下紀錄。
+1. A flagged account files an appeal.
+2. The admin reviews the original reasons and supplementary evidence.
+3. Approve or reject the appeal; the result writes back to trust state and leaves a record.
 
-### 匯入／匯出
+### Import / export
 
-1. 本機匯入 JSON 帳號訊號。
-2. 系統驗證格式、評分、顯示錯誤。
-3. 匯出 JSON／CSV 審核報告。全部在本機完成。
+1. Import JSON account signals locally.
+2. The system validates format, scores, and shows errors.
+3. Export JSON/CSV review reports. All done locally.
 
-## 3. 資料模型
+## 3. Data model
 
 ### Account
 
-- `id`：平台內部帳號 ID
+- `id`: platform-internal account ID
 - `displayName`
 - `createdAt`
-- `platform`：discord／forum／web／marketplace 等
-- `verificationLevel`：none／email／phone／oauth／community-vouched 等
-- `declaredType`：human／agent／unknown（只是宣稱，不等於事實）
+- `platform`: discord / forum / web / marketplace, etc.
+- `verificationLevel`: none / email / phone / oauth / community-vouched, etc.
+- `declaredType`: human / agent / unknown (only a declaration, not a fact)
 
 ### SignalEvent
 
-帳號行為事件，例如註冊、發文、留言、加入社群、邀請、領獎、被檢舉、申訴。
+Account behavior events, such as signup, posting, commenting, joining a community, inviting, claiming rewards, being reported, appealing.
 
 - `accountId`
 - `type`
 - `timestamp`
-- `metadata`：只保留判斷需要的最小資料
+- `metadata`: only the minimum data needed for judgment
 
-### AccountSignals（評分輸入）
+### AccountSignals (scoring input)
 
-- 帳號年齡與活躍歷史
-- 活動節奏規律性
-- 內容相似度
-- 共用裝置／IP 雜湊群集
-- 關係網絡聚集程度
-- 驗證等級
-- 行為多樣性／熵
-- 檢舉與申訴歷史
-- agent 授權狀態與範圍
+- Account age and activity history
+- Activity cadence regularity
+- Content similarity
+- Shared device/IP hash clusters
+- Relationship-network clustering
+- Verification level
+- Behavior diversity / entropy
+- Report and appeal history
+- Agent authorization state and scope
 
-隱私原則：裝置與 IP 只用加鹽雜湊後的群集識別，不存原始值；內測版只用合成資料。
+Privacy principle: devices and IPs are used only as salted-hash cluster identifiers, never stored raw; the internal-test version uses synthetic data only.
 
 ### AgentAuthorization
 
-- `principalId`：授權的真人或組織
+- `principalId`: the authorizing person or organization
 - `agentId`
-- `scopes`：可執行的動作範圍
+- `scopes`: the range of actions it may perform
 - `expiresAt`
 - `revokedAt`
-- `proofLevel`：self-declared／platform-verified／cryptographically-signed
+- `proofLevel`: self-declared / platform-verified / cryptographically-signed
 
-重點：**宣稱自己是授權 agent 不算數**，必須分證明等級。
+Key point: **declaring yourself an authorized agent does not count**; proof levels must be distinguished.
 
 ### Cluster
 
-一群可能協同行動的帳號，以及形成群集的證據：共用雜湊、同步活動、內容相似、關係密度。
+A group of accounts that may be acting in coordination, plus the evidence forming the cluster: shared hashes, synchronized activity, content similarity, relationship density.
 
-### Assessment（評分輸出）
+### Assessment (scoring output)
 
-- `trustScore` 0–100
-- `automationRisk` 0–100
-- `coordinationRisk` 0–100
-- `identityAssurance` 0–100
-- `agentAuthorization`：none／declared／verified／revoked／expired
-- `confidence` 0–100：資料是否足夠支持判斷
-- `reasons[]`：理由代碼、說明、影響方向與強度
-- `recommendedAction`：allow／challenge／review／block
+- `trustScore` 0-100
+- `automationRisk` 0-100
+- `coordinationRisk` 0-100
+- `identityAssurance` 0-100
+- `agentAuthorization`: none / declared / verified / revoked / expired
+- `confidence` 0-100: whether the data suffices to support the judgment
+- `reasons[]`: reason codes, explanations, direction of impact, and strength
+- `recommendedAction`: allow / challenge / review / block
 
 ### Decision / Appeal / AuditEvent
 
-- 管理員最終決定與改判理由
-- 申訴狀態、補充證據、審核結果
-- 所有重要動作的稽核紀錄
+- The admin's final decision and override reason
+- Appeal state, supplementary evidence, review outcome
+- Audit records for all important actions
 
-## 4. 評分架構
+## 4. Scoring architecture
 
-評分分四層，避免一個黑箱總分：
+Scoring is split into four layers, avoiding a single black-box total:
 
-### 第一層：訊號正規化
+### Layer 1: signal normalization
 
-把原始訊號轉成 0–1 的可比較特徵，並標記缺失資料。缺資料不等於有罪，只降低信心。
+Convert raw signals into comparable 0-1 features and mark missing data. Missing data does not mean guilt; it only lowers confidence.
 
-### 第二層：子分數
+### Layer 2: sub-scores
 
-- **Automation Risk**：節奏過度規律、行為多樣性低、活動時間異常等。
-- **Coordination Risk**：群集大小、同步程度、內容相似、共用雜湊、關係密度。
-- **Identity Assurance**：帳號年齡、驗證等級、社群擔保、穩定歷史。
-- **Abuse History**：檢舉成立、違規、申訴結果。
+- **Automation Risk**: overly regular cadence, low behavior diversity, abnormal activity times, etc.
+- **Coordination Risk**: cluster size, synchronization, content similarity, shared hashes, relationship density.
+- **Identity Assurance**: account age, verification level, community vouching, stable history.
+- **Abuse History**: upheld reports, violations, appeal outcomes.
 
-### 第三層：信任合成
+### Layer 3: trust synthesis
 
-Trust Score 由子分數加權合成，但有保護規則：
+Trust Score is a weighted synthesis of sub-scores, with protection rules:
 
-- 授權且證明等級足夠的 agent，不因自動化本身被重罰。
-- 協同風險高且信心高，才可能進阻擋。
-- 信心低時，最高處置是挑戰或審核，不直接封鎖。
-- 單一訊號不能單獨決定封鎖；需要多訊號互相印證。
+- An authorized agent with sufficient proof level is not heavily penalized for automation itself.
+- Only high coordination risk with high confidence can reach blocking.
+- With low confidence, the maximum action is challenge or review, never direct blocking.
+- No single signal can decide a block alone; multiple signals must corroborate each other.
 
-### 第四層：決策政策
+### Layer 4: decision policy
 
-依情境門檻把分數轉成動作：
+Scenario thresholds turn scores into actions:
 
-- `allow`：低風險或授權明確
-- `challenge`：需要額外驗證
-- `review`：模稜兩可或資料不足
-- `block`：高協同、高自動化、高信心且多證據印證
+- `allow`: low risk or clearly authorized
+- `challenge`: extra verification needed
+- `review`: ambiguous or insufficient data
+- `block`: high coordination, high automation, high confidence, corroborated by multiple pieces of evidence
 
-每個決定必須附理由。沒有理由，不出分數。
+Every decision must include reasons. No reasons, no score.
 
-## 5. 群集與關係圖
+## 5. Clusters and relationship graph
 
-內測版用可解釋的圖方法，不先上黑箱模型：
+The internal-test version uses explainable graph methods, not a black-box model first:
 
-- 節點：帳號
-- 邊：共用雜湊、內容相似、同步活動、邀請關係、互動關係
-- 邊權重：證據強度
-- 群集：以連通分量與權重門檻找出候選群集
-- 顯示：關係圖與列表雙視圖；手機以列表為主，圖為輔
+- Nodes: accounts
+- Edges: shared hashes, content similarity, synchronized activity, invite relationships, interaction relationships
+- Edge weights: evidence strength
+- Clusters: candidate clusters found via connected components and weight thresholds
+- Display: relationship graph and list dual views; on mobile, list first, graph secondary
 
-未來正式版再評估社群偵測演算法與圖模型，但必須保留可解釋證據。
+A production version can later evaluate community-detection algorithms and graph models, but explainable evidence must be retained.
 
-## 6. 評估方法
+## 6. Evaluation method
 
-內測版使用合成資料與已知標籤，只驗證邏輯，不宣稱真實世界準確率。
+The internal-test version uses synthetic data with known labels, validating logic only and claiming no real-world accuracy.
 
-### 合成族群
+### Synthetic populations
 
-- 正常真人
-- 新註冊合法用戶
-- 單獨 spam bot
-- 協同假帳號農場
-- 經授權 AI agent
-- 未授權 AI agent
-- 模稜兩可帳號
+- Normal real users
+- Newly registered legitimate users
+- Lone spam bots
+- Coordinated fake-account farms
+- Authorized AI agents
+- Unauthorized AI agents
+- Ambiguous accounts
 
-### 指標
+### Metrics
 
-- Precision：被標記的帳號中，真的有問題的比例
-- Recall：有問題帳號中，被抓到的比例
-- False Positive Rate：真人被誤標的比例
-- 授權 agent 誤封率
-- 模稜兩可帳號進審核而非封鎖的比例
-- 分數校準：高風險分數是否真的對應高問題率
+- Precision: share of flagged accounts that really are a problem
+- Recall: share of problem accounts caught
+- False Positive Rate: share of real people falsely flagged
+- Authorized-agent false-ban rate
+- Share of ambiguous accounts routed to review rather than blocking
+- Score calibration: whether high risk scores really correspond to high problem rates
 
-### 驗收門檻（內測）
+### Acceptance thresholds (internal test)
 
-- 正常真人與授權 agent 不被直接封鎖。
-- 協同農場群集被明確標記並能指出群集證據。
-- 模稜兩可案例進挑戰／審核，不硬封。
-- 每個處置都有可讀理由。
-- 同一資料重跑結果一致（確定性）。
-- 完全離線可開、無資料外傳、手機與電腦版面正常。
+- Normal real users and authorized agents are not directly blocked.
+- Coordinated farm clusters are clearly flagged with cluster evidence identified.
+- Ambiguous cases go to challenge/review, not hard bans.
+- Every action has a readable reason.
+- Rerunning the same data gives identical results (deterministic).
+- Fully offline, no data exfiltration, layout works on mobile and desktop.
 
-## 7. 內測版系統架構
+## 7. Internal-test system architecture
 
-單一 `index.html`，但內部模組化：
+A single `index.html`, but internally modular:
 
-1. **Synthetic Data**：固定種子產生合成帳號與標籤。
-2. **Scoring Engine**：純函式評分，輸入訊號、輸出 Assessment。
-3. **Graph Engine**：建邊、找群集、計算協同證據。
-4. **Policy Engine**：門檻與處置決策。
-5. **Evaluation**：指標與情境模擬。
-6. **State / Audit**：審核、申訴、改判與紀錄。
-7. **Import / Export**：本機 JSON 匯入、JSON／CSV 匯出。
-8. **UI**：儀表板、帳號列表、詳情、關係圖、情境控制。
+1. **Synthetic Data**: fixed-seed generation of synthetic accounts and labels.
+2. **Scoring Engine**: pure-function scoring; signals in, Assessment out.
+3. **Graph Engine**: builds edges, finds clusters, computes coordination evidence.
+4. **Policy Engine**: thresholds and action decisions.
+5. **Evaluation**: metrics and scenario simulation.
+6. **State / Audit**: review, appeals, overrides, and records.
+7. **Import / Export**: local JSON import, JSON/CSV export.
+8. **UI**: dashboard, account list, details, relationship graph, scenario controls.
 
-### 離線決策
+### Offline decision
 
-建議內測版**完全離線**：不用 CDN、不用外部圖片、不用追蹤。理由是信任產品不該偷偷連外，使用者在本機測試也最可靠。圖示用內嵌 SVG，樣式用自寫 CSS。
+The internal-test version is recommended **fully offline**: no CDN, no external images, no tracking. A trust product should not secretly phone home, and local testing is most reliable this way. Icons use inline SVG; styles use hand-written CSS.
 
-這與一般網站用 Tailwind／Lucide CDN 的習慣不同，是刻意取捨；若使用者偏好 CDN 版可再調整。
+This deliberately differs from the usual Tailwind/Lucide CDN habit for websites; if the user prefers a CDN version, it can be adjusted.
 
-## 8. 未來正式版架構（不在內測範圍）
+## 8. Future production architecture (out of internal-test scope)
 
-- SDK／API：網站、Discord、論壇外掛接入
-- Event Ingestion：接收註冊與行為事件
-- Feature Store：帳號特徵與歷史
-- Graph Service：跨帳號關係與群集
-- Scoring Service：規則 + 模型，保留理由輸出
-- Policy Engine：各平台自訂門檻與處置
-- Dashboard / Appeal：管理員審核與申訴
-- Shared Intelligence：隱私友善的跨社群風險情報
-- Open Core：引擎、SDK、外掛、benchmark 開源
-- Cloud：即時情報、進階模型、託管後台收費
+- SDK/API: website, Discord, and forum plugin integration
+- Event Ingestion: receiving signup and behavior events
+- Feature Store: account features and history
+- Graph Service: cross-account relationships and clusters
+- Scoring Service: rules + models, retaining reason output
+- Policy Engine: per-platform thresholds and actions
+- Dashboard / Appeal: admin review and appeals
+- Shared Intelligence: privacy-friendly cross-community risk intelligence
+- Open Core: engine, SDK, plugins, and benchmark open-sourced
+- Cloud: real-time intelligence, advanced models, and hosted admin as paid offerings
 
-正式版前必須另外處理：多租戶隔離、權限、資料保留、加密、稽核、濫用防護、平台 API 條款與各地隱私法規。
+Before production, additionally handle: multi-tenant isolation, permissions, data retention, encryption, auditing, abuse prevention, platform API terms, and regional privacy laws.
 
-## 9. 安全、隱私與誤判風險
+## 9. Security, privacy, and false-positive risk
 
-- 資料最小化：只收判斷需要的訊號。
-- 雜湊識別：裝置／IP 不存原始值，依租戶加鹽。
-- 保留期限：訊號與紀錄要有到期與刪除機制。
-- 誤判保護：低信心不封鎖、申訴必備、管理員可改判。
-- 系統濫用：防止有人用 VERANTH 大規模標籤或騷擾帳號。
-- 規則外洩：開源核心與雲端私有訊號分層，避免攻擊者完全照規則繞過。
-- 法律風險：分數是風險建議，不是事實宣判；文案與合約必須講清楚。
+- Data minimization: collect only signals needed for judgment.
+- Hashed identifiers: device/IP raw values are not stored; salted per tenant.
+- Retention periods: signals and records need expiry and deletion mechanisms.
+- False-positive protection: no blocking on low confidence, appeals mandatory, admins can override.
+- System abuse: prevent anyone from using VERANTH to mass-label or harass accounts.
+- Rule leakage: layer the open-source core apart from private cloud signals, so attackers cannot bypass purely by the rules.
+- Legal risk: a score is a risk recommendation, not a verdict of fact; copy and contracts must say so clearly.
 
-## 10. 實作階段與關卡
+## 10. Implementation phases and gates
 
-### Phase A：架構確認（目前）
+### Phase A: architecture confirmation (current)
 
-使用者確認本架構與關鍵取捨。
+The user confirms this architecture and the key trade-offs.
 
-### Phase B：引擎先行
+### Phase B: engine first
 
-合成資料、評分引擎、群集、政策、評估指標；先寫測試案例驗證代表性帳號。
+Synthetic data, scoring engine, clusters, policy, evaluation metrics; write test cases for representative accounts first.
 
-### Phase C：介面
+### Phase C: interface
 
-儀表板、列表、詳情、關係圖、情境模擬、申訴、匯入匯出。黑白低調極簡、響應式。
+Dashboard, list, details, relationship graph, scenario simulation, appeals, import/export. Black-and-white, understated, minimal, responsive.
 
-### Phase D：自我驗證
+### Phase D: self-verification
 
-邏輯測試、情境測試、離線測試、手機／電腦版面檢查、無黑屏、無破圖、指標回報。
+Logic tests, scenario tests, offline tests, mobile/desktop layout checks, no black screen, no broken images, metric reporting.
 
-### Phase E：使用者內測
+### Phase E: user internal test
 
-交付本機檔案與測試清單；依回饋迭代。
+Deliver local files and a test checklist; iterate on feedback.
 
-### Phase F：完成後再談上傳
+### Phase F: talk about uploading only after completion
 
-只有使用者確認完成，才討論 GitHub、網站、開源範圍與商標／網域註冊。
+Only once the user confirms completion do we discuss GitHub, website, open-source scope, and trademark/domain registration.
 
-## 11. 需要使用者確認的取捨
+## 11. Trade-offs needing user confirmation
 
-推薦預設如下，使用者可改：
+Recommended defaults below; the user may change them:
 
-1. **第一情境**：Discord 社群 + 網站註冊同時模擬，不綁死單一平台。
-2. **離線優先**：完全離線單檔，不用 CDN。
-3. **門檻態度**：保守，不亂封真人；模稜兩可進審核。
-4. **資料**：先合成資料驗邏輯，不碰真人資料。
-5. **上傳**：完成並經使用者確認後才談。
+1. **First scenario**: simulate Discord community + website signup together; do not lock into a single platform.
+2. **Offline first**: fully offline single file, no CDN.
+3. **Threshold attitude**: conservative; do not ban real people carelessly; ambiguity goes to review.
+4. **Data**: synthetic data first to validate logic; do not touch real people's data.
+5. **Uploading**: discuss only after completion and user confirmation.

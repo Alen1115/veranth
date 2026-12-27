@@ -1,47 +1,73 @@
-# 「挑戰」（challenge）到底要做什麼：處置選單
+# What "challenge" actually means: the action menu
 
-> [文件總覽](INDEX.md) · [README（繁中）](../README.zh-TW.md) · [快速開始](QUICKSTART.md)
+> [Documentation index](INDEX.md) · [README](../README.md) · [Quickstart](QUICKSTART.md) · [繁體中文](CHALLENGE_MENU.zh-TW.md)
 
-狀態：產品定義（2026-12-27）。VERANTH 只給建議處置；
-實際動作由平台／社群管理員執行。試用期間 shadow only，只記錄「若執行會選哪一項」，不真的執行。
+Status: product definition (2026-12-27). VERANTH only recommends actions;
+the actual steps are carried out by the platform or community moderators.
+During trials it runs shadow-only: it records "which item would have been
+chosen if this were enforced" without actually enforcing anything.
 
-為什麼要定義：合成基準 360 帳號中 125 個進 challenge，是最大宗處置（2026-12-27 弱點修復後重跑）。
-若不定義，平台只能自己發明，摩擦不可控、試用也無從量測。VERANTH 明言不做 CAPTCHA，
-所以 challenge 必須是下面這組軟性、可逆、對真人友善的動作。
+Why define this: in the synthetic benchmark, 125 of 360 accounts land in
+challenge — the single largest outcome (re-run after the 2026-12-27 weakness
+fixes). Without a definition, each platform would have to invent its own,
+friction would be uncontrollable, and trials would have nothing to measure.
+VERANTH explicitly does not do CAPTCHA, so "challenge" has to be the set of
+soft, reversible, human-friendly actions below.
 
-## 選單（由輕到重，可組合）
+## The menu (lightest to heaviest; items can be combined)
 
-| 代碼 | 動作 | 適合情境 | 真人成本 | 解除條件 |
+| Code | Action | Fits when | Cost to a real person | Clears when |
 |---|---|---|---|---|
-| `delayed-privileges` | 延遲權限：可瀏覽／發言，但暫不能私訊陌生人、貼連結、領獎、邀請 | 新帳號、資料稀疏、共用網路軟誤標 | 低；正常使用幾乎無感 | 觀察期滿且無異常自動解除 |
-| `rate-limit` | 速率限制：發文／加入／領獎頻率上限降低 | 同步加入、raid 期間、模板內容 | 低～中 | 速率回到正常或觀察期滿 |
-| `extra-verification` | 額外驗證：平台既有方式（email／手機／社群擔保／老成員邀請），**不是**證件、不是生物辨識、不是 CAPTCHA 作為唯一路徑 | 身分保證低但其他證據弱 | 中；必須有替代路徑給無法驗證者 | 驗證完成或管理員改判 |
-| `observation` | 觀察期：不限制使用，管理員佇列中標記觀察 N 天，異常才升級 | 模稜兩可、訊號衝突、長窗證據累積中 | 幾乎零 | 期滿無異常自動移除標記 |
-| `reward-hold` | 獎勵保留：抽獎／獎勵先保留待批次審核，不沒收 | 抽獎農場、受益者集中 | 中；須告知保留原因類別與申訴方式 | 批次審核完成 |
+| `delayed-privileges` | Delayed privileges: can browse/post, but temporarily cannot DM strangers, post links, claim rewards, or invite | New accounts, sparse data, soft false flags on shared networks | Low; normal use is barely affected | Observation period ends with nothing abnormal; clears automatically |
+| `rate-limit` | Rate limit: lower caps on posting/joining/reward-claim frequency | Synchronized joins, during a raid, templated content | Low to medium | Rate returns to normal, or the observation period ends |
+| `extra-verification` | Extra verification: the platform's existing methods (email / phone / community vouching / invite from a long-standing member) — **not** ID documents, not biometrics, and not CAPTCHA as the only path | Low identity assurance but otherwise weak evidence | Medium; there must be an alternative path for people who cannot verify | Verification completes, or a moderator overrides |
+| `observation` | Observation period: no usage limits; flagged in the moderator queue for N days, escalated only if something abnormal happens | Ambiguous cases, conflicting signals, long-window evidence still accumulating | Almost zero | Period ends with nothing abnormal; flag removed automatically |
+| `reward-hold` | Reward hold: giveaway/reward payouts held for batch review, not confiscated | Giveaway farms, concentrated beneficiaries | Medium; the reason category and appeal route must be disclosed | Batch review completes |
 
-## 選擇原則
+## Selection principles
 
-1. **先輕後重**：預設 `delayed-privileges` + `observation`；證據越強、危害越即時，才加 `rate-limit`／`reward-hold`。
-2. **可逆且有期限**：每項挑戰都要有自動解除條件與最長期限（建議 7–14 天），不得無限期。
-3. **告知與申訴**：使用者要知道自己被限制什麼、多久、怎麼申訴；只講理由類別，不揭露門檻細節。
-4. **不連坐**：群集證據只支持批次審核，不支持整群一起挑戰；逐帳號看證據強度。
-5. **合法 agent**：授權已證明且在範圍內者不進挑戰；越界才依越界程度選單處理。
-6. **量測**：試用時記錄每名被挑戰者實際（或 shadow 假設）選用的代碼、解除時間、申訴與成立率
-   （建議記錄欄位 `challenge_action_code`），否則摩擦無法評估。
-7. **比例現實**：假帳號佔 1% 時被挑戰者大多是正常人（精確率換算約 34.7%；
-   每 1000 名正常新成員約 19 人被軟挑戰，見 `../BENCHMARK.md` 比例換算），
-   所以挑戰成本必須低到「正常人被誤挑戰也只是多等一下」，這是選單設計的硬約束。
-   合成指標不代表真實準確率；試用全程 shadow only，只記錄假設代碼。
+1. **Light before heavy**: default to `delayed-privileges` + `observation`;
+   add `rate-limit` / `reward-hold` only as evidence gets stronger and harm
+   more immediate.
+2. **Reversible and time-boxed**: every challenge needs an automatic clearing
+   condition and a maximum duration (7–14 days suggested); never indefinite.
+3. **Notice and appeal**: users must know what they're restricted from, for
+   how long, and how to appeal; give the reason category only, without
+   disclosing threshold details.
+4. **No guilt by association**: cluster evidence supports batch review, not
+   challenging the whole cluster at once; judge evidence strength account by
+   account.
+5. **Legitimate agents**: an agent whose authorization is proven and who stays
+   in scope does not enter challenge; out-of-scope behavior is handled from
+   this menu in proportion to the overreach.
+6. **Measurement**: during trials, record for each challenged person the code
+   actually used (or hypothetically chosen, in shadow mode), clearing time,
+   appeals, and appeal success rate (suggested field:
+   `challenge_action_code`); otherwise friction cannot be evaluated.
+7. **Base-rate reality**: when fake accounts are 1% of signups, most
+   challenged people are normal (converted precision is about 34.7%; roughly
+   19 of every 1,000 normal new members get a soft challenge — see the
+   base-rate conversion in `../BENCHMARK.md`), so challenge cost must be low
+   enough that "a normal person wrongly challenged just waits a little
+   longer." That is a hard constraint on this menu's design. Synthetic metrics
+   do not equal real-world accuracy; trials run shadow-only throughout,
+   recording hypothetical codes only.
 
-## 告知文字範例（給被挑戰的真人看，不要嚇人）
+## Example notice wording (for a challenged real person; don't scare them)
 
-> 你好，你的帳號剛加入，為了防假帳號湧入，新成員前幾天暫時不能貼連結／私訊陌生人，
-> 其他功能正常，期限到會自動解除。這不是封鎖，也不是說你是假帳號。
-> 如果你覺得弄錯了，請到〈申訴管道〉告訴我們，我們會在〈時限〉內回覆並改判。
+> Hi — your account just joined. To keep fake-account floods out, new members
+> temporarily can't post links or DM strangers for the first few days;
+> everything else works normally, and the limit lifts automatically when the
+> period ends. This is not a ban, and it doesn't mean you're a fake account.
+> If you think this is a mistake, tell us at <appeal channel> and we'll reply
+> and reconsider within <time limit>.
 
-重點：講清限制什麼、多久、怎麼申訴；不公開標籤、不揭露門檻細節。
+The point: state clearly what's restricted, for how long, and how to appeal;
+no public labels, no disclosed threshold details.
 
-## 不屬於 challenge 的事
+## What does not belong in "challenge"
 
-自動封鎖、公開標籤／黑名單、要求證件或生物辨識、無期限限制、把挑戰當懲罰。
-這些若要做，屬於 review／block 政策，須另行批准與設計申訴流程，不在本選單內。
+Automatic bans, public labels/blacklists, requiring ID documents or
+biometrics, indefinite restrictions, and using challenge as punishment. If
+those are ever wanted, they belong to review/block policy and need separate
+approval and an appeal-process design; they are not part of this menu.

@@ -1,120 +1,121 @@
-# VERANTH 隱私與安全（內部原型）
+# VERANTH Privacy and Security (internal prototype)
 
-> [文件總覽](INDEX.md) · [README（繁中）](../README.zh-TW.md) · [快速開始](QUICKSTART.md)
+> [Documentation index](INDEX.md) · [README (English)](../README.md) · [Quickstart](QUICKSTART.md) · [Traditional Chinese](PRIVACY_SECURITY.zh-TW.md)
 
-VERANTH 是風險建議系統，不是事實宣判。分數用錯方式收集資料，
-會比假帳號本身更傷害用戶信任。以下為原型階段的最低要求；
-正式試用前需依目標市場法規與平台條款再審查。
+VERANTH is a risk-recommendation system, not a verdict of fact. Collecting data
+the wrong way to produce a score will damage user trust more than fake accounts
+themselves. The following is the minimum bar for the prototype stage; before a
+real trial, review again against the target market's laws and platform terms.
 
-## 先看白話版（給管理員與成員）
+## Plain-language version first (for admins and members)
 
-- **它看什麼**：加入／註冊當下的公開或平台已有的訊號，例如帳號年齡、
-  加入節奏、名字是否同模板、是否一群人同時湧入。Discord bot 版只看
-  加入時的公開資料。
-- **它不看什麼**：不看私訊、不看訊息內容、不收證件、不做人臉／生物辨識、
-  不要求真名。bot 沒有踢人／封鎖功能，只貼建議卡給管理員。
-- **分數不是宣判**：分數高只代表「值得管理員多看一眼」，不代表這個人
-  是假帳號。被標記的人大多可能是正常人（見 README 比例警告），
-  所以預設只建議、不執行，處置也要能申訴、能改判。
-- **資料放哪**：bot 版只留在執行 bot 的那台機器記憶體裡，關掉就沒了；
-  SDK 版由接入的平台自己決定保留期限，試用前要向成員講清楚用途、
-  期限與刪除方式（見「保留與刪除」）。
-- **被誤判怎麼辦**：見下方「誤判、申訴與人工改判」的具體步驟；
-  申訴成立要修正／刪除錯誤標籤，不要讓同一個誤判一直發生。
+- **What it looks at**: public signals, or signals the platform already has, at join/signup time — for example account age,
+  join cadence, whether names follow the same template, and whether a crowd arrives all at once. The Discord bot version only looks at
+  public data available at join time.
+- **What it does not look at**: no DMs, no message content, no identity documents, no face/biometric recognition,
+  no real-name requirement. The bot has no kick/ban capability; it only posts suggestion cards for admins.
+- **A score is not a verdict**: a high score only means "worth an admin taking a second look"; it does not mean the person
+  is a fake account. Most flagged people may be normal (see the base-rate warning in the README),
+  so the default is recommend-only, and any action must be appealable and reversible.
+- **Where data lives**: the bot version keeps data only in the memory of the machine running the bot; closing it deletes it.
+  With the SDK version, the integrating platform decides retention; before a trial, tell members clearly the purpose,
+  retention period, and deletion method (see "Retention and deletion").
+- **If you are misjudged**: see the concrete steps under "False positives, appeals, and human override" below;
+  a successful appeal must correct/delete the wrong label so the same mistake does not keep happening.
 
-## 資料最小化
+## Data minimization
 
-- 只傳判斷需要的訊號（0–1 分數、計數、群組 id），不傳原始內容、
-  私訊、完整行為紀錄或證件資料。
-- 不做生物辨識、不做 KYC、不要求真名作為唯一路徑。
-- 事件 metadata（事件的附加欄位）只放已最小化欄位；不要把貼文全文塞進 metadata。
+- Send only the signals needed for the decision (0-1 scores, counts, group ids), not raw content,
+  DMs, complete behavior logs, or identity-document data.
+- No biometrics, no KYC, no real name as the only path.
+- Event metadata (the extra fields on an event) holds only already-minimized fields; do not stuff full post text into metadata.
 
-## 識別碼雜湊
+## Hashing identifiers
 
-- IP、裝置 id、email 等識別碼先雜湊再用：`hashIdentifier(value, {salt})`。
-- salt（加進雜湊的秘密字串，讓別人猜不回原始值）每租戶不同、至少 16 字元、
-  放 secret manager（專門保管秘密的工具，不要寫進程式碼）、定期輪替；
-  輪替會切斷歷史群集連結，需規劃過渡期。
-- 群組 id（hashGroup 等）應可過期，避免永久追蹤同一裝置／出口。
+- Hash identifiers such as IP, device id, and email before use: `hashIdentifier(value, {salt})`.
+- The salt (the secret string mixed into the hash so others cannot guess the original value) differs per tenant, is at least 16 characters,
+  lives in a secret manager (a tool dedicated to storing secrets; never hard-code it), and rotates regularly;
+  rotation severs historical cluster links, so plan a transition period.
+- Group ids (hashGroup and the like) should expire, to avoid permanently tracking the same device/egress.
 
-## Shadow mode 先行
+## Shadow mode first
 
-- 新接入一律先 shadow：只記錄建議與理由，不執行 challenge/review/block。
-- 用 shadow 結果量測誤判分片（共用網路真人、AI 輔助真人、新用戶），
-  確認管理員負擔與申訴流程後才 enforce。
-- Enforce 也應分階段：先 challenge/review，block 只給多證據高信心案例。
+- Every new integration starts in shadow: record recommendations and reasons only; do not execute challenge/review/block.
+- Use shadow results to measure false-positive slices (shared-network real users, AI-assisted real users, new users),
+  and only enforce after confirming admin burden and the appeal process.
+- Enforce in stages too: challenge/review first; block only for multi-evidence, high-confidence cases.
 
-## 誤判、申訴與人工改判
+## False positives, appeals, and human override
 
-- 每個處置必有理由代碼與文字；被標記者要有申訴入口。
-- 管理員可改判（override＝不照建議、改成自己決定的處置）建議，
-  改判理由與決定進稽核紀錄。
-- 低信心、訊號衝突、資料稀疏永不自動 block（阻擋）。
-- 共用網路（宿舍／公司出口）本身不是罪證，禁止全員連坐處置。
+- Every action must carry reason codes and text; anyone flagged must have an appeal entry point.
+- Admins can override (disregard the recommendation and apply their own decision);
+  the override reason and decision go into the audit log.
+- Low confidence, conflicting signals, or sparse data never auto-block.
+- A shared network (dorm/company egress) is not itself evidence of guilt; guilt-by-association actions against everyone are forbidden.
 
-申訴流程至少要做到（試用前先寫好，不要等誤判發生才想）：
+An appeal process must at minimum do the following (write it before the trial; do not improvise after a false positive):
 
-1. **告知**：被限制的人要知道自己被限制什麼、多久、理由類別
-   （例如「新帳號＋與一群帳號同時加入」），但不揭露門檻細節。
-   不要公開標籤他是假帳號。
-2. **入口**：給一個真的有人看的申訴管道（表單／私訊管理員／
-   申訴連結），不要只寫「有問題請聯絡我們」卻沒人回。
-3. **時限**：先講好多久內回覆（例如 3 天內）；挑戰類軟性限制
-   本身也要有自動解除期限（見 [CHALLENGE_MENU.md](CHALLENGE_MENU.md)）。
-4. **改判與清除**：申訴成立就解除限制、修正或刪除錯誤標籤，
-   並記錄下來當校準證據；同一個人不要因為同一筆舊標籤反覆被擋。
+1. **Notice**: the restricted person must know what is restricted, for how long, and the reason category
+   (for example "new account + joined together with a group of accounts"), without disclosing threshold details.
+   Do not publicly label them a fake account.
+2. **Entry point**: provide an appeal channel someone actually reads (form / DM an admin /
+   appeal link); do not just write "contact us if you have questions" with nobody replying.
+3. **Time limit**: state a response deadline up front (for example within 3 days); soft challenge restrictions
+   must also auto-expire (see [CHALLENGE_MENU.md](CHALLENGE_MENU.md)).
+4. **Override and cleanup**: a successful appeal lifts the restriction, corrects or deletes the wrong label,
+   and records it as calibration evidence; the same person must not be repeatedly blocked by the same stale label.
 
 ## Fail mode
 
-- `failMode`＝系統出錯時的預設做法。`'closed'`（註冊／獎勵／權限提升建議）：評估失敗送人工審核，永不自動 block；
-  避免攻擊者故意送壞資料繞過檢查。
-- `failMode: 'open'`：評估失敗放行並記錄錯誤；僅限低風險、可用性優先流程，
-  不建議用於註冊、領獎或權限提升。
-- 兩種模式都要監控錯誤率；錯誤暴增時應降級為純 shadow。
+- `failMode` is the default behavior when the system errors. `'closed'` (recommended for signup/rewards/privilege escalation): assessment failure goes to human review, never auto-block;
+  this prevents attackers from deliberately sending bad data to bypass checks.
+- `failMode: 'open'`: assessment failure allows and logs the error; only for low-risk, availability-first flows,
+  not recommended for signup, reward claims, or privilege escalation.
+- Monitor error rates in both modes; if errors spike, degrade to pure shadow.
 
-## 金鑰與憑證（原型限制）
+## Keys and credentials (prototype limits)
 
-- Agent 憑證原型用記憶體 Ed25519（簽章演算法）金鑰：無發行者註冊、無輪替、
-  無 HSM（專用金鑰保管硬體）、無透明日誌、無託管撤銷服務。**不可直接上線。**
-- 正式版需定義：誰能發行、公鑰如何分發與驗證、撤銷傳播時限、
-  授權者責任、憑證遺失／被盜處理。
-- API key／hash salt 只放 secret manager 與環境變數，
-  不要寫進程式碼、範例或文件；範例中的 placeholder 不是真鑰匙。
+- The agent-credential prototype uses in-memory Ed25519 (signature algorithm) keys: no issuer registry, no rotation,
+  no HSM (dedicated key-storage hardware), no transparency log, no hosted revocation service. **Do not ship this as-is.**
+- A production version must define: who may issue, how public keys are distributed and verified, revocation propagation deadlines,
+  principal liability, and handling of lost/stolen credentials.
+- API keys / hash salts live only in a secret manager and environment variables;
+  never write them into code, examples, or docs; placeholders in examples are not real keys.
 
-## 保留與刪除
+## Retention and deletion
 
-- 訊號、評估結果、稽核紀錄要有保留期限與刪除機制；
-  試用前向社群管理員與用戶說明用途、期限與刪除方式。
-- 申訴成立後應修正或刪除錯誤標籤，避免同一誤判反覆發生。
-- 匯出報告含分數與理由，比照個資等級保護與傳輸。
+- Signals, assessment results, and audit logs need retention periods and a deletion mechanism;
+  before a trial, explain purpose, period, and deletion method to community admins and users.
+- After a successful appeal, correct or delete the wrong label to avoid repeat false positives.
+- Exported reports contain scores and reasons; protect and transmit them at personal-data grade.
 
-## 威脅筆記
+## Threat notes
 
-- **規則被繞過**：開源核心與雲端私有訊號分層；公開 benchmark
-  不等於公開全部即時訊號與門檻。
-- **系統被濫用標籤他人**：限制查詢與批次評分權限、稽核呼叫者、
-  不提供公開「查某帳號是不是機器人」介面。
-- **群集連坐**：混合群集（真人 + 農場）證據傳播有上限，
-  成員處置逐帳號計算，批次審核不等於批次封鎖。
-- **授權 agent 被濫用**：授權只保護範圍內行為；越界、突變、
-  濫用紀錄會使保護失效，授權者需可被追責與撤銷。
-- **資料外洩責任**：少收集、雜湊識別碼、短保留，
-  是降低法律與信任風險的第一道防線。
+- **Rules being bypassed**: layer the open-source core apart from private cloud signals; a public benchmark
+  does not mean publishing all real-time signals and thresholds.
+- **The system being abused to label others**: restrict query and batch-scoring permissions, audit callers,
+  and do not offer a public "is this account a bot?" lookup.
+- **Cluster guilt by association**: evidence propagation in mixed clusters (real users + farm) is capped,
+  member actions are computed per account, and batch review does not mean batch banning.
+- **Authorized agents being abused**: authorization protects only in-scope behavior; out-of-scope actions, abrupt changes, and
+  abuse history void the protection, and the principal must be accountable and revocable.
+- **Data-breach liability**: collect less, hash identifiers, retain briefly —
+  the first line of defense for legal and trust risk.
 
-## 未完成（公開／試用前）
+## Not yet done (before public release / trial)
 
-- 真實標註校準與分片誤判率（目前僅合成基準）
-- 正式金鑰管理、撤銷服務與發行者信任模型
-- 多租戶隔離、權限、加密、稽核保留政策
-- 平台 API 條款與各地隱私法規審查
-- 安全政策、漏洞通報與事件應變流程
+- Real labeled calibration and per-slice false-positive rates (currently synthetic benchmark only)
+- Production key management, revocation service, and issuer trust model
+- Multi-tenant isolation, permissions, encryption, audit retention policy
+- Platform API terms and regional privacy-law review
+- Security policy, vulnerability reporting, and incident response process
 
-## 假名化、AI 協助與知規則攻擊者
+## Pseudonymization, AI assistance, and known-rules attackers
 
-- 雜湊識別碼是**假名化不是匿名化**：小群集或與其他資料對照仍可反推個人，
-  一律按個人資料等級保護（限存取、短保留、匯出保護、不公開清單）。
-- 試用資料整理若有 AI 助理協助，必須在成員告知中寫明（處理範圍、儲存位置），
-  社群不同意就改純人工。
-- 公開原始碼後攻擊者會知道權重與門檻並試探繞過（知規則攻擊者底線已量測：協同稀釋到約 0.38 或拆成 ≤5 人小格仍會放行，見 `../BENCHMARK.md`）；
-  授權為 Apache-2.0，見 `../LICENSE` 與 `../NOTICE`。
-- 安全通報流程見 `../SECURITY.md`。
+- Hashed identifiers are **pseudonymization, not anonymization**: small clusters or cross-referencing with other data can still re-identify a person;
+  always protect them at personal-data grade (restricted access, short retention, protected exports, no public lists).
+- If an AI assistant helps organize trial data, the member notice must say so (scope of processing, storage location);
+  if the community does not agree, do it purely by hand.
+- After the source is public, attackers will know the weights and thresholds and probe for bypasses (known-rules attacker floor measured: diluting coordination to about 0.38 or splitting into cells of ≤5 still passes; see `../BENCHMARK.md`);
+  licensed under Apache-2.0, see `../LICENSE` and `../NOTICE`.
+- Security reporting process: see `../SECURITY.md`.
