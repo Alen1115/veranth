@@ -68,6 +68,13 @@ never claim it catches every fake account
 
 ## Who are you? Start here
 
+> ⚠️ **Upgrading the bot from v0.4.x to v0.5.0? Two things are now required.**
+> Add `VERANTH_GUILD_ID` (your server ID) to the bot config, and make sure
+> the suggestion channel is a private, moderators-only channel that
+> `@everyone` cannot see. If either is missing, the bot will refuse to post
+> cards — that is the safety guard working, not a bug. Details:
+> [bot/SETUP.md](bot/SETUP.md) and [CHANGELOG.md](CHANGELOG.md).
+
 | You are | Start with |
 |---|---|
 | A community moderator | [simulation/README.md](simulation/README.md) (play the simulation) → [bot/SETUP.md](bot/SETUP.md) (self-host the bot); for real use run the bot in the cloud 24/7: [docs/CLOUD_DEPLOY.md](docs/CLOUD_DEPLOY.md) |

@@ -1,5 +1,11 @@
 # VERANTH bot setup guide (plain language)
 
+> ⚠️ **Upgrading from v0.4.x?** Since v0.5.0, `VERANTH_GUILD_ID` (your
+> server ID) is required in the config, and the suggestion channel must be
+> a private, moderators-only channel that `@everyone` cannot see. If either
+> is missing, the bot refuses to post cards — that is the safety guard
+> working, not a bug. See Step 5 and Step 6 below.
+
 This bot does exactly one thing: **when someone joins your private server, it
 posts a suggestion card in the admin channel** (allow / challenge / review /
 block suggestion, plus a score and the reasons).

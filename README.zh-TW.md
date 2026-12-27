@@ -53,6 +53,12 @@ shadow mode（只建議模式：只給建議、不執行）。還有知規則底
 
 ## 你是誰？從這裡進去
 
+> ⚠️ **從舊版（v0.4.x）升級 bot 到 v0.5.0？有兩件事變成必填。**
+> 設定裡要補上 `VERANTH_GUILD_ID`（你的伺服器 ID），並確認建議頻道是
+> 只有管理員／審核人員看得到的私人頻道、`@everyone` 看不到。少了任何
+> 一件，bot 會拒絕貼卡——這是防呆在工作，不是壞掉。細節見
+> [bot/SETUP.md](bot/SETUP.zh-TW.md) 與 [CHANGELOG.md](CHANGELOG.zh-TW.md)。
+
 | 你是 | 先看 |
 |---|---|
 | 社群管理員／想試用的人 | [simulation/README.md](simulation/README.zh-TW.md)（先玩模擬）→ [bot/SETUP.md](bot/SETUP.zh-TW.md)（裝 bot）；bot 正式用放雲端 24 小時跑：[docs/CLOUD_DEPLOY.md](docs/CLOUD_DEPLOY.zh-TW.md) |
