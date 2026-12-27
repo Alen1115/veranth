@@ -123,6 +123,9 @@ community, do not keep a local terminal open:
 1. Follow steps 1-5 of [bot/SETUP.md](bot/SETUP.md) (Chinese): create the
    bot, get the token, enable SERVER MEMBERS INTENT, invite it with only
    View Channels + Send Messages + Embed Links, get the admin channel ID.
+   ⚠️ That channel must be private and moderators-only: cards contain member
+   names, scores, and reasons — never use a public channel such as
+   `#general`, and confirm `@everyone` cannot see it before starting.
 2. Deploy per [docs/CLOUD_DEPLOY.md](docs/CLOUD_DEPLOY.md) (Chinese steps
    with an English summary at the end): Railway (easiest), Render
    Background Worker, Fly.io, an Oracle free VM, or your own VPS. Put the

@@ -73,6 +73,12 @@ either way; only where the bot runs and where the token goes differ.
 
 ## Step 5: Prepare the admin channel
 
+> ⚠️ **Warning: suggestion cards must go to a private, moderators-only channel.**
+> Each card contains a member's name, score, and the reasons behind the
+> suggestion. Never use a public channel such as `#general`. Before you
+> start the bot, confirm that `@everyone` cannot see this channel — only
+> admins/moderators who review accounts should have access.
+
 1. In your server, create a channel only you can see, for example
    `#veranth-suggestions`.
 2. Turn on Developer Mode: Discord Settings → Advanced → **Developer Mode**.

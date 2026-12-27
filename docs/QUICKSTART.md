@@ -113,6 +113,9 @@ The bot is a background worker, not a website (it opens no port). For a real com
 
 1. Follow steps 1-5 of [../bot/SETUP.md](../bot/SETUP.md): create the bot, get the token,
    enable SERVER MEMBERS INTENT, invite it to the server, and get the admin channel ID.
+   ⚠️ That channel must be private and moderators-only: cards contain member
+   names, scores, and reasons — never use a public channel such as
+   `#general`, and confirm `@everyone` cannot see it before starting.
 2. Deploy per [CLOUD_DEPLOY.md](CLOUD_DEPLOY.md): Railway (easiest), Render Background Worker, Fly.io, an Oracle free VM, or your own VPS.
    Put the token in the platform's environment variables (`DISCORD_BOT_TOKEN` etc.), never in code or an uploaded `.env`.
    Start command: `node bot/index.js` (Node 22+, zero dependencies); example configs

@@ -130,6 +130,9 @@ Risk Score 不是機率，只能排序，不能講成「幾 % 是假帳號」。
 
 - 先玩 [simulation/index.html](simulation/index.html) 模擬器（10 分鐘、離線、練習資料）。
 - 社群管理員：照 [bot/SETUP.md](bot/SETUP.zh-TW.md) 自架 bot，先 shadow 只建議觀察；
+  ⚠️ 建議卡有成員名稱、分數和理由，只能放在只有管理員／審核人員看得到
+  的私人頻道，絕對不要用 `#general` 這類公開頻道；啟動前確認
+  `@everyone` 看不到。
   正式用放雲端，見 [docs/CLOUD_DEPLOY.md](docs/CLOUD_DEPLOY.zh-TW.md)。
 - 開發者：[docs/QUICKSTART.md](docs/QUICKSTART.zh-TW.md) → [docs/DEVELOPER.md](docs/DEVELOPER.zh-TW.md) → [docs/API.md](docs/API.zh-TW.md)。
 

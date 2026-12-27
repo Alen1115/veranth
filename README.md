@@ -162,7 +162,10 @@ becomes unacceptable; what is still missing before a first community pilot.
 ## Getting started
 
 - Play the simulation first: `simulation/index.html` (10 minutes, offline, practice data).
-- Moderators: self-host the bot via [bot/SETUP.md](bot/SETUP.md), shadow mode first;
+- Moderators: self-host the bot via [bot/SETUP.md](bot/SETUP.md), shadow mode first.
+  ⚠️ Suggestion cards (member names, scores, reasons) must go to a private,
+  moderators-only channel — never a public channel such as `#general`;
+  confirm `@everyone` cannot see it before starting.
   for real use deploy to the cloud: [docs/CLOUD_DEPLOY.md](docs/CLOUD_DEPLOY.md).
 - Developers: [QUICKSTART.en.md](QUICKSTART.en.md) → [docs/DEVELOPER.md](docs/DEVELOPER.md) → [docs/API.md](docs/API.md).
 

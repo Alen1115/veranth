@@ -12,6 +12,9 @@ fetch（內建網路請求）貼建議卡。不用 discord.js、不用 npm insta
   一群老朋友同時加入最多 challenge。量不到的訊號（受益者、IP、檢舉等）
   直接省略不假造，把握因此有上限——見 [SETUP.md](SETUP.zh-TW.md)「它怎麼判斷」
 - **Shadow only（只建議模式）**：程式裡沒有踢人／封鎖／改身分組的 API（呼叫介面），永遠只建議；卡片含分數方向、管理員下一步與申訴提醒
+- ⚠️ **只能放私人頻道**：建議卡有成員名稱、分數和理由，管理員頻道
+  只能讓管理員／審核人員看，絕對不要用 `#general` 這類公開頻道。
+  啟動前確認 `@everyone` 看不到。
 - 權限最小：View Channels + Send Messages + Embed Links（建議卡是 embed，私人頻道少了會 403）+ SERVER MEMBERS INTENT；
   不開 MESSAGE CONTENT INTENT，不讀訊息內容
 - 健壯性：斷線退避＋jitter（隨機抖動，避免大家同時重連）重連、session resume（接續舊連線）、心跳 ACK（確認連線還活著的回應）殭屍偵測、

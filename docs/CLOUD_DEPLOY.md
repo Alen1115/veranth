@@ -66,6 +66,11 @@ footprint), so the smallest machine size is enough — do not buy a big one.
    | `VERANTH_ADMIN_CHANNEL_ID` | The admin channel ID (a string of 17–20 digits) |
    | `VERANTH_GUILD_ID` | The server ID (optional; if set, the bot watches only that server) |
 
+   > ⚠️ **Warning:** `VERANTH_ADMIN_CHANNEL_ID` must point to a private,
+   > moderators-only channel. Suggestion cards contain member names,
+   > scores, and reasons — never use a public channel such as `#general`.
+   > Before deploying, confirm `@everyone` cannot see that channel.
+
 3. The start command is always the same single line, with nothing to install
    first (zero dependencies):
 

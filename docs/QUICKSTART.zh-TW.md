@@ -108,6 +108,9 @@ bot 是背景工作者、不是網站（不開 port），正式給社群用不�
 
 1. 先照 [../bot/SETUP.md](../bot/SETUP.md) 第 1–5 步建 bot、拿鑰匙、
    開 SERVER MEMBERS INTENT、邀進伺服器、拿到管理員頻道 ID。
+   ⚠️ 那個頻道必須是只有管理員／審核人員看得到的私人頻道：建議卡有
+   成員名稱、分數和理由，絕對不要用 `#general` 這類公開頻道，啟動前
+   確認 `@everyone` 看不到。
 2. 照 [CLOUD_DEPLOY.md](CLOUD_DEPLOY.md) 選平台把 bot 放上去：
    Railway（最省事）、Render Background Worker、Fly.io、Oracle 免費 VM 或自己的 VPS。
    鑰匙填平台的環境變數（`DISCORD_BOT_TOKEN` 等），不進程式碼、不上傳 `.env`；
