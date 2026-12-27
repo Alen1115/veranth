@@ -1,0 +1,26 @@
+# VERANTH (Apache-2.0) — never commit secrets or real user data
+node_modules/
+coverage/
+dist/
+*.log
+.DS_Store
+.env
+.env.*
+!.env.example
+bot/.env
+bot/.env.*
+!bot/.env.example
+*.pem
+*.key
+credentials*
+*secret*
+# Internal process docs (audit, decisions, private-test kit) stay local
+internal/
+# Local exports / reports may contain identifiers
+exports/
+reports/
+*.local.csv
+*.local.json
+# Release archives are built per release, not tracked
+*.zip
+SHA256SUMS.txt
