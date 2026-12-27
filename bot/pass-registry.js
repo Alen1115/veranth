@@ -69,13 +69,18 @@
 // the key for) must not pollute the window and get a later verified
 // join restricted by association.
 //
-// firstSeen (new-pass observation anchor) is keyed by the exact
-// triple passId + ownerFingerprint + agentId and is stamped ONLY on
-// a verified proof presentation at join time — never on register or
-// registry load, so registering early and waiting cannot skip the
-// observation window, and a renewed/reassigned pass does not
-// inherit another pass's sighting. An expired proof in the registry
-// warns loudly at load/reload and on the card.
+// firstSeen (new-pass observation anchor) is bound to agent +
+// owner + guild/community + agent key and is stamped ONLY on a
+// verified, community-challenged proof presentation at join time —
+// never on register or registry load, so registering early and
+// waiting cannot skip the observation window. Renewal (new passId,
+// same agent/owner/guild/agent key) KEEPS the observation window;
+// a new owner, agent key, or guild never inherits it, and sightings
+// never cross guilds. Only proofs answering a challenge recorded
+// in state.issuedChallenges (pass-cli challenge --registry) can
+// earn an allow; self-minted/pre-signed proofs restrict. Unexpired
+// consumed/issued nonces are never evicted to fit a cap. An expired
+// proof in the registry warns loudly at load/reload and on the card.
 import {
   chmodSync, existsSync, readFileSync, renameSync, statSync,
   unlinkSync, writeFileSync
@@ -83,7 +88,8 @@ import {
 import { createHash, createPublicKey, randomBytes } from 'node:crypto';
 import {
   verifyPassPresentation, recommendPassAction, formatPassAdminCard,
-  formatPassMemberLabel, ownerKeyFingerprint, COMMUNITY_PRESETS
+  formatPassMemberLabel, ownerKeyFingerprint, COMMUNITY_PRESETS,
+  isPassId, normalizePassId
 } from '../src/pass.js';
 import { honestPassCardText } from './card.js';
 import { resolvePassRegistryPath } from './config.js';
@@ -104,9 +110,10 @@ const CLEAN_RECORD_TTL_MS = 30 * 86400000;
 const STATE_JOIN_RETENTION_MS = 60 * 60000;
 const STATE_FIRST_SEEN_RETENTION_MS = 365 * 86400000;
 const NONCE_SKEW_MS = 5 * 60000;
-const MAX_CONSUMED_NONCES = 10000;
+const MAX_CONSUMED_NONCES = 50000;
 const MAX_FIRST_SEEN = 5000;
-const MAX_RECENT_JOINS = 1000;
+const MAX_RECENT_JOINS = 10000;
+const MAX_ISSUED_CHALLENGES = 10000;
 
 const ENTRY_FIELDS = ['agentId', 'ownerPublicKey', 'pass', 'proof',
   'cleanRecord', 'cleanRecordAt', 'violations', 'ownerMemberId',
@@ -117,6 +124,9 @@ const PRIVATE_FIELD_RE = /private|secret|token|password|seed/i;
 const PEM_PRIVATE_KEY_RE = /-----BEGIN[^-]*PRIVATE KEY-----/i;
 const DISCORD_ID_RE = /^[1-9]\d{16,19}$/;
 const SAFE_ID_RE = /^[A-Za-z0-9._-]{1,128}$/;
+// passId validation/normalization is shared with the core
+// (isPassId/normalizePassId in src/pass.js, written by Muse):
+// Chinese/special passIds are valid everywhere, matching is NFC.
 const FINGERPRINT_RE = /^[0-9a-f]{64}$/;
 const NONCE_RE = /^[A-Za-z0-9_-]{32,128}$/;
 
@@ -243,7 +253,7 @@ function normalizeRevocations(raw) {
   let warnings = 0;
   for (const entry of raw) {
     if (typeof entry === 'string') {
-      if (SAFE_ID_RE.test(entry)) revocations.push(entry);
+      if (isPassId(entry)) revocations.push(normalizePassId(entry));
       else warnings++;
       continue;
     }
@@ -254,7 +264,7 @@ function normalizeRevocations(raw) {
     // Unknown annotation fields are ignored, never a reason to skip
     // the revocation itself: dropping a revocation over an extra
     // field would fail OPEN. The identity fields are still strict.
-    const ok = typeof entry.passId === 'string' && SAFE_ID_RE.test(entry.passId) &&
+    const ok = isPassId(entry.passId) &&
       (entry.ownerFingerprint === undefined ||
         (typeof entry.ownerFingerprint === 'string' &&
           FINGERPRINT_RE.test(entry.ownerFingerprint))) &&
@@ -266,13 +276,13 @@ function normalizeRevocations(raw) {
       // Fail closed for the named pass: a malformed revocation
       // (bad revokedAt/reason/fingerprint) must never silently
       // un-revoke it. Keep a bare {passId} revocation.
-      if (typeof entry.passId === 'string' && SAFE_ID_RE.test(entry.passId)) {
-        revocations.push({ passId: entry.passId });
+      if (isPassId(entry.passId)) {
+        revocations.push({ passId: normalizePassId(entry.passId) });
       }
       continue;
     }
     revocations.push({
-      passId: entry.passId,
+      passId: normalizePassId(entry.passId),
       ...(entry.ownerFingerprint !== undefined
         ? { ownerFingerprint: entry.ownerFingerprint } : {}),
       ...(entry.revokedAt !== undefined ? { revokedAt: entry.revokedAt } : {}),
@@ -502,21 +512,30 @@ export function writePassJsonAtomic(filePath, value) {
 //   "consumedNonces": [{ "nonce": "...", "expiresAtMs": 123 }],
 //   "firstSeen": [{ "agentId": "...", "passId": "...",
 //                   "ownerFingerprint": "<64 hex>",
+//                   "communityId": "<guildId>",
+//                   "agentPublicKey": "<base64url>",
 //                   "firstSeenAtMs": 123 }],
-//   "recentJoins": [{ "agentId": "...",
+//   "recentJoins": [{ "agentId": "...", "guildId": "<guildId>",
 //                     "ownerFingerprint": "<64 hex>",
-//                     "joinedAtMs": 123 }]
+//                     "joinedAtMs": 123, "verifiedProof": true }],
+//   "issuedChallenges": [{ "nonce": "...", "communityId": "<guildId>",
+//                     "action": "public-reply", "agentId": "...",
+//                     "issuedAtMs": 123, "expiresAtMs": 123 }]
 // }
-// firstSeen is keyed by the exact triple passId+ownerFingerprint+
-// agentId: a renewed pass (new passId), a reassigned pass (new
-// agentId), or a different owner never inherits a sighting. It is
-// stamped only on verified proof presentation at join.
-// recentJoins records carry verifiedProof:true; records without it
-// (older state files, proof-pending joins) never count toward
-// coordination.
+// firstSeen is bound to agent+owner+community+agent key: renewal
+// (new passId, same continuity) keeps observation; a reassigned
+// pass, different owner/key, or different guild never inherits it.
+// It is stamped only on verified, community-challenged presentation
+// at join. Legacy records without community/key count only for
+// their exact passId (migration). recentJoins records carry
+// verifiedProof:true and guildId; records without the flag never
+// count toward coordination. Written by Muse.
 
 export function emptyPassState() {
-  return { version: PASS_STATE_VERSION, consumedNonces: [], firstSeen: [], recentJoins: [] };
+  return {
+    version: PASS_STATE_VERSION, consumedNonces: [], firstSeen: [],
+    recentJoins: [], issuedChallenges: []
+  };
 }
 
 const validTimeMs = v => Number.isFinite(v) && v > 0 && v <= 8.64e15;
@@ -532,12 +551,16 @@ export function parsePassState(data) {
   if (!data || typeof data !== 'object' || Array.isArray(data)) bad();
   if (data.version !== PASS_STATE_VERSION) bad();
   for (const key of Object.keys(data)) {
-    if (!['version', 'consumedNonces', 'firstSeen', 'recentJoins'].includes(key)) bad();
+    if (!['version', 'consumedNonces', 'firstSeen', 'recentJoins',
+      'issuedChallenges'].includes(key)) bad();
   }
   const { consumedNonces, firstSeen, recentJoins } = data;
+  const issuedChallenges = data.issuedChallenges ?? [];
   if (!Array.isArray(consumedNonces) || consumedNonces.length > MAX_CONSUMED_NONCES ||
       !Array.isArray(firstSeen) || firstSeen.length > MAX_FIRST_SEEN ||
-      !Array.isArray(recentJoins) || recentJoins.length > MAX_RECENT_JOINS) bad();
+      !Array.isArray(recentJoins) || recentJoins.length > MAX_RECENT_JOINS ||
+      !Array.isArray(issuedChallenges) ||
+      issuedChallenges.length > MAX_ISSUED_CHALLENGES) bad();
   for (const n of consumedNonces) {
     if (!n || typeof n !== 'object' || Array.isArray(n) ||
         typeof n.nonce !== 'string' || !NONCE_RE.test(n.nonce) ||
@@ -546,10 +569,28 @@ export function parsePassState(data) {
   for (const f of firstSeen) {
     if (!f || typeof f !== 'object' || Array.isArray(f) ||
         typeof f.agentId !== 'string' || !/^\d{1,20}$/.test(f.agentId) ||
-        typeof f.passId !== 'string' || !SAFE_ID_RE.test(f.passId) ||
+        !isPassId(f.passId) ||
         typeof f.ownerFingerprint !== 'string' ||
         !FINGERPRINT_RE.test(f.ownerFingerprint) ||
+        (f.communityId !== undefined &&
+          (typeof f.communityId !== 'string' ||
+            !SAFE_ID_RE.test(f.communityId))) ||
+        (f.agentPublicKey !== undefined &&
+          (typeof f.agentPublicKey !== 'string' ||
+            !/^[A-Za-z0-9_-]{40,200}$/.test(f.agentPublicKey))) ||
         !validTimeMs(f.firstSeenAtMs)) bad();
+  }
+  for (const c of issuedChallenges) {
+    if (!c || typeof c !== 'object' || Array.isArray(c) ||
+        typeof c.nonce !== 'string' || !NONCE_RE.test(c.nonce) ||
+        typeof c.communityId !== 'string' ||
+        !SAFE_ID_RE.test(c.communityId) ||
+        typeof c.action !== 'string' || !SAFE_ID_RE.test(c.action) ||
+        (c.agentId !== undefined &&
+          (typeof c.agentId !== 'string' || !/^\d{1,20}$/.test(c.agentId))) ||
+        !validTimeMs(c.issuedAtMs) || !validTimeMs(c.expiresAtMs) ||
+        c.expiresAtMs <= c.issuedAtMs ||
+        c.expiresAtMs - c.issuedAtMs > 5 * 60000 + 1000) bad();
   }
   for (const j of recentJoins) {
     if (!j || typeof j !== 'object' || Array.isArray(j) ||
@@ -557,19 +598,30 @@ export function parsePassState(data) {
         typeof j.ownerFingerprint !== 'string' ||
         !FINGERPRINT_RE.test(j.ownerFingerprint) ||
         (j.verifiedProof !== undefined && typeof j.verifiedProof !== 'boolean') ||
+        (j.guildId !== undefined &&
+          (typeof j.guildId !== 'string' || !SAFE_ID_RE.test(j.guildId))) ||
         !validTimeMs(j.joinedAtMs)) bad();
   }
   return {
     version: PASS_STATE_VERSION,
     consumedNonces: consumedNonces.map(n => ({ nonce: n.nonce, expiresAtMs: n.expiresAtMs })),
     firstSeen: firstSeen.map(f => ({
-      agentId: f.agentId, passId: f.passId,
-      ownerFingerprint: f.ownerFingerprint, firstSeenAtMs: f.firstSeenAtMs
+      agentId: f.agentId, passId: normalizePassId(f.passId),
+      ownerFingerprint: f.ownerFingerprint, firstSeenAtMs: f.firstSeenAtMs,
+      ...(f.communityId !== undefined ? { communityId: f.communityId } : {}),
+      ...(f.agentPublicKey !== undefined
+        ? { agentPublicKey: f.agentPublicKey } : {})
     })),
     recentJoins: recentJoins.map(j => ({
       agentId: j.agentId, ownerFingerprint: j.ownerFingerprint,
       joinedAtMs: j.joinedAtMs,
+      ...(j.guildId !== undefined ? { guildId: j.guildId } : {}),
       ...(j.verifiedProof === true ? { verifiedProof: true } : {})
+    })),
+    issuedChallenges: issuedChallenges.map(c => ({
+      nonce: c.nonce, communityId: c.communityId, action: c.action,
+      ...(c.agentId !== undefined ? { agentId: c.agentId } : {}),
+      issuedAtMs: c.issuedAtMs, expiresAtMs: c.expiresAtMs
     }))
   };
 }
@@ -603,29 +655,99 @@ export function savePassStateFile(filePath, state) {
   writePassJsonAtomic(filePath, parsePassState(state));
 }
 
-/** Drop expired nonces/joins and ancient firstSeen records; cap sizes
- *  (oldest first). Mutates and returns the state. */
+/** Drop expired records. Unexpired consumed/issued nonces and
+ *  in-window joins are NEVER evicted to fit a cap (written by
+ *  Muse): evicting them would wash single-use proofs and the
+ *  coordination window under a flood. Over-cap state instead fails
+ *  to save (parsePassState caps) and the caller downgrades to
+ *  review — fail closed, never silently reusable. firstSeen is the
+ *  one safe eviction (losing it only restarts observation, i.e.
+ *  restrict). Mutates and returns the state. */
 export function prunePassState(state, now = Date.now()) {
-  state.consumedNonces = state.consumedNonces
-    .filter(n => n.expiresAtMs + NONCE_SKEW_MS > now)
-    .slice(-MAX_CONSUMED_NONCES);
-  state.recentJoins = state.recentJoins
-    .filter(j => now - j.joinedAtMs <= STATE_JOIN_RETENTION_MS && j.joinedAtMs <= now + NONCE_SKEW_MS)
-    .slice(-MAX_RECENT_JOINS);
-  state.firstSeen = state.firstSeen
+  state.consumedNonces = (state.consumedNonces ?? [])
+    .filter(n => n.expiresAtMs + NONCE_SKEW_MS > now);
+  state.issuedChallenges = (state.issuedChallenges ?? [])
+    .filter(c => c.expiresAtMs + NONCE_SKEW_MS > now);
+  state.recentJoins = (state.recentJoins ?? [])
+    .filter(j => now - j.joinedAtMs <= STATE_JOIN_RETENTION_MS &&
+      j.joinedAtMs <= now + NONCE_SKEW_MS);
+  state.firstSeen = (state.firstSeen ?? [])
     .filter(f => now - f.firstSeenAtMs <= STATE_FIRST_SEEN_RETENTION_MS)
     .slice(-MAX_FIRST_SEEN);
   return state;
 }
 
-/** First-seen for the EXACT triple passId+ownerFingerprint+agentId.
- *  No inheritance across passId (renewal), agentId (reassignment),
- *  or owner: each triple starts its own observation window. */
-export function lookupFirstSeen(state, { agentId, passId, ownerFingerprint } = {}) {
+/** Record a challenge THIS community issued (written by Muse).
+ *  Only proofs answering a recorded, unexpired issued challenge can
+ *  earn an allow in the bot flow; self-minted/pre-signed proofs
+ *  cannot. Returns true when recorded. */
+export function recordIssuedChallenge(state, {
+  nonce, communityId, action = PASS_JOIN_ACTION, agentId,
+  issuedAtMs, expiresAtMs
+} = {}) {
+  if (!state || typeof nonce !== 'string' || !NONCE_RE.test(nonce) ||
+      typeof communityId !== 'string' || !SAFE_ID_RE.test(communityId) ||
+      typeof action !== 'string' || !SAFE_ID_RE.test(action) ||
+      (agentId !== undefined && !/^\d{1,20}$/.test(String(agentId))) ||
+      !validTimeMs(issuedAtMs) || !validTimeMs(expiresAtMs) ||
+      expiresAtMs <= issuedAtMs ||
+      expiresAtMs - issuedAtMs > 5 * 60000 + 1000) return false;
+  state.issuedChallenges ??= [];
+  prunePassState(state, issuedAtMs);
+  if (state.issuedChallenges.length >= MAX_ISSUED_CHALLENGES) return false;
+  if (state.issuedChallenges.some(c => c.nonce === nonce)) return false;
+  state.issuedChallenges.push({
+    nonce, communityId, action,
+    ...(agentId !== undefined ? { agentId: String(agentId) } : {}),
+    issuedAtMs, expiresAtMs
+  });
+  return true;
+}
+
+/** Was this proof's challenge issued by this community for this
+ *  guild/action/agent and still live at `now`? Written by Muse. */
+export function hasIssuedChallenge(state, {
+  nonce, communityId, action = PASS_JOIN_ACTION, agentId, now = Date.now()
+} = {}) {
+  return (state?.issuedChallenges ?? []).some(c =>
+    c.nonce === nonce && c.communityId === String(communityId) &&
+    c.action === action &&
+    (c.agentId === undefined || c.agentId === String(agentId)) &&
+    c.issuedAtMs <= now + NONCE_SKEW_MS && c.expiresAtMs > now);
+}
+
+/** First-seen lookup (written by Muse). Observation is bound to
+ *  agent + owner + COMMUNITY (guild) + agent key:
+ *  - Exact passId match counts only in the same community and with
+ *    the same agent key (legacy records without community/key count
+ *    only for their exact passId — migration).
+ *  - Renewal continuity: a different passId (renewed pass) inherits
+ *    the earliest sighting ONLY when agent, owner, community, and
+ *    agent key all match a bound record. Renewal keeps observation;
+ *    a new owner, agent key, or community never inherits it, and
+ *    sightings never cross communities. */
+export function lookupFirstSeen(state, {
+  agentId, passId, ownerFingerprint, communityId, agentPublicKey
+} = {}) {
   let best = null;
+  const wantedPassId = normalizePassId(passId);
   for (const f of state?.firstSeen ?? []) {
     if (f.ownerFingerprint !== ownerFingerprint) continue;
-    if (f.passId !== passId || f.agentId !== String(agentId)) continue;
+    if (f.agentId !== String(agentId)) continue;
+    const exactPass = normalizePassId(f.passId) === wantedPassId;
+    const boundCommunity = f.communityId !== undefined;
+    const boundKey = f.agentPublicKey !== undefined;
+    if (communityId !== undefined && boundCommunity &&
+        f.communityId !== String(communityId)) continue;
+    if (agentPublicKey !== undefined && boundKey &&
+        f.agentPublicKey !== agentPublicKey) continue;
+    if (!exactPass) {
+      // Renewal continuity requires a fully bound record matching
+      // this community and agent key; legacy unbound records never
+      // carry observation to a different pass.
+      if (!boundCommunity || !boundKey || communityId === undefined ||
+          agentPublicKey === undefined) continue;
+    }
     if (best === null || f.firstSeenAtMs < best) best = f.firstSeenAtMs;
   }
   return best;
@@ -639,32 +761,68 @@ export function lookupFirstSeen(state, { agentId, passId, ownerFingerprint } = {
  *  and waiting can never skip the observation window.
  *  Returns true when the state changed. */
 export function stampFirstSeen(state, {
-  agentId, passId, ownerFingerprint, now, verifiedProof
+  agentId, passId, ownerFingerprint, now, verifiedProof,
+  communityId, agentPublicKey
 } = {}) {
   if (verifiedProof !== true) return false;
-  if (!SAFE_ID_RE.test(String(passId ?? '')) ||
+  if (!isPassId(passId) ||
       !FINGERPRINT_RE.test(String(ownerFingerprint ?? '')) ||
-      !/^\d{1,20}$/.test(String(agentId ?? '')) || !validTimeMs(now)) {
+      !/^\d{1,20}$/.test(String(agentId ?? '')) || !validTimeMs(now) ||
+      (communityId !== undefined &&
+        !SAFE_ID_RE.test(String(communityId))) ||
+      (agentPublicKey !== undefined &&
+        !/^[A-Za-z0-9_-]{40,200}$/.test(String(agentPublicKey)))) {
     return false;
   }
-  const existing = lookupFirstSeen(state, { agentId, passId, ownerFingerprint });
-  if (existing !== null && existing <= now) return false;
+  const existing = lookupFirstSeen(state, {
+    agentId, passId, ownerFingerprint, communityId, agentPublicKey
+  });
+  if (existing !== null && existing <= now) {
+    // Still record a bound record for this exact pass/community/key
+    // when only a legacy/continuity record exists, so future
+    // renewals can inherit through the bound path. Earliest wins.
+    const hasBound = (state.firstSeen ?? []).some(f =>
+      f.agentId === String(agentId) &&
+      normalizePassId(f.passId) === normalizePassId(passId) &&
+      f.ownerFingerprint === ownerFingerprint &&
+      f.communityId === (communityId === undefined
+        ? undefined : String(communityId)) &&
+      f.agentPublicKey === agentPublicKey);
+    if (hasBound || communityId === undefined) return false;
+    state.firstSeen.push({
+      agentId: String(agentId), passId: normalizePassId(passId),
+      ownerFingerprint, firstSeenAtMs: existing,
+      communityId: String(communityId),
+      ...(agentPublicKey !== undefined ? { agentPublicKey } : {})
+    });
+    return true;
+  }
   state.firstSeen.push({
-    agentId: String(agentId), passId, ownerFingerprint, firstSeenAtMs: now
+    agentId: String(agentId), passId: normalizePassId(passId),
+    ownerFingerprint, firstSeenAtMs: now,
+    ...(communityId !== undefined
+      ? { communityId: String(communityId) } : {}),
+    ...(agentPublicKey !== undefined ? { agentPublicKey } : {})
   });
   return true;
 }
 
-function recordRecentJoin(state, { agentId, ownerFingerprint, joinedAtMs }) {
+function recordRecentJoin(state, {
+  agentId, ownerFingerprint, joinedAtMs, guildId
+}) {
   // Only verified-proof joins are ever recorded (see evaluateJoinPass
-  // stateUpdates), and the record says so explicitly.
+  // stateUpdates), bound to the guild they joined (written by
+  // Muse): coordination in one community never pollutes another.
   const existing = state.recentJoins.find(j =>
     j.verifiedProof === true &&
     j.agentId === String(agentId) && j.ownerFingerprint === ownerFingerprint &&
+    (guildId === undefined || j.guildId === undefined ||
+      j.guildId === String(guildId)) &&
     joinedAtMs - j.joinedAtMs <= COORDINATED_WINDOW_MS && j.joinedAtMs <= joinedAtMs);
   if (existing) return false; // earliest verified join in the window stands
   state.recentJoins.push({
     agentId: String(agentId), ownerFingerprint, joinedAtMs,
+    ...(guildId !== undefined ? { guildId: String(guildId) } : {}),
     verifiedProof: true
   });
   return true;
@@ -772,13 +930,19 @@ export function evaluateJoinPass(registry, {
   };
   for (const join of state?.recentJoins ?? []) {
     if (join.verifiedProof === true
-        && join.ownerFingerprint === ownerFingerprint) {
+        && join.ownerFingerprint === ownerFingerprint &&
+        // Coordination is per-guild (written by Muse); legacy
+        // unbound records still count (migration, fail-closed).
+        (join.guildId === undefined ||
+          join.guildId === String(guildId))) {
       consider(join.agentId, join.joinedAtMs);
     }
   }
   if (Array.isArray(recentJoins)) {
     for (const join of recentJoins.slice(0, 1000)) {
       if (join?.verifiedProof !== true) continue; // pending never counts
+      if (join.guildId !== undefined &&
+          String(join.guildId) !== String(guildId)) continue;
       const other = registry.entries.get(String(join?.id ?? ''));
       if (other?.ownerFingerprint === ownerFingerprint) {
         consider(join.id, join.joinedAtMs);
@@ -813,8 +977,11 @@ export function evaluateJoinPass(registry, {
       : null;
   };
 
+  const agentPublicKey = typeof entry.pass?.payload?.agentPublicKey ===
+      'string' ? entry.pass.payload.agentPublicKey : undefined;
   const firstSeenExisting = lookupFirstSeen(state, {
-    agentId, passId, ownerFingerprint
+    agentId, passId, ownerFingerprint,
+    communityId: String(guildId), agentPublicKey
   });
   const firstSeenAt = firstSeenExisting ?? at;
 
@@ -840,7 +1007,17 @@ export function evaluateJoinPass(registry, {
     communityApprovedOfficial: entry.communityApprovedOfficial === true,
     firstSeenAt
   });
-  const proofVerified = verification.status === 'verified';
+  // Community-issued challenge gate (written by Muse): a proof
+  // answering a self-minted/pre-signed challenge this community
+  // never issued earns no allow, no label, no observation stamp,
+  // and no coordination credit — however good its signature is.
+  const challengeIssued = verification.status === 'verified' &&
+    hasIssuedChallenge(state, {
+      nonce: entry.proof?.nonce, communityId: String(guildId),
+      action: PASS_JOIN_ACTION, agentId, now: at
+    });
+  const proofVerified = verification.status === 'verified' &&
+    challengeIssued;
   finalizeCoordination(proofVerified);
   // Expired proof is stated plainly on the card, whatever wording
   // the core verifier used: an admin must know to ask for a fresh
@@ -888,8 +1065,20 @@ export function evaluateJoinPass(registry, {
     }
   }
 
+  if (verification.status === 'verified' && !challengeIssued) {
+    recommendation = {
+      recommendation: registry.preset === 'strict' ? 'review' : 'restrict',
+      reasons: [{
+        code: 'pass-challenge-not-issued',
+        textZh: '即時證明回答的不是這個社群發出的挑戰（可能是自己鑄的或預先簽好的），不能放行。請管理員用 pass-cli challenge --registry 出挑戰，主人回答後再登記證明。',
+        textEn: 'The real-time proof does not answer a challenge this community issued (it may be self-minted or pre-signed), so it cannot earn an allow. Admin: issue a challenge with pass-cli challenge --registry, have the owner answer it, then register that proof.'
+      }, ...recommendation.reasons.filter(r =>
+        r.code !== 'pass-behavior-clean')],
+      status: verification.status
+    };
+  }
   const proof = entry.proof;
-  const pendingProof = verification.status === 'verified' &&
+  const pendingProof = proofVerified &&
       typeof proof?.nonce === 'string'
     ? {
         nonce: proof.nonce,
@@ -918,6 +1107,10 @@ export function evaluateJoinPass(registry, {
       };
     }
   }
+  if (verification.status === 'verified' && !challengeIssued) {
+    extraZh.push('⚠️ 注意：這份證明不是回答社群發出的挑戰，不能放行，也不會開始觀察期。請管理員重新出挑戰（pass-cli challenge --registry --agent-id）。');
+    extraEn.push('⚠️ Note: this proof does not answer a community-issued challenge; it cannot allow and does not start observation. Admin: issue a fresh challenge (pass-cli challenge --registry --agent-id).');
+  }
   if (cleanRecordStale) {
     extraZh.push('行為紀錄乾淨的登記已過期或沒有日期（乾淨紀錄只算 30 天），這次不算乾淨紀錄。');
     extraEn.push('The clean-record entry is expired or undated (a clean record counts for 30 days), so it does not count this time.');
@@ -945,6 +1138,7 @@ export function evaluateJoinPass(registry, {
     retroactiveAlert,
     proofExpired,
     proofVerified,
+    challengeIssued,
     pendingProof,
     ownerMemberId: entry.ownerMemberId ?? null,
     ownerFingerprint,
@@ -956,9 +1150,9 @@ export function evaluateJoinPass(registry, {
     revocationWarnings: registry.revocationWarnings ?? 0,
     cardTextZh: composeCardText(cardInput, 'zh-TW'),
     cardTextEn: composeCardText(cardInput, 'en'),
-    memberLabelZh: verification.status === 'verified'
+    memberLabelZh: proofVerified
       ? formatPassMemberLabel(verification, 'zh-TW', { now: at }) : null,
-    memberLabelEn: verification.status === 'verified'
+    memberLabelEn: proofVerified
       ? formatPassMemberLabel(verification, 'en', { now: at }) : null,
     stateUpdates: {
       // First proven sighting starts the observation clock; a
@@ -967,12 +1161,17 @@ export function evaluateJoinPass(registry, {
       firstSeenRecord: proofVerified && passId
         ? {
             agentId: String(agentId), passId, ownerFingerprint,
-            now: at, verifiedProof: true
+            now: at, verifiedProof: true,
+            communityId: String(guildId), agentPublicKey
           }
         : null,
-      // Only verified-proof joins enter the coordination window.
+      // Only verified, community-challenged joins enter the
+      // coordination window, bound to this guild.
       joinRecord: proofVerified
-        ? { agentId: String(agentId), ownerFingerprint, joinedAtMs: at }
+        ? {
+            agentId: String(agentId), ownerFingerprint, joinedAtMs: at,
+            guildId: String(guildId)
+          }
         : null
     }
   };
@@ -989,6 +1188,7 @@ function failClosedResult({ code, zh, en, error }) {
     retroactiveAlert: null,
     proofExpired: false,
     proofVerified: false,
+    challengeIssued: false,
     pendingProof: null,
     ownerMemberId: null,
     ownerFingerprint: null,
@@ -1075,6 +1275,10 @@ export function createBotPassRegistry({
   warnExpiredProofs(registry, loadNowMs());
   let degradedSinceMs = null;
   let reloadError = null;
+  // Owner/key/community/pack/name changes detected on reload: the
+  // inherited approval/clean-record/contact are stripped in memory
+  // and the warning rides every card for that agent (Muse).
+  const identityChangeWarnings = new Map();
   let lastUnregisteredNoticeAtMs = null;
 
   let memoryState = stateData
@@ -1105,7 +1309,55 @@ export function createBotPassRegistry({
       const text = readRegistryTextOrThrow(registryPath);
       const hash = createHash('sha256').update(text).digest('hex');
       if (hash !== loadedHash) {
-        registry = parseRegistryText(text, { preset });
+        const previous = registry;
+        const next = parseRegistryText(text, { preset });
+        for (const entry of next.entries.values()) {
+          const old = previous.entries.get(entry.agentId);
+          if (!old) continue;
+          const oldP = old.pass?.payload ?? {};
+          const newP = entry.pass?.payload ?? {};
+          const changed = [];
+          if (old.ownerFingerprint !== entry.ownerFingerprint) {
+            changed.push('owner key');
+          }
+          if (oldP.agentPublicKey !== newP.agentPublicKey) {
+            changed.push('agent key');
+          }
+          if (oldP.communities?.[0] !== newP.communities?.[0]) {
+            changed.push('community');
+          }
+          if (oldP.permissionPack !== newP.permissionPack) {
+            changed.push('permission pack');
+          }
+          if (oldP.agentDisplayName !== newP.agentDisplayName ||
+              oldP.accountability?.displayName !==
+                newP.accountability?.displayName) {
+            changed.push('display name');
+          }
+          if (changed.length &&
+              (entry.communityApprovedOfficial === true ||
+               entry.cleanRecord === true || entry.ownerMemberId)) {
+            // Never inherit approval / clean record / contact across
+            // an identity change (written by Muse). Violations are
+            // kept: resetting them would launder a bad record.
+            entry.communityApprovedOfficial = false;
+            entry.cleanRecord = false;
+            delete entry.cleanRecordAt;
+            delete entry.ownerMemberId;
+            const warning =
+              `⚠️ 帳號 ${entry.agentId} 的${changed.join('/')}變了，` +
+              '舊的官方核准、乾淨紀錄與主人聯絡人已重置、不會繼承；' +
+              '違規紀錄保留。管理員確認新主人後再重新登記核准／聯絡人。' +
+              ` (EN: WARNING: ${changed.join('/')} changed for agent ` +
+              `${entry.agentId}; inherited official approval, clean ` +
+              'record, and owner contact were reset and do not carry ' +
+              'over. Violations are kept. Re-register approval/contact ' +
+              'only after confirming the new owner.)';
+            identityChangeWarnings.set(entry.agentId, warning);
+            safeErrorLog(warning);
+          }
+        }
+        registry = next;
         loadedHash = hash;
         warnExpiredProofs(registry, now);
       }
@@ -1241,6 +1493,17 @@ export function createBotPassRegistry({
         result.degraded = true;
       }
 
+      const identityWarning = identityChangeWarnings.get(String(agentId));
+      if (identityWarning) {
+        result.reasons = [...result.reasons, {
+          code: 'pass-identity-changed',
+          textZh: identityWarning,
+          textEn: identityWarning
+        }];
+        result.cardTextZh += `\n${identityWarning}`;
+        result.cardTextEn += `\n${identityWarning}`;
+        result.identityChanged = true;
+      }
       if (degraded?.phase === 'grace') {
         // Last-good registry, but downgraded: no allow, no label.
         if (result.recommendation === 'allow') result.recommendation = 'review';
@@ -1282,6 +1545,13 @@ export function createBotPassRegistry({
         };
       }
       prunePassState(state, at);
+      if (state.consumedNonces.length >= MAX_CONSUMED_NONCES &&
+          !state.consumedNonces.some(n => n.nonce === pending.nonce)) {
+        return {
+          ok: false, reason: 'state-full',
+          message: 'Pass 狀態檔的已用證明已達上限，未過期的紀錄不會被淘汰洗掉單次使用；證明沒有燒掉，先降級等管理員處理。(EN: the consumed-nonce store is full; unexpired records are never evicted to wash single-use, so the proof was not burned — downgrade for admin review.)'
+        };
+      }
       if (state.consumedNonces.some(n => n.nonce === pending.nonce)) {
         return {
           ok: false, reason: 'already-consumed',

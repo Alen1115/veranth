@@ -297,7 +297,7 @@ monthly for stability.
   the admin channel, the channel is not in the bound server
   (`VERANTH_GUILD_ID`), or the permission lookup failed, so it refuses to
   post rather than risk a public card. Fix the channel permissions; it
-  re-checks within about a minute, no redeploy needed.
+  re-checks fresh before the next card (within seconds), no redeploy needed.
 - **Online but posting cards fails with 403**: the bot lacks a permission in
   the admin channel; private channels most often miss Embed Links. Recheck
   all three permissions in Step 4 of [bot/SETUP.md](../bot/SETUP.md) and the

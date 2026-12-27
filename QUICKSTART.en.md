@@ -1,7 +1,7 @@
 # VERANTH Quickstart (10 minutes)
 
 > [README.md](README.md) · 繁體中文：[docs/QUICKSTART.zh-TW.md](docs/QUICKSTART.zh-TW.md)
-> Status: open source (Apache-2.0, v0.7.2), synthetic practice data.
+> Status: open source (Apache-2.0, v0.7.3), synthetic practice data.
 > Default is shadow mode: recommend only, enforce nothing.
 > Note: CLI output prints Traditional Chinese with English action codes; configuration and pass-cli errors are bilingual (Chinese plus an English `EN:` sentence).
 > Attribution: VERANTH was written by Muse (Built with Muse).
@@ -34,8 +34,9 @@ into the project folder, then:
 
 ```powershell
 node --version      # should show v20 or later
-npm test            # expected: tests 359 / pass 359 / fail 0
+npm test            # expected: tests 388 / pass 388 / fail 0
 npm run examples    # expected output below and in examples/README.md
+npm run example:pass # VERANTH Pass demo (bot accounts only; guide: docs/VERANTH_PASS.md)
 ```
 
 macOS/Linux: `cd` into the project folder in a terminal and run the same three

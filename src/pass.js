@@ -27,10 +27,15 @@
 //   official-announcements pack is never recommended `allow` without
 //   a trusted attestation or explicit communityApprovedOfficial.
 //   The attestation signature binds passId, agentId, agentPublicKey,
-//   displayName, purpose, communityId, tier, ownerRef,
-//   attestationRef, the attester public key, and an issued/expires
-//   window (expiry required, at most 90 days); an expired or
-//   mismatched attestation attests nothing. (Written by Muse.)
+//   agentDisplayName, displayName, purpose, permissionPack (scope),
+//   communityId, tier, ownerRef, attestationRef, the attester public
+//   key, and an issued/expires window (expiry required, at most
+//   90 days); an expired, transplanted (pack/name changed), or
+//   mismatched attestation attests nothing. Signing requires the
+//   exact pack and agent name. An official-looking name (official/
+//   admin/system wording anywhere, e.g. x官方客服) with no trusted
+//   attestation and no community approval is never recommended
+//   allow, whatever the pack. (Written by Muse.)
 // - Revocation records fail closed per record: a malformed record
 //   (unknown fields, bad revokedAt, newline reason) or a future-dated
 //   revokedAt still blocks the pass it names, with a loud warning,
@@ -47,7 +52,12 @@
 // - Proofs are bound to the exact pass payload (passPayloadHash),
 //   are single-use (`consumedNonces` is required unless the caller
 //   explicitly passes allowReplayUnsafe:true), and challenges live
-//   at most five minutes.
+//   at most five minutes. Challenge nonces are always fresh 32-byte
+//   random values minted by createPassChallenge (never caller-
+//   chosen); communities should also pass `issuedNonces` (the
+//   challenges THEY issued) so self-minted/pre-signed proofs are
+//   refused. passIds support Chinese/special characters end to end
+//   (issue, revocation, registry, state) with NFC matching.
 //
 // PROTOTYPE KEY MANAGEMENT (same warning as src/agent.js): keys are
 // generated and held by the caller. There is no issuer registry, key
@@ -84,6 +94,12 @@ const CLOCK_SKEW_MS = 5 * 60000;
 const CHALLENGE_FUTURE_SKEW_MS = 60000;
 const BRAND_FRESH_MS = 5 * 60000;
 const RENEW_GRACE_MS = 7 * 86400000;
+// 90-day boundary tolerance (written by Muse): computing
+// issuedAt=Date.now()-14d and expiresAt=Date.now()+76d in two calls
+// lands a few ms over exactly 90 days and used to flake. A lifetime
+// within 1s over the cap is clamped/accepted as exactly the cap;
+// anything beyond is still refused.
+const BOUNDARY_TOLERANCE_MS = 1000;
 const MAX_ID = 128;
 const MAX_TEXT = 200;
 const MAX_REVOCATIONS = 100000;
@@ -149,7 +165,9 @@ export const PASS_REASON_CODES = Object.freeze([
   'pass-verification-stale', 'pass-replay-protection-missing',
   'pass-revocation-malformed', 'pass-revocation-future-dated',
   'pass-attestation-expired', 'pass-attestation-not-yet-valid',
-  'pass-attester-key-invalid', 'pass-behavior-malformed'
+  'pass-attester-key-invalid', 'pass-behavior-malformed',
+  'pass-official-name-unattested', 'pass-challenge-not-issued',
+  'pass-attestation-scope-unbound'
 ]);
 
 const ACTION_LABELS = {
@@ -201,13 +219,32 @@ function normalizeNameForImpersonation(name) {
       ch => CONFUSABLE_FOLD[ch] ?? ch)
     .replace(/[^\p{L}\p{N}]+/gu, '');
 }
-const IMPERSONATION_TERMS = [
-  '系統', '管理員', '管理者', '官方', 'system', 'admin',
-  'administrator', 'official', 'moderator'
+// Impersonation terms ANYWHERE in the name count, not only as a
+// prefix (written by Muse): x官方客服, 我的官方小幫手, Theofficialbot
+// and HelperAdmin are all official-looking. CJK terms and the long
+// English terms match as substrings; the short English terms
+// (admin/system) must start or end a token so "badminton" is fine.
+const IMPERSONATION_SUBSTRING_TERMS = [
+  '系統', '管理員', '管理者', '官方', 'administrator', 'official',
+  'moderator'
 ];
+const IMPERSONATION_EDGE_TERMS = ['system', 'admin'];
 function isImpersonationName(name) {
-  const normalized = normalizeNameForImpersonation(name);
-  return IMPERSONATION_TERMS.some(term => normalized.startsWith(term));
+  if (typeof name !== 'string') return false;
+  const normalized = normalizeNameForImpersonation(name)
+    .replace(/systematic(?:ally)?/g, '');
+  if (IMPERSONATION_SUBSTRING_TERMS.some(term => normalized.includes(term))) {
+    return true;
+  }
+  const tokens = name.normalize('NFKC').toLowerCase()
+    .replace(/[\u0430\u0435\u043e\u0440\u0441\u0445\u0456\u0458\u04bb\u0455\u044301345]/g,
+      ch => CONFUSABLE_FOLD[ch] ?? ch)
+    .split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  // Also split glued forms: helperadmin / adminhelper / xadmin.
+  return IMPERSONATION_EDGE_TERMS.some(term =>
+    normalized.startsWith(term) || normalized.endsWith(term) ||
+    tokens.some(token => token === term || token.startsWith(term) ||
+      token.endsWith(term)));
 }
 // Mass mentions, user/role/channel mention syntax, and Discord
 // invite links never belong in a display/agent name (NFKC first, so
@@ -220,6 +257,28 @@ function hasMentionOrInvite(value) {
 }
 const isId = v => isSafeIdentifier(v, MAX_ID) && !EXTRA_UNSAFE_RE.test(v) &&
   !EMAIL_RE.test(v);
+// passId full-character support (written by Muse): Chinese and other
+// scripts, punctuation, internal spaces, and leading symbols such as
+// -, @, %, = are all valid passIds. Only invisible/control/bidi/tag
+// characters, surrounding whitespace, over-length, and (at issuance)
+// email-shaped ids are refused. Revocation matching is NFC-based on
+// BOTH sides, so a pass signed with an NFD passId is still revoked by
+// the NFC spelling (and vice versa) — revocation never silently
+// drops a passId it cannot spell in ASCII.
+export const normalizePassId = v => (typeof v === 'string' ? v.normalize('NFC') : v);
+export function isPassId(v, { forIssue = false } = {}) {
+  if (typeof v !== 'string' || v.length === 0 || v.length > 512 ||
+      [...v].length > MAX_ID || v.trim() !== v ||
+      hasUnsafeTextChars(v) || EXTRA_UNSAFE_RE.test(v)) return false;
+  if (forIssue && (EMAIL_RE.test(v) || OBFUSCATED_EMAIL_RE.test(v))) {
+    return false;
+  }
+  return true;
+}
+const isChallengeNonce = v => typeof v === 'string' &&
+  /^[A-Za-z0-9_-]{43}$/.test(v) &&
+  Buffer.from(v, 'base64url').length === 32 &&
+  Buffer.from(v, 'base64url').toString('base64url') === v;
 const isText = v => typeof v === 'string' && v.length > 0 &&
   v.length <= MAX_TEXT && v.trim() === v && !hasUnsafeTextChars(v) &&
   !EXTRA_UNSAFE_RE.test(v);
@@ -507,11 +566,19 @@ export function ownerKeyFingerprint(ownerPublicKey) {
 // --- identity attestation (written by Muse) ------------------------------
 // The attester signs EXACTLY these fields; verification rebuilds the
 // same object from the pass payload plus the candidate attester key,
-// so swapping the agent key, purpose, community, tier, display name
-// or expiry after attestation breaks the signature. Unknown fields
-// are rejected everywhere an attestation is read.
+// so swapping the agent key, purpose, community, tier, display name,
+// agent display name, permission pack (scope), or expiry after
+// attestation breaks the signature: an attestation for a helper pack
+// can never be transplanted onto an official-announcements pass, and
+// renaming the agent downgrades it to self-claimed. Both
+// agentDisplayName and permissionPack are REQUIRED when signing —
+// an attester must state the exact scope they are attesting.
+// Attestations signed without them (pre-scope format) no longer
+// verify as attested. Unknown fields are rejected everywhere an
+// attestation is read. Written by Muse.
 export const PASS_ATTESTATION_FIELDS = Object.freeze([
-  'passId', 'agentId', 'agentPublicKey', 'displayName', 'purpose',
+  'passId', 'agentId', 'agentPublicKey', 'agentDisplayName',
+  'displayName', 'purpose', 'permissionPack',
   'communityId', 'tier', 'ownerRef', 'attestationRef', 'issuedAt',
   'expiresAt', 'attesterPublicKey'
 ]);
@@ -539,13 +606,17 @@ function normalizeAttestationFields(rawFields, attesterPublicKeyText) {
     }
   }
   const agentKey = normalizePublicKey(fields.agentPublicKey);
-  if (!isId(fields.passId) || !isId(fields.agentId) || !agentKey ||
+  if (!isPassId(fields.passId) || !isId(fields.agentId) || !agentKey ||
+      !isCleanName(fields.agentDisplayName) ||
       !isCleanName(fields.displayName) || !isCleanPurpose(fields.purpose) ||
+      !Object.prototype.hasOwnProperty.call(
+        PERMISSION_PACKS, fields.permissionPack) ||
       !isId(fields.communityId) || fields.tier !== 3 ||
       !isId(fields.ownerRef) || !isId(fields.attestationRef)) {
     throw new TypeError(
       'identity attestation requires passId, agentId, agentPublicKey, ' +
-      'displayName, purpose, communityId, tier 3, ownerRef, and attestationRef');
+      'agentDisplayName, displayName, purpose, permissionPack (the exact ' +
+      'scope being attested), communityId, tier 3, ownerRef, and attestationRef');
   }
   if (fields.attesterPublicKey !== undefined &&
       fields.attesterPublicKey !== attesterPublicKeyText) {
@@ -561,7 +632,7 @@ function normalizeAttestationFields(rawFields, attesterPublicKeyText) {
   }
   const issuedAtMs = fields.issuedAt === undefined
     ? Date.now() : parseTime(fields.issuedAt);
-  const expiresAtMs = fields.expiresAt === undefined
+  let expiresAtMs = fields.expiresAt === undefined
     ? issuedAtMs + PASS_ATTESTATION_MAX_TTL_DAYS * 86400000
     : parseTime(fields.expiresAt);
   if (!Number.isFinite(issuedAtMs) || !Number.isFinite(expiresAtMs) ||
@@ -570,14 +641,28 @@ function normalizeAttestationFields(rawFields, attesterPublicKeyText) {
       'identity attestation requires expiresAt after issuedAt (expiry is required)');
   }
   if (expiresAtMs - issuedAtMs >
-      PASS_ATTESTATION_MAX_TTL_DAYS * 86400000) {
+      PASS_ATTESTATION_MAX_TTL_DAYS * 86400000 + BOUNDARY_TOLERANCE_MS) {
     throw new TypeError(
       `identity attestation lifetime must not exceed ${PASS_ATTESTATION_MAX_TTL_DAYS} days`);
   }
+  // Clamp the ms-boundary race to exactly the cap (see above). When
+  // verifying an existing attestation whose signed expiresAt is a
+  // few ms over, the caller passes the signed window; clamping here
+  // would change the signed bytes, so verifyIdentityAttestation
+  // checks the signature against the unclamped window first via
+  // normalizeAttestationFields' `clampExpiry` opt-out below.
+  if (expiresAtMs - issuedAtMs > PASS_ATTESTATION_MAX_TTL_DAYS * 86400000 &&
+      attesterPublicKeyText !== null) {
+    expiresAtMs = issuedAtMs + PASS_ATTESTATION_MAX_TTL_DAYS * 86400000;
+  }
   return {
-    passId: fields.passId, agentId: fields.agentId,
-    agentPublicKey: agentKey.text, displayName: fields.displayName,
-    purpose: fields.purpose, communityId: fields.communityId, tier: 3,
+    passId: normalizePassId(fields.passId), agentId: fields.agentId,
+    agentPublicKey: agentKey.text,
+    agentDisplayName: fields.agentDisplayName.normalize('NFC'),
+    displayName: fields.displayName.normalize('NFC'),
+    purpose: fields.purpose.normalize('NFC'),
+    permissionPack: fields.permissionPack,
+    communityId: fields.communityId, tier: 3,
     ownerRef: fields.ownerRef, attestationRef: fields.attestationRef,
     issuedAt: new Date(issuedAtMs).toISOString(),
     expiresAt: new Date(expiresAtMs).toISOString(),
@@ -815,14 +900,28 @@ export function issuePass(rawInput, ownerPrivateKey) {
     throw new TypeError(
       `issuePass pack "${packId}" requires accountability tier ${pack.minimumTier} or higher`);
   }
+  // NFC-normalize human text + passId at issuance so one identity
+  // cannot split into NFC/NFD look-alikes (written by Muse).
+  for (const field of ['agentDisplayName', 'purpose', 'displayName']) {
+    if (typeof input[field] === 'string') {
+      input[field] = input[field].normalize('NFC');
+    }
+  }
+  if (typeof input.passId === 'string') {
+    input.passId = normalizePassId(input.passId);
+  }
   if (!isId(input.agentId) || !isCleanName(input.agentDisplayName) ||
       !isCleanPurpose(input.purpose)) {
     throw new TypeError(
       'issuePass requires agentId, agentDisplayName, and a one-line purpose ' +
       '(no email addresses, links, phone numbers, or tokens)');
   }
-  if (input.passId !== undefined && !isId(input.passId)) {
-    throw new TypeError('issuePass passId must be a non-empty id string');
+  if (input.passId !== undefined &&
+      !isPassId(input.passId, { forIssue: true })) {
+    throw new TypeError(
+      'issuePass passId must be a non-empty id string (Chinese and ' +
+      'special characters are allowed; no invisible/control characters ' +
+      'or email-shaped ids)');
   }
   const agentKey = normalizePublicKey(input.agentPublicKey);
   if (!agentKey) {
@@ -893,7 +992,8 @@ export function issuePass(rawInput, ownerPrivateKey) {
       const attExpiresMs = Date.parse(input.attestationExpiresAt);
       if (attExpiresMs <= attIssuedMs ||
           attExpiresMs - attIssuedMs >
-            PASS_ATTESTATION_MAX_TTL_DAYS * 86400000) {
+            PASS_ATTESTATION_MAX_TTL_DAYS * 86400000 +
+              BOUNDARY_TOLERANCE_MS) {
         throw new TypeError(
           `issuePass attestation window must be positive and at most ${PASS_ATTESTATION_MAX_TTL_DAYS} days`);
       }
@@ -912,8 +1012,9 @@ export function issuePass(rawInput, ownerPrivateKey) {
       (isImpersonationName(input.agentDisplayName) ||
        (tier === 3 && isImpersonationName(input.displayName)))) {
     throw new TypeError(
-      'issuePass display names must not start with 系統/管理員/官方/System/' +
-      'Admin/Official unless the tier-3 identity is attested');
+      'issuePass display names must not contain 系統/管理員/官方/System/' +
+      'Admin/Official anywhere (x官方客服 counts) unless the tier-3 ' +
+      'identity is attested');
   }
   const appealRoute = input.appealRoute ?? 'community-admin';
   if (!isCleanAppealRoute(appealRoute)) {
@@ -926,7 +1027,7 @@ export function issuePass(rawInput, ownerPrivateKey) {
     throw new TypeError('issuePass timestamps must be strict ISO-8601 strings');
   }
   const issuedAtMs = input.issuedAt === undefined ? Date.now() : parseTime(input.issuedAt);
-  const expiresAtMs = input.expiresAt === undefined
+  let expiresAtMs = input.expiresAt === undefined
     ? issuedAtMs + PASS_DEFAULT_TTL_DAYS * 86400000
     : parseTime(input.expiresAt);
   if (!Number.isFinite(issuedAtMs) || !Number.isFinite(expiresAtMs)) {
@@ -938,8 +1039,12 @@ export function issuePass(rawInput, ownerPrivateKey) {
   if (expiresAtMs <= issuedAtMs) {
     throw new TypeError('issuePass expiresAt must be after issuedAt');
   }
-  if (expiresAtMs - issuedAtMs > PASS_MAX_TTL_DAYS * 86400000) {
+  if (expiresAtMs - issuedAtMs >
+      PASS_MAX_TTL_DAYS * 86400000 + BOUNDARY_TOLERANCE_MS) {
     throw new TypeError(`issuePass lifetime must not exceed ${PASS_MAX_TTL_DAYS} days; renew instead`);
+  }
+  if (expiresAtMs - issuedAtMs > PASS_MAX_TTL_DAYS * 86400000) {
+    expiresAtMs = issuedAtMs + PASS_MAX_TTL_DAYS * 86400000; // ms race clamp
   }
   if (attestedTier3 && input.attesterPublicKey !== undefined) {
     // Issue-time check (written by Muse): when the attester public
@@ -948,8 +1053,11 @@ export function issuePass(rawInput, ownerPrivateKey) {
     const check = verifyIdentityAttestation({
       type: 'community-agent-pass.identity-attestation', version: 1,
       passId: input.passId, agentId: input.agentId,
-      agentPublicKey: agentKey.text, displayName: input.displayName,
-      purpose: input.purpose, communityId, tier: 3,
+      agentPublicKey: agentKey.text,
+      agentDisplayName: input.agentDisplayName,
+      displayName: input.displayName,
+      purpose: input.purpose, permissionPack: packId,
+      communityId, tier: 3,
       ownerRef: input.ownerRef, attestationRef: input.attestationRef,
       issuedAt: input.attestationIssuedAt,
       expiresAt: input.attestationExpiresAt,
@@ -1010,7 +1118,10 @@ export function issuePass(rawInput, ownerPrivateKey) {
  *  replayed against a different owner's pass that happens to share
  *  the passId. createPassOwner().revoke does this automatically. */
 export function revokePass(passId, reason = 'owner-revoked', ownerFingerprint) {
-  if (!isId(passId)) throw new TypeError('revokePass requires a passId');
+  // Any existing passId can be revoked, including Chinese/special/
+  // email-shaped legacy ids: revocation must never refuse the id it
+  // is meant to block (written by Muse).
+  if (!isPassId(passId)) throw new TypeError('revokePass requires a passId');
   if (!isText(reason)) throw new TypeError('revokePass reason must be short text');
   const fingerprint = (ownerFingerprint && typeof ownerFingerprint === 'object')
     ? ownerFingerprint.ownerFingerprint : ownerFingerprint;
@@ -1018,7 +1129,10 @@ export function revokePass(passId, reason = 'owner-revoked', ownerFingerprint) {
       (typeof fingerprint !== 'string' || !/^[0-9a-f]{64}$/.test(fingerprint))) {
     throw new TypeError('revokePass ownerFingerprint must be ownerKeyFingerprint output');
   }
-  const record = { passId, reason, revokedAt: new Date().toISOString() };
+  const record = {
+    passId: normalizePassId(passId), reason,
+    revokedAt: new Date().toISOString()
+  };
   if (fingerprint !== undefined) record.ownerFingerprint = fingerprint;
   return record;
 }
@@ -1031,6 +1145,11 @@ export function revokePass(passId, reason = 'owner-revoked', ownerFingerprint) {
  * revoked pass — including by owner-fingerprint entry — cannot be
  * renewed, and a pass expired more than 7 days ago cannot either;
  * issue a new one deliberately instead.
+ * Renewal preserves the observation window: the bot/registry keys
+ * firstSeen by agent + owner + community + agent key continuity, so
+ * a renewed pass (new passId, same agent/owner/community/agent key)
+ * keeps its firstSeenAt instead of restarting observation. A new
+ * owner, agent key, or community does NOT inherit it.
  * Identity attestation fields are preserved, but the attestation
  * signature binds the OLD passId, so a renewed pass is self-claimed
  * until re-attested: pass `passId` (the new id) plus a fresh
@@ -1141,12 +1260,16 @@ export function createPassChallenge(rawInput = {}) {
   }
   let input;
   try {
-    input = snapshotObject(rawInput, 16, ['communityId', 'action', 'now', 'nonce']);
+    input = snapshotObject(rawInput, 16, ['communityId', 'action', 'now']);
   } catch { throw new TypeError('createPassChallenge input could not be read'); }
   if (!input) throw new TypeError('createPassChallenge input has too many fields');
   for (const key of Object.keys(input)) {
-    if (!['communityId', 'action', 'now', 'nonce'].includes(key)) {
-      throw new TypeError(`createPassChallenge unknown field "${String(key).slice(0, 64)}"`);
+    if (!['communityId', 'action', 'now'].includes(key)) {
+      throw new TypeError(
+        `createPassChallenge unknown field "${String(key).slice(0, 64)}" ` +
+        '(nonce cannot be chosen by the caller: the community mints ' +
+        'a fresh 32-byte random nonce, so a proof cannot be pre-signed ' +
+        'for a self-chosen nonce)');
     }
   }
   if (!isId(input.communityId)) {
@@ -1159,10 +1282,7 @@ export function createPassChallenge(rawInput = {}) {
   if (!Number.isFinite(now) || now < 0) {
     throw new TypeError('createPassChallenge now is not a valid timestamp');
   }
-  const nonce = input.nonce ?? randomBytes(32).toString('base64url');
-  if (typeof nonce !== 'string' || !/^[A-Za-z0-9_-]{32,128}$/.test(nonce)) {
-    throw new TypeError('createPassChallenge nonce must be 32-128 base64url characters');
-  }
+  const nonce = randomBytes(32).toString('base64url');
   return {
     type: 'community-agent-pass.challenge',
     nonce, communityId: input.communityId, action: input.action,
@@ -1202,8 +1322,7 @@ export function presentPass(pass, challenge, agentPrivateKey, rawOptions = {}) {
       ['type', 'nonce', 'communityId', 'action', 'issuedAt', 'expiresAt']);
   } catch { throw new TypeError('presentPass challenge could not be read'); }
   if (!ch || ch.type !== 'community-agent-pass.challenge' ||
-      typeof ch.nonce !== 'string' ||
-      !/^[A-Za-z0-9_-]{32,128}$/.test(ch.nonce) ||
+      !isChallengeNonce(ch.nonce) ||
       !isId(ch.communityId) || !ALL_ACTIONS.includes(ch.action) ||
       !isStrictIsoTimestamp(ch.issuedAt) || !isStrictIsoTimestamp(ch.expiresAt)) {
     throw new TypeError('presentPass challenge is malformed');
@@ -1332,7 +1451,7 @@ function readPass(pass) {
     const sameList = (a, b) => Array.isArray(a) && a.length === b.length &&
       a.every((v, i) => v === b[i]);
     if (!pack ||
-        !isId(payload.passId) || !isId(payload.agentId) ||
+        !isPassId(payload.passId) || !isId(payload.agentId) ||
         !isCleanName(payload.agentDisplayName) ||
         !isCleanPurpose(payload.purpose) ||
         !validPublicKeyString(payload.agentPublicKey) ||
@@ -1376,7 +1495,8 @@ function readPass(pass) {
                Date.parse(accountability.attestationIssuedAt) ||
              Date.parse(accountability.attestationExpiresAt) -
                Date.parse(accountability.attestationIssuedAt) >
-               PASS_ATTESTATION_MAX_TTL_DAYS * 86400000)) ||
+               PASS_ATTESTATION_MAX_TTL_DAYS * 86400000 +
+                 BOUNDARY_TOLERANCE_MS)) ||
           (!accountability.identityVerified &&
             (accountability.attestationRef !== undefined ||
              accountability.attestationSignature !== undefined ||
@@ -1397,7 +1517,8 @@ function readPass(pass) {
     const expiresAtMs = Date.parse(payload.expiresAt);
     if (!Number.isFinite(issuedAtMs) || !Number.isFinite(expiresAtMs) ||
         expiresAtMs <= issuedAtMs ||
-        expiresAtMs - issuedAtMs > PASS_MAX_TTL_DAYS * 86400000) {
+        expiresAtMs - issuedAtMs >
+          PASS_MAX_TTL_DAYS * 86400000 + BOUNDARY_TOLERANCE_MS) {
       return { ok: false, payload };
     }
     return { ok: true, payload, signature };
@@ -1444,8 +1565,11 @@ function snapshotRevocations(revocations, nowMs = Date.now()) {
   const warnings = [];
   for (const entry of rawEntries) {
     if (typeof entry === 'string') {
-      if (isId(entry)) {
-        entries.push({ passId: entry, ownerFingerprint: null, warning: null });
+      if (isPassId(entry)) {
+        entries.push({
+          passId: normalizePassId(entry),
+          ownerFingerprint: null, warning: null
+        });
       } else {
         warnings.push(
           'A revocation entry is not a valid pass id and names no pass; ' +
@@ -1463,7 +1587,7 @@ function snapshotRevocations(revocations, nowMs = Date.now()) {
     try {
       snap = snapshotObject(entry, 8, REVOCATION_FIELDS);
     } catch { snap = null; }
-    if (!snap || !isId(snap.passId)) {
+    if (!snap || !isPassId(snap.passId)) {
       warnings.push(
         'A revocation entry has no readable passId and names no pass; ' +
         'fix the revocation list.');
@@ -1497,7 +1621,7 @@ function snapshotRevocations(revocations, nowMs = Date.now()) {
     }
     if (problems.length) {
       entries.push({
-        passId: snap.passId, ownerFingerprint,
+        passId: normalizePassId(snap.passId), ownerFingerprint,
         warning: `revocation record for this pass is malformed ` +
           `(${problems.join(', ')}); the pass is blocked until the ` +
           'community fixes the record',
@@ -1505,19 +1629,21 @@ function snapshotRevocations(revocations, nowMs = Date.now()) {
       });
     } else if (futureDated) {
       entries.push({
-        passId: snap.passId, ownerFingerprint,
+        passId: normalizePassId(snap.passId), ownerFingerprint,
         warning: 'revocation record for this pass is future-dated ' +
           '(revokedAt beyond 60s clock skew); it still blocks the pass',
         warningCode: 'pass-revocation-future-dated'
       });
     } else {
-      entries.push({ passId: snap.passId, ownerFingerprint, warning: null });
+      entries.push({ passId: normalizePassId(snap.passId), ownerFingerprint, warning: null });
     }
   }
   return { entries, warnings };
 }
 function findRevocation(snapshot, passId, fingerprint) {
-  return snapshot.entries.find(entry => entry.passId === passId &&
+  const wanted = normalizePassId(passId);
+  return snapshot.entries.find(entry =>
+    normalizePassId(entry.passId) === wanted &&
     (entry.ownerFingerprint === null ||
      entry.ownerFingerprint === fingerprint)) ?? null;
 }
@@ -1525,7 +1651,7 @@ function findRevocation(snapshot, passId, fingerprint) {
 /** New-pass observation anchor (written by Muse): `firstSeenAt`
  *  is accepted ONLY from the caller (the community/bot, which
  *  persists when it first saw this agent+owner in this community,
- *  keyed so renewal/re-register cannot reset it). The core never
+ *  keyed by agent+owner+community+agent-key continuity so renewal keeps it but a new owner/key/community cannot inherit it). The core never
  *  stamps, derives, or stores a first-seen time on any path —
  *  issue/renew/register-like flows carry no observation state, so
  *  nothing the owner submits can shorten observation. Without a
@@ -1627,7 +1753,8 @@ function hasBrand(verification) {
 const VERIFY_OPTION_FIELDS = [
   'expectedAgentId', 'communityId', 'action', 'now', 'revocations',
   'ownerPublicKey', 'consumedNonces', 'allowReplayUnsafe',
-  'trustedAttesters', 'communityApprovedOfficial', 'firstSeenAt'
+  'trustedAttesters', 'communityApprovedOfficial', 'firstSeenAt',
+  'issuedNonces'
 ];
 
 /**
@@ -1643,6 +1770,13 @@ const VERIFY_OPTION_FIELDS = [
  * - consumedNonces (required Set kept until challenges expire, so
  *   each proof is single-use) — or allowReplayUnsafe:true to
  *   explicitly accept replay inside the 5-minute window
+ * - issuedNonces (strongly recommended Set of nonce strings, or
+ *   array of {nonce, communityId?, action?, agentId?} records the
+ *   COMMUNITY issued): when supplied, a proof answering a
+ *   self-minted / pre-signed challenge the community never issued
+ *   is refused (pass-challenge-not-issued) and its nonce is not
+ *   consumed. Without it, any fresh proof from the agent key holder
+ *   verifies — the community cannot tell who minted the challenge.
  * - revocations: array of passId strings or
  *   {passId, ownerFingerprint?, revokedAt?, reason?}
  * - trustedAttesters: array (max 32) of Ed25519 public keys
@@ -1670,6 +1804,7 @@ export function verifyPassPresentation(pass, proof, rawOptions = {}) {
     action: null, communityId: null, verifiedAt: null, nowMs: NaN,
     firstSeenAtMs: NaN, identityAttested: false,
     communityApprovedOfficial: false, ownerFingerprint: null,
+    officialLikeName: false,
     warnings: [], revocationWarning: null
   };
   const done = (status, payload = null) => {
@@ -1682,6 +1817,10 @@ export function verifyPassPresentation(pass, proof, rawOptions = {}) {
             meta.firstSeenAtMs)
         : false,
       identityAttested: status === 'verified' && meta.identityAttested,
+      // Scope-bound attestation: identityAttested now always means
+      // the signature bound this exact pack + agent name (Muse).
+      attestationScopeBound: status === 'verified' && meta.identityAttested,
+      officialLikeName: meta.officialLikeName,
       communityApprovedOfficial: meta.communityApprovedOfficial,
       ownerFingerprint: meta.ownerFingerprint,
       // Loud, non-fatal problems (malformed revocation records that
@@ -1698,6 +1837,7 @@ export function verifyPassPresentation(pass, proof, rawOptions = {}) {
       action: meta.action,
       verifiedAtMs: Number.isFinite(meta.nowMs) ? meta.nowMs : Date.now(),
       identityAttested: result.identityAttested,
+      officialLikeName: meta.officialLikeName,
       communityApprovedOfficial: meta.communityApprovedOfficial,
       ownerFingerprint: meta.ownerFingerprint,
       isNewPass: result.isNewPass,
@@ -1765,6 +1905,32 @@ export function verifyPassPresentation(pass, proof, rawOptions = {}) {
         'the community keeps until challenges expire, or explicitly accept ' +
         'replay with allowReplayUnsafe:true.');
     }
+    // Community-issued challenge binding (written by Muse).
+    let issuedNonceCheck = null;
+    if (options.issuedNonces !== undefined) {
+      const issued = options.issuedNonces;
+      if (issued instanceof Set) {
+        issuedNonceCheck = proof => issued.has(proof.nonce);
+      } else if (Array.isArray(issued) && issued.length <= 100000) {
+        const records = snapshotArray(issued, 100000);
+        if (!records) {
+          return fail('invalid', 'pass-options-malformed',
+            'issuedNonces array could not be read.');
+        }
+        issuedNonceCheck = proof => records.some(record =>
+          record && typeof record === 'object' &&
+          record.nonce === proof.nonce &&
+          (record.communityId === undefined ||
+            record.communityId === proof.communityId) &&
+          (record.action === undefined || record.action === proof.action) &&
+          (record.agentId === undefined ||
+            String(record.agentId) === proof.agentId));
+      } else {
+        return fail('invalid', 'pass-options-malformed',
+          'issuedNonces must be a Set of nonce strings or an array of ' +
+          '{nonce, communityId?, action?, agentId?} records the community issued.');
+      }
+    }
     const revoked = snapshotRevocations(options.revocations, now);
     if (revoked === null) {
       return fail('invalid', 'pass-options-malformed',
@@ -1812,6 +1978,10 @@ export function verifyPassPresentation(pass, proof, rawOptions = {}) {
         'Pass structure is malformed or carries unknown fields.', checked.payload ?? null);
     }
     const payload = checked.payload;
+    meta.officialLikeName =
+      isImpersonationName(payload.agentDisplayName) ||
+      (payload.accountability.tier === 3 &&
+        isImpersonationName(payload.accountability.displayName));
     if (options.ownerPublicKey === undefined || options.ownerPublicKey === null) {
       return fail('invalid', 'pass-owner-key-missing',
         'No owner public key supplied through a channel the community relies on; ' +
@@ -1848,7 +2018,8 @@ export function verifyPassPresentation(pass, proof, rawOptions = {}) {
     }
     for (const warning of revoked.warnings) meta.warnings.push(warning);
     for (const entry of revoked.entries) {
-      if (entry.warning && entry.passId !== payload.passId) {
+      if (entry.warning &&
+          normalizePassId(entry.passId) !== normalizePassId(payload.passId)) {
         meta.warnings.push(
           `A revocation record for another pass (${entry.passId}) is ` +
           'malformed or future-dated and blocks that pass; fix the list.');
@@ -1920,8 +2091,7 @@ export function verifyPassPresentation(pass, proof, rawOptions = {}) {
         proofSnap.agentId !== payload.agentId ||
         proofSnap.communityId !== options.communityId ||
         proofSnap.action !== options.action ||
-        typeof proofSnap.nonce !== 'string' ||
-        !/^[A-Za-z0-9_-]{32,128}$/.test(proofSnap.nonce) ||
+        !isChallengeNonce(proofSnap.nonce) ||
         !isStrictIsoTimestamp(proofSnap.challengeIssuedAt) ||
         !isStrictIsoTimestamp(proofSnap.challengeExpiresAt) ||
         proofSnap.passPayloadHash !== payloadHash(payload)) {
@@ -1944,6 +2114,14 @@ export function verifyPassPresentation(pass, proof, rawOptions = {}) {
     if (options.consumedNonces?.has(proofSnap.nonce)) {
       return fail('invalid', 'pass-challenge-replayed',
         '這個即時證明已經用過了，不能重播。(Proof already used; replay refused.)', payload);
+    }
+    if (issuedNonceCheck && !issuedNonceCheck(proofSnap)) {
+      return fail('invalid', 'pass-challenge-not-issued',
+        '這個即時證明回答的不是社群發出的挑戰（可能是自己鑄的或預先簽好的），' +
+        '不算數。請管理員重新出挑戰。' +
+        ' (This proof does not answer a challenge this community issued; ' +
+        'self-minted or pre-signed proofs are refused. Ask the admin for ' +
+        'a fresh challenge.)', payload);
     }
     const signedFields = {
       passId: proofSnap.passId, agentId: proofSnap.agentId,
@@ -1982,14 +2160,24 @@ export function verifyPassPresentation(pass, proof, rawOptions = {}) {
       } else if (trustedAttesters.length > 0) {
         const sigBytes = Buffer.from(a.attestationSignature, 'base64url');
         meta.identityAttested = trustedAttesters.some(attester => {
+          const attIssuedMs = Date.parse(a.attestationIssuedAt);
+          const attExpiresMs = Date.parse(a.attestationExpiresAt);
           const signedFields = {
-            passId: payload.passId, agentId: payload.agentId,
+            passId: normalizePassId(payload.passId),
+            agentId: payload.agentId,
             agentPublicKey: payload.agentPublicKey,
-            displayName: a.displayName, purpose: payload.purpose,
+            agentDisplayName: payload.agentDisplayName.normalize('NFC'),
+            displayName: a.displayName.normalize('NFC'),
+            purpose: payload.purpose.normalize('NFC'),
+            permissionPack: payload.permissionPack,
             communityId: payload.communities[0], tier: a.tier,
             ownerRef: a.ownerRef, attestationRef: a.attestationRef,
             issuedAt: a.attestationIssuedAt,
-            expiresAt: a.attestationExpiresAt,
+            expiresAt: attExpiresMs - attIssuedMs >
+                PASS_ATTESTATION_MAX_TTL_DAYS * 86400000
+              ? new Date(attIssuedMs +
+                  PASS_ATTESTATION_MAX_TTL_DAYS * 86400000).toISOString()
+              : a.attestationExpiresAt,
             attesterPublicKey: attester.text
           };
           try {
@@ -2034,6 +2222,27 @@ export function verifyPassPresentation(pass, proof, rawOptions = {}) {
               '身分只是自稱。(The owner identity is self-claimed, not attested ' +
               'by anyone this community trusts.)'
           });
+    }
+    if (a.tier === 3 && a.identityVerified === true &&
+        !meta.identityAttested && trustedAttesters.length > 0 &&
+        !attestationExpired && !attestationNotYetValid) {
+      reasons.push({
+        code: 'pass-attestation-scope-unbound',
+        text: '第三方證明簽章對不上這張證的權限包、名字或欄位（可能被移植或改名），' +
+          '身分降級為自稱。(The attestation signature does not bind this ' +
+          'pass\'s permission pack, names, or fields — transplanted or ' +
+          'renamed attestations downgrade to self-claimed.)'
+      });
+    }
+    if (meta.officialLikeName && !meta.identityAttested &&
+        !meta.communityApprovedOfficial) {
+      reasons.push({
+        code: 'pass-official-name-unattested',
+        text: '名字看起來像官方／管理員，但身分沒有社群信任的第三方證明、' +
+          '也沒有社群核准：不會建議放行。(The name looks official, but ' +
+          'the identity is not attested by a trusted attester and the ' +
+          'community has not approved it: never recommended allow.)'
+      });
     }
     if (a.issuerType === 'self') {
       reasons.push({
@@ -2233,6 +2442,24 @@ export function recommendPassAction(verification, rawBehavior = {}) {
         'approval. Restrict until an admin confirms who this really is.',
       textZh: '這張證用的是官方公告權限，但身分只是自稱：沒有社群信任的' +
         '第三方證明，也沒有社群自己的核准。先限制，等管理員確認它到底是誰。'
+    });
+    return done(behavior.preset === 'strict' ? 'review' : 'restrict');
+  }
+  // Official-looking name + failed/absent attestation: never allow,
+  // whatever the pack (written by Muse). A fake attestation on a
+  // helper pack with an official name used to sail through on a
+  // clean record; now it restricts until a trusted attestation
+  // (bound to this pack and name) or explicit community approval.
+  if (brand.officialLikeName && !brand.identityAttested &&
+      !brand.communityApprovedOfficial) {
+    reasons.push({
+      code: 'pass-official-name-unattested',
+      textEn: 'The name looks official (official/admin/system wording ' +
+        'anywhere in it), but the identity is not attested by an ' +
+        'attester this community trusts and the community has not ' +
+        'approved it. Restrict until an admin confirms who this is.',
+      textZh: '名字看起來像官方（含有官方／管理員／系統等字眼），但身分沒有' +
+        '社群信任的第三方證明，也沒有社群核准。先限制，等管理員確認它到底是誰。'
     });
     return done(behavior.preset === 'strict' ? 'review' : 'restrict');
   }

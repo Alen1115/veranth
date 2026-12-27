@@ -87,14 +87,27 @@ const memberFor = (id, username = 'helper-bot') => ({
   }
 });
 
+// Seeded state mirrors the real flow (v0.7.3): observation is bound
+// to agent+owner+community+agent key, and every proof answers a
+// challenge the community issued and recorded (pass-cli challenge
+// --registry). A self-minted proof would restrict, not allow.
+const issuedFor = entry => entry.proof ? [{
+  nonce: entry.proof.nonce, communityId: entry.proof.communityId,
+  action: entry.proof.action, agentId: entry.agentId,
+  issuedAtMs: Date.parse(entry.proof.challengeIssuedAt),
+  expiresAtMs: Date.parse(entry.proof.challengeExpiresAt)
+}] : [];
 const seededState = (entries, daysAgo = 10) => ({
   version: 1, consumedNonces: [], recentJoins: [],
   firstSeen: entries.map(entry => ({
     agentId: entry.agentId,
     passId: entry.pass.payload.passId,
     ownerFingerprint: passOwnerFingerprint(entry.ownerPublicKey),
-    firstSeenAtMs: NOW - daysAgo * 86400000
-  }))
+    firstSeenAtMs: NOW - daysAgo * 86400000,
+    communityId: entry.pass.payload.communities[0],
+    agentPublicKey: entry.pass.payload.agentPublicKey
+  })),
+  issuedChallenges: entries.flatMap(issuedFor)
 });
 
 async function joinWith(registryData, member, atMs = NOW, { seed = true } = {}) {
@@ -200,7 +213,8 @@ test('20 same-owner tier-1 passes joining together restrict', async () => {
   const tracker = createJoinTracker({
     log: () => {},
     passRegistry: createBotPassRegistry({
-      data: { version: 1, preset: 'open', entries: made.map(m => m.entry) }
+      data: { version: 1, preset: 'open', entries: made.map(m => m.entry) },
+      stateData: seededState(made.map(m => m.entry))
     })
   });
   const cards = [];
@@ -253,6 +267,10 @@ test('registry file reload picks up a fresh proof while bot runs', async () => {
   entry.proof = agent.present(pass, createPassChallenge({
     communityId: GUILD, action: 'public-reply', now: NOW
   }));
+  // The challenge was issued by the community and recorded in the
+  // state file; a self-minted proof would restrict instead.
+  const stateWithIssued = seededState([entry]);
+  writeFileSync(passStateFilePath(file), JSON.stringify(stateWithIssued));
   writeFileSync(file, JSON.stringify({ version: 1, entries: [entry] }));
   const after = registry.evaluateJoin({
     agentId: entry.agentId, guildId: GUILD, now: NOW, recentJoins: [],
@@ -340,7 +358,9 @@ test('pass-cli full flow: keygen, issue, challenge, present, register, verify', 
     '--community', GUILD, '--out', join(dir, 'pass.json')
   ]), 0);
   assert.equal(run([
-    'challenge', '--community', GUILD, '--out', join(dir, 'challenge.json')
+    'challenge', '--community', GUILD,
+    '--registry', join(dir, 'veranth-passes.json'), '--agent-id', agentId,
+    '--out', join(dir, 'challenge.json')
   ]), 0);
   assert.equal(run([
     'present', '--pass', join(dir, 'pass.json'),
@@ -476,6 +496,9 @@ test('state survives restart: nonces, firstSeen, coordination window', async () 
   writeFileSync(file, JSON.stringify({
     version: 1, preset: 'open', entries: [a.entry, b.entry, c.entry]
   }));
+  writeFileSync(passStateFilePath(file), JSON.stringify({
+    ...seededState([a.entry, b.entry, c.entry]), firstSeen: []
+  }));
   const first = createBotPassRegistry({ filePath: file });
   // No seeded firstSeen: first proven sighting is observation-restricted
   // under general, but preset open does not restrict new passes.
@@ -516,25 +539,42 @@ test('state survives restart: nonces, firstSeen, coordination window', async () 
   assert.ok(state.recentJoins.length >= 3);
 });
 
-test('renewal does NOT inherit firstSeen (exact passId+owner+agent triple)', async () => {
+test('renewal keeps observation (bound record); legacy unbound does not carry', async () => {
   const { entry, pass, owner, agent } = makeEntry();
   const renewed = owner.renew(pass, { revocations: [], now: NOW });
   const proof = agent.present(renewed, createPassChallenge({
     communityId: GUILD, action: 'public-reply', now: NOW
   }));
   const renewedEntry = { ...entry, pass: renewed, proof };
+  // Bound firstSeen under the OLD passId (same agent+owner+guild+
+  // agent key): renewal keeps the observation window (v0.7.3).
+  const boundState = seededState([entry]);
+  boundState.issuedChallenges = issuedFor(renewedEntry);
   const registry = createBotPassRegistry({
     data: { version: 1, entries: [renewedEntry] },
-    stateData: seededState([entry]) // firstSeen under the OLD passId
+    stateData: boundState
   });
   const result = registry.evaluateJoin({
     agentId: entry.agentId, guildId: GUILD, now: NOW, isBot: true
   });
   assert.equal(result.status, 'verified');
-  // New passId = new triple: observation restarts, no inheritance
-  // from the old pass's sighting (wait-out / transfer protection).
-  assert.equal(result.isNewPass, true);
-  assert.notEqual(result.recommendation, 'allow');
+  assert.equal(result.isNewPass, false);
+  assert.equal(result.recommendation, 'allow');
+  // Legacy record without community/agent-key binding never carries
+  // observation to a different passId (migration stays fail-closed).
+  const legacyState = seededState([entry]);
+  legacyState.firstSeen = legacyState.firstSeen.map(
+    ({ communityId, agentPublicKey, ...rest }) => rest);
+  legacyState.issuedChallenges = issuedFor(renewedEntry);
+  const legacy = createBotPassRegistry({
+    data: { version: 1, entries: [renewedEntry] },
+    stateData: legacyState
+  }).evaluateJoin({
+    agentId: entry.agentId, guildId: GUILD, now: NOW, isBot: true
+  });
+  assert.equal(legacy.status, 'verified');
+  assert.equal(legacy.isNewPass, true);
+  assert.notEqual(legacy.recommendation, 'allow');
 });
 
 test('corrupt state file fails closed without crashing', async () => {
@@ -748,7 +788,9 @@ test('official pack needs attestation or community approval; attesters verify', 
   const passId = 'attested-pass-1';
   const attestation = attester.attest({
     passId, agentId, agentPublicKey: agent.publicKeyText,
+    agentDisplayName: '公告小幫手',
     displayName: '公開負責人', purpose: '發布社群公告',
+    permissionPack: 'official-announcements',
     communityId: GUILD, tier: 3,
     ownerRef: owner.ownerRefFor(GUILD), attestationRef: 'attest-1',
     issuedAt: new Date(NOW - 86400000).toISOString(),
@@ -882,7 +924,9 @@ test('pass-cli present/register correspondence and preservation', () => {
     '--community', GUILD, '--out', join(dir, 'pass.json')
   ]), 0);
   assert.equal(run([
-    'challenge', '--community', GUILD, '--out', join(dir, 'challenge.json')
+    'challenge', '--community', GUILD,
+    '--registry', join(dir, 'veranth-passes.json'), '--agent-id', agentId,
+    '--out', join(dir, 'challenge.json')
   ]), 0);
   // Wrong agent key (owner key) refused.
   assert.equal(run([

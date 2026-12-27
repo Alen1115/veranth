@@ -119,6 +119,9 @@ function plainReason(reason, meta) {
     case 'shared-network-autoclear': return '像共用網路的正常型態（宿舍／公司），不當成農場證據';
     case 'sparse-benign': return '資料不多，但沒有一起行動或濫用的證據，傾向放行並持續觀察';
     case 'ai-assisted-context': return '自動化訊號偏高，但身分穩定、沒有協同證據，可能是真人用 AI 輔助';
+    case 'batch-coordination': return sanitize(reason?.text ?? '', 160) ||
+      '同批加入的速率與特徵像一起行動（不看主人是誰也成立），先一起看，不要逐一放行';
+    case 'official-name-unproven': return '名字像官方，但授權沒有被證明，不要當官方帳號';
     case 'no-anomaly': return '沒發現明顯異常';
     default: return sanitize(reason?.text ?? '', 160) || null;
   }
@@ -151,6 +154,73 @@ const asObject = value => (value && typeof value === 'object' && !Array.isArray(
 const PASS_REC_ZH = {
   allow: '放行', restrict: '先限制', review: '管理員審核', block: '阻擋'
 };
+const PASS_REC_EN = {
+  allow: 'Allow', restrict: 'Restrict first',
+  review: 'Admin review', block: 'Block'
+};
+
+/**
+ * Official-impersonation name check for the Discord account itself
+ * (username / display name), written by Muse. NFKC-fold, fold common
+ * look-alike letters, strip symbols/spaces, then look for an official
+ * claim. "非官方 / unofficial" is an explicit disclaimer, not a claim.
+ * A bare "admin" substring inside an ordinary word (badminton) is not
+ * a claim either: English terms must start the name or follow a
+ * separator in the original. Chinese official terms are unambiguous
+ * enough to match anywhere (官方公告小幫手, Discord官方支援).
+ */
+const NAME_CONFUSABLE_FOLD = {
+  '\u0430': 'a', '\u0435': 'e', '\u043e': 'o', '\u0440': 'p',
+  '\u0441': 'c', '\u0445': 'x', '\u0456': 'i', '\u0458': 'j',
+  '\u04bb': 'h', '\u0455': 's', '\u0443': 'y', '0': 'o',
+  '1': 'l', '3': 'e', '4': 'a', '5': 's'
+};
+export function isOfficialImpersonationName(name) {
+  if (typeof name !== 'string' || !name) return false;
+  const folded = name.normalize('NFKC').toLowerCase()
+    .replace(/[\u0430\u0435\u043e\u0440\u0441\u0445\u0456\u0458\u04bb\u0455\u044301345]/g,
+      ch => NAME_CONFUSABLE_FOLD[ch] ?? ch);
+  if (/非官方|unofficial|not[\s._-]*official/.test(folded)) return false;
+  if (/官方|系統公告|管理員|管理者/.test(folded)) return true;
+  const stripped = folded.replace(/[^\p{L}\p{N}]+/gu, '');
+  if (/^(official|system|admin|administrator|moderator)/.test(stripped)) {
+    return true;
+  }
+  return /(^|[\s._\-()[\]【】])(official|admin|administrator|moderator)(?=$|[\s._\-()[\]【】\d])/
+    .test(folded);
+}
+
+/**
+ * Rewrite the recommendation lines of composed Pass card text so they
+ * always match the recommendation that will actually be acted on.
+ * Degradation (registry grace / state-write failure) can downgrade
+ * allow -> review AFTER the core formatter composed "Allow" lines;
+ * a card that still says Allow while the bot merged review is a card
+ * that lies. Only recommendation lines are rewritten — honest
+ * sentences like "這張卡不能放行" are left untouched. Written by Muse.
+ */
+export function alignPassCardText(text, recommendation, locale = 'zh-TW') {
+  const en = locale === 'en';
+  const rec = Object.hasOwn(PASS_REC_ZH, recommendation)
+    ? recommendation : 'review';
+  return String(text ?? '').split('\n').map(line => {
+    if (/^\s*建議\s*[:：]/.test(line)) {
+      return `建議：${PASS_REC_ZH[rec]}。最後由管理員決定。`;
+    }
+    if (/^\s*Recommendation\s*:/i.test(line)) {
+      return `Recommendation: ${PASS_REC_EN[rec]}. The admin makes the final call.`;
+    }
+    if (/^\s*建議動作/.test(line) && /[:：]/.test(line)) {
+      return '建議動作（文字，管理員在 Discord 自行操作，bot 不會執行）：' +
+        PASS_REC_ZH[rec];
+    }
+    if (/^\s*Suggested action/i.test(line) && line.includes(':')) {
+      return 'Suggested action (text only; an admin acts manually in ' +
+        `Discord, the bot does nothing): ${PASS_REC_EN[rec]}`;
+    }
+    return line;
+  }).join('\n');
+}
 
 /**
  * Honest wording for the Pass section. There are no buttons on this
@@ -179,14 +249,34 @@ export function honestPassCardText(text, locale = 'zh-TW') {
 // owner-controlled text landing in an admin channel.
 function passField(passResult) {
   if (!passResult || typeof passResult !== 'object') return null;
-  const lines = honestPassCardText(passResult.cardTextZh ?? '', 'zh-TW')
+  // Bot-layer defense (audit round 3): a degraded or unverified pass
+  // never renders as allow and never carries the authorized label,
+  // whatever text/label the registry composed before downgrading.
+  const proven = passResult.status === 'verified'
+    && passResult.degraded !== true;
+  const effectiveRec = proven
+    || passResult.recommendation !== 'allow'
+    ? passResult.recommendation : 'review';
+  const lines = alignPassCardText(
+    honestPassCardText(passResult.cardTextZh ?? '', 'zh-TW'),
+    effectiveRec, 'zh-TW')
     .split('\n').map(line => sanitize(line, 300)).filter(Boolean);
-  if (passResult.memberLabelZh) {
+  if (passResult.officialNameWarning) {
+    lines.push('警告：這個帳號的名字像官方，但授權沒有被證明（或身分未經第三方證明）。' +
+      '不要把它當官方帳號，不要套用「授權 AI」標籤，先讓管理員親自確認。');
+  }
+  if (passResult.memberLabelZh && proven
+      && !passResult.officialNameWarning) {
     // A suggestion for the admin to apply by hand — the bot does not
     // rename members or change roles, and the label must not read
     // as if it were already shown to members.
     lines.push('建議標籤（管理員自行套用，bot 不會改暱稱/身分組）：' +
       sanitize(passResult.memberLabelZh, 200));
+  } else if (passResult.memberLabelZh || passResult.officialNameWarning) {
+    lines.push('建議標籤（管理員自行套用，bot 不會改暱稱/身分組）：' +
+      (passResult.officialNameWarning
+        ? 'AI（授權未證明）⚠️ 名字像官方，不要當官方帳號'
+        : 'AI（授權未證明）'));
   }
   if (passResult.retroactiveAlert) {
     lines.push('注意：同主人的帶證帳號一起加入已達警示門檻，bot 已另外貼一張協同警示卡，' +
@@ -198,7 +288,7 @@ function passField(passResult) {
   } else if (passResult.reloadError) {
     lines.push('注意：登記檔剛剛重新讀取失敗，上面的判斷可能用到舊資料，請修好登記檔再確認。');
   }
-  const rec = PASS_REC_ZH[passResult.recommendation] ?? '管理員審核';
+  const rec = PASS_REC_ZH[effectiveRec] ?? '管理員審核';
   return {
     name: `VERANTH Pass 通行證（建議：${rec}；證證明授權，不證明行為）`,
     value: truncatePreservingWarnings(lines, 1000) ||
@@ -224,13 +314,62 @@ export function buildCard(member, account, assessment, nowMs = Date.now(), passR
   }
   if (meta.isBot) reasonLines.push('• 這是 bot 帳號（Discord 標記）；bot 標記不等於經過授權');
   if (meta.pending === true) reasonLines.push('• 還沒完成伺服器的入群篩選（pending）');
+  // Bot-layer guards (audit round 3), enforced again at render time
+  // so a caller that forgot them still cannot produce an "allow"
+  // card for an unproven official-looking name or a degraded pass.
+  const pass = passResult ?? safeAssessment.pass;
+  const officialName = isOfficialImpersonationName(user.username)
+    || isOfficialImpersonationName(user.global_name)
+    || isOfficialImpersonationName(safeAccount.displayName);
+  const passProven = pass?.status === 'verified' && pass?.degraded !== true
+    && pass?.officialNameWarning !== true;
+  const officialUnproven = officialName && !passProven;
+  if (officialUnproven) {
+    reasonLines.push('• 警告：名字像官方，但授權沒有被證明，不要當官方帳號，也不要套用「授權 AI」標籤');
+  }
   const reasons = truncatePreservingWarnings(reasonLines.slice(0, 8), 1000)
     || '• 沒有足夠的理由資料：先人工看，不要只憑分數處置他。';
   // hasOwn: '__proto__' / 'constructor' are not actions.
-  const actionKey = typeof safeAssessment.recommendedAction === 'string'
+  const rawActionKey = typeof safeAssessment.recommendedAction === 'string'
     && Object.hasOwn(ACTION_ZH, safeAssessment.recommendedAction)
     ? safeAssessment.recommendedAction : null;
+  const ACTION_RANK = { allow: 0, challenge: 1, review: 2, block: 3 };
+  let actionKey = rawActionKey;
+  const floorAction = floor => {
+    if (actionKey && ACTION_RANK[actionKey] < ACTION_RANK[floor]) {
+      actionKey = floor;
+    }
+  };
+  if (officialUnproven) floorAction('review');
+  if (pass?.degraded === true) floorAction('review');
+  if (pass && pass.status !== 'verified'
+      && pass.recommendation === 'allow') floorAction('review');
+  const batch = asObject(safeAssessment.batchCoordination);
+  if (batch.flagged === true) {
+    floorAction(batch.floorAction === 'review' ? 'review' : 'challenge');
+  }
   const action = actionKey ? ACTION_ZH[actionKey] : '⚪ 無法判斷，請人工看';
+  const passNotice = asObject(safeAssessment.passNotice);
+  const noticeField = typeof passNotice.textZh === 'string'
+    && passNotice.textZh
+    ? {
+        name: '帳號類型提醒',
+        value: truncatePreservingWarnings([
+          sanitize(passNotice.textZh, 400),
+          ...(passNotice.memberLabelZh
+            ? ['建議標籤（管理員自行套用，bot 不會改暱稱/身分組）：' +
+              sanitize(passNotice.memberLabelZh, 200)] : [])
+        ], 1000)
+      } : null;
+  const batchField = batch.flagged === true ? {
+    name: '同批加入警示（不看主人是誰）',
+    value: truncatePreservingWarnings([
+      sanitize(batch.textZh ?? '', 400) ||
+        '短時間內同批加入的速率與特徵像一起行動，請把這批人一起看，不要逐一放行。',
+      '注意：這是加入當下的模式警示，最高只到管理員親自看，不會直接建議阻擋；' +
+        '群裡可能混著正常帳號（例如管理員一次加好幾個 bot），逐個確認、不要整群連坐。'
+    ], 1000)
+  } : null;
   const num = v => {
     const n = clampNum(v, 0, 100);
     return n == null ? '？' : String(Math.round(n));
@@ -257,8 +396,9 @@ export function buildCard(member, account, assessment, nowMs = Date.now(), passR
         { name: '頭像／顯示名稱', value: `${meta.hasAvatar ? '有頭像' : '沒頭像'}／${meta.hasGlobalName ? '有' : '沒'}顯示名稱`, inline: true },
         { name: '這波加入', value: sliceCodePoints(cohortContext(meta), 1000) },
         { name: '理由（白話）', value: reasons },
-        ...(passField(passResult ?? safeAssessment.pass)
-          ? [passField(passResult ?? safeAssessment.pass)] : []),
+        ...(noticeField ? [noticeField] : []),
+        ...(batchField ? [batchField] : []),
+        ...(passField(pass) ? [passField(pass)] : []),
         {
           name: '管理員下一步（含申訴提醒）',
           value: actionKey ? NEXT_STEP_ZH[actionKey] : NEXT_STEP_UNKNOWN
@@ -329,6 +469,61 @@ export function buildPassCoordinationAlertCard(alert, nowMs = Date.now()) {
 }
 
 /**
+ * Owner-independent batch alert (audit round 3, written by Muse):
+ * rotating keys / splitting accounts across owners defeats same-owner
+ * counting, so the join batch itself (rate + shared traits in ten
+ * minutes) raises this alert when it crosses the threshold. Earlier
+ * joins may already have been allowed one by one. Join traits alone
+ * cap at admin review — this card never recommends block.
+ * alert: { coordinatedCount, earlierAgentIds, currentAgentId, textZh }
+ */
+export function buildBatchCoordinationAlertCard(alert, nowMs = Date.now()) {
+  const safe = asObject(alert);
+  const earlier = (Array.isArray(safe.earlierAgentIds)
+    ? safe.earlierAgentIds : []).slice(0, 50)
+    .map(id => sanitize(String(id), 32)).filter(Boolean);
+  const current = sanitize(String(safe.currentAgentId ?? ''), 32);
+  const total = count(safe.coordinatedCount) ?? (earlier.length + 1);
+  const when = Number.isFinite(nowMs) && Math.abs(nowMs) <= 8.64e15 ? nowMs : Date.now();
+  let timestamp;
+  try { timestamp = new Date(when).toISOString(); } catch { timestamp = new Date().toISOString(); }
+  return {
+    embeds: [{
+      title: 'VERANTH 同批加入警示：速率與特徵像一起行動（不看主人是誰）',
+      description:
+        (sanitize(safe.textZh ?? '', 300) ||
+          `十分鐘內已有 ${total} 個帳號以同批模式加入。`) +
+        '換鑰匙或分給不同主人也擋不住這個判斷，因為它看的是加入速率與共同特徵，' +
+        '不是主人身分。先前加入的帳號可能已逐一被放行，請管理員回頭把這批一起看。' +
+        '純加入特徵最高只到管理員親自看，不直接建議阻擋；' +
+        '這是只建議模式：bot 不會踢人、不會封鎖、不會改身分組。',
+      color: 0xe67e22,
+      fields: [
+        {
+          name: '先前加入（可能已被放行，請回頭看）',
+          value: sliceCodePoints(
+            earlier.length ? earlier.map(id => `使用者 ID ${id}`).join('\n')
+              : '（沒有紀錄到先前帳號）', 1000)
+        },
+        ...(current ? [{
+          name: '這次觸發警示的帳號',
+          value: `使用者 ID ${current}`
+        }] : []),
+        {
+          name: '建議動作（文字，管理員在 Discord 自行操作）',
+          value: '把上面這批一起先限制並逐一確認；群裡可能混著正常帳號' +
+            '（例如管理員一次加好幾個 bot、社群活動整批加入），不要整群連坐，' +
+            '處置時記下理由並給申訴方法。'
+        }
+      ],
+      footer: { text: 'VERANTH 私人測試 · 只建議不執行 · 同批加入警示' },
+      timestamp
+    }],
+    allowed_mentions: { parse: [] }
+  };
+}
+
+/**
  * Burst summary card: when joins arrive faster than one card each is
  * useful (see BURST_* in index.js), the aggregated joins get ONE
  * summary instead of a flood — counts by recommendation, whether a
@@ -363,8 +558,10 @@ export function buildBurstSummaryCard(summary, nowMs = Date.now()) {
     : counts.challenge > 0 ? 'challenge' : 'allow';
   const coordinatedCount = count(safe.coordinatedCount) ?? 0;
   const passCoordinatedCount = count(safe.passCoordinatedCount) ?? 0;
+  const batchCoordinatedCount = count(safe.batchCoordinatedCount) ?? 0;
   const coordinated = safe.coordinated === true
     || coordinatedCount >= 3 || passCoordinatedCount >= 3
+    || batchCoordinatedCount >= 3
     || (clampNum(safe.maxCoordinationRisk, 0, 100) ?? 0) >= 70;
   const windowSeconds = count(safe.windowSeconds);
   const countLines = [
@@ -398,6 +595,8 @@ export function buildBurstSummaryCard(summary, nowMs = Date.now()) {
           value: coordinated
             ? `有：${passCoordinatedCount >= 3
               ? `同主人的帶證帳號已加入 ${passCoordinatedCount} 個；` : ''}` +
+              `${batchCoordinatedCount >= 3
+                ? `同批加入警示已觸發（十分鐘內至少 ${batchCoordinatedCount} 個同批模式帳號，換鑰匙或分給不同主人也一樣）；` : ''}` +
               `${coordinatedCount >= 3 ? `一起加入的群組至少 ${coordinatedCount} 人；` : ''}` +
               '這批人的加入模式像約好一起來的，請優先一起看。'
             : '這批資料還看不出明確的協同群組（人多本身不算證據），仍請管理員抽看。'

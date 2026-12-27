@@ -144,11 +144,23 @@ async function passScenario(title, entries, joins) {
       // owner-chosen issuedAt) has already passed.
       stateData: {
         version: 1, consumedNonces: [], recentJoins: [],
+        // Observation bound to agent+owner+community+agent key, and
+        // each proof answers a challenge the community issued and
+        // recorded (pass-cli challenge --registry --agent-id).
+        // A self-minted/pre-signed proof would restrict, not allow.
         firstSeen: entries.map(entry => ({
           agentId: entry.agentId,
           passId: entry.pass.payload.passId,
           ownerFingerprint: passOwnerFingerprint(entry.ownerPublicKey),
-          firstSeenAtMs: BASE - 10 * 86400000
+          firstSeenAtMs: BASE - 10 * 86400000,
+          communityId: '111',
+          agentPublicKey: entry.pass.payload.agentPublicKey
+        })),
+        issuedChallenges: entries.filter(e => e.proof).map(entry => ({
+          nonce: entry.proof.nonce, communityId: '111',
+          action: entry.proof.action, agentId: entry.agentId,
+          issuedAtMs: Date.parse(entry.proof.challengeIssuedAt),
+          expiresAtMs: Date.parse(entry.proof.challengeExpiresAt)
         }))
       }
     })

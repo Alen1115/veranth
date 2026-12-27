@@ -23,13 +23,13 @@ code. The final decision is always yours. This is called shadow only
 (suggestions-only mode). The score is a risk suggestion, not a verdict that
 "this person is a fake account".
 
-> ⚠️ **A VERANTH Pass belongs to a regular account, not a Discord
-> bot-application account.** If an AI will join with a pass, register
-> the regular account the owner controls. A bot-application account
-> joins through OAuth, not as a normal member, and will not get the
-> pass join card this guide describes — do not register one and
-> expect the flow to work. (This VERANTH bot itself is the only bot
-> account you create here.)
+> ⚠️ **A VERANTH Pass is only for a Discord bot account** — the
+> AI agent's own bot account (separate from this VERANTH bot).
+> A regular (human) account never takes the Pass path: its card
+> says so and carries no Pass section. A bot account with no
+> registered pass is stated as unregistered. Honestly, this flow
+> is **not yet validated end to end on real Discord** (unit tests
+> + mock test only) — try it in your own private server first.
 >
 > The bot is also **not a single-account scam detector**: a lone
 > account (say `freegift1234`) joining by itself usually looks like
@@ -295,26 +295,41 @@ VERANTH_PASS_REGISTRY=./veranth-passes.json
    (自稱), and an `official-announcements` pass without attested
    identity or your explicit community approval is restricted or
    reviewed, never allowed.
-   **Tier-3 attestation flow (v0.7.2 `attest` command):** (1) the
+   **Tier-3 attestation flow (`attest` command):** (1) the
    attester your community trusts makes a key
    (`node bot/pass-cli.js keygen --out attester --role attester`)
    and gives you the public key; (2) you record it as trusted when
    registering (`--trusted-attester "<attester public key>"` in
-   step 5); (3) the owner first issues a draft tier-3 pass, then
-   the attester signs it:
+   step 5); (3) the owner first issues a **draft** tier-3 pass
+   (self-claimed; agent name and permission pack exactly as the
+   final pass will carry), then the attester signs the draft:
    `node bot/pass-cli.js attest --attester-key attester.private.pem --pass draft.json --days 90 --out attestation.json`
-   (binds pass id, agent id, agent key, display name, purpose,
-   community, tier, owner reference; **expires** within 90 days);
+   (binds pass id, agent id, agent key, **agent name**, display
+   name, purpose, **permission pack (exact scope)**, community,
+   tier, owner reference; **expires** within 90 days — a
+   helper-pack attestation cannot be transplanted to official
+   announcements, and renaming the agent downgrades it);
    (4) the owner issues the final tier-3 pass with
    `--attestation attestation.json` added to the issue command.
-   Garbage or expired attestations are refused at issue time. An expired, mismatched, or untrusted-attester
-   attestation is shown as self-claimed (自稱), never verified, and
-   renewing an attested pass needs a fresh attestation for the new
-   pass id. Self-attestation (owner signing their own identity)
+   No draft? The explicit-field form needs every bound field,
+   including `--agent-name` and `--pack` (see
+   `node bot/pass-cli.js --help`). Garbage or expired attestations
+   are refused at issue time. An expired, mismatched, or
+   untrusted-attester attestation is shown as self-claimed (自稱),
+   never verified. **Attested renewal order:** attest under the
+   new pass id first (`attest --pass pass.json --pass-id <new-id>
+   --out attestation2.json`), then
+   `renew ... --attestation attestation2.json --update-registry`,
+   then recorded challenge → present with the new pass file →
+   register → join within five minutes. Self-attestation (owner signing their own identity)
    proves nothing and must not be listed as trusted.
-3. You (the admin) make a five-minute challenge:
-   `node bot/pass-cli.js challenge --community "<your server ID>" --out challenge.json`
-   and give `challenge.json` to the owner.
+3. You (the admin) make a five-minute challenge **and record it**:
+   `node bot/pass-cli.js challenge --community "<your server ID>" --registry veranth-passes.json --agent-id "<agent bot account ID>" --out challenge.json`
+   and give `challenge.json` to the owner. Only a proof answering
+   a recorded, community-issued challenge can earn allow; a
+   self-minted/pre-signed proof restricts and `register` refuses
+   it. Without `--registry` the CLI warns loudly — that challenge
+   is not recorded and its proof will not allow.
 4. The owner answers with the agent key:
    `node bot/pass-cli.js present --pass pass.json --challenge challenge.json --agent-key agent.private.pem --out proof.json`
    and gives you `proof.json`.
@@ -334,6 +349,12 @@ VERANTH_PASS_REGISTRY=./veranth-passes.json
      tier-3 identity; `--community-approved-official` records your
      explicit approval for an official-announcements pass whose
      identity is not attested.
+   - ⚠️ Registering a revoked, expired, future-dated, or forged
+     pass is refused outright. If owner key, agent key, community,
+     pack, or name changed since the last registration, inherited
+     approval / clean record / owner contact / observation are
+     **reset with a loud warning** (violations kept); re-register
+     approval/contact only after confirming the new owner.
 6. The agent joins within five minutes of the proof. The card gains a
    **VERANTH Pass** section: who is accountable, what the agent may and
    may not do, proof status, recommendation, and the member-facing
@@ -379,10 +400,18 @@ Rules the card follows, no exceptions:
   registry or its state file) can revive revoked passes until you
   re-revoke them. After any restore, re-check the revocations list.
 - Same-owner joins restrict once the pattern triggers — 3 or more
-  within 10 minutes — even when every pass is genuine. Honestly, the
-  first one or two may be allowed before the pattern is visible; the
-  bot then posts a retroactive alert naming those earlier joins. A
-  slow drip spaced over more than 10 minutes can evade this check.
+  within 10 minutes — even when every pass is genuine. Rotating
+  keys or splitting across owners is flagged owner-independently
+  by batch rate + traits (3+ verified-proof bot joins, 6+ bot
+  joins, or a trait cluster in 10 minutes; capped at review).
+  Honestly, the first one or two may be allowed before the pattern
+  is visible; the bot then posts a retroactive alert naming those
+  earlier joins. A slow drip, spacing over 10 minutes, or diverse
+  old accounts can evade these checks — documented, not hidden.
+  Observation is bound per guild; renewal keeps it, a new owner/
+  agent key/guild restarts it. Revocation format:
+  `"revocations": ["pass-id", { "passId": "證-甲/1", "reason": "owner-revoked", "revokedAt": "2026-12-28T12:00:00Z" }]`
+  (Chinese/special passIds work; matching is NFC).
 - Join traits alone still cap at review; a block recommendation from
   the Pass section needs pass evidence beyond joining (revoked,
   expired, tampered, wrong community), never join traits alone.
@@ -443,7 +472,7 @@ channel and lists the roles allowed to see that channel — check that
 list really is only your reviewers. If instead you see a warning that
 cards are paused because the channel is public or could not be
 verified, fix the channel permissions as the warning says; the bot
-re-checks within about a minute and resumes by itself. The bot keeps running; **closing the window or pressing
+re-checks fresh before the next card (within seconds) and resumes by itself. The bot keeps running; **closing the window or pressing
 Ctrl+C takes it offline** — fine for testing on your own server, no
 server to rent.
 If you do not want to keep a terminal open, or this is for a real community,
@@ -546,7 +575,7 @@ Success means both "✅ …假測試跑完"
   in the admin channel, the channel is not in the bound server, or the
   permission lookup failed. It refuses to post rather than risk putting
   a card where everyone can see it. Fix the channel permissions (Step 5);
-  it re-checks within about a minute, no restart needed.
+  it re-checks fresh before the next card (within seconds), no restart needed.
 - **Posting the card fails with 403/404**: 403 means the bot lacks a
   permission in the admin channel (View Channels, Send Messages, and Embed
   Links are all required; private channels most often miss Embed Links);

@@ -27,7 +27,8 @@ import { validateConfig, validateBotConfig, loadConfig } from '../bot/config.js'
 import { createMemoryStore } from '../bot/memory.js';
 import {
   createBotPassRegistry, passOwnerFingerprint, passStateFilePath,
-  loadPassStateFile, lookupFirstSeen, stampFirstSeen, emptyPassState
+  loadPassStateFile, savePassStateFile, recordIssuedChallenge,
+  lookupFirstSeen, stampFirstSeen, emptyPassState
 } from '../bot/pass-registry.js';
 
 const GUILD = '123456789012345678';
@@ -297,12 +298,22 @@ function makePassEntry({ owner = createPassOwner(), withProof = true,
     }
   };
 }
+// Bound observation + recorded community-issued challenges (v0.7.3):
+// self-minted proofs restrict and never stamp observation.
 const seededFirstSeen = entries => ({
   version: 1, consumedNonces: [], recentJoins: [],
   firstSeen: entries.map(entry => ({
     agentId: entry.agentId, passId: entry.pass.payload.passId,
     ownerFingerprint: passOwnerFingerprint(entry.ownerPublicKey),
-    firstSeenAtMs: NOW - 10 * 86400000
+    firstSeenAtMs: NOW - 10 * 86400000,
+    communityId: GUILD,
+    agentPublicKey: entry.pass.payload.agentPublicKey
+  })),
+  issuedChallenges: entries.filter(e => e.proof).map(entry => ({
+    nonce: entry.proof.nonce, communityId: GUILD,
+    action: entry.proof.action, agentId: entry.agentId,
+    issuedAtMs: Date.parse(entry.proof.challengeIssuedAt),
+    expiresAtMs: Date.parse(entry.proof.challengeExpiresAt)
   }))
 });
 
@@ -337,9 +348,21 @@ test('v072-8: early register + wait does not skip observation', async () => {
   assert.equal(loadPassStateFile(passStateFilePath(file)).firstSeen.length, 0);
   // Eight days later, first verified presentation: still a new pass.
   const later = NOW + 8 * 86400000;
-  made.entry.proof = made.agent.present(made.pass, createPassChallenge({
+  const challenge = createPassChallenge({
     communityId: GUILD, action: 'public-reply', now: later
-  }), { now: later });
+  });
+  made.entry.proof = made.agent.present(made.pass, challenge,
+    { now: later });
+  // Admin issued + recorded this challenge (challenge --registry);
+  // without that record the proof would restrict and not stamp.
+  const issuedState = loadPassStateFile(passStateFilePath(file));
+  assert.equal(recordIssuedChallenge(issuedState, {
+    nonce: challenge.nonce, communityId: GUILD,
+    action: 'public-reply', agentId: made.entry.agentId,
+    issuedAtMs: Date.parse(challenge.issuedAt),
+    expiresAtMs: Date.parse(challenge.expiresAt)
+  }), true);
+  savePassStateFile(passStateFilePath(file), issuedState);
   made.entry.cleanRecordAt = new Date(later).toISOString();
   writeFileSync(file, JSON.stringify({ version: 1, entries: [made.entry] }));
   const second = createBotPassRegistry({ filePath: file, errorLog: () => {} });

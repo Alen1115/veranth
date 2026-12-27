@@ -2,7 +2,7 @@
 
 > [Documentation index](INDEX.md) · [VERANTH Pass guide](VERANTH_PASS.md) ·
 > [繁體中文](PASS_SPEC.zh-TW.md)
-> Status: open specification draft implemented by VERANTH Pass v0.7.2
+> Status: open specification draft implemented by VERANTH Pass v0.7.3
 > (Apache-2.0). English is the primary version. Written by **Muse**
 > (Built with Muse).
 
@@ -44,8 +44,15 @@ Rules:
   when the pass carries an attestation signature**
   (`attestationSignature`) **from an attester the verifying community
   itself trusts** (the community lists trusted attester public keys;
-  the signature covers `passId`, `agentId`, `displayName`, and
-  `ownerRef`). A pass that merely sets `identityVerified: true`, or
+  the signature covers `passId`, `agentId`, `agentPublicKey`,
+  `agentDisplayName`, `displayName`, `purpose`, `permissionPack`
+  (the exact scope attested), `communityId`, `tier`, `ownerRef`,
+  `attestationRef`, the issued/expires window (expiry required, at
+  most 90 days), and the attester public key. Both
+  `agentDisplayName` and `permissionPack` are **required** when
+  signing: transplanting an attestation to a bigger pack or a
+  renamed agent downgrades the identity to self-claimed, and
+  pre-scope attestations signed without them no longer verify). A pass that merely sets `identityVerified: true`, or
   carries a signature from an attester the community does not trust,
   is a **self-claim**: implementations must show the name as
   "self-claims", never as a verified or official identity. Issuers
@@ -55,7 +62,15 @@ Rules:
   identity (above) **or explicit approval recorded by the community
   itself**. Without one of those, the recommendation is restrict or
   admin review, never allow — a self-claimed "official" agent does
-  not get announcement privileges on its own say-so.
+  not get announcement privileges on its own say-so. The same rule
+  covers names on **every** pack: official/admin/system wording
+  anywhere in the agent or display name (`x官方客服`, `Claimed
+  Official`, `HelperAdmin`) is refused at issuance unless the
+  tier-3 identity is attested, and an unattested official-looking
+  name is never recommended allow, whatever the pack and however
+  clean the record (a garbage attestation signature included).
+  Ordinary words that merely contain those letters (`badminton`)
+  and explicit disclaimers (`unofficial`, `非官方`) are not claims.
 - A higher tier does not imply better behavior. A tier-3 agent that
   spams is downgraded; a tier-1 agent with a long clean record may earn
   more privileges from the community.
@@ -112,13 +127,20 @@ privileges.
 | `strict` | 2 | Restricted during observation; below-tier passes go to admin review |
 
 The observation window for a new pass is 7 days from the first
-**verified** presentation/join (its first-verified record; merely
-registering or claiming a pass does not start the clock), not from the
-`issuedAt` date written in the pass. Backdating `issuedAt` therefore
-buys nothing: a pass the community has never seen is new, however old
-it claims to be. Renewal preserves the community's first-seen time,
-so renewing does not restart observation — and cannot be used to
-shed a behavior record either.
+**verified** presentation/join answering a challenge the community
+issued (its first-verified record; merely registering or claiming
+a pass does not start the clock), not from the `issuedAt` date
+written in the pass. Backdating `issuedAt` therefore buys nothing:
+a pass the community has never seen is new, however old it claims
+to be. The record is bound to agent + owner + **community** +
+agent key: sightings never cross communities, renewal (new
+passId, same continuity) preserves the first-seen time so renewing
+does not restart observation — and cannot shed a behavior record
+either — while a new owner, agent key, or community starts over.
+Changing owner/agent key/community/pack/name at registration
+resets inherited approval, clean record, owner contact, and
+observation (violations are kept); registering a revoked,
+expired, future-dated, or forged pass is refused.
 
 ## 4. Pass fields
 
@@ -130,8 +152,13 @@ is [../schemas/community-agent-pass.schema.json](../schemas/community-agent-pass
 
 Payload fields (unknown fields anywhere make the pass malformed):
 
-- `passId`, `agentId`, `agentDisplayName`, `agentPublicKey` (Ed25519
-  SPKI, base64url), `purpose` (one plain-language line)
+- `passId` (Chinese/special characters, internal spaces, and
+  leading symbols such as `-`, `@`, `%` are allowed; invisible/
+  control characters and email-shaped ids are refused at issuance;
+  revocation matching is NFC-normalized on both sides, so an NFD
+  spelling still revokes), `agentId`, `agentDisplayName`,
+  `agentPublicKey` (Ed25519 SPKI, base64url), `purpose` (one
+  plain-language line)
 - `accountability`: `tier`, `ownerRef` (pairwise, recomputed by the
   verifier from the owner public key), `issuerType`
   (`self` | `community-bound` | `attested-identity`), and tier-3-only
@@ -190,7 +217,16 @@ A screenshot, a copied pass file, or a bare claim proves nothing. For
 each community and each action:
 
 1. The community issues a challenge: `{ nonce, communityId, action,
-   issuedAt, expiresAt }` with a five-minute window.
+   issuedAt, expiresAt }` with a five-minute window. The nonce is
+   always a fresh 32-byte random value minted by the community —
+   never caller-chosen, so a proof cannot be pre-signed for a
+   self-chosen nonce. The community **records the challenges it
+   issued** and verifies against that set (`issuedNonces` in the
+   reference implementation; `pass-cli challenge --registry
+   --agent-id` in the bot flow): a proof answering a self-minted
+   or pre-signed challenge the community never issued is refused
+   (`pass-challenge-not-issued`), earns no allow, no label, and no
+   observation stamp, and its nonce is not consumed.
 2. The agent signs the proof fields `{ passId, agentId, communityId,
    action, nonce, challengeIssuedAt, challengeExpiresAt }` with the
    agent private key named in the pass, domain-separated as
@@ -255,12 +291,18 @@ Authorization and behavior combine only here:
 - Valid pass + coordinated risk (many same-owner passes arriving
   together) → **restrict**, never allow, even though each pass is
   genuine. Honest timing: a pattern needs evidence, so the first one
-  or two same-owner joins may be allowed before the pattern triggers
+  or two joins may be allowed before the pattern triggers
   (reference bot: 3 or more same-owner joins within 10 minutes →
   restrict, plus a retroactive alert to admins naming the earlier
-  joins). A slow drip below that rate can evade the pattern check;
-  no implementation may claim every coordinated pass is restricted
-  upfront.
+  joins). Rotating keys or splitting across owners does not hide a
+  batch: the reference bot also flags join rate + shared traits
+  owner-independently (3+ verified-proof bot joins, 6+ bot-account
+  joins, or a suspicious trait cluster within 10 minutes), capped
+  at admin review, never block. The cheap evasions remain and must
+  be documented: a slow drip, joins spaced more than 10 minutes
+  apart, or diverse old accounts with no shared traits can evade
+  the pattern check; no implementation may claim every coordinated
+  pass is restricted upfront.
 - Valid pass + behavior violations → restrict, then block as violations
   accumulate. The pass does not whitewash behavior.
 - Valid pass + new-pass observation or below-preset tier → restrict
@@ -302,8 +344,14 @@ at least these public attack tests (the reference implementation's
 12. Many genuine same-owner tier-1 passes arriving together are
     restricted as a coordinated pattern once the pattern threshold
     is met, with a retroactive alert for any earlier joins that were
-    allowed before the pattern was visible; a slow drip below the
-    threshold is a documented evasion, not a silent pass.
+    allowed before the pattern was visible; key rotation and
+    multi-owner splitting are flagged by batch rate/traits; a slow
+    drip, spacing over 10 minutes, or diverse old accounts are
+    documented evasions, not silent passes. Self-minted/pre-signed
+    challenge proofs are refused; an attestation cannot be
+    transplanted to a bigger pack or a renamed agent; an
+    official-looking name anywhere never allows unattested;
+    Chinese/special passIds issue and revoke (NFC both sides).
 13. Unknown or personal-data-shaped fields are rejected at issuance and
     make a presented pass malformed.
 14. Unattested tier-3 identity is shown as a self-claim, including

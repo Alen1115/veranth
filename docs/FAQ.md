@@ -173,3 +173,41 @@ batch-allow anyone, and join traits alone still cap at review.
 Work the summary first, then open individual cards for the people
 you are unsure about; a legitimate event crowd and a raid can look
 alike, so verify against the expected roster/source (question 11).
+
+## 15. My name has my birth year (or is Winnie). Will I be flagged as a scam?
+
+Not for that alone. A plausible birth-year tail after a name-like
+base (`kevin1998`, `mei_ling2007`, `winnie98`) is how real people
+name accounts in many cultures, so it is not deducted as a
+suspicious digit tail, and weak scam words count only as whole
+tokens — `winnie`, `winter`, and `freedom` are names/words, not
+scam keywords, while `win_prize123` and `free-gift99` still count.
+A farm of name+year accounts joining together is still visible as
+a shared template cluster; only the individual name penalty goes.
+Generic bases (`user1998`) and scam words (`freegift1998`) keep
+their risk. Name traits alone never convict anyone.
+
+## 16. Who can hold a VERANTH Pass? Can my regular account use one?
+
+No. A pass is only for a Discord **bot account** (the AI agent's
+own bot account). A regular (human) account never takes the Pass
+path — its card says so and has no Pass section, which proves
+nothing either way — and a bot account with no registered pass is
+stated as unregistered. Only a proof answering a challenge the
+community issued and recorded (`pass-cli challenge --registry
+--agent-id`) can earn allow; self-minted/pre-signed proofs
+restrict. Honestly, the Pass join flow is not yet validated end
+to end on real Discord (unit tests + mock test only); try it in
+your own private server first. Guide: [VERANTH_PASS.md](VERANTH_PASS.md).
+
+## 17. If coordinated accounts rotate keys or split across owners, are they caught?
+
+A batch is: join rate plus shared traits flag it owner-
+independently (3+ verified-proof bot joins, 6+ bot-account
+joins, or a suspicious trait cluster within 10 minutes), capped
+at admin review, never block, with a retroactive alert naming
+earlier joins. The cheap evasions still work: a slow drip, joins
+spaced more than 10 minutes apart, or diverse old accounts look
+like legitimate onboarding at join time, and the first one or
+two may be allowed before a pattern triggers. Nobody should
+claim every coordinated pass is restricted upfront.

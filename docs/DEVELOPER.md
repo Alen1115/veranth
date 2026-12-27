@@ -2,7 +2,7 @@
 
 > [Documentation index](INDEX.md) · [README (English)](../README.md) · [Quickstart](QUICKSTART.md) · [Traditional Chinese](DEVELOPER.zh-TW.md)
 
-> Open source (Apache-2.0, v0.7.2): not published to npm, no hosted API, calibrated on synthetic data.
+> Open source (Apache-2.0, v0.7.3): not published to npm, no hosted API, calibrated on synthetic data.
 > The goal is to prove that "an external developer can integrate locally in 10 minutes and get explainable scores",
 > not to claim production readiness. Start with **shadow mode (recommendations only: record them, enforce nothing)**; do not start by banning people.
 >
@@ -34,6 +34,16 @@ npm run examples
 The five examples demonstrate website signup, Discord join (mock = fake-data demo, no token needed),
 agent authorization credentials (issue / verify / revoke / out-of-scope), the signal pipeline (event CSV/JSON to signals),
 and VERANTH Pass (three AIs enter a community; `npm run example:pass`).
+Pass notes for integrators: a pass is only for a Discord **bot
+account** in the bot flow (regular accounts never take the Pass
+path; not yet validated end to end on real Discord); attestations
+bind the exact agent name and permission pack (`agentDisplayName`
++ `permissionPack` required when signing — no transplanting to a
+bigger pack or a renamed agent); challenges are community-issued
+with fresh random nonces (never caller-chosen) and verifiers
+should pass `issuedNonces` so self-minted/pre-signed proofs are
+refused; official-looking names anywhere never allow unattested.
+Full guide: [VERANTH_PASS.md](VERANTH_PASS.md).
 
 ## 2. Minimal integration (3 minutes)
 
@@ -121,7 +131,10 @@ omission only lowers confidence, it does not prove innocence) -> `assessBatchSaf
 `npm run example:signals` directly, or with your own file:
 `node examples/signal-pipeline/index.js my.csv`. CSV requires
 `type,accountId,timestamp`; hash identifiers first and never export raw IP/email;
-wrong columns error out and stop rather than computing garbage. Expected output and error cases:
+wrong columns error out and stop rather than computing garbage.
+Hard caps apply during the scan: 32 MiB text, 50,000 rows, 1,000
+accounts, 4,096 chars/field, fields/row capped at the known
+columns (`too_large`); window bigger exports. Expected output and error cases:
 example 4 in `../examples/README.md`.
 
 ## 5. Agent authorization

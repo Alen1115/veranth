@@ -36,7 +36,7 @@ import {
 } from 'node:fs';
 import { dirname } from 'node:path';
 import { toJoinRecord } from './signals.js';
-import { BOT_DIR, resolveMemoryFilePath } from './config.js';
+import { BOT_DIR, resolveMemoryFilePath, resolveLogger } from './config.js';
 
 export const MEMORY_FILE_VERSION = 1;
 export const DEFAULT_MEMORY_DAYS = 7;
@@ -97,6 +97,8 @@ export function entryToStoredRecord(entry, guildId) {
       templateKey: hashNameKey(rec.name.templateKey),
       entropy: rec.name.entropy,
       hasKeyword: rec.name.hasKeyword === true,
+      hasWeakKeyword: rec.name.hasWeakKeyword === true,
+      birthYearTail: rec.name.birthYearTail === true,
       patternRisk: rec.name.patternRisk
     },
     _guildId: String(guildId ?? '')
@@ -153,6 +155,8 @@ function storedRecordToEntry(raw, guildId, nowMs, retentionMs) {
         templateKey: hash(name.templateKey),
         entropy: num(name.entropy, 0, 8),
         hasKeyword: name.hasKeyword === true,
+        hasWeakKeyword: name.hasWeakKeyword === true,
+        birthYearTail: name.birthYearTail === true,
         patternRisk: num(name.patternRisk, 0, 1)
       }
     }
@@ -166,11 +170,13 @@ function storedRecordToEntry(raw, guildId, nowMs, retentionMs) {
  */
 export function createMemoryStore({
   filePath = null, guildId = '', retentionDays = DEFAULT_MEMORY_DAYS,
-  maxEntries = DEFAULT_MEMORY_MAX_ENTRIES, log = console.log,
-  errorLog = console.error, baseDir = BOT_DIR
+  maxEntries = DEFAULT_MEMORY_MAX_ENTRIES, log, errorLog,
+  baseDir = BOT_DIR
 } = {}) {
-  const safeLog = (...a) => { try { log(...a); } catch { /* never break bot */ } };
-  const safeError = (...a) => { try { errorLog(...a); } catch { /* never break bot */ } };
+  // Shared logger rule (bot/config.js resolveLogger): a custom
+  // setting is never bypassed by the default console logger.
+  const safeLog = resolveLogger(log, console.log);
+  const safeError = resolveLogger(errorLog, console.error);
   const enabled = typeof filePath === 'string' && filePath.trim().length > 0;
   // Relative paths resolve from the bot/.env directory (BOT_DIR by
   // default) — the same base as the Pass registry, never the launch

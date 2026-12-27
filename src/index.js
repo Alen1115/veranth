@@ -66,7 +66,7 @@ export {
   formatPassAdminCard, formatPassMemberLabel
 };
 
-export const VERANTH_VERSION = '0.7.2';
+export const VERANTH_VERSION = '0.7.3';
 
 /** Every `reasons[].code` an assessment can carry. Branch on these
  *  stable codes in your UI/logs; `reasons[].text` is human wording and

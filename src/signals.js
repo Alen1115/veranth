@@ -32,41 +32,78 @@ const BOOLEAN_COLUMNS = new Set(['inScope', 'reportUpheld', 'appealApproved']);
 export const MAX_SIGNAL_PIPELINE_EVENTS = 50000;
 export const MAX_SIGNAL_PIPELINE_ACCOUNTS = 1000;
 export const MAX_SIGNAL_PIPELINE_TEXT_BYTES = 32 * 1024 * 1024;
+// Hard caps enforced DURING the CSV scan (audit round 3, written by
+// Muse): a field can never legitimately exceed the longest valid
+// value (256-char metadata id) plus padding, and a row can never
+// have more fields than there are known columns. Without these, a
+// 32MB text of commas/newlines amplified into tens of millions of
+// row/field objects before the row-count check ever ran.
+export const MAX_SIGNAL_PIPELINE_CSV_FIELD_CHARS = 4096;
+export const MAX_SIGNAL_PIPELINE_CSV_FIELDS = EVENT_CSV_COLUMNS.length;
 
 const err = (path, message) => ({ path, message, code: errorCodeFor(path, message) });
 
-/** Parse CSV text into rows of fields, honoring double-quoted fields
- *  (embedded commas, newlines and "" escapes). Returns null on an
- *  unterminated quoted field. */
-function parseCsvRows(text) {
-  const rows = [];
+/** Stream CSV rows one at a time (generator), honoring double-quoted
+ *  fields (embedded commas, newlines and "" escapes). Blank rows are
+ *  skipped without being retained. Hard caps are enforced during the
+ *  scan — field length and fields-per-row — so memory stays bounded
+ *  by one row plus the caller's retained events, never by the raw
+ *  comma/newline count of a hostile export (audit round 3, written
+ *  by Muse). Throws VeranthValidationError on cap/quote violations. */
+function* streamCsvRows(text) {
   let row = [];
   let field = '';
   let inQuotes = false;
   let fieldQuoted = false;
-  const endField = () => { row.push(field); field = ''; fieldQuoted = false; };
-  const endRow = () => { endField(); rows.push(row); row = []; };
+  const append = ch => {
+    field += ch;
+    if (field.length > MAX_SIGNAL_PIPELINE_CSV_FIELD_CHARS) {
+      throw new VeranthValidationError([err('csv',
+        `field must be at most ${MAX_SIGNAL_PIPELINE_CSV_FIELD_CHARS} characters; ` +
+        'export hashed/minimized identifiers only')]);
+    }
+  };
+  const endField = () => {
+    row.push(field);
+    field = '';
+    fieldQuoted = false;
+    if (row.length > MAX_SIGNAL_PIPELINE_CSV_FIELDS) {
+      throw new VeranthValidationError([err('csv',
+        `row must contain at most ${MAX_SIGNAL_PIPELINE_CSV_FIELDS} fields ` +
+        `(allowed columns: ${EVENT_CSV_COLUMNS.join(',')})`)]);
+    }
+  };
   for (let i = 0; i < text.length; i++) {
     const ch = text[i];
     if (inQuotes) {
       if (ch === '"') {
-        if (text[i + 1] === '"') { field += '"'; i += 1; }
+        if (text[i + 1] === '"') { append('"'); i += 1; }
         else inQuotes = false;
-      } else field += ch;
+      } else append(ch);
     } else if (ch === '"' && field.length === 0 && !fieldQuoted) {
       inQuotes = true; fieldQuoted = true;
     } else if (ch === ',') {
       endField();
-    } else if (ch === '\n') {
-      endRow();
-    } else if (ch === '\r') {
-      if (text[i + 1] === '\n') i += 1;
-      endRow();
-    } else field += ch;
+    } else if ((ch === '\n' || ch === '\r')
+        && row.length === 0 && field.length === 0 && !fieldQuoted) {
+      // Blank-line fast path: a newline flood must not allocate a
+      // row/field object per line (measured: 31MB of newlines).
+      if (ch === '\r' && text[i + 1] === '\n') i += 1;
+    } else if (ch === '\n' || ch === '\r') {
+      if (ch === '\r' && text[i + 1] === '\n') i += 1;
+      endField();
+      const done = row;
+      row = [];
+      if (!(done.length === 1 && done[0].trim() === '')) yield done;
+    } else append(ch);
   }
-  if (inQuotes) return null;
-  if (field.length > 0 || row.length > 0) endRow();
-  return rows.filter(r => !(r.length === 1 && r[0].trim() === ''));
+  if (inQuotes) {
+    throw new VeranthValidationError([err('csv', 'unterminated quoted field')]);
+  }
+  if (field.length > 0 || row.length > 0) {
+    endField();
+    if (!(row.length === 1 && row[0].trim() === '')) yield row;
+  }
 }
 
 /**
@@ -77,22 +114,24 @@ function parseCsvRows(text) {
  * Returns event objects ready for eventsToAccounts()/aggregateEvents().
  */
 export function parseEventsCsv(text) {
-  if (typeof text !== 'string' || text.trim().length === 0) {
+  if (typeof text !== 'string' || !/\S/.test(text)) {
     throw new VeranthValidationError([err('csv', 'must be a non-empty CSV string')]);
   }
   if (text.length > MAX_SIGNAL_PIPELINE_TEXT_BYTES) {
     throw new VeranthValidationError([err('csv',
       `must be at most ${MAX_SIGNAL_PIPELINE_TEXT_BYTES} characters; window the export first`)]);
   }
-  const rows = parseCsvRows(text.replace(/^\uFEFF/, ''));
-  if (!rows) {
-    throw new VeranthValidationError([err('csv', 'unterminated quoted field')]);
-  }
-  if (rows.length < 2) {
+  // Streaming consumption (audit round 3): rows are validated and
+  // converted one at a time; the full row table is never built, and
+  // the event cap fires when the excess row arrives, not after the
+  // whole export has been materialized.
+  const rowStream = streamCsvRows(text.replace(/^\uFEFF/, ''));
+  const first = rowStream.next();
+  if (first.done) {
     throw new VeranthValidationError(
       [err('csv', 'must contain a header row and at least one event row')]);
   }
-  const header = rows[0].map(h => h.trim());
+  const header = first.value.map(h => h.trim());
   if (new Set(header).size !== header.length) {
     // Duplicate columns would let the later value silently overwrite the
     // earlier one (type smuggling); reject the export instead.
@@ -103,7 +142,7 @@ export function parseEventsCsv(text) {
   for (const col of header) {
     if (!EVENT_CSV_COLUMNS.includes(col)) {
       errors.push(err('csv.header',
-        `unknown column "${col}" (allowed: ${EVENT_CSV_COLUMNS.join(',')}); ` +
+        `unknown column "${col.slice(0, 64)}" (allowed: ${EVENT_CSV_COLUMNS.join(',')}); ` +
         'export hashed/minimized identifiers only'));
     }
   }
@@ -113,13 +152,14 @@ export function parseEventsCsv(text) {
     }
   }
   if (errors.length > 0) throw new VeranthValidationError(errors);
-  if (rows.length - 1 > MAX_SIGNAL_PIPELINE_EVENTS) {
-    throw new VeranthValidationError([err('csv',
-      `must contain at most ${MAX_SIGNAL_PIPELINE_EVENTS} event rows; window the export first`)]);
-  }
   const events = [];
-  for (let i = 1; i < rows.length; i++) {
-    const fields = rows[i];
+  let i = 0;
+  for (const fields of rowStream) {
+    i += 1;
+    if (i > MAX_SIGNAL_PIPELINE_EVENTS) {
+      throw new VeranthValidationError([err('csv',
+        `must contain at most ${MAX_SIGNAL_PIPELINE_EVENTS} event rows; window the export first`)]);
+    }
     if (fields.length !== header.length) {
       throw new VeranthValidationError([err(`csv.row[${i}]`,
         `must have exactly ${header.length} fields`)]);
@@ -163,6 +203,10 @@ export function parseEventsCsv(text) {
       })));
     }
     events.push(checked.value);
+  }
+  if (events.length === 0) {
+    throw new VeranthValidationError(
+      [err('csv', 'must contain a header row and at least one event row')]);
   }
   return events;
 }

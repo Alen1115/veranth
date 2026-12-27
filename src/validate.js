@@ -112,7 +112,6 @@ export function errorCodeFor(path, message) {
   if (/duplicate/.test(m)) return 'duplicate';
   if (/^required/.test(m)) return 'required';
   if (/must be one of|must be none\||must be web\||must be human\||must be self-declared\||must be 'shadow'|must be 'open'/.test(m)) return 'invalid_enum';
-  if (/at most|too long|too large|exceeds/.test(m)) return 'too_large';
   if (/between|must not be negative|must not exceed|out of|within/.test(m)) return 'out_of_range';
   if (/must be an? (object|array|string|boolean|finite number|integer|non-empty string)/.test(m)) return 'invalid_type';
   return 'invalid_value';

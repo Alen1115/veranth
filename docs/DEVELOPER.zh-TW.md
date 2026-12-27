@@ -2,7 +2,7 @@
 
 > [文件總覽](INDEX.zh-TW.md) · [README（繁中）](../README.zh-TW.md) · [快速開始](QUICKSTART.zh-TW.md)
 
-> 開源專案（Apache-2.0，v0.7.2）：未發布到 npm、沒有託管 API、合成資料校準。
+> 開源專案（Apache-2.0，v0.7.3）：未發布到 npm、沒有託管 API、合成資料校準。
 > 目標是證明「外部開發者 10 分鐘能在本機接上並得到可解釋分數」，
 > 不是宣稱可直接上線。先用 **shadow mode（只建議模式：只記錄建議、不執行處置）**，不要一開始就封人。
 >
@@ -34,6 +34,14 @@ npm run examples
 五個範例分別示範網站註冊、Discord 加入（mock＝假資料示範，無 token＝不用鑰匙）、
 Agent 授權憑證（簽發／驗證／撤銷／越界）、訊號管線（事件 CSV/JSON 轉訊號）、
 VERANTH Pass（三個 AI 進社群；`npm run example:pass`）。
+整合者注意：bot 流程裡 Pass 只給 Discord **bot 帳號**（一般
+帳號不走 Pass；尚未在真 Discord 端到端驗證）；身分證明綁定
+確切的 AI 名字與權限包（簽的時候 `agentDisplayName` +
+`permissionPack` 必填，不能移植到更大的包或改名）；挑戰由
+社群發出、隨機碼新鮮隨機（不能自選），驗證方應傳
+`issuedNonces` 拒絕自己鑄的／預先簽好的證明；名字任何位置
+像官方、未證明永不放行。完整說明：
+[VERANTH_PASS.zh-TW.md](VERANTH_PASS.zh-TW.md)。
 
 ## 2. 最小接入（3 分鐘）
 
@@ -121,7 +129,9 @@ const assessment = veranth.assessAccountSafe({ id: 'user-123', signals, groups }
 `npm run example:signals`，或換自己的檔案：
 `node examples/signal-pipeline/index.js my.csv`。CSV 必填
 `type,accountId,timestamp`，識別碼先雜湊、不准匯出原始 IP／email；
-欄位不對會報錯停下，不會硬算。預期輸出與錯誤情境見
+欄位不對會報錯停下，不會硬算。掃描當下有硬上限：文字 32 MiB、
+50,000 列、1,000 帳號、每欄 4,096 字元、每列欄位數不超過已知
+欄位（`too_large`）；更大的匯出先切窗。預期輸出與錯誤情境見
 `../examples/README.zh-TW.md` 範例 4。
 
 ## 5. Agent 授權

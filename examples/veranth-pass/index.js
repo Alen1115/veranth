@@ -29,9 +29,21 @@ function demo() {
   console.log('Let AI agents enter human communities with accountability.');
   console.log('同一個晚上，三個 AI 同時想進一個 Discord 社群，管理員三十秒內分清誰能進、誰要擋。\n');
 
+  // One time base for the whole demo (written by Muse): computing
+  // issuedAt/expiresAt from separate Date.now() calls used to land
+  // a few ms over the 90-day attestation cap and flake.
+  const NOW = Date.now();
   // The community keeps this set (persisted across restarts in real
   // use) so each five-minute proof works exactly once.
   const consumedNonces = new Set();
+  // And this set of challenges THE COMMUNITY issued: proofs
+  // answering self-minted/pre-signed challenges are refused.
+  const issuedNonces = new Set();
+  const communityChallenge = input => {
+    const challenge = createPassChallenge(input);
+    issuedNonces.add(challenge.nonce);
+    return challenge;
+  };
 
   // --- 1. The good AI: tier-2 community-helper pass, clean record. ---
   // One pass names exactly one community. The 7-day observation window
@@ -48,16 +60,16 @@ function demo() {
     permissionPack: 'community-helper',
     communities: [DISCORD],
     ownerRef: owner.ownerRefFor(DISCORD),
-    issuedAt: Date.now() - 14 * DAY
+    issuedAt: NOW - 14 * DAY
   });
-  const challenge1 = createPassChallenge(
+  const challenge1 = communityChallenge(
     { communityId: DISCORD, action: 'public-reply' });
   const result1 = verifyPassPresentation(
     helperPass, helper.present(helperPass, challenge1), {
       expectedAgentId: 'helper-1', communityId: DISCORD,
       action: 'public-reply', ownerPublicKey: owner.publicKey,
-      consumedNonces,
-      firstSeenAt: Date.now() - 14 * DAY // community saw it 14 days ago
+      consumedNonces, issuedNonces,
+      firstSeenAt: NOW - 14 * DAY // community saw it 14 days ago
     });
   // cleanRecord is declared by an admin (timestamped, expires in 30
   // days in the bot registry); it is never inferred from the pass.
@@ -103,13 +115,13 @@ function demo() {
       communities: [DISCORD], // one pass per community, no any-participating
       ownerRef: farmOwner.ownerRefFor(DISCORD)
     });
-    const challenge = createPassChallenge(
+    const challenge = communityChallenge(
       { communityId: DISCORD, action: 'public-reply' });
     const result = verifyPassPresentation(
       pass, agent.present(pass, challenge), {
         expectedAgentId: `farm-${i}`, communityId: DISCORD,
         action: 'public-reply', ownerPublicKey: farmOwner.publicKey,
-        consumedNonces
+        consumedNonces, issuedNonces
       });
     if (result.status === 'verified') verifiedCount += 1;
     firstFarmResult ??= result;
@@ -147,15 +159,15 @@ function demo() {
     permissionPack: 'official-announcements',
     communities: [DISCORD],
     ownerRef: owner.ownerRefFor(DISCORD),
-    issuedAt: Date.now() - 14 * DAY
+    issuedAt: NOW - 14 * DAY
   });
-  const challenge5a = createPassChallenge(
+  const challenge5a = communityChallenge(
     { communityId: DISCORD, action: 'post-announcements' });
   const result5a = verifyPassPresentation(
     selfClaimedPass, announcer.present(selfClaimedPass, challenge5a), {
       expectedAgentId: 'announcer-1', communityId: DISCORD,
       action: 'post-announcements', ownerPublicKey: owner.publicKey,
-      consumedNonces, firstSeenAt: Date.now() - 14 * DAY
+      consumedNonces, issuedNonces, firstSeenAt: NOW - 14 * DAY
     });
   const rec5a = recommendPassAction(
     result5a, { cleanRecord: true, preset: 'general' });
@@ -169,12 +181,14 @@ function demo() {
   const attestation = attester.attest({
     passId: attestedPassId, agentId: 'announcer-1',
     agentPublicKey: announcer.publicKey,
+    agentDisplayName: '公告小幫手',
     displayName: '攻略站站長', purpose: '發布社群公告',
+    permissionPack: 'official-announcements',
     communityId: DISCORD, tier: 3,
     ownerRef: owner.ownerRefFor(DISCORD),
     attestationRef: 'community-attestation-1',
-    issuedAt: Date.now() - 14 * DAY,
-    expiresAt: Date.now() + 76 * DAY
+    issuedAt: NOW - 14 * DAY,
+    expiresAt: NOW + 76 * DAY
   });
   const attestedPass = owner.issue({
     passId: attestedPassId,
@@ -194,15 +208,15 @@ function demo() {
     permissionPack: 'official-announcements',
     communities: [DISCORD],
     ownerRef: owner.ownerRefFor(DISCORD),
-    issuedAt: Date.now() - 14 * DAY
+    issuedAt: NOW - 14 * DAY
   });
-  const challenge5b = createPassChallenge(
+  const challenge5b = communityChallenge(
     { communityId: DISCORD, action: 'post-announcements' });
   const result5b = verifyPassPresentation(
     attestedPass, announcer.present(attestedPass, challenge5b), {
       expectedAgentId: 'announcer-1', communityId: DISCORD,
       action: 'post-announcements', ownerPublicKey: owner.publicKey,
-      consumedNonces, firstSeenAt: Date.now() - 14 * DAY,
+      consumedNonces, issuedNonces, firstSeenAt: NOW - 14 * DAY,
       trustedAttesters: [attester.publicKey]
     });
   const rec5b = recommendPassAction(
@@ -227,15 +241,15 @@ function demo() {
     permissionPack: 'public-qa',
     communities: [FORUM],
     ownerRef: owner.ownerRefFor(FORUM),
-    issuedAt: Date.now() - 14 * DAY
+    issuedAt: NOW - 14 * DAY
   });
-  const challenge6 = createPassChallenge(
+  const challenge6 = communityChallenge(
     { communityId: FORUM, action: 'public-reply' });
   const result6 = verifyPassPresentation(
     forumPass, forumAgent.present(forumPass, challenge6), {
       expectedAgentId: 'forum-helper-1', communityId: FORUM,
       action: 'public-reply', ownerPublicKey: owner.publicKey,
-      consumedNonces, firstSeenAt: Date.now() - 14 * DAY
+      consumedNonces, issuedNonces, firstSeenAt: NOW - 14 * DAY
     });
   const rec6 = recommendPassAction(
     result6, { cleanRecord: true, preset: 'open' });

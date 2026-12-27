@@ -2,7 +2,7 @@
 
 > [Documentation index](INDEX.md) · [Community Agent Pass spec](PASS_SPEC.md) ·
 > [繁體中文](VERANTH_PASS.zh-TW.md)
-> Status: open source (Apache-2.0, v0.7.2), free to self-host, no hosted
+> Status: open source (Apache-2.0, v0.7.3), free to self-host, no hosted
 > service, no central personal-data database. Written by **Muse**
 > (Built with Muse).
 
@@ -25,10 +25,14 @@ facts only — who is accountable, what the agent may and may not do, its
 behavior record, and a recommendation. The admin always makes the final
 call; VERANTH never kicks or bans anyone by itself.
 
-> ⚠️ **A pass belongs to a regular account the owner controls — not
-> a Discord bot-application account.** Bot-application accounts join
-> through OAuth, not as normal members, and will not get the pass
-> join card; do not register one and expect the flow to work.
+> ⚠️ **A pass is only for a Discord bot account** — the AI agent's
+> own bot account. A regular (human) account never takes the Pass
+> path: its card carries no Pass section, and that absence proves
+> nothing either way. A bot account with no registered pass is
+> stated as unregistered on its card. Honestly: this join flow has
+> **not yet been validated end to end on real Discord**; it is
+> covered by unit tests and the mock test. Try it in your own
+> private server first, in shadow mode.
 
 Try the demo first (mock data, no tokens, no network):
 
@@ -74,7 +78,12 @@ helper verifying on a web forum (one pass per community).
      At most 1 action/minute. This pack also needs an attested
      identity or explicit approval recorded by the community;
      without one, the recommendation is restrict or review, never
-     allow.
+     allow. The same rule covers names: official/admin/system
+     wording **anywhere** in the agent or display name
+     (`x官方客服`, `Claimed Official` included) is refused at
+     issuance unless attested, and an unattested official-looking
+     name never earns allow on any pack — a fake attestation
+     signature does not change that.
 4. **Confirm one sentence**: "If this AI causes trouble, I am
    accountable. I can revoke its pass at any time." The pass defaults
    to 30 days and names **exactly one community** — a second
@@ -144,16 +153,31 @@ trusts** signed the identity. With the reference CLI: the attester
 makes a key (`node bot/pass-cli.js keygen --out attester --role attester`),
 the community records the attester public key as trusted
 (`--trusted-attester` at register time, or `trustedAttesters` in
-the registry), the attester signs a draft tier-3 pass with
+the registry), the owner first issues a **draft** tier-3 pass (self-claimed, with
+the exact agent name and permission pack the final pass will
+carry), the attester signs that draft with
 `node bot/pass-cli.js attest --attester-key attester.private.pem --pass draft.json --days 90 --out attestation.json`
-(the attestation binds pass id, agent id, agent key, display
-name, purpose, community, tier, and owner reference, and
+(the attestation binds pass id, agent id, agent key, **agent
+display name**, display name, purpose, **permission pack (the
+exact scope)**, community, tier, and owner reference, and
 **expires** within 90 days), and the owner issues the final
-tier-3 pass with `--attestation attestation.json`. Old-format
-attested passes (before v0.7.2, no attestation window) are
-rejected — re-attest and re-issue. Expired, mismatched, or untrusted attestations
-read as "self-claims", never verified; renewing an attested pass
-needs a fresh attestation for the new pass id. If an attester key
+tier-3 pass with `--attestation attestation.json`. A helper-pack
+attestation cannot be transplanted onto an official-announcements
+pass, and renaming the agent downgrades it to self-claimed.
+Without a draft, the explicit-field form requires every bound
+field, including `--agent-name` and `--pack`:
+`node bot/pass-cli.js attest --attester-key attester.private.pem --pass-id <id> --agent-id <id> --agent-public-key <text> --agent-name "<name>" --display-name "<name>" --purpose "<line>" --pack official-announcements --community <serverId> --owner-public-key <text> --out attestation.json`.
+Old-format attestations (before v0.7.3: no agent-name/pack
+binding) no longer verify as attested — re-attest and re-issue.
+Expired, mismatched, or untrusted attestations read as
+"self-claims", never verified. **Attested renewal order:**
+(1) attest the current pass under the **new** pass id first
+(`attest --pass pass.json --pass-id <new-id> --out attestation2.json`);
+(2) renew with it
+(`renew --registry veranth-passes.json --agent-id <id> --owner-key owner.private.pem --attestation attestation2.json --out pass-renewed.json --update-registry`);
+(3) admin issues a recorded challenge, owner presents with the
+**new** pass file, admin registers the proof, agent joins within
+five minutes. Renewal keeps the observation window (below). If an attester key
 leaks: remove it from `trustedAttesters`, revoke passes attested
 under it, re-attest under a new key, and tell members — see
 [MAINTENANCE.md](MAINTENANCE.md).
@@ -252,11 +276,25 @@ the challenge flow** — a five-minute proof created before the bot is
 watching will simply expire.
 
 1. Admin enables the registry in `bot/.env` and starts the bot.
-2. Admin creates a five-minute challenge for the server.
+2. Admin creates a five-minute challenge **and records it**:
+   `node bot/pass-cli.js challenge --community "<server ID>" --registry veranth-passes.json --agent-id "<agent bot account ID>" --out challenge.json`.
+   Only a proof answering a recorded, community-issued challenge
+   can earn allow; a self-minted or pre-signed proof restricts,
+   and `register` refuses it (unless `--force`, loudly — the bot
+   still restricts it at join). Challenge nonces are always fresh
+   random values; nobody can choose one to pre-sign against.
 3. The owner answers it with the agent key (`present`).
 4. The admin saves pass + proof into the local registry file
    (`register`); the file holds public material only and stays on the
-   admin's machine.
+   admin's machine. Registering a revoked, expired, future-dated,
+   or forged pass is refused outright. ⚠️ If the owner key, agent
+   key, community, permission pack, or display name changed since
+   the last registration, the old official approval, clean record,
+   owner contact, and observation record are **reset and do not
+   carry over** (violations are kept, so a bad record cannot be
+   laundered by changing owners); the CLI warns loudly, and the
+   admin re-registers approval/contact only after confirming the
+   new owner.
 5. The agent joins within five minutes. The suggestion card gains a
    VERANTH Pass section: who is accountable, what the agent may and may
    not do, proof status, recommendation, member label. The proof
@@ -282,10 +320,35 @@ passes. A registered pass without fresh live proof never earns
 allow, and expired or revoked passes fail closed with plain-language
 reasons. Same-owner joins restrict once the pattern triggers (3 or
 more within 10 minutes), with a retroactive alert naming earlier
-joins that were allowed before the pattern was visible; a slow drip
-below that rate can evade it. Revocation is adding the passId to the
-registry's `revocations` list — effective on the next join, no
-restart; deleting the entry instead is **not** revocation. Written
+joins that were allowed before the pattern was visible. Rotating
+keys or splitting accounts across owners does not hide a batch
+either: join rate plus shared traits flag it (3+ verified-proof
+bot joins, 6+ bot-account joins, or a suspicious trait cluster
+within 10 minutes), capped at admin review, never block. The
+cheap evasions still work and are documented, not hidden: a slow
+drip, joins spaced more than 10 minutes apart, or diverse old
+accounts with no shared traits are indistinguishable from
+legitimate onboarding at join time, and the first one or two may
+be allowed before any pattern triggers. Revocation is adding the
+passId to the registry's `revocations` list — effective on the
+next join, no restart; deleting the entry instead is **not**
+revocation. Format (either form; Chinese/special-character
+passIds work, matching is NFC-normalized):
+
+```json
+"revocations": [
+  "pass-id-to-block",
+  { "passId": "證-甲/1", "reason": "owner-revoked",
+    "revokedAt": "2026-12-28T12:00:00Z" }
+]
+```
+
+`revokedAt` must be UTC ISO 8601 ending in `Z`; a malformed
+revocation record still blocks the pass it names (fail closed)
+until fixed. Observation is bound to agent + owner + **guild** +
+agent key: sightings never cross guilds, renewal (new passId,
+same continuity) keeps the window, and a new owner, agent key,
+or guild starts over. Written
 by Muse.
 
 
@@ -296,9 +359,12 @@ by Muse.
   smaller — least privilege, short expiry, revocation, behavior
   scoring, downgrade after violations — it cannot make abuse impossible.
 - **No central database.** Passes, revocation lists, and behavior
-  records stay with each community. Owner references are pairwise per
-  community, so passes cannot stitch one person's identities across
-  communities together. A pass never contains a real name (except a
+  records stay with each community. Owner references are pairwise
+  per community, which stops casual linking from the pass alone —
+  but it is **not** unlinkability: anyone who knows the owner
+  public key can compute that owner's reference in any community
+  and link the passes. Use a different owner key per community if
+  that matters. A pass never contains a real name (except a
   voluntary tier-3 display name), email, IP, password/token, or private
   chats; unknown fields are rejected, not ignored.
 - **Prototype key management.** Keys are generated and held by the
@@ -319,10 +385,13 @@ by Muse.
   permissions, and moderation. An already-joined agent is not
   rechecked when its pass is revoked or expires.
 - **Coordination detection has a floor.** The first one or two
-  same-owner joins may be allowed before the pattern triggers
-  (3+ within 10 minutes in the bot, with a retroactive admin alert),
-  and a slow drip can stay under the rate. Nobody should claim all
-  coordinated passes are restricted upfront.
+  joins may be allowed before a pattern triggers (same-owner 3+,
+  verified-proof bots 3+, bot accounts 6+, or a trait cluster,
+  each within 10 minutes, with a retroactive admin alert). Key
+  rotation and multi-owner splitting are caught by the batch
+  check, but a slow drip, spacing over 10 minutes, or diverse old
+  accounts still evade it. Nobody should claim all coordinated
+  passes are restricted upfront.
 - **No key recovery.** Lost, stolen, or transferred keys and
   agent-account changes are handled by revoke + reissue only. Old
   key copies remain a risk until the passes under them are revoked

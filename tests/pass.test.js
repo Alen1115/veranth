@@ -41,7 +41,9 @@ function setup({ tier = 2, pack = 'community-helper', issuedDaysAgo = 14,
     input.attestationSignature = attester.sign({
       passId: input.passId, agentId: input.agentId,
       agentPublicKey: agent.publicKeyText,
+      agentDisplayName: input.agentDisplayName,
       displayName: input.displayName, purpose: input.purpose,
+      permissionPack: input.permissionPack,
       communityId: (input.communities ?? [COMMUNITY])[0], tier: 3,
       ownerRef: input.ownerRef,
       attestationRef: input.attestationRef ?? 'attest-1',
@@ -81,7 +83,7 @@ test('pass defaults: tier 2, 30-day expiry, public-qa pack', () => {
   assert.equal(pass.payload.permissionPack, 'public-qa');
   const life = Date.parse(pass.payload.expiresAt) - Date.parse(pass.payload.issuedAt);
   assert.equal(life, 30 * DAY);
-  assert.equal(VERANTH_VERSION, '0.7.2');
+  assert.equal(VERANTH_VERSION, '0.7.3');
 });
 
 test('permission packs: allowed, prohibited, rate limit, minimum tier', () => {
@@ -110,15 +112,21 @@ test('tier rules: helper needs tier 2, announcements need tier 3', () => {
 });
 
 test('tier 3 unattested identity stays self-claimed on the card', () => {
-  const { owner, agent, pass } = setup({
+  // Official wording ANYWHERE in an unattested name is refused at
+  // issuance now (v0.7.3), including a trailing "Official".
+  assert.throws(() => setup({
     tier: 3, pack: 'official-announcements', displayName: 'Claimed Official'
+  }), /must not contain/);
+  const { owner, agent, pass } = setup({
+    tier: 3, pack: 'official-announcements', displayName: 'Example Team'
   });
   assert.equal(pass.payload.accountability.identityVerified, false);
   const res = present(owner, agent, pass, { action: 'post-announcements' });
   assert.equal(res.status, 'verified');
+  assert.equal(res.identityAttested, false);
   const card = formatPassAdminCard(
     { verification: res, behavior: { cleanRecord: true } });
-  assert.match(card, /自稱是：Claimed Official（未經第三方證明）/);
+  assert.match(card, /自稱是：Example Team（未經第三方證明）/);
   assert.throws(() => setup({
     tier: 3, pack: 'official-announcements', displayName: 'X',
     identityVerified: true
@@ -592,7 +600,9 @@ test('identityVerified requires attestation signature and explicit passId', () =
   const attester = createPassAttester();
   const attFields = {
     passId: 'p1', agentId: 'a1', agentPublicKey: agent.publicKeyText,
-    displayName: 'Example', purpose: 'Announce', communityId: COMMUNITY,
+    agentDisplayName: 'Helper', displayName: 'Example',
+    purpose: 'Announce', permissionPack: 'official-announcements',
+    communityId: COMMUNITY,
     tier: 3, ownerRef: base.ownerRef, attestationRef: 'attest-1',
     issuedAt: new Date(Date.now() - DAY).toISOString(),
     expiresAt: new Date(Date.now() + 88 * DAY).toISOString()
@@ -735,8 +745,10 @@ test('renewal: revocations required, no backdating, grace limit, attestation', (
     attestationSignature: official.attester.sign({
       passId: 'pass-attested-2', agentId: 'helper-1',
       agentPublicKey: official.pass.payload.agentPublicKey,
+      agentDisplayName: official.pass.payload.agentDisplayName,
       displayName: 'Example Support',
       purpose: official.pass.payload.purpose,
+      permissionPack: official.pass.payload.permissionPack,
       communityId: COMMUNITY, tier: 3,
       ownerRef: official.pass.payload.accountability.ownerRef,
       attestationRef: 'attest-1',
@@ -1072,7 +1084,9 @@ test('attestation: expiry required, bound fields, unknown fields rejected', () =
   const attestation = attester.attest({
     passId: pass.payload.passId, agentId: pass.payload.agentId,
     agentPublicKey: pass.payload.agentPublicKey,
+    agentDisplayName: pass.payload.agentDisplayName,
     displayName: a.displayName, purpose: pass.payload.purpose,
+    permissionPack: pass.payload.permissionPack,
     communityId: COMMUNITY, tier: 3, ownerRef: a.ownerRef,
     attestationRef: a.attestationRef,
     issuedAt: a.attestationIssuedAt, expiresAt: a.attestationExpiresAt
@@ -1107,8 +1121,11 @@ test('attestation: expiry required, bound fields, unknown fields rejected', () =
   // issue with the attester key supplied refuses outright.
   const expiredFields = {
     passId: 'pass-expired-att', agentId: 'helper-1',
-    agentPublicKey: agent.publicKeyText, displayName: 'Example Support',
-    purpose: pass.payload.purpose, communityId: COMMUNITY, tier: 3,
+    agentPublicKey: agent.publicKeyText,
+    agentDisplayName: '攻略小幫手', displayName: 'Example Support',
+    purpose: pass.payload.purpose,
+    permissionPack: 'official-announcements',
+    communityId: COMMUNITY, tier: 3,
     ownerRef: a.ownerRef, attestationRef: 'attest-old',
     issuedAt: new Date(Date.now() - 100 * DAY).toISOString(),
     expiresAt: new Date(Date.now() - 10 * DAY).toISOString()

@@ -83,7 +83,16 @@ export function shannonEntropy(text) {
 }
 
 const KEYWORD_RE = /(freegift|free[_.-]?nitro|nitro|airdrop|giveaway|giftcard|crypto|bonus|steam[_.-]?gift)/i;
-const WEAK_KEYWORD_RE = /(free|gift|win|prize|reward)/i;
+// Weak scam words count only as a token (start / separator / digit
+// boundary), never as a substring of an ordinary name: Winnie,
+// winter, winner, freedom and gifted are names/words, not scam
+// keywords (audit round 3, written by Muse). win123, win_prize and
+// free-gift still count; the strong list above is unchanged.
+const WEAK_KEYWORD_RE =
+  /(^|[^a-z])(free|gift|win|prize|reward)(?=$|[^a-z]|\d)/i;
+// Generic bases where a year-like tail is a template, not a birthday.
+const GENERIC_NAME_BASE_RE =
+  /^(user|users|admin|test|guest|player|account|member|bot|official|support|helper|temp|unknown|discord)$/;
 
 /**
  * Name-only features. templateKey collapses digit runs so
@@ -95,22 +104,38 @@ export function usernameFeatures(username) {
   const rawName = typeof username === 'string' ? username : '';
   const name = [...rawName.slice(0, 256)].slice(0, 64).join('');
   const lower = name.toLowerCase();
-  const digitTail = (lower.match(/\d+$/) ?? [''])[0].length;
+  const tailText = (lower.match(/\d+$/) ?? [''])[0];
+  const digitTail = tailText.length;
   const digitCount = (lower.match(/\d/g) ?? []).length;
   const base = lower.replace(/[\d._-]+$/, '');
   const templateKey = lower.replace(/\d+/g, '#').slice(0, 48);
   const entropy = shannonEntropy(lower);
   const hasKeyword = KEYWORD_RE.test(lower);
   const hasWeakKeyword = !hasKeyword && WEAK_KEYWORD_RE.test(lower);
+  // Birth-year tail (audit round 3, written by Muse): kevin1998 /
+  // mei_ling2007 / winnie98 is how real people name accounts in many
+  // cultures. A plausible birth year (1950-2029, or a 2-digit year)
+  // after a name-like base with no scam keyword is not deducted as a
+  // digit tail. Cohort template grouping still sees the shared
+  // template, so a farm of name+year accounts joining together is
+  // still visible as a cluster; only the individual name penalty goes.
+  const nameLikeBase = base.length >= 3 && /[a-z]/.test(base)
+    && /^[a-z][a-z._-]*$/.test(base) && !GENERIC_NAME_BASE_RE.test(base);
+  const birthYearTail = !hasKeyword && nameLikeBase && (
+    (digitTail === 4 && /^(19[5-9]\d|20[0-2]\d)$/.test(tailText))
+    || digitTail === 2);
 
   let risk = 0;
-  if (digitTail >= 4) risk += 0.35;
+  if (birthYearTail) {
+    // No digit-tail deduction for a birth year (see above).
+  } else if (digitTail >= 4) risk += 0.35;
   else if (digitTail === 3) risk += 0.2;
   else if (digitTail >= 1) risk += 0.08;
   if (hasKeyword) risk += digitTail > 0 ? 0.4 : 0.25;
-  else if (hasWeakKeyword && digitTail >= 3) risk += 0.2;
+  else if (hasWeakKeyword && digitTail >= 3 && !birthYearTail) risk += 0.2;
   if (/^user\d+$/.test(lower)) risk += 0.35;
-  if (/^[a-z]+\d+$/.test(lower) && name.length <= 12 && digitTail >= 3) risk += 0.1;
+  if (!birthYearTail && /^[a-z]+\d+$/.test(lower)
+      && name.length <= 12 && digitTail >= 3) risk += 0.1;
   if (name.length > 0 && (name.length <= 3 || name.length >= 24)) risk += 0.1;
   if (name.length >= 6 && entropy < 1.8) risk += 0.15;
   if (/(.)\1{3,}/.test(lower)) risk += 0.1;
@@ -124,6 +149,8 @@ export function usernameFeatures(username) {
     templateKey,
     entropy: round3(entropy),
     hasKeyword,
+    hasWeakKeyword,
+    birthYearTail,
     patternRisk: clamp01(risk)
   };
 }
@@ -184,6 +211,8 @@ export function toJoinRecord(entry, fallbackJoinedAtMs = Date.now()) {
     templateKey: cleanString(restoredName.templateKey, 64) ?? '',
     entropy: boundedNum(restoredName.entropy, 0, 8),
     hasKeyword: restoredName.hasKeyword === true,
+    hasWeakKeyword: restoredName.hasWeakKeyword === true,
+    birthYearTail: restoredName.birthYearTail === true,
     patternRisk: boundedNum(restoredName.patternRisk, 0, 1)
   } : usernameFeatures(username);
   return {
@@ -197,6 +226,10 @@ export function toJoinRecord(entry, fallbackJoinedAtMs = Date.now()) {
     publicFlags,
     discriminator,
     pending,
+    // Tracker-only flag: this join presented a verified Pass proof.
+    // Used for owner-independent batch counting; never inferred from
+    // the Discord bot flag or a registered-but-unproven pass.
+    passVerified: safeEntry.passVerified === true,
     joinedAtMs,
     createdMs: snowflakeCreatedMs(id),
     name
@@ -262,6 +295,7 @@ export function cohortStats(inputRecords, nowMs = Date.now()) {
         length: Number.isFinite(r.name.length) ? r.name.length : 0,
         digitTail: Number.isFinite(r.name.digitTail) ? r.name.digitTail : 0,
         hasKeyword: r.name.hasKeyword === true,
+        birthYearTail: r.name.birthYearTail === true,
         patternRisk: Number.isFinite(r.name.patternRisk) ? r.name.patternRisk : 0
       }
     }));
@@ -320,10 +354,14 @@ export function cohortStats(inputRecords, nowMs = Date.now()) {
     noGlobalNameShare: round3(share(records, r => !(r.hasGlobalName ?? r.globalName))),
     pendingShare: knownShare(records, r => r.pending != null, r => r.pending === true),
     botShare: round3(share(records, r => r.isBot)),
+    passVerifiedShare: round3(share(records, r => r.passVerified === true)),
     zeroFlagsShare: knownShare(records, r => r.publicFlags != null, r => r.publicFlags === 0),
     legacyDiscriminatorShare: knownShare(
       records, r => r.discriminator != null, r => r.discriminator !== '0'),
-    digitTailShare: round3(share(records, r => r.name.digitTail >= 3)),
+    // Birth-year tails are not a suspicious digit tail (see
+    // usernameFeatures); templateShare still groups name+year farms.
+    digitTailShare: round3(share(records,
+      r => r.name.digitTail >= 3 && !r.name.birthYearTail)),
     keywordShare: round3(share(records, r => r.name.hasKeyword)),
     templateGroupSize,
     templateShare: round3(templateShare),
@@ -731,5 +769,100 @@ export function cheapJoinPrecheck(member, recentJoins = [], nowMs = Date.now(), 
     joinsInWindow, windowMs: window, accountAgeDays,
     suspiciousTraits, provisionalAction,
     displayName: self.globalName || self.username || 'unknown'
+  };
+}
+
+/**
+ * Owner-independent batch coordination flag (audit round 3, written
+ * by Muse). Same-owner Pass counting is defeated by rotating keys or
+ * splitting accounts across owners, so this looks only at the join
+ * batch itself — rate plus shared traits inside ten minutes — and
+ * never at who owns what:
+ *   - >=3 verified-proof bot joins in 10 min (any owners) -> review
+ *   - >=3 bot-account joins in 10 min -> challenge; >=6 -> review
+ *   - >=4 joins in 10 min with suspicious cohort traits, and this
+ *     join actually resembles the cohort -> review
+ * Join traits alone cap at review, never block: a legitimate class,
+ * fan event, or an admin adding several bots at once looks like
+ * this too, so a human looks and nobody is auto-punished. Slow drip
+ * below these rates, or diverse old accounts with no shared traits,
+ * is indistinguishable from legitimate onboarding here — that limit
+ * is documented, not hidden. Returns null when not flagged.
+ */
+export const BATCH_WINDOW_MS = 10 * 60 * 1000;
+export function batchCoordinationFlag(member, recentJoins = [],
+    nowMs = Date.now(), { selfPassVerified = null } = {}) {
+  const now = Number.isFinite(nowMs) ? nowMs : Date.now();
+  const self = toJoinRecord({ member, joinedAtMs: now }, now);
+  if (selfPassVerified !== null) self.passVerified = selfPassVerified === true;
+  const byId = new Map();
+  const list = Array.isArray(recentJoins) ? recentJoins.slice(-1000) : [];
+  for (const entry of list) {
+    const rec = toJoinRecord(entry, now);
+    if (!rec.id || rec.id === self.id) continue;
+    if (now - rec.joinedAtMs < -60000
+        || now - rec.joinedAtMs > BATCH_WINDOW_MS) continue;
+    byId.set(rec.id, rec);
+  }
+  const records = [...byId.values(), self]
+    .sort((a, b) => a.joinedAtMs - b.joinedAtMs);
+  const bots = records.filter(r => r.isBot);
+  const verified = records.filter(r => r.passVerified === true);
+  const stats = cohortStats(records, now);
+  const templateCounts = new Map();
+  for (const r of records) {
+    const tk = templateKeyOf(r);
+    templateCounts.set(tk, (templateCounts.get(tk) ?? 0) + 1);
+  }
+  const sameTemplate = templateCounts.get(templateKeyOf(self)) ?? 0;
+  const selfAgeDays = self.createdMs
+    ? Math.max(0, Math.floor((now - self.createdMs) / DAY_MS)) : null;
+  const resembles = sameTemplate >= 3 || self.name.patternRisk >= 0.3
+    || !self.hasAvatar || self.pending === true
+    || (selfAgeDays !== null && selfAgeDays <= 30);
+
+  let floorAction = null;
+  const reasonsZh = [];
+  const raise = floor => {
+    if (!floorAction || (floor === 'review' && floorAction !== 'review')) {
+      floorAction = floor;
+    }
+  };
+  if (self.passVerified && verified.length >= 3) {
+    raise('review');
+    reasonsZh.push(
+      `十分鐘內已有 ${verified.length} 個帶著已驗證通行證的 bot 帳號一起加入` +
+      '（不看主人是誰，換鑰匙或分給不同主人也一樣）');
+  }
+  if (self.isBot && bots.length >= 3) {
+    raise(bots.length >= 6 ? 'review' : 'challenge');
+    reasonsZh.push(
+      `十分鐘內已有 ${bots.length} 個 bot 帳號一起加入這個伺服器`);
+  }
+  if (records.length >= 4 && stats.suspicion >= 0.55 && resembles) {
+    raise('review');
+    reasonsZh.push(
+      `十分鐘內 ${records.length} 人加入，且這批人的特徵群集偏可疑` +
+      '（新帳號／沒頭像／名字同模板等疊在一起），這個人也符合這批特徵');
+  }
+  if (!floorAction) return null;
+  const relevant = self.passVerified && verified.length >= 3 ? verified
+    : self.isBot && bots.length >= 3 ? bots : records;
+  return {
+    flagged: true,
+    floorAction,
+    windowMinutes: 10,
+    joins10m: records.length,
+    botCount: bots.length,
+    passVerifiedCount: verified.length,
+    suspicion: stats.suspicion,
+    coordinatedCount: relevant.length,
+    earlierIds: relevant.filter(r => r.id !== self.id).map(r => r.id),
+    // Alert exactly at the crossing, when earlier joins may already
+    // have been allowed one by one before the pattern was visible.
+    crossing: (self.passVerified && verified.length === 3)
+      || (self.isBot && bots.length === 6),
+    textZh: reasonsZh.join('；') +
+      '。請把這批人一起看，不要逐一放行；純加入特徵最高只到管理員親自看，不直接建議阻擋。'
   };
 }

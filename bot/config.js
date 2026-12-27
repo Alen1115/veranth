@@ -25,6 +25,21 @@ export function resolvePassRegistryPath(file, baseDir = BOT_DIR) {
  *  Neither is ever resolved from the launch folder. */
 export const resolveMemoryFilePath = resolvePassRegistryPath;
 
+/** Resolve a logger setting exactly (audit round 3, written by
+ *  Muse): undefined = default console, null/false = silence, a
+ *  function = that function. The default logger must never bypass a
+ *  custom setting — join logs carry member names, so routing them to
+ *  console when the operator configured another sink (or silence)
+ *  is a privacy bug, not a cosmetic one. Shared by bot/index.js and
+ *  bot/memory.js so the rule cannot drift between layers. */
+export function resolveLogger(value, fallback) {
+  if (value === null || value === false) return () => {};
+  const fn = typeof value === 'function' ? value : fallback;
+  return (...args) => {
+    try { fn(...args); } catch { /* logging must never break the bot */ }
+  };
+}
+
 /** Every environment variable the bot understands. An unknown
  *  VERANTH_* name is almost certainly a typo (e.g.
  *  VERANTH_PASS_REGISTY) that would otherwise silently leave the

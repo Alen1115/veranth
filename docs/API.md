@@ -1,4 +1,4 @@
-# VERANTH API Reference (v0.7.2)
+# VERANTH API Reference (v0.7.3)
 
 > [Documentation index](INDEX.md) · [README (English)](../README.md) · [Quickstart](QUICKSTART.md) · [Traditional Chinese](API.zh-TW.md)
 
@@ -127,6 +127,12 @@ Metadata holds only already-minimized/hashed values (`hashedNetworkId`, `templat
   syncGroupId,goalGroupId,longWindowGroupId,inScope,reportUpheld,
   appealApproved`; unknown columns or missing required columns throw `VeranthValidationError`
   (with per-column explanations). Never export raw IP/device id/email; hash first.
+  Hard caps are enforced **during** the CSV scan (streaming, one row
+  at a time): at most 32 MiB of text, 50,000 event rows, 1,000
+  accounts, 4,096 characters per field, and no more fields per row
+  than known columns — a comma/newline flood is refused with
+  `too_large` instead of amplifying into millions of row objects.
+  Window the export first if you hit a cap.
 - `eventsToAccounts(events, {now})` -> `{accounts, report, notes}`:
   aggregates signals per account and computes shared hash cluster size; `report[].missingSignals`
   lists signals omitted because they could not be measured (omission only lowers completeness/confidence; it does not prove innocence).
@@ -172,17 +178,31 @@ open spec: [PASS_SPEC.md](PASS_SPEC.md).
   restrict/review). Tier-3 `identityVerified: true` requires
   `issuerType: 'attested-identity'`, an `attestationRef`, an explicit
   `passId`, and an `attestationSignature` from
-  `attester.sign({passId, agentId, displayName, ownerRef})`; without a
+  `attester.sign({passId, agentId, agentPublicKey, agentDisplayName,
+  displayName, purpose, permissionPack, communityId, tier, ownerRef,
+  attestationRef, issuedAt, expiresAt})` — `agentDisplayName` and
+  `permissionPack` (exact scope) are required; transplanting to a
+  bigger pack or renaming the agent downgrades to self-claimed.
+  Without a
   signature from an attester the community trusts, the identity is
   shown as self-claimed (自稱). Unknown or personal-data fields throw.
   Anyone holding the owner public key can compute `ownerRef` in any
   community — use a different owner key per community to prevent
   linking.
-- `createPassChallenge({communityId, action})` -> five-minute challenge;
-  `agent.present(pass, challenge)` -> signed real-time proof
+- `createPassChallenge({communityId, action})` -> five-minute
+  challenge with a fresh 32-byte random nonce (never caller-chosen;
+  passing `nonce` throws); `agent.present(pass, challenge)` ->
+  signed real-time proof. Official/admin/system wording anywhere
+  in an unattested name is refused at issuance and never allows.
 - `verifyPassPresentation(pass, proof, {expectedAgentId, communityId,
   action, now, revocations, ownerPublicKey, consumedNonces,
-  trustedAttesters, communityApprovedOfficial, firstSeenAt})`
+  issuedNonces, trustedAttesters, communityApprovedOfficial,
+  firstSeenAt})` — pass `issuedNonces` (Set of nonces, or
+  `{nonce, communityId?, action?, agentId?}` records) for the
+  challenges **your community issued**: self-minted/pre-signed
+  proofs are then refused (`pass-challenge-not-issued`, nonce not
+  consumed). Result also carries `officialLikeName` and
+  `attestationScopeBound`.
   -> branded `{status, authorized, reasons, payload, action,
   communityId, verifiedAt, isNewPass, identityAttested}`; screenshot/
   claim, replay, tamper, expiry, revocation, wrong agent/community,
@@ -197,7 +217,10 @@ open spec: [PASS_SPEC.md](PASS_SPEC.md).
   same-owner joins may be allowed before the pattern triggers at 3+
   within 10 minutes; a slow drip can evade it). `cleanRecord` is
   admin-declared, timestamped, and expires after 30 days. Only a
-  fresh branded verification result can earn allow.
+  fresh branded verification result can earn allow. Batch
+  coordination in the bot is owner-independent (key rotation /
+  multi-owner splitting flagged by rate+traits, capped at review);
+  slow drip, >10-minute spacing, and diverse old accounts evade.
 - `formatPassAdminCard({verification, recommendation}, locale)` and
   `formatPassMemberLabel(verification, locale)` -> fact-only card and
   member label in Traditional Chinese (default) or English. Pass the
@@ -303,7 +326,7 @@ pass: `PASS_REASON_CODES`).
   codes: `VERANTH_ASSESSMENT_FAILED`, `VERANTH_FEEDBACK_STORE_FULL`,
   `VERANTH_DUPLICATE_FEEDBACK`. The frozen list is exported as
   `VERANTH_ERROR_CODES`; branch on `code`, never on message text.
-- Version `0.7.2` (`VERANTH_VERSION`): no compatibility promise
+- Version `0.7.3` (`VERANTH_VERSION`): no compatibility promise
   before 1.0; the API may change. A deprecation policy is still to
   be defined.
 

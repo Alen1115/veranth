@@ -802,6 +802,12 @@ export interface PassVerificationResult {
   /** True only when the tier-3 attestation signature verifies under
    *  a trustedAttesters key. Otherwise identity is self-claimed. */
   identityAttested: boolean;
+  /** True when identityAttested binds this exact permission pack and
+   *  agent display name (attestations cannot be transplanted). */
+  attestationScopeBound: boolean;
+  /** Name contains official/admin/system wording anywhere. Without
+   *  a trusted attestation or community approval: never allow. */
+  officialLikeName: boolean;
   communityApprovedOfficial: boolean;
   /** ownerKeyFingerprint of the owner key; group coordinated
    *  same-owner passes by this. Null when no valid owner key. */
@@ -831,6 +837,15 @@ export interface VerifyPassOptions {
   communityApprovedOfficial?: boolean;
   /** When this community first saw the pass (observation anchor). */
   firstSeenAt?: string | number | Date;
+  /** Challenges THIS community issued: a Set of nonce strings, or
+   *  records {nonce, communityId?, action?, agentId?}. When given,
+   *  self-minted/pre-signed proofs are refused
+   *  (pass-challenge-not-issued) and their nonce is not consumed.
+   *  Strongly recommended; without it any fresh proof verifies. */
+  issuedNonces?: Set<string> | Array<{
+    nonce: string; communityId?: string; action?: string;
+    agentId?: string;
+  }>;
 }
 export interface PassBehaviorInput {
   cleanRecord?: boolean;
@@ -882,7 +897,13 @@ export interface PassAgent {
 export interface IdentityAttestationFields {
   passId: string; agentId: string;
   agentPublicKey: KeyObject | string;
-  displayName: string; purpose: string; communityId: string;
+  /** Exact agent name being attested (required; renaming downgrades). */
+  agentDisplayName: string;
+  displayName: string; purpose: string;
+  /** Exact permission pack (scope) being attested (required; a
+   *  helper-pack attestation cannot be transplanted to official). */
+  permissionPack: PermissionPackId;
+  communityId: string;
   tier: 3; ownerRef: string; attestationRef: string;
   issuedAt: string | number | Date; expiresAt: string | number | Date;
 }

@@ -13,6 +13,75 @@ a more realistic 1% share, only about 34.7% of flagged people are actually
 problem accounts (see "base rates first" in [BENCHMARK.md](BENCHMARK.md)).
 That is why the default is shadow mode: suggestions only, no enforcement.
 
+## v0.7.3 — 2026-12-28 (third audit fixes: proofs must answer the community)
+
+A third adversarial audit found proofs could be pre-signed,
+transplanted, or inherited across owners, and several claims
+still overstated what the bot checks. Code and docs fixed
+together. Written by Muse.
+
+- **Pass is for bot accounts — correcting v0.7.2**: the previous
+  entry had it backwards. A pass belongs to the AI agent's own
+  Discord **bot account**; a regular (human) account never takes
+  the Pass path, and its card says so. A bot account with no
+  registered pass is stated as unregistered. The Pass join flow
+  is honestly **not yet validated end to end on real Discord**
+  (unit tests + mock test only).
+- **Attestation binds exact scope**: signing now requires
+  `agentDisplayName` and `permissionPack`; a helper-pack
+  attestation cannot transplant to official announcements, and
+  renaming the agent downgrades to self-claimed. Pre-v0.7.3
+  attestations no longer count as verified. `attest --pass
+  draft.json` drafts are taught, plus field-by-field
+  `--agent-name`/`--pack` and the attested-renewal order.
+- **Official wording anywhere**: official/admin/system (and
+  官方/管理員/系統) anywhere in an unattested name — `x官方客服`,
+  `Claimed Official`, `HelperAdmin` — is refused at issuance and
+  never allows, any pack. `badminton`, `unofficial`, 非官方 are
+  not claims.
+- **Challenges are community-issued**: `pass-cli challenge
+  --community <id> --registry <file> --agent-id <id>` records the
+  challenge; only proofs answering a recorded challenge can
+  allow. Self-minted/pre-signed proofs restrict and registration
+  refuses them. Nonces are fresh random, never caller-chosen.
+- **Registration guards + owner-change reset**: revoked, expired,
+  future-dated, or forged passes are refused at registration.
+  Changing owner key, agent key, community, pack, or name resets
+  official approval, clean record, owner contact, and
+  observation (violations are kept) with a loud CLI warning.
+- **Observation bound to guild**: the 7-day window binds agent +
+  owner + community + agent key, starts at the first verified
+  proof answering a recorded challenge, is preserved by renewal,
+  and restarts on owner/key/community change.
+- **Batch coordination, owner-independent**: key rotation and
+  multi-owner splitting are flagged by join rate + shared traits
+  (3+ verified-proof bots, 6+ bot accounts, or a trait cluster in
+  10 minutes), capped at admin review with a retroactive alert.
+  Cheap evasions remain and are documented: slow drip, spacing
+  over 10 minutes, diverse old accounts; the first one or two
+  may be allowed before a pattern triggers.
+- **passId / revocation**: Chinese/special-character passIds can
+  be issued and revoked; revocation compares NFC on both sides.
+  Revocation JSON format is now taught with an example.
+- **Privacy claim corrected**: channel privacy is re-checked
+  fresh before each card (2-second post-path cache, retries force
+  a re-check) — not an absolute guarantee; admins must confirm
+  the allowed-role list really is only reviewers.
+- **Pairwise ownerRef corrected**: it stops casual cross-linking
+  only; anyone who knows the owner public key can compute every
+  community's ref and link them. Use a different owner key per
+  community to avoid that.
+- **CSV hard caps + name-bias fix**: streaming scan refuses over
+  32 MiB / 50,000 rows / 1,000 accounts / 4,096 chars per field /
+  excess fields during parsing; birth-year name tails
+  (`kevin1998`, `winnie98`) and whole-word names (`winnie`,
+  `winter`, `freedom`) no longer count as scam signals, while
+  real scam tokens still do.
+- **Local performance measurements** (one machine, not a
+  guarantee): 300-account raid batch 842 ms; 1,000-account batch
+  152 ms; 31 MB CSV attack refused in 65 ms.
+- Tests: **388 total, 388/388 passing** (`npm test`, 2026-12-28).
+
 ## v0.7.2 — 2026-12-28 (second audit fixes: fail closed, honest docs)
 
 A second adversarial audit of v0.7.1 found more places where a guard

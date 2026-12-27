@@ -27,11 +27,17 @@ Traditional Chinese version: [README.zh-TW.md](README.zh-TW.md).
 - ⚠️ **Private channel only, enforced**: suggestion cards contain member
   names, scores, and reasons. The admin channel must be visible only to
   admins/moderators — never a public channel such as `#general`. The bot
-  verifies this itself at startup, periodically, and before posting
-  every card (60s cache): `@everyone` must be explicitly denied View
-  Channel, the channel must belong to the bound guild, and the roles
-  allowed to view are logged for confirmation. Public or unverifiable
-  means no card is posted (fail closed).
+  verifies this itself at startup, periodically, and **fresh right
+  before posting every card** (posting-path cache is 2 seconds, and
+  every post retry forces a fresh check, so a channel turned public
+  stops receiving cards within seconds): `@everyone` must be
+  explicitly denied View Channel, the channel must belong to the
+  bound guild, and the roles allowed to view are logged for
+  confirmation. Public or unverifiable means no card is posted
+  (fail closed). Honest limit: this is a re-check at post time, not
+  an absolute guarantee — the bot cannot prove only reviewers can
+  see the channel (who holds an allowed role is your server's
+  business), so confirm the logged role list yourself.
 - **Bound to one guild**: `VERANTH_GUILD_ID` is required; joins from any
   other guild are ignored. Turn **Public Bot** off in the Developer
   Portal so only you can add the bot to a server (SETUP.md Step 3).
@@ -103,10 +109,20 @@ on the suggestion card — who is accountable, what the agent may and
 may not do, proof status, recommendation, member label. Preset:
 `VERANTH_PASS_PRESET=open|general|strict` in the environment
 overrides the registry's preset; unset, the registry's preset is
-used (default general). Discord's join event cannot challenge the
+used (default general). Pass is **only for Discord bot accounts**: a regular (human)
+account never takes the Pass path (its card says so, with no Pass
+section), and an unregistered bot account is stated as such.
+Discord's join event cannot challenge the
 joining account, so proof happens out of band with `bot/pass-cli.js`
-— **registry and bot running first**, then challenge → present →
-register → join within five minutes. Proofs are single-use across
+— **registry and bot running first**, then recorded challenge
+(`challenge --registry --agent-id`; self-minted/pre-signed proofs
+restrict and `register` refuses them) → present →
+register → join within five minutes. Registering a revoked,
+expired, or forged pass is refused; changing owner/agent key,
+community, pack, or name resets approval/clean record/contact/
+observation (violations kept) with a loud warning; renewal keeps
+observation, which is bound per guild. This flow is **not yet
+validated end to end on real Discord** (unit + mock tests only). Proofs are single-use across
 bot restarts and consumed only after the card is posted; a
 registered pass without fresh live proof never earns allow.
 Honest scope: the bot checks passes **at join time only** — it does
@@ -116,9 +132,14 @@ admin to apply manually), and does not recheck already-joined
 agents, so revocation affects the next join or presentation.
 Coordinated same-owner joins restrict once the pattern triggers
 (3+ within 10 minutes, with a retroactive alert for earlier joins);
-a slow drip can evade it, and an unregistered account claiming to
-be an authorized AI gets the normal join card, not a Pass block
-card. Deleting a registry entry is not revocation — add the passId
+key rotation / multi-owner splitting is flagged by batch rate +
+traits (capped at review), but a slow drip, spacing over
+10 minutes, or diverse old accounts can evade it, the first one
+or two may be allowed first, and an unregistered account claiming
+to be an authorized AI gets the normal join card, not a Pass
+block card. Official-looking names without proven authorization
+warn on the card, never allow, and never carry the authorized
+label. Deleting a registry entry is not revocation — add the passId
 to `revocations`; stale files, cloud wipes, and backup restores can
 revive revoked passes. The registry holds public material only
 (passes, owner public keys, proofs, revocations) and stays on the

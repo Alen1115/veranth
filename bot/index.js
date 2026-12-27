@@ -26,15 +26,33 @@
 //    pre-check and ONE summary card per 25 aggregated joins instead
 //    of a full assessment + card per join (raid CPU/backpressure)
 //  - the admin channel must pass the privacy guard immediately
-//    before every card posts (channel-privacy.js, 60s cache plus a
-//    sequence guard so a stale "private" can never overwrite a newer
+//    before every card posts (channel-privacy.js, 2s posting cache,
+//    a forced fresh check before every POST retry, plus a sequence
+//    guard so a stale "private" can never overwrite a newer
 //    "public"): @everyone explicitly denied View Channel, channel
 //    inside the bound guild, or no card at all
+//  - bot-layer guards (audit round 3, written by Muse): a human
+//    account never takes the Pass path and the card/log say so; an
+//    official-looking name without proven authorization warns and
+//    never allows; owner-independent batch coordination (join rate
+//    + trait cluster) flags key-rotation/multi-owner batches, capped
+//    at review; a degraded pass never renders Allow or the
+//    authorized label
 import { createVeranthClient } from '../src/index.js';
-import { loadConfig, validateBotConfig } from './config.js';
-import { memberToAccount, membersToAccounts, cheapJoinPrecheck } from './signals.js';
-import { buildCard, buildPassCoordinationAlertCard, buildBurstSummaryCard, sanitize } from './card.js';
-import { checkAdminChannelPrivacy, resetChannelPrivacyCache } from './channel-privacy.js';
+import { loadConfig, validateBotConfig, resolveLogger } from './config.js';
+import {
+  memberToAccount, membersToAccounts, cheapJoinPrecheck,
+  batchCoordinationFlag
+} from './signals.js';
+import {
+  buildCard, buildPassCoordinationAlertCard,
+  buildBatchCoordinationAlertCard, buildBurstSummaryCard, sanitize,
+  isOfficialImpersonationName, alignPassCardText
+} from './card.js';
+import {
+  checkAdminChannelPrivacy, resetChannelPrivacyCache,
+  POSTING_PRIVACY_CACHE_TTL_MS
+} from './channel-privacy.js';
 import { createMemoryStore } from './memory.js';
 import { createBotPassRegistry } from './pass-registry.js';
 export { createBotPassRegistry } from './pass-registry.js';
@@ -62,7 +80,6 @@ const SMALL_CLOCK_STEP_MS = 5 * 60 * 1000;
 
 const client = createVeranthClient({ policy: 'balanced', mode: 'shadow', failMode: 'closed' });
 
-const safeLogger = fn => (...args) => { try { fn(...args); } catch { /* logging must never break the bot */ } };
 const clampRandomValue = random => {
   let r;
   try { r = random(); } catch { return 0.5; }
@@ -124,6 +141,13 @@ function mergePassAction(assessment, passResult) {
   const engine = Object.hasOwn(ACTION_RANK, assessment.recommendedAction)
     ? assessment.recommendedAction : 'review';
   if (!passResult) return engine;
+  // Bot-layer defense: only a verified, non-degraded pass may allow.
+  // A forged/expired/degraded result that somehow says "allow" is
+  // treated as review here, whatever the registry composed.
+  if (passResult.recommendation === 'allow'
+      && (passResult.status !== 'verified' || passResult.degraded === true)) {
+    return ACTION_RANK.review > ACTION_RANK[engine] ? 'review' : engine;
+  }
   if (passResult.recommendation === 'allow') {
     if (engine === 'allow') return 'allow';
     if (engine === 'challenge' && (assessment.coordinationRisk ?? 0) < 50) {
@@ -150,13 +174,13 @@ export const BURST_QUEUE_DEPTH = 40;
 export const BURST_BUCKET_MAX_ITEMS = 300;
 
 export function createJoinTracker({
-  log = console.log, memoryStore = null, memorySaveIntervalMs = 2000,
+  log, memoryStore = null, memorySaveIntervalMs = 2000,
   passRegistry = null, assessBatch = null, getQueueDepth = null,
   burstThresholdJoins = BURST_THRESHOLD_JOINS,
   burstBatchSize = BURST_BATCH_SIZE, burstFlushMs = BURST_FLUSH_MS,
   setTimeoutImpl = setTimeout, clearTimeoutImpl = clearTimeout
 } = {}) {
-  const safeLog = safeLogger(typeof log === 'function' ? log : console.log);
+  const safeLog = resolveLogger(log, console.log);
   const guilds = new Map(); // guildId -> [{id, username, joinedAtMs, member, eventKey, cardState}]
   const burstBuckets = new Map(); // guildId -> {items, firstAtMs, lastAtMs, postCard, timer, flushing}
   const stats = {
@@ -242,21 +266,130 @@ export function createJoinTracker({
     accountId: userId, recommendedAction: 'review', trustScore: 0,
     automationRisk: 0, coordinationRisk: 0, confidence: 0, reasons: []
   });
-  function passSection(passResult) {
+  // Bot-layer Pass section (audit round 3, written by Muse): the
+  // registry composes card text/labels before degradation downgrades
+  // are applied, so align them here — a degraded or unverified pass
+  // never renders Allow and never carries the authorized label, and
+  // an official-looking name without proven authorization carries a
+  // warning label instead.
+  function passSection(passResult, { officialNameWarning = false } = {}) {
+    const degraded = passResult.degraded === true;
+    const proven = passResult.status === 'verified' && !degraded
+      && !officialNameWarning;
+    const recommendation = !proven
+        && passResult.recommendation === 'allow'
+      ? 'review' : passResult.recommendation;
+    const warningLabelZh = officialNameWarning
+      ? 'AI（授權未證明）⚠️ 名字像官方，不要當官方帳號' : null;
+    const warningLabelEn = officialNameWarning
+      ? 'AI (authorization not proven) — official-looking name, do not treat as official'
+      : null;
     return {
       status: passResult.status,
-      recommendation: passResult.recommendation,
+      recommendation,
       coordinatedCount: passResult.coordinatedCount,
       proofExpired: passResult.proofExpired === true,
-      cardTextZh: passResult.cardTextZh,
-      cardTextEn: passResult.cardTextEn,
-      memberLabelZh: passResult.memberLabelZh,
-      memberLabelEn: passResult.memberLabelEn,
+      identityAttested: passResult.identityAttested === true,
+      communityApprovedOfficial:
+        passResult.verification?.communityApprovedOfficial === true,
+      officialNameWarning,
+      cardTextZh: alignPassCardText(
+        passResult.cardTextZh, recommendation, 'zh-TW'),
+      cardTextEn: alignPassCardText(
+        passResult.cardTextEn, recommendation, 'en'),
+      memberLabelZh: proven ? passResult.memberLabelZh
+        : (warningLabelZh
+          ?? (passResult.memberLabelZh ? 'AI（授權未證明）' : null)),
+      memberLabelEn: proven ? passResult.memberLabelEn
+        : (warningLabelEn
+          ?? (passResult.memberLabelEn
+            ? 'AI (authorization not proven)' : null)),
       ownerMemberId: passResult.ownerMemberId ?? null,
       retroactiveAlert: passResult.retroactiveAlert ?? null,
-      degraded: passResult.degraded === true,
+      degraded,
       reloadError: passResult.reloadError ?? null
     };
+  }
+  const officialNameOf = member =>
+    isOfficialImpersonationName(member?.user?.username)
+    || isOfficialImpersonationName(member?.user?.global_name);
+  /**
+   * Bot-layer join guards shared by the individual and burst paths.
+   * Returns the floors/notices that mergePassAction alone cannot see:
+   * human-vs-bot Pass applicability, official-name impersonation,
+   * and owner-independent batch coordination. Pure join evidence
+   * floors at review, never block.
+   */
+  function joinGuards(member, joins, now, passResult) {
+    const isBot = member?.user?.bot === true;
+    const officialName = officialNameOf(member);
+    const passProven = passResult?.status === 'verified'
+      && passResult?.degraded !== true
+      && (passResult?.identityAttested === true
+        || passResult?.verification?.communityApprovedOfficial === true
+        || !officialName);
+    const officialNameWarning = officialName && !passProven;
+    let passNotice = null;
+    if (passRegistry && !isBot) {
+      // Design, stated plainly so the card/log cannot mislead: Pass
+      // is only for AI agents on Discord bot accounts. A human
+      // account gets no Pass card/section, and that absence is not
+      // evidence for or against authorization.
+      passNotice = {
+        code: 'human-no-pass',
+        textZh: '這是一般帳號（不是 Discord bot 帳號）。VERANTH Pass 只給 ' +
+          'bot 帳號的 AI 代理，所以這張卡沒有 Pass 判斷；沒有 Pass 欄位' +
+          '不代表他是授權 AI，也不代表他有問題。',
+        ...(officialNameWarning ? {
+          memberLabelZh: '⚠️ 名字像官方，授權未證明，不要當官方帳號'
+        } : {})
+      };
+    } else if (passRegistry && isBot && !passResult) {
+      passNotice = {
+        code: 'bot-unregistered',
+        textZh: '這是 bot 帳號，但登記檔裡查不到它的 Pass，所以沒有 Pass ' +
+          '放行依據；bot 標記本身不等於經過授權。',
+        ...(officialNameWarning ? {
+          memberLabelZh: 'AI（授權未證明）⚠️ 名字像官方，不要當官方帳號'
+        } : {})
+      };
+    }
+    const batch = batchCoordinationFlag(member, joins, now, {
+      selfPassVerified: passResult?.status === 'verified'
+    });
+    return { isBot, officialName, officialNameWarning, passNotice, batch };
+  }
+  /** Apply guard floors to a merged action; returns the final action. */
+  function applyGuardFloors(action, guards) {
+    let final = Object.hasOwn(ACTION_RANK, action) ? action : 'review';
+    const raise = floor => {
+      if (ACTION_RANK[floor] > ACTION_RANK[final]) final = floor;
+    };
+    if (guards.officialNameWarning) raise('review');
+    if (guards.batch) raise(guards.batch.floorAction);
+    return final;
+  }
+  const guardLogSuffix = guards =>
+    (guards.passNotice?.code === 'human-no-pass'
+      ? '（一般帳號不走 Pass，沒有 Pass 判斷）' : '') +
+    (guards.officialNameWarning ? '（警告：名字像官方，授權未證明）' : '') +
+    (guards.batch ? '（同批加入警示）' : '');
+  function guardReasons(guards) {
+    const reasons = [];
+    if (guards.officialNameWarning) {
+      reasons.push({
+        code: 'official-name-unproven', direction: 'risk', strength: 0.8,
+        text: '警告：名字像官方，但授權沒有被證明（假證明或沒有證明），' +
+          '不要當官方帳號，不要套用「授權 AI」標籤，先讓管理員親自確認。'
+      });
+    }
+    if (guards.batch) {
+      reasons.push({
+        code: 'batch-coordination', direction: 'risk', strength: 0.7,
+        text: guards.batch.textZh
+      });
+    }
+    return reasons;
   }
   // Optional VERANTH Pass registry (off by default): only bot
   // accounts with a registered pass get a Pass section — a human
@@ -288,17 +421,38 @@ export function createJoinTracker({
       safeLog('[VERANTH] Pass 證明沒有燒掉：狀態檔寫入失敗，請檢查權限。');
     }
   }
-  async function postRetroAlert(passResult, postCard, now) {
-    if (!passResult?.retroactiveAlert) return;
-    try {
-      const alertResult = await postCard(
-        buildPassCoordinationAlertCard(passResult.retroactiveAlert, now));
-      if (alertResult && typeof alertResult === 'object' &&
-          alertResult.ok === false && !alertResult.aggregated) {
-        safeLog('[VERANTH] Pass 協同警示卡沒有貼成功，請管理員留意同主人帳號一起加入。');
+  async function postRetroAlert(passResult, postCard, now, guards = null,
+      currentId = null) {
+    // Same-owner retro alert first; the owner-independent batch alert
+    // only when it adds information (not a duplicate of the above).
+    const jobs = [];
+    if (passResult?.retroactiveAlert) {
+      jobs.push({
+        card: buildPassCoordinationAlertCard(
+          passResult.retroactiveAlert, now),
+        failLog: '[VERANTH] Pass 協同警示卡沒有貼成功，請管理員留意同主人帳號一起加入。'
+      });
+    } else if (guards?.batch?.crossing) {
+      jobs.push({
+        card: buildBatchCoordinationAlertCard({
+          coordinatedCount: guards.batch.coordinatedCount,
+          earlierAgentIds: guards.batch.earlierIds,
+          currentAgentId: currentId,
+          textZh: guards.batch.textZh
+        }, now),
+        failLog: '[VERANTH] 同批加入警示卡沒有貼成功，請管理員留意同批加入的帳號。'
+      });
+    }
+    for (const job of jobs) {
+      try {
+        const alertResult = await postCard(job.card);
+        if (alertResult && typeof alertResult === 'object' &&
+            alertResult.ok === false && !alertResult.aggregated) {
+          safeLog(job.failLog);
+        }
+      } catch {
+        safeLog(job.failLog);
       }
-    } catch {
-      safeLog('[VERANTH] Pass 協同警示卡沒有貼成功，請管理員留意同主人帳號一起加入。');
     }
   }
   const postSucceeded = result =>
@@ -343,6 +497,7 @@ export function createJoinTracker({
         let counts = { allow: 0, challenge: 0, review: 0, block: 0, unknown: 0 };
         let maxCoordinationRisk = 0;
         let passCoordinatedCount = 0;
+        let batchCoordinatedCount = 0;
         try {
           const accountsWithMeta = membersToAccounts(joins, now);
           const accounts = accountsWithMeta.map(({ _meta, ...clean }) => clean);
@@ -352,12 +507,17 @@ export function createJoinTracker({
           for (const item of items) {
             const assessment = byId.get(item.entry.id)
               ?? fallbackAssessment(item.entry.id);
-            const action = mergePassAction(assessment, item.passResult);
+            const action = item.guards
+              ? applyGuardFloors(
+                  mergePassAction(assessment, item.passResult), item.guards)
+              : mergePassAction(assessment, item.passResult);
             counts[Object.hasOwn(counts, action) ? action : 'unknown']++;
             maxCoordinationRisk = Math.max(maxCoordinationRisk,
               assessment.coordinationRisk ?? 0);
             passCoordinatedCount = Math.max(passCoordinatedCount,
               item.passResult?.coordinatedCount ?? 0);
+            batchCoordinatedCount = Math.max(batchCoordinatedCount,
+              item.guards?.batch?.coordinatedCount ?? 0);
           }
         } catch {
           // Assessment failure must not lose the summary: fall back
@@ -374,6 +534,7 @@ export function createJoinTracker({
           counts,
           coordinatedCount: items.length,
           passCoordinatedCount,
+          batchCoordinatedCount,
           maxCoordinationRisk,
           sampleNames: items.map(i => i.displayName),
           windowSeconds: Math.max(1, Math.round(
@@ -388,7 +549,8 @@ export function createJoinTracker({
             commitPassProof(item.passResult, now);
           }
           for (const item of items) {
-            await postRetroAlert(item.passResult, postCard, now);
+            await postRetroAlert(
+              item.passResult, postCard, now, item.guards, item.entry.id);
           }
           safeLog(`[VERANTH] 加入爆量摘要已貼：${items.length + overflowCount} 人合併一張卡（只建議不執行）`);
           scheduleMemorySave(now);
@@ -515,8 +677,19 @@ export function createJoinTracker({
               ...(account ?? memberToAccount(member, joins, now)),
               displayName: `（重啟後補貼，原始名字未保存）使用者 ID ${entry.id}`
             };
+            // Same guards as a live join (audit round 3): a restored
+            // batch must not repost as allow just because the bot
+            // restarted, and the human/bot Pass notice still applies.
+            const guards = joinGuards(member, joins, now, null);
+            const finalAssessment = {
+              ...assessment,
+              recommendedAction: applyGuardFloors(
+                assessment.recommendedAction, guards),
+              ...(guards.passNotice ? { passNotice: guards.passNotice } : {}),
+              ...(guards.batch ? { batchCoordination: guards.batch } : {})
+            };
             const result = await postCard(
-              buildCard(member, cardAccount, assessment, now));
+              buildCard(member, cardAccount, finalAssessment, now));
             if (postSucceeded(result) || postAggregated(result)) {
               entry.cardState = postAggregated(result)
                 ? 'aggregated' : 'posted';
@@ -636,21 +809,28 @@ export function createJoinTracker({
       if (bursting) {
         const passResult = evaluatePass(member, userId, guildKey, now, joins);
         entry.passVerified = passResult?.status === 'verified';
+        const guards = joinGuards(member, joins, now, passResult);
         const provisional = {
           accountId: userId,
-          recommendedAction: mergePassAction({
+          recommendedAction: applyGuardFloors(mergePassAction({
             recommendedAction: precheck.provisionalAction,
             coordinationRisk: precheck.suspiciousTraits >= 3 ? 70 : 40
-          }, passResult),
+          }, passResult), guards),
           trustScore: 0, automationRisk: 0,
           coordinationRisk: precheck.suspiciousTraits >= 3 ? 70 : 40,
           confidence: 30,
           reasons: [{
             code: 'burst-aggregated',
             text: '加入爆量中，這個人合併進爆量摘要卡，沒有逐張貼卡。'
-          }],
+          }, ...guardReasons(guards)],
           burstAggregated: true,
-          ...(passResult ? { pass: passSection(passResult) } : {})
+          ...(guards.passNotice ? { passNotice: guards.passNotice } : {}),
+          ...(guards.batch ? { batchCoordination: guards.batch } : {}),
+          ...(passResult ? {
+            pass: passSection(passResult, {
+              officialNameWarning: guards.officialNameWarning
+            })
+          } : {})
         };
         let bucket = burstBuckets.get(guildKey);
         if (!bucket) {
@@ -672,14 +852,15 @@ export function createJoinTracker({
           bucket.items.push({
             entry, displayName: precheck.displayName,
             provisionalAction: provisional.recommendedAction,
-            passResult, joinedAtMs: now
+            passResult, guards, joinedAtMs: now
           });
         }
         entry.cardState = 'aggregated';
         stats.aggregatedJoins++;
         scheduleMemorySave(now);
         scheduleBurstTimer(guildKey, bucket);
-        safeLog(`[VERANTH] ${sanitize(precheck.displayName)} → 爆量聚合（${bucket.items.length} 人待摘要，只建議不執行）`);
+        safeLog(`[VERANTH] ${sanitize(precheck.displayName)} → 爆量聚合（${bucket.items.length} 人待摘要，只建議不執行）` +
+          guardLogSuffix(guards));
         while (bucket.items.length >= burstBatchSize) {
           const flushed = await flushBurstBucket(guildKey, postCard, now);
           if (!flushed?.ok) break; // failed summary retries on timer
@@ -699,23 +880,33 @@ export function createJoinTracker({
         ?? fallbackAssessment(userId);
       const passResult = evaluatePass(member, userId, guildKey, now, joins);
       entry.passVerified = passResult?.status === 'verified';
-      let finalAssessment = assessment;
-      if (passResult) {
-        finalAssessment = {
-          ...assessment,
-          recommendedAction: mergePassAction(assessment, passResult),
-          pass: passSection(passResult)
-        };
-      }
+      const guards = joinGuards(member, joins, now, passResult);
+      const extraReasons = guardReasons(guards);
+      let finalAssessment = {
+        ...assessment,
+        recommendedAction: applyGuardFloors(
+          mergePassAction(assessment, passResult), guards),
+        ...(extraReasons.length
+          ? { reasons: [...(assessment.reasons ?? []), ...extraReasons] }
+          : {}),
+        ...(guards.passNotice ? { passNotice: guards.passNotice } : {}),
+        ...(guards.batch ? { batchCoordination: guards.batch } : {}),
+        ...(passResult ? {
+          pass: passSection(passResult, {
+            officialNameWarning: guards.officialNameWarning
+          })
+        } : {})
+      };
       const result = await postCard(buildCard(member, account, finalAssessment, now));
       const posted = postSucceeded(result);
       const aggregated = postAggregated(result);
       entry.cardState = posted ? 'posted' : aggregated ? 'aggregated' : 'failed';
       if (posted || aggregated) commitPassProof(passResult, now);
-      await postRetroAlert(passResult, postCard, now);
+      await postRetroAlert(passResult, postCard, now, guards, userId);
       scheduleMemorySave(now);
       safeLog(`[VERANTH] ${sanitize(account.displayName)} → ${sanitize(finalAssessment.recommendedAction, 32)}` +
-        `（信任 ${Math.round(finalAssessment.trustScore ?? 0)}，只建議不執行）`);
+        `（信任 ${Math.round(finalAssessment.trustScore ?? 0)}，只建議不執行）` +
+        guardLogSuffix(guards));
       return finalAssessment;
     } catch (err) {
       entry.cardState = 'failed'; // a replayed event may retry the card
@@ -855,8 +1046,7 @@ function maybePostOverflowSummary(channelId) {
   enqueueCardPost(cfg, card, deps, { isOverflowSummary: true })
     .then(result => {
       if (!result.ok) {
-        const errorLog = safeLogger(
-          typeof deps.errorLog === 'function' ? deps.errorLog : console.error);
+        const errorLog = resolveLogger(deps.errorLog, console.error);
         errorLog(`⚠️ 貼卡排隊溢出的摘要卡（${total} 張合併）沒有貼成功：${result.message ?? ''}請管理員留意這段時間的加入。`);
         // Re-bucket so a later drain retries instead of dropping.
         const retry = overflowBuckets.get(channelId) ?? {
@@ -895,8 +1085,7 @@ function maybePostOverflowSummary(channelId) {
  * channel id is validated before it reaches a URL.
  */
 export async function postToAdminChannel(config, card, deps = {}) {
-  const errorLog = safeLogger(
-    typeof deps.errorLog === 'function' ? deps.errorLog : console.error);
+  const errorLog = resolveLogger(deps.errorLog, console.error);
   let cfg;
   try {
     cfg = validateBotConfig(config);
@@ -918,8 +1107,7 @@ export async function postToAdminChannel(config, card, deps = {}) {
 }
 
 function enqueueCardPost(cfg, card, deps, { isOverflowSummary = false } = {}) {
-  const errorLog = safeLogger(
-    typeof deps.errorLog === 'function' ? deps.errorLog : console.error);
+  const errorLog = resolveLogger(deps.errorLog, console.error);
   const nowFn = typeof deps.now === 'function' ? deps.now : Date.now;
   const safeNow = () => {
     try {
@@ -970,26 +1158,70 @@ function enqueueCardPost(cfg, card, deps, { isOverflowSummary = false } = {}) {
       const stillSuppressed = breakerResult();
       if (stillSuppressed) return stillSuppressed;
       // Re-verify privacy immediately before posting: this check
-      // runs at post time inside the queue, and waits for any newer
-      // in-flight verdict instead of trusting a stale cache entry.
-      const privacy = await checkAdminChannelPrivacy(cfg, deps);
-      if (!privacy.ok) {
+      // runs at post time inside the queue with an extremely short
+      // cache (2s, audit round 3), and waits for any newer in-flight
+      // verdict instead of trusting a stale cache entry. A caller
+      // asking for a longer cache cannot widen the posting window.
+      const logPrivacyBlock = privacy => {
         // Fail closed, but do not spam the log on every join in a raid:
         // repeat the same warning at most once a minute per channel.
         const nowMs = safeNow();
         const last = lastPrivacyLog.get(cfg.channelId);
         if (!last || last.message !== privacy.message
           || nowMs - last.atMs >= 60000 || nowMs < last.atMs) {
-          lastPrivacyLog.set(cfg.channelId, { atMs: nowMs, message: privacy.message });
+          lastPrivacyLog.set(cfg.channelId,
+            { atMs: nowMs, message: privacy.message });
           errorLog(privacy.message);
         }
+      };
+      const privacy = await checkAdminChannelPrivacy(cfg, {
+        ...deps,
+        privacyCacheTtlMs: Math.min(
+          clampOption(deps.privacyCacheTtlMs, 0, 300000,
+            POSTING_PRIVACY_CACHE_TTL_MS),
+          POSTING_PRIVACY_CACHE_TTL_MS)
+      });
+      if (!privacy.ok) {
+        logPrivacyBlock(privacy);
         return {
           ok: false, status: null, attempts: 0, blocked: true,
           reason: privacy.reason, message: privacy.message, privacy
         };
       }
+      // Every POST retry re-checks privacy with a forced fresh check
+      // (audit round 3, written by Muse): backoff can span the
+      // moment an admin makes the channel public, and a retry must
+      // never post on the pre-public verdict. The sequence guard in
+      // channel-privacy.js voids a stale result that resolves after
+      // a newer check, so a late "private" cannot reopen posting.
+      const rawFetch = deps.fetchImpl ?? globalThis.fetch;
+      let postAttempts = 0;
+      let retryPrivacyBlock = null;
+      const guardedFetch = typeof rawFetch !== 'function' ? rawFetch
+        : async (url, opts = {}) => {
+          if ((opts?.method ?? 'GET') === 'POST') {
+            postAttempts++;
+            if (postAttempts > 1) {
+              const recheck = await checkAdminChannelPrivacy(cfg, {
+                ...deps, fetchImpl: rawFetch, forcePrivacyCheck: true
+              });
+              if (!recheck.ok) {
+                retryPrivacyBlock = recheck;
+                // Non-retryable synthetic response; intercepted below
+                // so it neither trips the breaker nor misreports 403.
+                return {
+                  ok: false, status: 403,
+                  headers: { get: () => null },
+                  json: async () => ({}),
+                  clone() { return { json: async () => ({}) }; }
+                };
+              }
+            }
+          }
+          return rawFetch(url, opts);
+        };
       const result = await postJsonWithRetry({
-        fetchImpl: deps.fetchImpl ?? globalThis.fetch,
+        fetchImpl: guardedFetch,
         url: `${API}/channels/${cfg.channelId}/messages`,
         token: cfg.token,
         body: { ...card, nonce: makeNonce(deps), enforce_nonce: true },
@@ -998,6 +1230,15 @@ function enqueueCardPost(cfg, card, deps, { isOverflowSummary = false } = {}) {
         timeoutMs: deps.timeoutMs,
         maxRetries: deps.maxRetries
       });
+      if (retryPrivacyBlock) {
+        logPrivacyBlock(retryPrivacyBlock);
+        return {
+          ok: false, status: null,
+          attempts: Math.max(0, result.attempts - 1),
+          blocked: true, reason: retryPrivacyBlock.reason,
+          message: retryPrivacyBlock.message, privacy: retryPrivacyBlock
+        };
+      }
       if (result.ok) {
         postBreakers.delete(cfg.channelId);
       } else if ([401, 403, 404].includes(result.status)) {
@@ -1050,11 +1291,14 @@ export function createBot(config, deps = {}) {
       return Number.isFinite(n) ? n : Date.now();
     } catch { return Date.now(); }
   };
-  const log = safeLogger(typeof deps.log === 'function' ? deps.log : console.log);
-  const errorLog = safeLogger(typeof deps.errorLog === 'function' ? deps.errorLog : console.error);
+  const log = resolveLogger(deps.log, console.log);
+  const errorLog = resolveLogger(deps.errorLog, console.error);
   const exit = typeof deps.exit === 'function' ? deps.exit : (code => process.exit(code));
-  const tracker = deps.tracker ?? ((cfg.memoryFile || cfg.passRegistryFile)
-    ? createJoinTracker({
+  // Always a per-bot tracker with THIS bot's logger (audit round 3):
+  // the shared default tracker logs join names to console, which
+  // bypassed a custom deps.log setting whenever neither the memory
+  // file nor the Pass registry was enabled.
+  const tracker = deps.tracker ?? createJoinTracker({
       log,
       memoryStore: cfg.memoryFile ? createMemoryStore({
         filePath: cfg.memoryFile, guildId: cfg.guildId,
@@ -1074,8 +1318,7 @@ export function createBot(config, deps = {}) {
           log, errorLog
         })
         : null
-    })
-    : defaultTracker);
+    });
   if (!tracker || typeof tracker.handle !== 'function') {
     throw new Error('createBot 需要一個有 handle() 的 join tracker。');
   }
@@ -1352,7 +1595,7 @@ export function createBot(config, deps = {}) {
    * roles allowed to see the channel, so the admin can confirm the
    * cards go to the right private place. A failed check does not stop
    * the bot; it only refuses cards (postToAdminChannel re-checks,
-   * cached 60s) until the channel is private again. Repeat results
+   * 2s posting cache, forced re-check on retry) until the channel is private again. Repeat results
    * are not re-logged every period; changes always are.
    */
   async function runPrivacyCheck(force = false) {

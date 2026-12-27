@@ -1,4 +1,4 @@
-# VERANTH API 參考（v0.7.2）
+# VERANTH API 參考（v0.7.3）
 
 > [文件總覽](INDEX.zh-TW.md) · [README（繁中）](../README.zh-TW.md) · [快速開始](QUICKSTART.zh-TW.md)
 
@@ -122,6 +122,11 @@ metadata 只放已最小化／已雜湊的值（`hashedNetworkId`、`templateId`
   syncGroupId,goalGroupId,longWindowGroupId,inScope,reportUpheld,
   appealApproved`；未知欄位或缺必填欄位丟 `VeranthValidationError`
   （逐欄位說明）。原始 IP／裝置 id／email 不准匯出，先雜湊。
+  硬上限在 CSV 掃描**當下**就執行（串流、一次一列）：文字最多
+  32 MiB、事件最多 50,000 列、帳號最多 1,000 個、每欄最多
+  4,096 字元、每列欄位數不超過已知欄位數——逗號／換行洪水會
+  以 `too_large` 拒絕，不會放大成幾百萬個列物件。撞到上限
+  先把匯出切窗。
 - `eventsToAccounts(events, {now})` → `{accounts, report, notes}`：
   逐帳號聚合訊號、算共用雜湊群集大小；`report[].missingSignals`
   列出量不到而省略的訊號（省略只降完整度／信心，不證明清白）。
@@ -163,16 +168,28 @@ metadata 只放已最小化／已雜湊的值（`hashedNetworkId`、`templateId`
   `official-announcements` 官方公告（第三級，還需要已證明身分或
   社群明確核准，否則先限制或審核）。第三級 `identityVerified: true`
   需要 `issuerType: 'attested-identity'`、`attestationRef`、明確的
-  `passId`，和 `attester.sign({passId, agentId, displayName, ownerRef})`
-  的 `attestationSignature`；沒有社群信任的證明者簽章，身分顯示為
+  `passId`，和 `attester.sign({passId, agentId, agentPublicKey,
+  agentDisplayName, displayName, purpose, permissionPack,
+  communityId, tier, ownerRef, attestationRef, issuedAt, expiresAt})`
+  的 `attestationSignature`——`agentDisplayName` 與
+  `permissionPack`（確切範圍）必填，移植到更大的包或改名就
+  降級為自稱；沒有社群信任的證明者簽章，身分顯示為
   「自稱」。不認識或長得像個人資料的欄位直接丟錯拒絕。知道主人
   公鑰的人能算出主人在任何社群的 `ownerRef`——不想被串，每個社群
   用不同的主人鑰匙。
-- `createPassChallenge({communityId, action})` → 五分鐘挑戰；
-  `agent.present(pass, challenge)` → 簽好的即時證明
+- `createPassChallenge({communityId, action})` → 五分鐘挑戰，
+  隨機碼是新鮮的 32 位元組隨機值（不能自選，傳 `nonce` 直接
+  丟錯）；`agent.present(pass, challenge)` → 簽好的即時證明。
+  未證明身分的名字任何位置有官方／管理員／系統字眼，發證
+  拒絕、永不放行。
 - `verifyPassPresentation(pass, proof, {expectedAgentId, communityId,
   action, now, revocations, ownerPublicKey, consumedNonces,
-  trustedAttesters, communityApprovedOfficial, firstSeenAt})`
+  issuedNonces, trustedAttesters, communityApprovedOfficial,
+  firstSeenAt})`——把**你社群發出的挑戰**用 `issuedNonces`
+  傳入（nonce 的 Set，或 `{nonce, communityId?, action?,
+  agentId?}` 紀錄）：自己鑄的／預先簽好的證明會被拒絕
+  （`pass-challenge-not-issued`，隨機碼不消耗）。結果另帶
+  `officialLikeName` 與 `attestationScopeBound`。
   → 帶品牌標記的 `{status, authorized, reasons, payload, action,
   communityId, verifiedAt, isNewPass, identityAttested}`；截圖／自稱、
   重播、竄改、到期、撤銷、冒用別人證、進錯社群、`ownerRef` 對不上、
@@ -184,7 +201,9 @@ metadata 只放已最小化／已雜湊的值（`hashedNetworkId`、`templateId`
   阻擋，附白話理由；協同風險就算每張證都是真的也先限制（在 bot 裡
   頭一兩個同主人加入可能先被放行，10 分鐘內 3 個以上才觸發；慢速
   滴漏可以躲過）。`cleanRecord` 是管理員宣告、帶時間戳、30 天過期。
-  只有新鮮的品牌驗證結果能拿到放行。
+  只有新鮮的品牌驗證結果能拿到放行。bot 的同批判斷不看主人
+  （換鑰匙／多主人拆分被速率加特徵標記，最高到審核）；慢速
+  滴入、間隔超過 10 分鐘、多樣老帳號可以躲過。
 - `formatPassAdminCard({verification, recommendation}, locale)` 與
   `formatPassMemberLabel(verification, locale)` → 只講事實的管理員
   卡片與成員標籤，繁體中文（預設）或英文。要傳**驗證結果**，不是
@@ -264,7 +283,7 @@ HMAC-SHA256 雜湊群組 id（`h_` 加 32 個 hex 字元），用 salt 當金鑰
 
 - 輸入錯誤：`VeranthValidationError`（`code: 'VERANTH_VALIDATION_FAILED'`），`errors[]` 逐欄位 `{path, message, code}`；欄位碼：`required`、`unknown_field`、`invalid_type`、`invalid_enum`、`invalid_value`、`out_of_range`、`too_large`、`duplicate`。設定錯誤（policy/mode/failMode/options 不合法）：`TypeError` 加 `code: 'VERANTH_INVALID_OPTION'`；其他穩定碼 `VERANTH_ASSESSMENT_FAILED`、`VERANTH_FEEDBACK_STORE_FULL`、`VERANTH_DUPLICATE_FEEDBACK`，完整清單匯出為 `VERANTH_ERROR_CODES`，用 `code` 判斷、不要看訊息文字。理由方向看每條 `reasons[].direction`（`risk`｜`trust`｜`neutral`），不要用代碼名猜——尤其 `agent-out-of-scope` 是 **risk** 不是 trust；完整清單匯出為 `VERANTH_REASON_CODES`。
 - 設定錯誤（policy/mode/failMode 不合法）：`TypeError`。
-- 版本 `0.7.2`（`VERANTH_VERSION`）：1.0 之前無相容性承諾；API 可能調整，棄用政策尚待定義。
+- 版本 `0.7.3`（`VERANTH_VERSION`）：1.0 之前無相容性承諾；API 可能調整，棄用政策尚待定義。
 
 ## 處置與顯示提醒
 

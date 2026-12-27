@@ -2,7 +2,7 @@
 
 <img src="assets/logo.svg" alt="VERANTH — Account Trust Infrastructure (logo A: a person inside the network)" width="320">
 
-`Open source · Apache-2.0` `Recommend-only (shadow)` `Offline demo` `Free self-hosted (cloud may cost)` `359 tests passing` `Built with Muse`
+`Open source · Apache-2.0` `Recommend-only (shadow)` `Offline demo` `Free self-hosted (cloud may cost)` `388 tests passing` `Built with Muse`
 
 **When a mid-sized Discord community gets flooded by a raid or a fake-account
 farm, moderators should not have to review accounts one by one.**
@@ -11,7 +11,7 @@ reasons, and lets moderators review cluster *units* instead. A human always make
 the final call. It also recognizes authorized AI agents, so legitimate automation
 is not treated as a farm.
 
-> Status: **open source (Apache-2.0), free to self-host** (v0.7.2; running
+> Status: **open source (Apache-2.0), free to self-host** (v0.7.3; running
 > the bot on a cloud platform may cost money — see docs/CLOUD_DEPLOY.md).
 > Practice data is synthetic, the demo pages run offline, there is no hosted
 > service, no payment, and no contracts. See [LICENSE](LICENSE) and [NOTICE](NOTICE). 繁體中文版：[README.zh-TW.md](README.zh-TW.md)
@@ -134,7 +134,7 @@ Developers (Node.js 20+, zero external dependencies, no `npm install` needed):
 ```powershell
 # Windows PowerShell: Shift+right-click in the project folder -> "Open terminal here", or cd in
 node --version
-npm test            # 359 tests (359/359 passing as of 2026-12-28)
+npm test            # 388 tests (388/388 passing as of 2026-12-28)
 npm run benchmark   # re-run the synthetic benchmark (see BENCHMARK.md)
 npm run examples    # web signup / Discord join (mock) / agent authorization / signal pipeline / VERANTH Pass
 ```
@@ -200,11 +200,28 @@ Run the demo (`npm run example:pass`): one evening, three AIs try to
 enter a Discord community, then a separate pass verifies on a web
 forum.
 Tier-3 identity is attested with the `attest` command in
-`bot/pass-cli.js` (bound to the pass and expiring; expired or
-mismatched attestations read as self-claimed). The 7-day observation
-window starts at the first **verified** proof, not at registration.
-⚠️ A pass belongs to a regular account the owner controls — do not
-register a Discord bot-application account and expect a join card.
+`bot/pass-cli.js` (bound to the exact agent name **and permission
+pack**, and expiring; a helper-pack attestation cannot be
+transplanted to official announcements, and expired or mismatched
+attestations read as self-claimed). The 7-day observation window
+starts at the first **verified** proof answering a challenge the
+community issued and recorded (`pass-cli challenge --registry
+--agent-id`) — not at registration, and a self-minted/pre-signed
+proof restricts instead of allowing. Renewal keeps the observation
+window; changing owner/agent key/community/pack/name resets
+approval, clean record, contact, and observation (violations are
+kept). ⚠️ **A pass is only for a Discord bot account** (the AI
+agent's own bot account): a regular (human) account never takes
+the Pass path and gets no Pass section on its card, and a bot
+account with no registered pass is stated as such. Honestly, the
+Pass join flow has **not yet been validated end to end on real
+Discord** — it is covered by unit tests and the mock test; try it
+in your own private server first. Coordination honesty: rotating
+keys or splitting across owners no longer hides a batch (join
+rate + shared traits flag it, capped at review), but a slow drip,
+joins spaced over 10 minutes apart, or diverse old accounts can
+still evade detection, and the first one or two may be allowed
+before a pattern triggers.
 Guide: [docs/VERANTH_PASS.md](docs/VERANTH_PASS.md);
 spec: [docs/PASS_SPEC.md](docs/PASS_SPEC.md).
 

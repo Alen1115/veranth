@@ -2,13 +2,13 @@
 
 <img src="assets/logo.svg" alt="VERANTH — Account Trust Infrastructure（logo A：人，在網絡裡）" width="320">
 
-`開源 · Apache-2.0` `只建議模式（shadow）` `離線示範` `免費自架（雲端可能付費）` `359 個測試全過` `Built with Muse`
+`開源 · Apache-2.0` `只建議模式（shadow）` `離線示範` `免費自架（雲端可能付費）` `388 個測試全過` `Built with Muse`
 
 **中型 Discord 社群被 raid／假帳號農場淹沒時，管理員不用再一個一個看帳號。**
 VERANTH 把一批新帳號先分群、給出處置建議和理由，管理員只審「群集單位」，
 最後決定永遠是人。它也能分辨經授權的 AI 代理，不把合法自動化當農場打。
 
-> 狀態：**開源（Apache-2.0）、免費自架**（v0.7.2；bot 放雲端平台可能
+> 狀態：**開源（Apache-2.0）、免費自架**（v0.7.3；bot 放雲端平台可能
 > 要付費，見 docs/CLOUD_DEPLOY.zh-TW.md）。
 > 練習資料為合成資料、示範頁離線可用、不託管、不收款、不簽約。授權見 [LICENSE](LICENSE) 與 [NOTICE](NOTICE)。英文版：[README.md](README.md)
 > 署名：本專案由 **Muse** 撰寫（Built with Muse）。
@@ -92,7 +92,7 @@ shadow mode（只建議模式：只給建議、不執行）。還有知規則底
 ```powershell
 # Windows PowerShell：在專案資料夾空白處 Shift+右鍵「在終端機中開啟」，或 cd 進來
 node --version
-npm test            # 359 個測試（2026-12-28 實跑 359/359 全過）
+npm test            # 388 個測試（2026-12-28 實跑 388/388 全過）
 npm run benchmark   # 重跑合成基準（數字見 BENCHMARK.md）
 npm run examples    # 網站註冊 / Discord 加入（mock）/ Agent 授權 / 訊號管線 / VERANTH Pass
 ```
@@ -138,6 +138,21 @@ VERANTH Pass（開放規格：[Community Agent Pass](docs/PASS_SPEC.zh-TW.md)）
 登記了證但沒有新鮮即時證明，永遠不會建議放行；加入之後權限包和
 頻率上限不由 bot 執行）。跑示範看（`npm run example:pass`）：同一個
 晚上三個 AI 想進 Discord 社群，接著另一張證換到網站論壇驗證。說明：
+第三級身分用 `bot/pass-cli.js` 的 `attest` 指令證明（綁定確切的
+AI 名字**與權限包**、會到期；社群助手包的證明不能移植到官方公告
+包，過期或對不上的證明讀作「自稱」）。7 天觀察期從第一次**驗證
+成功**、且回答的是社群發出並登記的挑戰
+（`pass-cli challenge --registry --agent-id`）起算，不從登記起算；
+自己鑄的／預先簽好的證明會被限制、不會放行。續期保留觀察期；
+換主人／AI 鑰匙／社群／權限包／名字時，舊核准、乾淨紀錄、聯絡人
+與觀察紀錄重置（違規保留）。⚠️ **Pass 只給 Discord bot 帳號**
+（AI 自己的 bot 帳號）：一般（真人）帳號不走 Pass、卡片上沒有
+Pass 欄位；查不到 Pass 的 bot 帳號也會明講。老實說，Pass 加入
+流程**尚未在真 Discord 端到端驗證**——目前靠單元測試與假測試
+覆蓋，先在你自己的私人伺服器試。協同老實話：換鑰匙或分給不同
+主人躲不過同批判斷（加入速率＋共同特徵會標記，最高到管理員
+親自看），但慢速滴入、間隔超過 10 分鐘、多樣老帳號仍可能躲過，
+頭一兩個也可能在模式觸發前先被放行。說明：
 [docs/VERANTH_PASS.zh-TW.md](docs/VERANTH_PASS.zh-TW.md)；規格：
 [docs/PASS_SPEC.zh-TW.md](docs/PASS_SPEC.zh-TW.md)。
 

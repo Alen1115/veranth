@@ -82,6 +82,8 @@ test('attest end-to-end: keygen attester, issue tier3 attested, verify attested'
   assert.equal(attestation.passId, 'pass-e2e-1');
   assert.equal(attestation.agentPublicKey, agent.publicKey);
   assert.equal(attestation.communityId, GUILD);
+  assert.equal(attestation.agentDisplayName, '公告小幫手');
+  assert.equal(attestation.permissionPack, 'official-announcements');
   assert.equal(attestation.tier, 3);
   assert.ok(Date.parse(attestation.expiresAt) >
     Date.parse(attestation.issuedAt));
@@ -101,7 +103,10 @@ test('attest end-to-end: keygen attester, issue tier3 attested, verify attested'
     '--trusted-attester', attester.publicKey,
     '--clean-record', '--preset', 'open',
     '--owner-member-id', OWNER_MEMBER]);
-  ok(dir, ['challenge', '--community', GUILD, '--out', 'challenge.json']);
+  // Challenge must be issued + recorded by the community
+  // (--registry --agent-id); a self-minted proof is refused.
+  ok(dir, ['challenge', '--community', GUILD, '--registry', registry,
+    '--agent-id', AGENT_ID, '--out', 'challenge.json']);
   ok(dir, ['present', '--pass', 'pass.json', '--challenge', 'challenge.json',
     '--agent-key', 'agent.private.pem', '--out', 'proof.json']);
   ok(dir, ['register', '--registry', registry, '--agent-id', AGENT_ID,

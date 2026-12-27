@@ -18,17 +18,25 @@
 // permission data, wrong guild — refuses the card. A lost suggestion
 // card never harms a member; a card in a public channel could.
 //
-// Results are cached for a short TTL (default 60s) so a raid does not
-// turn into one permission lookup per join, while a channel that is
-// made public stops receiving cards within about a minute. fetch and
-// now are injectable for tests. The token is only ever sent to
-// discord.com in the Authorization header and is never logged.
+// Results are cached for a short TTL (default 60s for startup /
+// periodic checks) so a raid does not turn into one permission lookup
+// per join. Card posting is stricter (audit round 3, written by
+// Muse): the post path uses POSTING_PRIVACY_CACHE_TTL_MS (2s) and
+// every POST retry re-checks with forcePrivacyCheck, so a channel
+// made public stops receiving cards within seconds and a retry after
+// backoff can never post on a pre-public verdict. A stale result
+// that resolves after a newer check is void (sequence guard below).
+// fetch and now are injectable for tests. The token is only ever sent
+// to discord.com in the Authorization header and is never logged.
 import { validateBotConfig } from './config.js';
 
 const API = 'https://discord.com/api/v10';
 export const VIEW_CHANNEL = 1n << 10n;
 const ADMINISTRATOR = 1n << 3n;
 export const PRIVACY_CACHE_TTL_MS = 60000;
+/** Posting-path cache: extremely short, and retries force a fresh
+ *  check regardless (see bot/index.js enqueueCardPost). */
+export const POSTING_PRIVACY_CACHE_TTL_MS = 2000;
 
 const SNOWFLAKE_RE = /^[1-9]\d{16,19}$/;
 const DECIMAL_RE = /^\d{1,20}$/;
@@ -67,7 +75,7 @@ function failure(reason, message, extra = {}) {
 }
 
 const FIX_HINT = '請到頻道設定 → 權限，把 @everyone 的「看頻道」設為拒絕（✕），'
-  + '只允許負責審核的身分組看；改好後 bot 最多約 1 分鐘內會再檢查，通過就會恢復貼卡。';
+  + '只允許負責審核的身分組看；改好後下一張卡貼出前就會再檢查（最多約數秒），通過就會恢復貼卡。';
 
 /**
  * Pure evaluation of fetched channel/guild/roles payloads.
