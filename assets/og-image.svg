@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" width="1200" height="630" role="img" aria-label="VERANTH — 一批新帳號，先分群，再給建議和理由。只建議模式，最後決定永遠是人。私人測試中。Built with Muse">
+  <title>VERANTH 社群分享圖（1200×630，私人測試中）</title>
+  <rect width="1200" height="630" fill="#0a0a0a"/>
+  <!-- faint account-network backdrop, kept quiet on purpose -->
+  <g stroke="#262626" stroke-width="1.5">
+    <path d="M96 108 L232 196 L150 320" fill="none"/>
+    <path d="M1104 108 L968 196 L1050 320" fill="none"/>
+    <path d="M150 320 L96 492" fill="none"/>
+    <path d="M1050 320 L1104 492" fill="none"/>
+  </g>
+  <g fill="#3a3a3a">
+    <circle cx="96" cy="108" r="5"/><circle cx="232" cy="196" r="4"/>
+    <circle cx="150" cy="320" r="4"/><circle cx="96" cy="492" r="5"/>
+    <circle cx="1104" cy="108" r="5"/><circle cx="968" cy="196" r="4"/>
+    <circle cx="1050" cy="320" r="4"/><circle cx="1104" cy="492" r="5"/>
+  </g>
+  <!-- logo A: person inside the network -->
+  <g transform="translate(530 78) scale(2.1875)">
+    <path d="M10 12 L32 54 L54 12" fill="none" stroke="#f4f4f4" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M22.5 43 Q32 35 41.5 43" fill="none" stroke="#f4f4f4" stroke-width="3.6" stroke-linecap="round"/>
+    <circle cx="10" cy="12" r="4.6" fill="#f4f4f4"/>
+    <circle cx="54" cy="12" r="4.6" fill="#f4f4f4"/>
+    <circle cx="32" cy="54" r="4.6" fill="#f4f4f4"/>
+    <circle cx="32" cy="26" r="5.2" fill="#0a0a0a" stroke="#f4f4f4" stroke-width="3.6"/>
+  </g>
+  <text x="607" y="322" text-anchor="middle" font-family="system-ui,-apple-system,'Segoe UI',sans-serif" font-size="56" font-weight="700" letter-spacing="16" fill="#f4f4f4">VERANTH</text>
+  <text x="600" y="384" text-anchor="middle" font-family="system-ui,-apple-system,'Segoe UI','Microsoft JhengHei','PingFang TC','Noto Sans TC',sans-serif" font-size="31" font-weight="600" fill="#f4f4f4">一批新帳號，先分群，再給建議和理由。</text>
+  <text x="600" y="434" text-anchor="middle" font-family="system-ui,-apple-system,'Segoe UI','Microsoft JhengHei','PingFang TC','Noto Sans TC',sans-serif" font-size="19" letter-spacing="2" fill="#a8a8a8">只建議模式 · 最後決定永遠是人 · 私人測試中</text>
+  <line x1="520" y1="502" x2="680" y2="502" stroke="#2a2a2a" stroke-width="1.5"/>
+  <text x="600" y="546" text-anchor="middle" font-family="system-ui,-apple-system,'Segoe UI',sans-serif" font-size="16" letter-spacing="3" fill="#949494">BUILT WITH MUSE</text>
+</svg>
