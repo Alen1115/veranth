@@ -647,3 +647,235 @@ export const ACTION_LABEL: Record<Action, string>;
 export const VERANTH_REASON_CODES: readonly string[];
 /** Every reasons[].code verifyAgentAuthorization can return. */
 export const AGENT_REASON_CODES: readonly string[];
+
+// --- VERANTH Pass (Community Agent Pass), written by Muse ---
+// A pass proves authorization, not behavior. Cards state facts only.
+export type PassTier = 1 | 2 | 3;
+export type PermissionPackId =
+  | 'public-qa' | 'community-helper' | 'official-announcements';
+export type CommunityPresetId = 'open' | 'general' | 'strict';
+export type PassAction =
+  | 'public-reply' | 'answer-when-mentioned' | 'post-links-public'
+  | 'post-announcements' | 'direct-message' | 'post-links'
+  | 'proactive-mention';
+export type PassVerificationStatus =
+  | 'verified' | 'declared' | 'expired' | 'revoked' | 'out-of-scope'
+  | 'invalid';
+export type PassRecommendation = 'allow' | 'restrict' | 'review' | 'block';
+
+export interface PermissionPack {
+  id: PermissionPackId;
+  labelEn: string;
+  labelZh: string;
+  allowed: readonly PassAction[];
+  prohibited: readonly PassAction[];
+  rateLimitPerMinute: number;
+  minimumTier: PassTier;
+}
+export interface CommunityPreset {
+  id: CommunityPresetId;
+  labelEn: string;
+  labelZh: string;
+  minimumTier: PassTier;
+  restrictNewPasses: boolean;
+}
+export interface PassAccountability {
+  tier: PassTier;
+  /** Pairwise per-community owner reference; never a real name/email. */
+  ownerRef: string;
+  issuerType: 'self' | 'community-bound' | 'attested-identity';
+  /** Tier 3 only, voluntary. */
+  displayName?: string;
+  /** Tier 3 only; true only with an attestation, else self-claimed. */
+  identityVerified?: boolean;
+  attestationRef?: string;
+}
+export interface PassPayload {
+  passId: string;
+  agentId: string;
+  agentDisplayName: string;
+  agentPublicKey: string;
+  purpose: string;
+  accountability: PassAccountability;
+  permissionPack: PermissionPackId;
+  allowedActions: PassAction[];
+  prohibitedActions: PassAction[];
+  rateLimitPerMinute: number;
+  communities: 'any-participating' | string[];
+  issuedAt: string;
+  expiresAt: string;
+  appealRoute: string;
+}
+export interface CommunityAgentPass {
+  type: 'community-agent-pass';
+  version: 1;
+  proofLevel: 'cryptographically-signed';
+  payload: PassPayload;
+  signature: { alg: 'Ed25519'; value: string };
+}
+export interface IssuePassInput {
+  passId?: string;
+  agentId: string;
+  agentDisplayName: string;
+  agentPublicKey: KeyObject | string;
+  purpose: string;
+  /** Default 2. */
+  tier?: PassTier;
+  ownerRef: string;
+  displayName?: string;
+  identityVerified?: boolean;
+  attestationRef?: string;
+  issuerType?: PassAccountability['issuerType'];
+  /** Default 'public-qa'. */
+  permissionPack?: PermissionPackId;
+  communities?: 'any-participating' | string[];
+  issuedAt?: string | number | Date;
+  /** Default: issuedAt + 30 days. Maximum lifetime 90 days. */
+  expiresAt?: string | number | Date;
+  appealRoute?: string;
+}
+export interface PassChallenge {
+  type: 'community-agent-pass.challenge';
+  nonce: string;
+  communityId: string;
+  action: PassAction;
+  issuedAt: string;
+  expiresAt: string;
+}
+export interface PassProof {
+  passId: string;
+  agentId: string;
+  communityId: string;
+  action: PassAction;
+  nonce: string;
+  challengeIssuedAt: string;
+  challengeExpiresAt: string;
+  signature: { alg: 'Ed25519'; value: string };
+}
+export interface PassVerificationResult {
+  status: PassVerificationStatus;
+  authorized: boolean;
+  reasons: Array<{ code: string; text: string }>;
+  payload: PassPayload | null;
+  action: PassAction | null;
+  communityId: string | null;
+  verifiedAt: string | null;
+  isNewPass: boolean;
+}
+export interface VerifyPassOptions {
+  /** Required; never copy it from the pass itself. */
+  expectedAgentId: string;
+  communityId: string;
+  action: PassAction;
+  now?: string | number | Date;
+  revocations?: Array<string | { passId?: string; id?: string }>;
+  /** Owner key obtained through a channel the community relies on. */
+  ownerPublicKey: KeyObject;
+  /** Single-use nonce store kept until challenges expire. */
+  consumedNonces?: Set<string>;
+}
+export interface PassBehaviorInput {
+  cleanRecord?: boolean;
+  violations?: number;
+  coordinatedRisk?: boolean;
+  coordinatedCount?: number;
+  preset?: CommunityPresetId;
+}
+export interface PassRecommendationResult {
+  recommendation: PassRecommendation;
+  reasons: Array<{ code: string; textEn: string; textZh: string }>;
+  status: PassVerificationStatus | null;
+}
+export interface PassOwner {
+  publicKey: KeyObject;
+  ownerRefFor(communityId: string): string;
+  issue(input: IssuePassInput): CommunityAgentPass;
+  renew(
+    pass: CommunityAgentPass,
+    options?: {
+      now?: string | number | Date;
+      expiresAt?: string | number | Date;
+      revocations?: VerifyPassOptions['revocations'];
+    }
+  ): CommunityAgentPass;
+  revoke(passId: string, reason?: string):
+    { passId: string; reason: string; revokedAt: string };
+}
+export interface PassAgent {
+  publicKey: KeyObject;
+  publicKeyText: string;
+  present(pass: CommunityAgentPass, challenge: PassChallenge): PassProof;
+}
+export const PASS_TYPE: 'community-agent-pass';
+export const PASS_VERSION: 1;
+export const PASS_DEFAULT_TTL_DAYS: number;
+export const PASS_MAX_TTL_DAYS: number;
+export const PASS_CHALLENGE_TTL_MS: number;
+export const PASS_NEW_OBSERVATION_DAYS: number;
+export const PASS_REASON_CODES: readonly string[];
+export const PERMISSION_PACKS: Readonly<Record<PermissionPackId, PermissionPack>>;
+export const COMMUNITY_PRESETS: Readonly<Record<CommunityPresetId, CommunityPreset>>;
+export function createPassOwner(): PassOwner;
+export function createPassAgent(): PassAgent;
+export function derivePairwiseOwnerRef(
+  ownerPublicKey: KeyObject | string, communityId: string
+): string;
+export function issuePass(
+  input: IssuePassInput, ownerPrivateKey: KeyObject
+): CommunityAgentPass;
+export function renewPass(
+  pass: CommunityAgentPass,
+  options: {
+    ownerPrivateKey: KeyObject;
+    ownerPublicKey: KeyObject;
+    now?: string | number | Date;
+    expiresAt?: string | number | Date;
+    revocations?: VerifyPassOptions['revocations'];
+  }
+): CommunityAgentPass;
+export function revokePass(
+  passId: string, reason?: string
+): { passId: string; reason: string; revokedAt: string };
+export function createPassChallenge(input: {
+  communityId: string;
+  action: PassAction;
+  now?: string | number | Date;
+  nonce?: string;
+}): PassChallenge;
+export function presentPass(
+  pass: CommunityAgentPass, challenge: PassChallenge,
+  agentPrivateKey: KeyObject
+): PassProof;
+export function verifyPassPresentation(
+  pass: CommunityAgentPass | { proofLevel?: string; payload?: Partial<PassPayload> } | null,
+  proof: PassProof | null,
+  options: VerifyPassOptions
+): PassVerificationResult;
+export function evaluatePassPreset(
+  passOrPayload: CommunityAgentPass | PassPayload,
+  presetId?: CommunityPresetId,
+  now?: string | number | Date
+): {
+  preset: CommunityPresetId;
+  minimumTier: PassTier;
+  tier: PassTier | null;
+  meetsMinimumTier: boolean;
+  isNewPass: boolean;
+  restrictNewPasses: boolean;
+  observation: boolean;
+};
+export function recommendPassAction(
+  verification: PassVerificationResult, behavior?: PassBehaviorInput
+): PassRecommendationResult;
+export function formatPassAdminCard(
+  input: {
+    verification: PassVerificationResult;
+    recommendation?: PassRecommendationResult;
+    behavior?: PassBehaviorInput;
+    pass?: CommunityAgentPass;
+  },
+  locale?: 'zh-TW' | 'en'
+): string;
+export function formatPassMemberLabel(
+  pass: CommunityAgentPass | PassPayload, locale?: 'zh-TW' | 'en'
+): string;

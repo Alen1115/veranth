@@ -122,7 +122,34 @@ function cohortContext(meta) {
 
 const asObject = value => (value && typeof value === 'object' && !Array.isArray(value) ? value : {});
 
-export function buildCard(member, account, assessment, nowMs = Date.now()) {
+const PASS_REC_ZH = {
+  allow: '放行', restrict: '先限制', review: '管理員審核', block: '阻擋'
+};
+
+// VERANTH Pass section (only when a pass registry is configured and the
+// joining account has a registered pass; otherwise the card is exactly
+// what it was before Pass). Text comes from src/pass.js plain-language
+// formatters; every line is sanitized because pass display names are
+// owner-controlled text landing in an admin channel.
+function passField(passResult) {
+  if (!passResult || typeof passResult !== 'object') return null;
+  const lines = String(passResult.cardTextZh ?? '')
+    .split('\n').map(line => sanitize(line, 300)).filter(Boolean);
+  if (passResult.memberLabelZh) {
+    lines.push(`成員看到的標籤：${sanitize(passResult.memberLabelZh, 200)}`);
+  }
+  if (passResult.reloadError) {
+    lines.push('注意：登記檔剛剛重新讀取失敗，上面的判斷可能用到舊資料，請修好登記檔再確認。');
+  }
+  const rec = PASS_REC_ZH[passResult.recommendation] ?? '管理員審核';
+  return {
+    name: `VERANTH Pass 通行證（建議：${rec}；證證明授權，不證明行為）`,
+    value: sliceCodePoints(lines.join('\n'), 1000) ||
+      '通行證狀態不明，先讓管理員看過，不要直接放行。'
+  };
+}
+
+export function buildCard(member, account, assessment, nowMs = Date.now(), passResult = null) {
   const user = asObject(asObject(member).user);
   const safeAccount = asObject(account);
   const safeAssessment = asObject(assessment);
@@ -173,6 +200,8 @@ export function buildCard(member, account, assessment, nowMs = Date.now()) {
         { name: '頭像／顯示名稱', value: `${meta.hasAvatar ? '有頭像' : '沒頭像'}／${meta.hasGlobalName ? '有' : '沒'}顯示名稱`, inline: true },
         { name: '這波加入', value: sliceCodePoints(cohortContext(meta), 1000) },
         { name: '理由（白話）', value: reasons },
+        ...(passField(passResult ?? safeAssessment.pass)
+          ? [passField(passResult ?? safeAssessment.pass)] : []),
         {
           name: '管理員下一步（含申訴提醒）',
           value: actionKey ? NEXT_STEP_ZH[actionKey] : NEXT_STEP_UNKNOWN

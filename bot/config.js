@@ -118,6 +118,31 @@ function checkMemoryInt(raw, { name, min, max, fallback, label }) {
   return n;
 }
 
+function checkPassRegistryFile(raw) {
+  const value = cleanValue(raw);
+  if (!value) return null; // default: off, join cards unchanged
+  if (isPlaceholder(value) || value.length > 1024 || /[\0\r\n]/.test(value)) {
+    throw new Error(`選配 Pass 登記檔路徑看起來不對：VERANTH_PASS_REGISTRY 應該是一個檔案路徑（例如 ./veranth-passes.json），不想用就整行刪掉或留空（預設關閉）。(EN: VERANTH_PASS_REGISTRY must be a file path like ./veranth-passes.json, or empty/off.)`);
+  }
+  return value;
+}
+
+function checkPassPreset(raw) {
+  const value = cleanValue(raw).toLowerCase();
+  if (!value) return 'general';
+  if (!['open', 'general', 'strict'].includes(value)) {
+    throw new Error(`Pass 社群模式設定不對：VERANTH_PASS_PRESET 只能是 open、general 或 strict（預設 general），或留空。(EN: VERANTH_PASS_PRESET must be open, general, or strict, or empty for the default general.)`);
+  }
+  return value;
+}
+
+function passOptions(values, keys) {
+  return {
+    passRegistryFile: checkPassRegistryFile(values[keys.file]),
+    passPreset: checkPassPreset(values[keys.preset])
+  };
+}
+
 function memoryOptions(values, keys) {
   return {
     memoryFile: checkMemoryFile(values[keys.file]),
@@ -146,7 +171,10 @@ export function validateConfig(values = {}) {
     file: 'VERANTH_MEMORY_FILE', days: 'VERANTH_MEMORY_DAYS',
     max: 'VERANTH_MEMORY_MAX_ENTRIES'
   });
-  return { token, channelId, guildId, ...memory };
+  const pass = passOptions(safe, {
+    file: 'VERANTH_PASS_REGISTRY', preset: 'VERANTH_PASS_PRESET'
+  });
+  return { token, channelId, guildId, ...memory, ...pass };
 }
 
 /**
@@ -167,7 +195,10 @@ export function validateBotConfig(config = {}) {
   const memory = memoryOptions(safe, {
     file: 'memoryFile', days: 'memoryDays', max: 'memoryMaxEntries'
   });
-  return { token, channelId, guildId, ...memory };
+  const pass = passOptions(safe, {
+    file: 'passRegistryFile', preset: 'passPreset'
+  });
+  return { token, channelId, guildId, ...memory, ...pass };
 }
 
 /**
@@ -196,7 +227,8 @@ export function loadConfig(env = process.env, envPath = null) {
   }
   const merged = { ...fileValues };
   for (const key of ['DISCORD_BOT_TOKEN', 'VERANTH_ADMIN_CHANNEL_ID', 'VERANTH_GUILD_ID',
-    'VERANTH_MEMORY_FILE', 'VERANTH_MEMORY_DAYS', 'VERANTH_MEMORY_MAX_ENTRIES']) {
+    'VERANTH_MEMORY_FILE', 'VERANTH_MEMORY_DAYS', 'VERANTH_MEMORY_MAX_ENTRIES',
+    'VERANTH_PASS_REGISTRY', 'VERANTH_PASS_PRESET']) {
     if (cleanValue(env?.[key])) merged[key] = env[key]; // empty env = unset
   }
   return validateConfig(merged);

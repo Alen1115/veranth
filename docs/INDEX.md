@@ -20,14 +20,16 @@
 4. [../simulation/README.md](../simulation/README.md) — simulating your own server
 5. [../bot/README.md](../bot/README.md) — the Discord bot (self-hosted, recommends only, enforces nothing)
 6. [CLOUD_DEPLOY.md](CLOUD_DEPLOY.md) — run the bot in the cloud 24/7 (recommended for real use; a local terminal is for testing only)
+7. [VERANTH_PASS.md](VERANTH_PASS.md) — VERANTH Pass: owners issue a pass in five steps, admins read the card and pick a preset
 
 ### Developers
 1. [QUICKSTART.md](QUICKSTART.md) / [../QUICKSTART.en.md](../QUICKSTART.en.md) — up and running in 10 minutes (with Windows commands and expected output)
-2. [../examples/README.md](../examples/README.md) — expected output and signal sources for the four examples
+2. [../examples/README.md](../examples/README.md) — expected output and signal sources for the five examples
 3. [DEVELOPER.md](DEVELOPER.md) — integration guide: signals, batches, events, agent credentials
 4. [API.md](API.md) — API reference
 5. [PRIVACY_SECURITY.md](PRIVACY_SECURITY.md) — privacy and security floor
 6. [../ARCHITECTURE.md](../ARCHITECTURE.md) — architecture plan
+7. [PASS_SPEC.md](PASS_SPEC.md) — Community Agent Pass open specification: tiers, packs, presets, challenge-response, conformance tests
 
 ### Evaluating credibility / making a decision
 - [../BENCHMARK.md](../BENCHMARK.md) — synthetic benchmark, base-rate conversion (read first), slices, ablation

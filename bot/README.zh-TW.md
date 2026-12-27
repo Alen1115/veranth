@@ -51,3 +51,16 @@ fetch（內建網路請求）貼建議卡。不用 discord.js、不用 npm insta
 選配記憶檔（預設關閉）：設定 `VERANTH_MEMORY_FILE` 可在自己機器保留
 7 天最小加入特徵，讓重開接回群集、跨天慢速假帳號當同一群算。
 不存原始名字、不存鑰匙。見 [SETUP.md](SETUP.zh-TW.md) 第 6 步。
+
+選配 VERANTH Pass 登記檔（預設關閉）：設定
+`VERANTH_PASS_REGISTRY=./veranth-passes.json`（可加
+`VERANTH_PASS_PRESET=open|general|strict`，預設 general）後，
+有登記 [VERANTH Pass](../docs/VERANTH_PASS.zh-TW.md) 的帳號加入時，
+建議卡會多一個 Pass 區塊——誰負責、能做什麼、不能做什麼、證明
+狀態、建議、成員標籤。Discord 加入事件沒辦法當場挑戰加入者，
+所以證明用 `bot/pass-cli.js` 在旁邊完成（挑戰 → 回答 → 登記 →
+五分鐘內加入）；登記了證但沒有新鮮即時證明，永遠不會建議放行；
+同主人多證協同加入，就算證都是真的也先限制。登記檔只有公開資料
+（證、主人公鑰、證明、撤銷清單），留在管理員自己機器上。沒設定
+的舊安裝完全不變。完整教學：[SETUP.md](SETUP.zh-TW.md) 第 6 步。
+由 Muse 撰寫。

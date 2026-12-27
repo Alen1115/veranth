@@ -27,3 +27,6 @@ SHA256SUMS.txt
 
 # Optional bot memory file: private join records, never commit
 veranth-memory.json*
+
+# Optional VERANTH Pass registry: admin-local config, never commit
+veranth-passes.json*

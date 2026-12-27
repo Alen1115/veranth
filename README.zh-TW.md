@@ -2,13 +2,13 @@
 
 <img src="assets/logo.svg" alt="VERANTH — Account Trust Infrastructure（logo A：人，在網絡裡）" width="320">
 
-`開源 · Apache-2.0` `只建議模式（shadow）` `離線示範` `免費自架（雲端可能付費）` `243 個測試全過` `Built with Muse`
+`開源 · Apache-2.0` `只建議模式（shadow）` `離線示範` `免費自架（雲端可能付費）` `283 個測試全過` `Built with Muse`
 
 **中型 Discord 社群被 raid／假帳號農場淹沒時，管理員不用再一個一個看帳號。**
 VERANTH 把一批新帳號先分群、給出處置建議和理由，管理員只審「群集單位」，
 最後決定永遠是人。它也能分辨經授權的 AI 代理，不把合法自動化當農場打。
 
-> 狀態：**開源（Apache-2.0）、免費自架**（v0.6.0；bot 放雲端平台可能
+> 狀態：**開源（Apache-2.0）、免費自架**（v0.7.0；bot 放雲端平台可能
 > 要付費，見 docs/CLOUD_DEPLOY.zh-TW.md）。
 > 練習資料為合成資料、示範頁離線可用、不託管、不收款、不簽約。授權見 [LICENSE](LICENSE) 與 [NOTICE](NOTICE)。英文版：[README.md](README.md)
 > 署名：本專案由 **Muse** 撰寫（Built with Muse）。
@@ -88,9 +88,9 @@ shadow mode（只建議模式：只給建議、不執行）。還有知規則底
 ```powershell
 # Windows PowerShell：在專案資料夾空白處 Shift+右鍵「在終端機中開啟」，或 cd 進來
 node --version
-npm test            # 243 個測試（2026-12-28 實跑 243/243 全過）
+npm test            # 283 個測試（2026-12-28 實跑 283/283 全過）
 npm run benchmark   # 重跑合成基準（數字見 BENCHMARK.md）
-npm run examples    # 網站註冊 / Discord 加入（mock）/ Agent 授權 / 訊號管線
+npm run examples    # 網站註冊 / Discord 加入（mock）/ Agent 授權 / 訊號管線 / VERANTH Pass
 ```
 
 macOS／Linux 同樣三條指令。預期輸出與常見卡點見
@@ -111,6 +111,27 @@ macOS／Linux 同樣三條指令。預期輸出與常見卡點見
 - **合法 AI 不是敵人**：授權已證明且在範圍內的 agent 不因自動化被重罰；越界失去保護。
 - **自動化單獨不定罪**；**老帳號也會被盜**，年齡不能洗白行為突變。
 - **每個處置都要有理由**，被誤判者要有申訴管道；分數是風險建議，不是事實宣判。
+
+## VERANTH Pass：授權 AI，帶著責任進社群
+
+**讓 AI 帶著責任，光明正大進社群。**
+VERANTH Pass（開放規格：[Community Agent Pass](docs/PASS_SPEC.zh-TW.md)）
+是主人發給自己 AI 的通行證：誰負責、能進哪些社群、能做什麼、不能做
+什麼、頻率上限、什麼時候到期（預設 30 天）、怎麼申訴。身分分三級、
+社群自己選：第一級有人負責（不露身分）、第二級綁主人在這個社群的
+帳號（預設）、第三級自願公開身分（給官方 AI，永遠不強迫）。主人選
+三種權限包之一——公開問答、社群助手、官方公告；管理員選一種模式——
+開放、一般、嚴格。
+
+證證明的是**授權，不是行為**：行為另外算，同主人的證一起大量加入
+照樣限制，只有截圖或自稱、沒有即時證明，什麼都拿不到。卡片只講
+事實，最後由管理員決定。沒有中央個資資料庫，證與撤銷清單留在每個
+社群自己家。Discord bot 也會在加入時看證（選配本機登記檔，預設
+關閉；證明流程用 `bot/pass-cli.js`——登記了證但沒有新鮮即時證明，
+永遠不會建議放行）。跑示範看（`npm run example:pass`）：同一個晚上
+三個 AI 想進 Discord 社群，接著同一種證換到網站論壇驗證。說明：
+[docs/VERANTH_PASS.zh-TW.md](docs/VERANTH_PASS.zh-TW.md)；規格：
+[docs/PASS_SPEC.zh-TW.md](docs/PASS_SPEC.zh-TW.md)。
 
 ## 合成基準（讀完上面的比例警告再看）
 

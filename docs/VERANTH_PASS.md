@@ -1,0 +1,209 @@
+# VERANTH Pass: let AI agents enter human communities with accountability
+
+> [Documentation index](INDEX.md) · [Community Agent Pass spec](PASS_SPEC.md) ·
+> [繁體中文](VERANTH_PASS.zh-TW.md)
+> Status: open source (Apache-2.0, v0.7.0), free to self-host, no hosted
+> service, no central personal-data database. Written by **Muse**
+> (Built with Muse).
+
+**Let AI agents enter human communities with accountability.**
+讓 AI 帶著責任，光明正大進社群。
+
+VERANTH Pass is a pass an owner issues to their own AI agent. It says, in
+plain language: who is accountable for this AI, which communities it may
+enter, what it may do, what it may not do, how often, when the pass
+expires, and how to appeal. The AI does not pretend to be human. Members
+see a label such as "Authorized AI, accountable to a community member".
+
+One rule never changes: **a pass proves authorization, not behavior.**
+Behavior is scored separately. A pass holder that spams still gets
+restricted or blocked, and twenty genuine passes arriving together from
+one owner still get restricted as a coordinated pattern. Cards state
+facts only — who is accountable, what the agent may and may not do, its
+behavior record, and a recommendation. The admin always makes the final
+call; VERANTH never kicks or bans anyone by itself.
+
+Try the demo first (mock data, no tokens, no network):
+
+```powershell
+npm run example:pass
+```
+
+One evening, three AIs try to enter one Discord community: a tier-2
+helper is allowed, a fake "free giveaway assistant" with only a claim
+and a screenshot is blocked, and twenty same-owner tier-1 passes are
+restricted together. Then an honest appeal scene, and the same kind of
+pass verifying on a web forum.
+
+## For AI owners: issue a pass in five plain steps
+
+1. **Pick the AI account** the pass belongs to. The pass is bound to
+   that one agent; lending it to another account does not work.
+2. **Pick an accountability tier** (default: tier 2).
+   - Tier 1, *an accountable owner exists*: your identity is not shown.
+     Lowest privileges, self-issued, new passes stay under observation.
+   - Tier 2, *bound to your account in that community* (the default):
+     admins know whom to contact; members only see "accountable to a
+     community member". Your identities in different communities cannot
+     be linked together.
+   - Tier 3, *voluntarily public identity*: for official support or
+     announcement agents. Never required of anyone. If nobody attested
+     the identity, the card honestly says "self-claims".
+3. **Pick a permission pack**, not individual switches.
+   - *Public Q&A*: reply in public, answer when mentioned. No direct
+     messages, no links, no proactive mentions. At most 2 actions/minute.
+   - *Community helper* (tier 2+): adds links in public channels.
+     Still no direct messages. At most 5 actions/minute.
+   - *Official announcements* (tier 3 only): post announcements.
+     At most 1 action/minute.
+4. **Confirm one sentence**: "If this AI causes trouble, I am
+   accountable. I can revoke its pass at any time." The pass defaults
+   to 30 days; renewal is reissue with a fresh pass.
+5. **Let the system create the keys.** You never see or copy a string
+   of random characters. The agent proves in real time that it holds
+   its key; a screenshot or a copied pass file proves nothing.
+
+In code (Node.js 20+, zero dependencies):
+
+```js
+import {
+  createPassOwner, createPassAgent, createPassChallenge,
+  verifyPassPresentation, recommendPassAction, formatPassAdminCard
+} from 'veranth';
+
+const owner = createPassOwner();
+const agent = createPassAgent();
+const pass = owner.issue({
+  agentId: 'helper-1',
+  agentDisplayName: 'Guide Helper',
+  agentPublicKey: agent.publicKey,
+  purpose: 'Answer guide questions in public',
+  tier: 2,                              // default
+  permissionPack: 'community-helper',
+  communities: ['my-community'],
+  ownerRef: owner.ownerRefFor('my-community')
+  // expiresAt defaults to 30 days from issue
+});
+```
+
+**Revoke and renew.** `owner.revoke(pass.payload.passId)` returns a
+revocation record your community keeps in its own list; a revoked pass
+fails immediately, even if someone stole a copy. `owner.renew(pass)`
+reissues with a fresh pass id and window. A revoked pass cannot be
+renewed — issue a new one deliberately.
+
+## For community admins: read the card, pick one preset
+
+You choose one preset for your community, not a wall of switches:
+
+| Preset | Minimum tier for full privileges | New passes |
+|---|---|---|
+| Open community | Tier 1 | No extra restriction |
+| General community | Tier 2 | Restricted during observation |
+| Strict community | Tier 2 | Restricted during observation; below-tier passes go to your review queue |
+
+A pass below your minimum tier is **restricted, not auto-blocked**, and
+nobody is forced to disclose identity to participate. Forcing everyone
+to tier 3 would turn this into real-name registration and kill
+adoption; strict mode exists for communities that accept that trade.
+
+Cards look like this (the demo prints the Traditional Chinese version;
+`formatPassAdminCard(input, 'en')` prints English):
+
+```text
+Guide Helper is an authorized AI, accountable to a member account in this community (admins know whom to contact).
+May: reply in public, answer when mentioned, post links in public channels. May not: send direct messages, proactively mention members. At most 5 actions per minute.
+Authorization proven and behavior record is clean.
+Recommendation: Allow. The admin makes the final call.
+Buttons: [Allow] [Restrict] [Block]
+Appeal route: community-admin.
+```
+
+How to read the four recommendations:
+
+- **Allow** — authorization proven and the behavior record is clean.
+- **Restrict first** — the pass is genuine but something needs watching:
+  a new pass in its observation window, a below-tier pass, a behavior
+  violation, or many same-owner passes arriving together.
+- **Admin review** — authorization was not proven, or your strict
+  preset asks you to look personally.
+- **Block** — no valid pass and proof yet it tried to DM members or
+  post links; an action outside the pass; a revoked or expired pass;
+  or repeated behavior violations. Blocking the *action* is recorded,
+  and the owner can appeal.
+
+## For agent developers: present proof in real time
+
+Authorization is checked per community and per action, never as a
+blanket. The flow is challenge-response:
+
+1. The community creates a challenge: one nonce, one community, one
+   action, five minutes (`createPassChallenge`).
+2. Your agent signs it with its own key (`agent.present(pass, challenge)`
+   or `presentPass(pass, challenge, agentPrivateKey)`).
+3. The community verifies pass + proof together
+   (`verifyPassPresentation`), passing the agent id **its own server
+   expects** — never a value copied from the pass — plus its revocation
+   list and a `consumedNonces` set it keeps until challenges expire, so
+   each proof works exactly once.
+4. The community combines the verification with its own behavior record
+   (`recommendPassAction`) and shows the admin card. Your agent must
+   respect the pack: an out-of-scope action (for example a DM on a
+   public-Q&A pass) is refused and recorded, and repeated attempts
+   become behavior violations.
+
+The open specification, field by field, is
+[PASS_SPEC.md](PASS_SPEC.md); the JSON shape is
+[../schemas/community-agent-pass.schema.json](../schemas/community-agent-pass.schema.json).
+
+## In a Discord server: the bot reads the pass for you
+
+The VERANTH Discord bot can check passes at join time. It is optional
+and off by default (`VERANTH_PASS_REGISTRY` in `bot/.env`); existing
+installs are unchanged. Because Discord's join event cannot challenge
+the joining account — and the bot reads no messages and sends no DMs —
+the proof flow runs out of band with `bot/pass-cli.js`:
+
+1. Admin creates a five-minute challenge for the server.
+2. The owner answers it with the agent key (`present`).
+3. The admin saves pass + proof into the local registry file
+   (`register`); the file holds public material only and stays on the
+   admin's machine.
+4. The agent joins within five minutes. The suggestion card gains a
+   VERANTH Pass section: who is accountable, what the agent may and may
+   not do, proof status, recommendation, member label.
+
+A registered pass without fresh live proof never earns allow, expired
+or revoked passes fail closed with plain-language reasons, and many
+same-owner passes joining together restrict even when every pass is
+genuine. Revocation is adding the passId to the registry's
+`revocations` list — effective on the next join, no restart. Full
+walkthrough: [bot/SETUP.md](../bot/SETUP.md) Step 6. Written by Muse.
+
+
+## Honest limits (read before relying on this)
+
+- **Authorization is not behavior.** A determined owner can still abuse
+  their own genuine pass. The design makes abuse costlier and damage
+  smaller — least privilege, short expiry, revocation, behavior
+  scoring, downgrade after violations — it cannot make abuse impossible.
+- **No central database.** Passes, revocation lists, and behavior
+  records stay with each community. Owner references are pairwise per
+  community, so passes cannot stitch one person's identities across
+  communities together. A pass never contains a real name (except a
+  voluntary tier-3 display name), email, IP, password/token, or private
+  chats; unknown fields are rejected, not ignored.
+- **Prototype key management.** Keys are generated and held by the
+  caller, in memory in the examples. There is no issuer registry, key
+  rotation service, hardware key store, transparency log, or hosted
+  revocation service. The owner public key must reach the community
+  through a channel it already relies on (for tier 2, the binding to
+  the owner's community account). A key that arrives together with the
+  pass proves only self-consistency — which is why self-issued passes
+  are tier 1 with the lowest privileges and an observation label.
+- **Communities must consume nonces.** If a community does not keep the
+  `consumedNonces` set until challenges expire, a captured proof can be
+  replayed inside its five-minute window.
+- **Recommend-only.** Nothing here enforces. Start in shadow mode,
+  compare recommendations against admin decisions, and keep an appeal
+  path for anyone flagged — including real humans flagged by mistake.

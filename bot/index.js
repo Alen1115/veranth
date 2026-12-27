@@ -30,6 +30,9 @@ import { memberToAccount, membersToAccounts } from './signals.js';
 import { buildCard, sanitize } from './card.js';
 import { checkAdminChannelPrivacy, resetChannelPrivacyCache } from './channel-privacy.js';
 import { createMemoryStore } from './memory.js';
+import { createBotPassRegistry } from './pass-registry.js';
+export { createBotPassRegistry } from './pass-registry.js';
+export { parsePassRegistry, evaluateJoinPass } from './pass-registry.js';
 export { createMemoryStore } from './memory.js';
 export { checkAdminChannelPrivacy, resetChannelPrivacyCache } from './channel-privacy.js';
 import {
@@ -105,8 +108,31 @@ function joinedAtKey(member, nowMs) {
  * card posting. A fresh tracker per test/mock scenario keeps cohorts
  * isolated.
  */
+// Merge the engine's join recommendation with the Pass recommendation.
+// A valid pass never overrides behavior: engine review/block stands.
+// Pass allow can lift an engine challenge (a brand-new bot account is
+// not a behavior problem by itself) only when coordination risk is low.
+// Pass restrict/review/block raise the final suggestion accordingly.
+const ACTION_RANK = { allow: 0, challenge: 1, review: 2, block: 3 };
+function mergePassAction(assessment, passResult) {
+  const engine = Object.hasOwn(ACTION_RANK, assessment.recommendedAction)
+    ? assessment.recommendedAction : 'review';
+  if (!passResult) return engine;
+  if (passResult.recommendation === 'allow') {
+    if (engine === 'allow') return 'allow';
+    if (engine === 'challenge' && (assessment.coordinationRisk ?? 0) < 50) {
+      return 'allow';
+    }
+    return engine;
+  }
+  const mapped = { restrict: 'challenge', review: 'review', block: 'block' }[
+    passResult.recommendation] ?? 'review';
+  return ACTION_RANK[mapped] > ACTION_RANK[engine] ? mapped : engine;
+}
+
 export function createJoinTracker({
-  log = console.log, memoryStore = null, memorySaveIntervalMs = 2000
+  log = console.log, memoryStore = null, memorySaveIntervalMs = 2000,
+  passRegistry = null
 } = {}) {
   const safeLog = safeLogger(typeof log === 'function' ? log : console.log);
   const guilds = new Map(); // guildId -> [{id, username, joinedAtMs, member, eventKey, cardState}]
@@ -253,12 +279,38 @@ export function createJoinTracker({
           accountId: userId, recommendedAction: 'review', trustScore: 0,
           automationRisk: 0, coordinationRisk: 0, confidence: 0, reasons: []
         };
-      const result = await postCard(buildCard(member, account, assessment, now));
+      // Optional VERANTH Pass registry (off by default): only joins
+      // whose account has a registered pass get a Pass section, and a
+      // registered pass without fresh live proof never earns allow.
+      let finalAssessment = assessment;
+      if (passRegistry) {
+        const passResult = passRegistry.evaluateJoin({
+          agentId: userId, guildId: guildKey, now,
+          recentJoins: joins.map(j => ({ id: j.id, joinedAtMs: j.joinedAtMs }))
+        });
+        if (passResult) {
+          finalAssessment = {
+            ...assessment,
+            recommendedAction: mergePassAction(assessment, passResult),
+            pass: {
+              status: passResult.status,
+              recommendation: passResult.recommendation,
+              coordinatedCount: passResult.coordinatedCount,
+              cardTextZh: passResult.cardTextZh,
+              cardTextEn: passResult.cardTextEn,
+              memberLabelZh: passResult.memberLabelZh,
+              memberLabelEn: passResult.memberLabelEn,
+              reloadError: passResult.reloadError ?? null
+            }
+          };
+        }
+      }
+      const result = await postCard(buildCard(member, account, finalAssessment, now));
       entry.cardState = (result && typeof result === 'object' && result.ok === false)
         ? 'failed' : 'posted';
-      safeLog(`[VERANTH] ${sanitize(account.displayName)} → ${sanitize(assessment.recommendedAction, 32)}` +
-        `（信任 ${Math.round(assessment.trustScore ?? 0)}，只建議不執行）`);
-      return assessment;
+      safeLog(`[VERANTH] ${sanitize(account.displayName)} → ${sanitize(finalAssessment.recommendedAction, 32)}` +
+        `（信任 ${Math.round(finalAssessment.trustScore ?? 0)}，只建議不執行）`);
+      return finalAssessment;
     } catch (err) {
       entry.cardState = 'failed'; // a replayed event may retry the card
       throw err;
@@ -477,14 +529,23 @@ export function createBot(config, deps = {}) {
   const log = safeLogger(typeof deps.log === 'function' ? deps.log : console.log);
   const errorLog = safeLogger(typeof deps.errorLog === 'function' ? deps.errorLog : console.error);
   const exit = typeof deps.exit === 'function' ? deps.exit : (code => process.exit(code));
-  const tracker = deps.tracker ?? (cfg.memoryFile
+  const tracker = deps.tracker ?? ((cfg.memoryFile || cfg.passRegistryFile)
     ? createJoinTracker({
       log,
-      memoryStore: createMemoryStore({
+      memoryStore: cfg.memoryFile ? createMemoryStore({
         filePath: cfg.memoryFile, guildId: cfg.guildId,
         retentionDays: cfg.memoryDays, maxEntries: cfg.memoryMaxEntries,
         log, errorLog
-      })
+      }) : null,
+      // Pass registry is off unless VERANTH_PASS_REGISTRY is set; a
+      // malformed registry refuses startup (fail closed) with a
+      // plain-language bilingual error instead of judging joins on
+      // half-loaded data.
+      passRegistry: cfg.passRegistryFile
+        ? createBotPassRegistry({
+          filePath: cfg.passRegistryFile, preset: cfg.passPreset
+        })
+        : null
     })
     : defaultTracker);
   if (!tracker || typeof tracker.handle !== 'function') {
@@ -915,6 +976,7 @@ export function createBot(config, deps = {}) {
         hasSession: Boolean(sessionId), stopped, started,
         guildId: cfg.guildId, channelId: cfg.channelId,
         memoryEnabled: Boolean(cfg.memoryFile),
+        passRegistryEnabled: Boolean(cfg.passRegistryFile),
         channelPrivacy: lastPrivacyResult
           ? { ok: lastPrivacyResult.ok, reason: lastPrivacyResult.reason }
           : null

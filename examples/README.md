@@ -16,11 +16,12 @@ Prerequisite: Node.js 20+, run from the project root (the level with
 
 ```powershell
 # Windows PowerShell (Shift+right-click in an empty part of the folder, "Open in Terminal")
-npm run examples          # run all four
+npm run examples          # run all five
 npm run example:web       # website signup only
 npm run example:discord   # Discord joins only (mock)
 npm run example:agent     # agent authorization only
 npm run example:signals   # signal pipeline only (event CSV -> signals -> batch recommendations)
+npm run example:pass      # VERANTH Pass only (three AIs enter a community)
 ```
 
 The commands are the same on macOS/Linux. If Chinese text renders as garbled
@@ -122,6 +123,27 @@ To use your own data: `node examples/signal-pipeline/index.js my.csv`
 other allowed columns are those in the bundled `events.csv` header.
 Identifiers must be hashed first — **never export raw IPs / device ids /
 emails** — and wrong columns error out immediately (see the error cases below).
+
+### 5. VERANTH Pass `example:pass`
+
+Shows: one evening, three AIs try to enter one Discord community. A
+tier-2 helper with a clean record is allowed; a fake "free giveaway
+assistant" with only a claim and a screenshot, trying to DM links, is
+blocked; twenty genuine same-owner tier-1 passes arriving together are
+restricted as a coordinated pattern. Then an honest appeal scene (a real
+new human flagged by mistake, admin allows after appeal), and the same
+kind of pass verifying on a web forum. Cards print in Traditional
+Chinese with English labels. A pass proves authorization, not behavior.
+Guide: [../docs/VERANTH_PASS.md](../docs/VERANTH_PASS.md); spec:
+[../docs/PASS_SPEC.md](../docs/PASS_SPEC.md).
+
+```text
+攻略小幫手是授權 AI，由這個社群的一位成員負責（管理員知道出事找誰）。
+能做：公開回覆、被標記時回答、在公開頻道貼連結。不能做：私訊成員、主動標記成員。每分鐘最多 5 次。
+建議：放行。最後由管理員決定。
+免費抽獎助手自稱有授權，但沒有被證明。…… 建議：阻擋。
+20 張證逐張驗證：20/20 張證與即時證明都成立。…… 建議：先限制。
+```
 
 ## Error cases (try them on purpose; confirm it never bans anyone by accident)
 

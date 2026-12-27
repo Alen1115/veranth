@@ -132,6 +132,69 @@ VERANTH_MEMORY_MAX_ENTRIES=1000
 （例如社團招新週）現在可能被當慢速群集建議審核；純加入特徵最高還是
 審核，永遠不會建議阻擋。
 
+### 選配：VERANTH Pass 登記檔（預設關閉）
+
+升級提醒：舊安裝完全不受影響。沒有設定 `VERANTH_PASS_REGISTRY` 時，
+建議卡跟 Pass 出現之前一模一樣。只有當帶著
+[VERANTH Pass](../docs/VERANTH_PASS.zh-TW.md) 的 AI 要加入你的伺服器、
+你想在建議卡上看到「誰負責、它能做什麼」時，才打開這個選配。
+證證明授權，不證明行為；最後還是管理員決定，bot 還是只建議。
+
+先講誠實限制：Discord 的加入事件沒辦法當場挑戰加入的帳號，這個 bot
+也不讀訊息、不私訊。所以證明流程在旁邊用 `bot/pass-cli.js` 完成，
+白話五步：
+
+1. AI 主人做鑰匙、發證（預設第二級、30 天）：
+   `node bot/pass-cli.js keygen --out owner`、
+   `node bot/pass-cli.js keygen --out agent`，再跑
+   `node bot/pass-cli.js issue --owner-key owner.private.pem --agent-id <AI 帳號的 Discord 使用者 ID> --agent-name <名字> --agent-public-key <印出的公鑰> --purpose <一句用途> --community <你的伺服器 ID> --out pass.json`。
+   私鑰檔留在主人／AI 自己手上，絕不分享、絕不上傳。
+2. 你（管理員）出一個五分鐘挑戰：
+   `node bot/pass-cli.js challenge --community <你的伺服器 ID> --out challenge.json`，
+   把 `challenge.json` 給主人。
+3. 主人用 AI 的鑰匙回答：
+   `node bot/pass-cli.js present --pass pass.json --challenge challenge.json --agent-key agent.private.pem --out proof.json`，
+   把 `proof.json` 給你。
+4. 你存登記（只有公開資料）：
+   `node bot/pass-cli.js register --registry veranth-passes.json --agent-id <Discord 使用者 ID> --owner-public-key <主人公鑰> --pass pass.json --proof proof.json --clean-record`
+   （`--clean-record` 只有行為紀錄真的乾淨時才加。）
+5. 在 `bot/.env` 打開登記檔，重啟一次：
+
+```
+VERANTH_PASS_REGISTRY=./veranth-passes.json
+VERANTH_PASS_PRESET=general
+```
+
+6. AI 在證明做好後五分鐘內加入。建議卡會多一個 **VERANTH Pass**
+   區塊：誰負責、能做什麼、不能做什麼、證明狀態、建議、成員看到的
+   標籤。bot 會在登記檔變動時自動重讀，所以之後的證明只要重做
+   第 2～4 步再加入，不用重啟。
+
+模式怎麼選：`open`（第一級也有完整權限）、`general`（預設；第一級
+先限制、新證觀察）、`strict`（低於級別的證送你親自審核）。沒有人被
+強迫露身分：第一級永遠能用較少權限參加。
+
+卡片遵守的規則，沒有例外：
+
+- 登記了證、**但沒有新鮮即時證明，永遠不會建議放行**。卡片會寫
+  「有登記、證明待出示」，建議先限制。截圖或自稱都不算數。
+- 到期、撤銷、被竄改、進錯社群的證一律擋下並用白話講原因。要撤銷，
+  把 passId 加進登記檔的 `revocations` 清單（或刪掉那筆登記），
+  下一次加入就生效，不用重啟。
+- 很多同主人的證一起加入，就算每張都是真的也先限制。有問題的是
+  模式，不是每一張證。
+- 純加入特徵最高還是審核；Pass 區塊的阻擋建議需要加入之外的證據
+  （撤銷、到期、竄改、進錯社群），不會只靠加入特徵。
+
+登記檔是管理員本機的私人設定。裡面只有證、主人**公鑰**、證明和
+撤銷清單——有私鑰形狀欄位的登記會被拒絕——但還是當私人檔案看待：
+不要上傳、不要分享、不要推 GitHub（預設檔名 `veranth-passes.json`
+已被 gitignore）。AI 加入前可以先檢查 bot 會怎麼判斷：
+`node bot/pass-cli.js verify-registry --registry veranth-passes.json --guild <你的伺服器 ID>`。
+雲端平台重新部署可能清空檔案系統，登記檔最適合自己的電腦或有持久
+硬碟的 VPS。由 Muse 撰寫。
+
+
 ## 第 7 步：啟動
 
 最簡單：雙擊專案資料夾裡的 **`launch.html`**，照上面的一鍵複製指令做（離線檔案，不連網路）。

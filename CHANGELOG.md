@@ -13,6 +13,60 @@ a more realistic 1% share, only about 34.7% of flagged people are actually
 problem accounts (see "base rates first" in [BENCHMARK.md](BENCHMARK.md)).
 That is why the default is shadow mode: suggestions only, no enforcement.
 
+## v0.7.0 — 2026-12-28 (VERANTH Pass: Community Agent Pass)
+
+- **VERANTH Pass** (`src/pass.js`, written by Muse): let AI agents
+  enter human communities with accountability. An owner issues a pass
+  to their AI stating who is accountable, which communities it may
+  enter, what it may and may not do, rate limit, expiry (30 days by
+  default), and appeal route. Identity tiers, each community chooses:
+  tier 1 an accountable owner exists (identity not shown, self-issued,
+  lowest privileges), tier 2 bound to the owner's account in that
+  community (default), tier 3 voluntarily public identity for official
+  agents (never forced; unattested claims are shown as self-claimed).
+  Three permission packs (public Q&A / community helper / official
+  announcements) and three community presets (open / general / strict).
+- **Anti-fake-pass by design**: screenshot or claim earns nothing; the
+  agent must answer a five-minute challenge with its own key, bound to
+  one agent, one community, one action, single-use nonce. Tampered,
+  widened, expired, revoked, wrong-agent, wrong-community, replayed,
+  and out-of-scope presentations all fail closed. A pass proves
+  authorization, not behavior: coordinated same-owner passes restrict
+  even when every pass is genuine, and behavior violations override a
+  valid pass. Admin cards state facts only (allow / restrict / review /
+  block); the admin decides. No central personal-data database; owner
+  references are pairwise per community; unknown or personal-data
+  fields are rejected.
+- **Open spec + demo + docs**: `docs/PASS_SPEC.md` (Community Agent
+  Pass specification with public conformance/anti-fake tests),
+  `docs/VERANTH_PASS.md` (owner five-step issuance, admin card reading,
+  developer proof flow), both with Traditional Chinese versions;
+  `schemas/community-agent-pass.schema.json`;
+  `examples/veranth-pass/index.js` (`npm run example:pass`): three AIs
+  enter a Discord community, an honest appeal scene, and the same kind
+  of pass verifying on a web forum. `VERANTH_VERSION` synced to 0.7.0
+  (it had lagged at 0.5.0).
+- **Discord bot reads passes** (`bot/pass-registry.js`,
+  `bot/pass-cli.js`, written by Muse): optional local pass registry
+  (`VERANTH_PASS_REGISTRY`, off by default; preset via
+  `VERANTH_PASS_PRESET`, default general) — existing installs and join
+  cards are unchanged without it. Discord's join event cannot
+  challenge the joining account, so proof runs out of band:
+  admin challenge → owner presents → admin registers → agent joins
+  within five minutes; the suggestion card gains a VERANTH Pass
+  section (accountable owner, may/may not, proof status,
+  recommendation, member label). A registered pass without fresh live
+  proof never earns allow; expired/revoked/tampered/wrong-community
+  fail closed; coordinated same-owner joins restrict. Registry holds
+  public material only and stays on the admin's machine; the bot
+  remains recommend-only with no moderation API calls.
+- **Homepage Pass showcase** (`home.html`): VERANTH Pass section with
+  the three scenario cards (allow / block / restrict), English first
+  with Traditional Chinese, links to the guide and spec, honest note
+  that a pass proves authorization, not behavior.
+- Tests: **283 total, 283/283 passing** (`npm test`, 2026-12-28),
+  including 26 pass tests and 14 bot-pass tests.
+
 ## v0.6.0 — 2026-12-28 (optional bot memory file, off by default)
 
 - **Optional join memory file** (`VERANTH_MEMORY_FILE`, off by default;

@@ -78,6 +78,10 @@ h2{font-size:clamp(24px,3.4vw,34px);font-weight:700;line-height:1.25;letter-spac
 .pill{display:inline-block;font-size:13px;font-weight:650;letter-spacing:.04em;border:1px solid;border-radius:999px;padding:4px 14px;white-space:normal;text-align:center;line-height:1.4}
 .pill-allow{color:var(--allow);border-color:rgba(157,184,154,.5)}
 .pill-block{color:var(--block);border-color:rgba(217,122,122,.55)}
+.pill-restrict{color:var(--challenge);border-color:rgba(217,179,108,.55)}
+.pass-card .pill{margin-bottom:14px}
+.pass-card p+p{margin-top:10px}
+.pass-links{display:flex;flex-wrap:wrap;gap:12px;margin-top:28px}
 .scores{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:24px 0 6px}
 .score{background:var(--panel2);border:1px solid var(--line);border-radius:var(--radius-s);padding:16px;display:flex;flex-direction:column}
 .score b{display:block;font-size:30px;font-weight:700;font-family:var(--mono);line-height:1.1;font-variant-numeric:tabular-nums}
@@ -309,6 +313,7 @@ body{animation:page-in .2s ease both}
     </a>
     <nav aria-label="主要入口">
       <a href="#demo">示範</a>
+      <a href="#pass">VERANTH Pass</a>
       <a href="simulation/index.html">模擬器</a>
       <a href="index.html">儀表板</a>
       <a href="docs/QUICKSTART.md">開發者</a>
@@ -431,6 +436,43 @@ body{animation:page-in .2s ease both}
       </div>
       <p class="demo-status" id="demo-status" aria-live="polite">你正在看：<strong>真人加入</strong>，建議放行（讓他進來）。已看 1 / 3 種情境，換一個看看理由怎麼變。</p>
       <p class="demo-note">示範卡是簡化示意，數字只是為了說明；正式判斷在儀表板與開發者範例裡，用的是同一套想法。所有帳號都是編造的練習資料，沒有真人。</p>
+    </div>
+  </section>
+
+
+  <section id="pass" aria-labelledby="pass-h">
+    <div class="wrap">
+      <p class="sec-eyebrow" lang="en">VERANTH Pass · Community Agent Pass</p>
+      <h2 id="pass-h" lang="en">Let AI agents enter human communities with accountability.</h2>
+      <p class="sec-lead">讓 AI 帶著責任，光明正大進社群。主人幫自己的 AI 發一張通行證，寫清誰負責、能做什麼、不能做什麼、什麼時候到期。管理員三十秒分清誰能進、誰要擋。</p>
+      <p class="sec-lead" lang="en">An owner issues a pass to their AI: who is accountable, what it may and may not do, and when it expires. A screenshot earns nothing — the agent must prove in real time that it holds its key.</p>
+      <div class="steps">
+        <article class="step pass-card" data-reveal style="--d:0.00s">
+          <span class="pill pill-allow" lang="en">Recommendation: Allow</span>
+          <h3>攻略小幫手，建議放行</h3>
+          <p>攻略小幫手是授權 AI，由這個社群的一位成員負責（管理員知道出事找誰）。能做：公開回覆、被標記時回答、在公開頻道貼連結。不能做：私訊成員、主動標記成員。每分鐘最多 5 次。</p>
+          <p>授權已證明，行為紀錄乾淨。建議：放行。最後由管理員決定。</p>
+          <p>成員看到的標籤：授權 AI，由一位社群成員負責。它不假裝是真人。</p>
+        </article>
+        <article class="step pass-card" data-reveal style="--d:0.08s">
+          <span class="pill pill-block" lang="en">Recommendation: Block</span>
+          <h3>免費抽獎助手，建議阻擋</h3>
+          <p>免費抽獎助手自稱有授權，但沒有被證明。沒有有效的證與即時證明，卻想私訊成員或貼連結。</p>
+          <p>建議：阻擋。最後由管理員決定。截圖沒用：沒有即時證明，就沒有授權。</p>
+        </article>
+        <article class="step pass-card" data-reveal style="--d:0.16s">
+          <span class="pill pill-restrict" lang="en">Recommendation: Restrict first</span>
+          <h3>20 張真證一起來，先限制</h3>
+          <p>有 20 個同主人的帶證帳號一起加入。每一張證都是真的，有問題的是這個一起行動的模式。全部先限制，等管理員確認。</p>
+          <p>建議：先限制。最後由管理員決定。證是真的，行為模式有問題，所以先限制，不放行。</p>
+        </article>
+      </div>
+      <p class="demo-note">誠實講：證證明授權，不證明行為。行為另外算，協同風險照樣限制，管理員永遠是最後決定的人。身分分三級、社群自己選，預設第二級、30 天到期；沒有中央個資資料庫，登記留在社群自己家。</p>
+      <div class="pass-links">
+        <a class="btn" href="docs/VERANTH_PASS.md" lang="en">VERANTH Pass guide</a>
+        <a class="btn ghost" href="docs/PASS_SPEC.md" lang="en">Community Agent Pass spec</a>
+        <a class="btn ghost" href="docs/VERANTH_PASS.zh-TW.md">繁中教學</a>
+      </div>
     </div>
   </section>
 

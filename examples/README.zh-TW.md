@@ -10,11 +10,12 @@
 
 ```powershell
 # Windows PowerShell（資料夾空白處 Shift+右鍵「在終端機中開啟」）
-npm run examples          # 四個全跑
+npm run examples          # 五個全跑
 npm run example:web       # 只跑網站註冊
 npm run example:discord   # 只跑 Discord 加入（mock）
 npm run example:agent     # 只跑 Agent 授權
 npm run example:signals   # 只跑訊號管線（事件 CSV → 訊號 → 批次建議）
+npm run example:pass      # 只跑 VERANTH Pass（三個 AI 進社群）
 ```
 
 macOS／Linux 指令相同。中文亂碼先跑 `chcp 65001` 或用 Windows Terminal。
@@ -105,6 +106,24 @@ VERANTH signal pipeline（訊號管線範例）：365 筆事件 → 11 個帳號
 （或 `my.json`）。CSV 必填欄位 `type,accountId,timestamp`，其餘只准用
 附帶 `events.csv` 表頭的欄位；識別碼必須先雜湊，**不准匯出原始 IP／
 裝置 id／email**，欄位不對會直接報錯（見下方錯誤情境）。
+
+### 5. VERANTH Pass `example:pass`
+
+示範：同一個晚上，三個 AI 同時想進一個 Discord 社群。第二級小幫手
+行為乾淨，被放行；只有自稱和截圖、想私訊貼連結的「免費抽獎助手」
+被阻擋；二十張同主人的第一級真證一起加入，因協同模式被一起限制。
+接著是真人誤標的申訴場景（管理員看完申訴放行），最後同一種證換到
+網站論壇驗證。證證明授權，不證明行為。說明：
+[../docs/VERANTH_PASS.zh-TW.md](../docs/VERANTH_PASS.zh-TW.md)；規格：
+[../docs/PASS_SPEC.zh-TW.md](../docs/PASS_SPEC.zh-TW.md)。
+
+```text
+攻略小幫手是授權 AI，由這個社群的一位成員負責（管理員知道出事找誰）。
+能做：公開回覆、被標記時回答、在公開頻道貼連結。不能做：私訊成員、主動標記成員。每分鐘最多 5 次。
+建議：放行。最後由管理員決定。
+免費抽獎助手自稱有授權，但沒有被證明。…… 建議：阻擋。
+20 張證逐張驗證：20/20 張證與即時證明都成立。…… 建議：先限制。
+```
 
 ## 錯誤情境（故意試，確認它不會亂封人）
 

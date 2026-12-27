@@ -80,3 +80,18 @@ Optional memory file (off by default): set `VERANTH_MEMORY_FILE` to keep
 minimal join traits on your own machine for 7 days so restarts resume the
 cohort and slow cross-day drips score as one group. Raw names and the
 token are never stored. See [SETUP.md](SETUP.md) Step 6.
+
+Optional VERANTH Pass registry (off by default): set
+`VERANTH_PASS_REGISTRY=./veranth-passes.json` (and optionally
+`VERANTH_PASS_PRESET=open|general|strict`, default general) and joins
+whose account has a registered [VERANTH Pass](../docs/VERANTH_PASS.md)
+get a Pass section on the suggestion card — who is accountable, what
+the agent may and may not do, proof status, recommendation, member
+label. Discord's join event cannot challenge the joining account, so
+proof happens out of band with `bot/pass-cli.js` (challenge → present →
+register → join within five minutes); a registered pass without fresh
+live proof never earns allow, and coordinated same-owner passes
+restrict even when genuine. The registry holds public material only
+(passes, owner public keys, proofs, revocations) and stays on the
+admin's machine. Existing installs without the setting are unchanged.
+Full walkthrough: [SETUP.md](SETUP.md) Step 6. Written by Muse.

@@ -6,6 +6,10 @@
 //   3. 極端 raid：8 個 1 天內新帳號、沒頭像、名字同模板湧入
 //                                -> 預期一路升到 review（純加入特徵最高審核；block 需危害證據）
 import { createJoinTracker } from './index.js';
+import {
+  createPassOwner, createPassAgent, createPassChallenge
+} from '../src/pass.js';
+import { createBotPassRegistry } from './pass-registry.js';
 
 let seq = 0;
 const BASE = Date.now();
@@ -68,5 +72,95 @@ console.log(embed.title);
 console.log(embed.description);
 for (const f of embed.fields) console.log(`【${f.name}】${f.value}`);
 console.log(`（${embed.footer.text}）`);
-console.log('\n✅ 假測試跑完：三種情境都符合預期（全程假資料、沒連網路、只建議不執行）。');
-console.log('下一步：照 bot/SETUP.md 把真 bot 裝進你自己的私人伺服器測試。');
+console.log('\n✅ 加入情境假測試跑完：三種情境都符合預期（全程假資料、沒連網路、只建議不執行）。');
+
+// --- VERANTH Pass scenarios (optional registry, off by default) ---
+// Same honesty rule as the real bot: a registered pass without fresh
+// live proof never earns allow; coordinated same-owner passes restrict
+// even when every pass is genuine.
+const pubText = key =>
+  key.export({ type: 'spki', format: 'der' }).toString('base64url');
+let passSeq = 0;
+function passEntry({ owner, tier = 2, withProof = true }) {
+  const agent = createPassAgent();
+  const agentId = String(200000000000000000n + BigInt(++passSeq));
+  const pass = owner.issue({
+    agentId,
+    agentDisplayName: tier === 1 ? `小幫手${passSeq}` : '攻略小幫手',
+    agentPublicKey: agent.publicKeyText,
+    purpose: '公開回答攻略問題',
+    tier,
+    ownerRef: owner.ownerRefFor('111'),
+    issuerType: tier === 1 ? 'self' : 'community-bound',
+    permissionPack: tier >= 2 ? 'community-helper' : 'public-qa',
+    communities: ['111'],
+    issuedAt: BASE - 10 * 86400000,
+    expiresAt: BASE + 20 * 86400000,
+    appealRoute: 'community-admin'
+  });
+  return {
+    agentId, ownerPublicKey: pubText(owner.publicKey), pass,
+    ...(withProof ? {
+      proof: agent.present(pass, createPassChallenge({
+        communityId: '111', action: 'public-reply', now: BASE
+      }))
+    } : {}),
+    cleanRecord: true
+  };
+}
+const passMember = (entry, username) => {
+  const m = member(username, 900, { global: username });
+  m.user.id = entry.agentId;
+  m.user.bot = true;
+  return m;
+};
+async function passScenario(title, entries, joins) {
+  console.log(`\n--- ${title} ---`);
+  const cards = [];
+  const tracker = createJoinTracker({
+    log: () => {},
+    passRegistry: createBotPassRegistry({
+      data: { version: 1, preset: 'general', entries }
+    })
+  });
+  let last = null;
+  for (const { m, atMs } of joins) {
+    last = await tracker.handle(m, async card => { cards.push(card); }, BASE + atMs);
+  }
+  console.log(`  Pass 狀態 ${last.pass.status}，Pass 建議 ${last.pass.recommendation}，` +
+    `最終建議${actionZh(last.recommendedAction)}`);
+  const field = cards[cards.length - 1].embeds[0].fields
+    .find(f => f.name.includes('VERANTH Pass'));
+  if (field) console.log(`【${field.name}】\n${field.value}`);
+  return last;
+}
+
+const goodEntry = passEntry({ owner: createPassOwner(), tier: 2 });
+const good = await passScenario(
+  '4. VERANTH Pass：第二級證 + 新鮮即時證明 + 行為紀錄乾淨',
+  [goodEntry], [{ m: passMember(goodEntry, 'guide-helper'), atMs: 0 }]);
+console.log('預期 Pass 建議放行，實際：', good.pass.recommendation,
+  good.pass.recommendation === 'allow' ? '✅ 符合' : '⚠️ 不符合');
+
+const claimEntry = passEntry({
+  owner: createPassOwner(), tier: 2, withProof: false
+});
+const claim = await passScenario(
+  '5. VERANTH Pass：只有登記與自稱、沒有即時證明（截圖沒用）',
+  [claimEntry], [{ m: passMember(claimEntry, 'free-giveaway'), atMs: 0 }]);
+console.log('預期先限制、絕不放行，實際：', claim.pass.recommendation,
+  claim.pass.recommendation === 'restrict' ? '✅ 符合' : '⚠️ 不符合');
+
+const farmOwner = createPassOwner();
+const farmEntries = Array.from({ length: 20 }, () =>
+  passEntry({ owner: farmOwner, tier: 1 }));
+const farm = await passScenario(
+  '6. VERANTH Pass：20 張同主人第一級真證一起加入',
+  farmEntries,
+  farmEntries.map((entry, i) => ({
+    m: passMember(entry, `helper${i}`), atMs: i * 1000
+  })));
+console.log('預期先限制（證是真的，模式有問題），實際：', farm.pass.recommendation,
+  farm.pass.recommendation === 'restrict' ? '✅ 符合' : '⚠️ 不符合');
+console.log('\n✅ Pass 假測試跑完：證明成立才放行，沒證明先限制，協同真證也先限制。');
+console.log('下一步：照 bot/SETUP.md 把真 bot 裝進你自己的私人伺服器測試；Pass 登記照 bot/SETUP.md「選配：VERANTH Pass 登記檔」。');

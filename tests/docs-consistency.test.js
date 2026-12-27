@@ -93,7 +93,7 @@ test('open source decided: Apache-2.0 LICENSE, NOTICE attribution, package not o
   assert.match(notice, /Apache License, Version 2\.0/);
   const pkg = JSON.parse(read('package.json'));
   assert.equal(pkg.license, 'Apache-2.0');
-  assert.equal(pkg.version, '0.6.0');
+  assert.equal(pkg.version, '0.7.0');
   assert.equal(pkg.private, true, 'private:true prevents accidental npm publish');
 });
 
@@ -121,12 +121,12 @@ test('user-facing docs explain jargon and do not claim the bot does not exist', 
   // count does not change when guards are added)
   for (const doc of ['CONTRIBUTING.md', 'CONTRIBUTING.zh-TW.md',
     '.github/PULL_REQUEST_TEMPLATE.md']) {
-    assert.match(read(doc), /243/, `${doc}: current test count`);
-    assert.doesNotMatch(read(doc), /\b209\b/, `${doc}: stale 209 test count`);
+    assert.match(read(doc), /283/, `${doc}: current test count`);
+    assert.doesNotMatch(read(doc), /\b209\b|\b243\b/, `${doc}: stale test count`);
   }
   for (const doc of ['SECURITY.md', 'SECURITY.zh-TW.md']) {
-    assert.match(read(doc), /0\.6\.x/, `${doc}: supported version`);
-    assert.doesNotMatch(read(doc), /0\.5\.x/, `${doc}: stale supported version`);
+    assert.match(read(doc), /0\.7\.x/, `${doc}: supported version`);
+    assert.doesNotMatch(read(doc), /0\.5\.x|0\.6\.x/, `${doc}: stale supported version`);
   }
   // Optional memory file: documented as off by default, both languages,
   // and commented out in .env.example so nobody enables it by accident.

@@ -37,7 +37,8 @@ test('all examples run locally and print clear output', () => {
   for (const path of [
     'examples/web-signup/index.js',
     'examples/discord-join/index.js',
-    'examples/agent-authorization/index.js'
+    'examples/agent-authorization/index.js',
+    'examples/veranth-pass/index.js'
   ]) {
     const out = execFileSync(process.execPath, [path], {
       cwd: new URL('..', import.meta.url), encoding: 'utf8', timeout: 30000

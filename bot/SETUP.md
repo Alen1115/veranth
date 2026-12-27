@@ -182,6 +182,79 @@ that joins slowly over days (a club sign-up week) can now be suggested
 for review as a slow cohort; join traits alone still cap at review,
 never block.
 
+### Optional: VERANTH Pass registry (off by default)
+
+Upgrade note: existing installs are unaffected. Without
+`VERANTH_PASS_REGISTRY`, join cards are exactly what they were before
+Pass. Turn this on only when an AI agent with a
+[VERANTH Pass](../docs/VERANTH_PASS.md) should join your server and you
+want the suggestion card to say who is accountable for it and what it
+may do. A pass proves authorization, not behavior; the admin still
+decides, and the bot still only suggests.
+
+Honest limit first: Discord's join event cannot challenge the joining
+account, and this bot reads no messages and sends no DMs. So the proof
+flow happens out of band, in plain steps, with `bot/pass-cli.js`:
+
+1. The AI owner makes keys and issues a pass (default tier 2, 30 days):
+   `node bot/pass-cli.js keygen --out owner`,
+   `node bot/pass-cli.js keygen --out agent`, then
+   `node bot/pass-cli.js issue --owner-key owner.private.pem --agent-id <the AI account's Discord user ID> --agent-name <name> --agent-public-key <printed public key> --purpose <one line> --community <your server ID> --out pass.json`.
+   Private key files stay with the owner/agent; never share or upload them.
+2. You (the admin) make a five-minute challenge:
+   `node bot/pass-cli.js challenge --community <your server ID> --out challenge.json`
+   and give `challenge.json` to the owner.
+3. The owner answers with the agent key:
+   `node bot/pass-cli.js present --pass pass.json --challenge challenge.json --agent-key agent.private.pem --out proof.json`
+   and gives you `proof.json`.
+4. You save the registration (public material only):
+   `node bot/pass-cli.js register --registry veranth-passes.json --agent-id <Discord user ID> --owner-public-key <owner public key> --pass pass.json --proof proof.json --clean-record`
+   (`--clean-record` only when the agent's behavior record really is clean.)
+5. Turn the registry on in `bot/.env` and restart once:
+
+```
+VERANTH_PASS_REGISTRY=./veranth-passes.json
+VERANTH_PASS_PRESET=general
+```
+
+6. The agent joins within five minutes of the proof. The card gains a
+   **VERANTH Pass** section: who is accountable, what the agent may and
+   may not do, proof status, recommendation, and the member-facing
+   label. The bot re-reads the registry file when it changes, so later
+   proofs only need steps 2–4 and a join — no restart.
+
+Preset choice: `open` (tier 1 gets full privileges), `general`
+(default; tier 1 restricted, new passes observed), `strict` (below-tier
+passes go to your review queue). Nobody is forced to disclose identity:
+tier 1 always participates with fewer privileges.
+
+Rules the card follows, no exceptions:
+
+- A registered pass **without fresh live proof never earns allow**.
+  The card says the pass is registered and live proof is pending, and
+  recommends restrict. A screenshot or a claim earns nothing.
+- Expired, revoked, tampered, or wrong-community passes fail closed
+  with a plain-language reason. To revoke, add the passId to the
+  registry's `revocations` list (or delete the entry) — it takes
+  effect on the next join, no restart.
+- Many same-owner passes joining together restrict even when every
+  pass is genuine. The pattern is the problem, not each pass.
+- Join traits alone still cap at review; a block recommendation from
+  the Pass section needs pass evidence beyond joining (revoked,
+  expired, tampered, wrong community), never join traits alone.
+
+The registry file is admin-local private config. It contains passes,
+owner **public** keys, proofs, and revocations — entries with
+private-key-shaped fields are refused — but treat it as private
+anyway: do not upload it, share it, or commit it (the default name
+`veranth-passes.json` is gitignored). Check what the bot will conclude
+before the agent joins:
+`node bot/pass-cli.js verify-registry --registry veranth-passes.json --guild <your server ID>`.
+On cloud platforms the filesystem may be wiped on redeploy, so the
+registry file helps most on your own computer or a VPS with a
+persistent disk. Written by Muse.
+
+
 ## Step 7: Start it
 
 Easiest: double-click **`launch.html`** in the project folder and follow its

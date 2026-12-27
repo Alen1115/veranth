@@ -1,4 +1,4 @@
-# VERANTH API 參考（v0.6.0）
+# VERANTH API 參考（v0.7.0）
 
 > [文件總覽](INDEX.zh-TW.md) · [README（繁中）](../README.zh-TW.md) · [快速開始](QUICKSTART.zh-TW.md)
 
@@ -142,6 +142,39 @@ metadata 只放已最小化／已雜湊的值（`hashedNetworkId`、`templateId`
 - 用法：shadow 期間每筆管理員決定都記一筆，週期看 summarize，
   再人工決定要不要調政策——這是從合成數字走向真實證據的路。
 
+## VERANTH Pass（Community Agent Pass）
+
+讓 AI 帶著責任，光明正大進社群。證證明授權，不證明行為；行為另外算，
+只在建議那一步合併。說明：[VERANTH_PASS.zh-TW.md](VERANTH_PASS.zh-TW.md)；
+開放規格：[PASS_SPEC.zh-TW.md](PASS_SPEC.zh-TW.md)。
+
+- `createPassOwner()` / `createPassAgent()` → 記憶體 Ed25519 鑰匙
+  輔助工具（私鑰留在閉包裡；原型金鑰管理）
+- `owner.issue({agentId, agentDisplayName, agentPublicKey, purpose,
+  tier = 2, permissionPack = 'public-qa', communities, ownerRef})`
+  → 簽好的通行證；效期預設 30 天（最多 90 天）。級別：第一級有人
+  負責、第二級社群綁定（預設）、第三級自願公開身分。權限包：
+  `public-qa` 公開問答、`community-helper` 社群助手（第二級以上）、
+  `official-announcements` 官方公告（第三級）。不認識或長得像個人
+  資料的欄位直接丟錯拒絕。
+- `createPassChallenge({communityId, action})` → 五分鐘挑戰；
+  `agent.present(pass, challenge)` → 簽好的即時證明
+- `verifyPassPresentation(pass, proof, {expectedAgentId, communityId,
+  action, now, revocations, ownerPublicKey, consumedNonces})`
+  → `{status, authorized, reasons, payload, action, communityId,
+  verifiedAt, isNewPass}`；截圖／自稱、重播、竄改、到期、撤銷、
+  冒用別人證、進錯社群、超出範圍，全部直接拒絕
+- `recommendPassAction(verification, {cleanRecord, violations,
+  coordinatedRisk, coordinatedCount, preset})` → 放行／先限制／審核／
+  阻擋，附白話理由；協同風險就算每張證都是真的也先限制
+- `formatPassAdminCard({verification, recommendation}, locale)` 與
+  `formatPassMemberLabel(pass, locale)` → 只講事實的管理員卡片與
+  成員標籤，繁體中文（預設）或英文
+- `owner.revoke(passId)` / `owner.renew(pass)` → 撤銷紀錄／重新發證；
+  `evaluatePassPreset(pass, preset)` 與
+  `derivePairwiseOwnerRef(ownerPublicKey, communityId)` 處理社群模式
+  與每社群不同、串不起來的代號
+
 ## Agent 授權
 
 - `createAgentIssuer()` → 記憶體 Ed25519（簽章演算法）金鑰對 + `issue` / `verify`（原型）
@@ -202,7 +235,7 @@ SHA-256 加鹽雜湊群組 id。salt（保護雜湊的秘密字串）至少 16 �
 
 - 輸入錯誤：`VeranthValidationError`，`errors[]` 逐欄位說明。
 - 設定錯誤（policy/mode/failMode 不合法）：`TypeError`。
-- 版本 `0.6.0`：1.0 之前無相容性承諾；API 可能調整、
+- 版本 `0.7.0`：1.0 之前無相容性承諾；API 可能調整、
   定義錯誤碼與棄用政策。
 
 ## 處置與顯示提醒

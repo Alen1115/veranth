@@ -31,6 +31,15 @@ import {
 import { parseEventsCsv, parseEventsJson, eventsToAccounts } from './signals.js';
 import { verifyAgentAuthorization, issueAgentCredential, createAgentIssuer, agentFromVerification, AGENT_VERIFICATION_TTL_MS } from './agent.js';
 import { aggregateValidatedEvents } from './events.js';
+import {
+  PERMISSION_PACKS, COMMUNITY_PRESETS, PASS_TYPE, PASS_VERSION,
+  PASS_DEFAULT_TTL_DAYS, PASS_MAX_TTL_DAYS, PASS_CHALLENGE_TTL_MS,
+  PASS_NEW_OBSERVATION_DAYS, PASS_REASON_CODES,
+  createPassOwner, createPassAgent, derivePairwiseOwnerRef,
+  issuePass, renewPass, revokePass, createPassChallenge, presentPass,
+  verifyPassPresentation, evaluatePassPreset, recommendPassAction,
+  formatPassAdminCard, formatPassMemberLabel
+} from './pass.js';
 
 export {
   VeranthValidationError, VERANTH_ERROR_CODES, VERANTH_API_VERSION,
@@ -40,10 +49,17 @@ export {
   validateFeedbackRecord, applyAppealOutcome, summarizeFeedback,
   feedbackToEvents, createFeedbackStore,
   FEEDBACK_SOURCES, HUMAN_LABELS, APPEAL_OUTCOMES,
-  parseEventsCsv, parseEventsJson, eventsToAccounts
+  parseEventsCsv, parseEventsJson, eventsToAccounts,
+  PERMISSION_PACKS, COMMUNITY_PRESETS, PASS_TYPE, PASS_VERSION,
+  PASS_DEFAULT_TTL_DAYS, PASS_MAX_TTL_DAYS, PASS_CHALLENGE_TTL_MS,
+  PASS_NEW_OBSERVATION_DAYS, PASS_REASON_CODES,
+  createPassOwner, createPassAgent, derivePairwiseOwnerRef,
+  issuePass, renewPass, revokePass, createPassChallenge, presentPass,
+  verifyPassPresentation, evaluatePassPreset, recommendPassAction,
+  formatPassAdminCard, formatPassMemberLabel
 };
 
-export const VERANTH_VERSION = '0.5.0';
+export const VERANTH_VERSION = '0.7.0';
 
 /** Every `reasons[].code` an assessment can carry. Branch on these
  *  stable codes in your UI/logs; `reasons[].text` is human wording and

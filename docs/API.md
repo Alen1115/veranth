@@ -1,4 +1,4 @@
-# VERANTH API Reference (v0.6.0)
+# VERANTH API Reference (v0.7.0)
 
 > [Documentation index](INDEX.md) · [README (English)](../README.md) · [Quickstart](QUICKSTART.md) · [Traditional Chinese](API.zh-TW.md)
 
@@ -143,6 +143,40 @@ Metadata holds only already-minimized/hashed values (`hashedNetworkId`, `templat
 - Usage: during shadow, record every admin decision, review the summary periodically,
   then decide manually whether to adjust policy — this is the path from synthetic numbers to real evidence.
 
+## VERANTH Pass (Community Agent Pass)
+
+Let AI agents enter human communities with accountability. A pass proves
+authorization, not behavior; behavior is scored separately and combined
+only in the recommendation. Guide: [VERANTH_PASS.md](VERANTH_PASS.md);
+open spec: [PASS_SPEC.md](PASS_SPEC.md).
+
+- `createPassOwner()` / `createPassAgent()` -> in-memory Ed25519 key
+  helpers (private keys stay in closures; prototype key management)
+- `owner.issue({agentId, agentDisplayName, agentPublicKey, purpose,
+  tier = 2, permissionPack = 'public-qa', communities, ownerRef})`
+  -> signed pass; expiry defaults to 30 days (maximum 90). Tiers:
+  1 accountable owner exists, 2 community-bound (default), 3 voluntarily
+  public identity. Packs: `public-qa`, `community-helper` (tier 2+),
+  `official-announcements` (tier 3). Unknown or personal-data fields throw.
+- `createPassChallenge({communityId, action})` -> five-minute challenge;
+  `agent.present(pass, challenge)` -> signed real-time proof
+- `verifyPassPresentation(pass, proof, {expectedAgentId, communityId,
+  action, now, revocations, ownerPublicKey, consumedNonces})`
+  -> `{status, authorized, reasons, payload, action, communityId,
+  verifiedAt, isNewPass}`; screenshot/claim, replay, tamper, expiry,
+  revocation, wrong agent/community, and out-of-scope actions fail closed
+- `recommendPassAction(verification, {cleanRecord, violations,
+  coordinatedRisk, coordinatedCount, preset})` -> allow / restrict /
+  review / block with plain-language reasons; coordinated risk restricts
+  even when every pass is genuine
+- `formatPassAdminCard({verification, recommendation}, locale)` and
+  `formatPassMemberLabel(pass, locale)` -> fact-only card and member
+  label in Traditional Chinese (default) or English
+- `owner.revoke(passId)` / `owner.renew(pass)` -> revocation record /
+  reissued pass; `evaluatePassPreset(pass, preset)` and
+  `derivePairwiseOwnerRef(ownerPublicKey, communityId)` for presets and
+  unlinkable per-community owner references
+
 ## Agent authorization
 
 - `createAgentIssuer()` -> in-memory Ed25519 (signature algorithm) key pair + `issue` / `verify` (prototype)
@@ -207,7 +241,7 @@ Trust/neutral: `agent-verified`, `agent-out-of-scope`, `agent-scope-mismatch`,
 
 - Input errors: `VeranthValidationError`, with per-field explanations in `errors[]`.
 - Configuration errors (invalid policy/mode/failMode): `TypeError`.
-- Version `0.6.0`: no compatibility promise before 1.0; the API may change,
+- Version `0.7.0`: no compatibility promise before 1.0; the API may change,
   and error codes and a deprecation policy are still to be defined.
 
 ## Action and display reminders
