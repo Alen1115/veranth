@@ -2,7 +2,7 @@
 
 <img src="assets/logo.svg" alt="VERANTH — Account Trust Infrastructure (logo A: a person inside the network)" width="320">
 
-`Open source · Apache-2.0` `Recommend-only (shadow)` `Offline demo` `Free self-hosted (cloud may cost)` `313 tests passing` `Built with Muse`
+`Open source · Apache-2.0` `Recommend-only (shadow)` `Offline demo` `Free self-hosted (cloud may cost)` `359 tests passing` `Built with Muse`
 
 **When a mid-sized Discord community gets flooded by a raid or a fake-account
 farm, moderators should not have to review accounts one by one.**
@@ -11,7 +11,7 @@ reasons, and lets moderators review cluster *units* instead. A human always make
 the final call. It also recognizes authorized AI agents, so legitimate automation
 is not treated as a farm.
 
-> Status: **open source (Apache-2.0), free to self-host** (v0.7.1; running
+> Status: **open source (Apache-2.0), free to self-host** (v0.7.2; running
 > the bot on a cloud platform may cost money — see docs/CLOUD_DEPLOY.md).
 > Practice data is synthetic, the demo pages run offline, there is no hosted
 > service, no payment, and no contracts. See [LICENSE](LICENSE) and [NOTICE](NOTICE). 繁體中文版：[README.zh-TW.md](README.zh-TW.md)
@@ -29,20 +29,33 @@ the base-rate warning below). Brand assets and logo rules:
 ## 30-second example
 
 12 coordinated raid accounts + 2 real users on a shared dorm network join in one
-batch (actual example output, reasons shown in Traditional Chinese by the engine):
+batch. Below is the **verbatim** output of `npm run example:discord`
+(the CLI prints Traditional Chinese with English action codes; the
+gloss after the block is ours, not program output):
 
 ```text
-Batch summary: 14 accounts -> allow 2, block-recommended 12, 1 cluster
-Batch review queue: cluster-1 (14 accounts, cluster risk 79.1)  <- moderator reviews 1 unit
-Evidence: shared device/IP hash, synchronized activity, similar content,
-          common target, long-window coordination
-Shared-network real users (no guilt by association): dorm-real-1 = allow, dorm-real-2 = allow
+批次摘要：共 14 個帳號 → 放行 2、先多驗證 0、管理員親自看 0、阻擋建議 12；群集 1 個，管理員只要看 1 個單位（不用逐個看 14 人）
+群集 cluster-1：14 人，群集風險 79.1（0–100，越高越危險），證據：共用裝置/IP 雜湊、同步活動、內容相似、共同目標/任務窗口、長時間一起行動；群內處置：放行 2、先多驗證 0、管理員親自看 0、阻擋建議 12（逐帳號算，不整群連坐）
+批次審核佇列（管理員看單位，不逐帳號看）：
+  群集單位 cluster-1（14 人，審核優先序 51.8，越高越先看）
+共用網路真人處置（不連坐）： dorm-real-1＝放行（allow）、dorm-real-2＝放行（allow）
 ```
 
-**14 accounts → 1 unit to review**, every recommendation carries reasons, and
-anyone flagged has an appeal path. Run it yourself: `npm run example:discord`
-(the last line is a "done" confirmation in Chinese — that means it worked)
-(expected output: [examples/README.md](examples/README.md)).
+Gloss: 14 accounts → allow 2, challenge 0, review 0, block-recommended
+12; 1 cluster, so the moderator reviews 1 unit; the 2 shared-network
+real users are allowed (no guilt by association).
+
+**14 accounts → 1 unit to review**, and every recommendation carries
+reasons. Honest scope: appeal and moderator override are **not built
+into the Discord bot** — you can practice them in the offline
+dashboard (`index.html`) and record decisions through the SDK
+feedback API, but your community must provide its own appeal channel
+(a form or a moderator people can message). Run it yourself:
+`npm run example:discord` (the last lines are a "✅ done" confirmation
+plus a next step, in Chinese — that means it worked; CLI messages
+print in Traditional Chinese, config/pass-cli errors also carry an
+English `EN:` sentence) (expected output:
+[examples/README.md](examples/README.md)).
 
 ## ⚠️ Read the base-rate warning before any accuracy number
 
@@ -84,7 +97,11 @@ bot writes nothing to disk and forgets joins on restart; an **optional
 memory file** (off by default, `VERANTH_MEMORY_FILE`) can keep minimal
 join traits on your own machine for 7 days so slow cross-day fake-account
 drips are scored as one cohort — raw names and the token are never
-stored. Details: [bot/SETUP.md](bot/SETUP.md) Step 6.
+stored. That is not "nothing is kept anywhere": suggestion cards stay
+in your Discord admin channel until you delete them, terminal/cloud
+logs keep what the bot printed, and the optional Pass registry + its
+state file persist on the admin's machine. Details:
+[bot/SETUP.md](bot/SETUP.md) Step 6 and [docs/FAQ.md](docs/FAQ.md) Q4.
 
 | You are | Start with |
 |---|---|
@@ -117,7 +134,7 @@ Developers (Node.js 20+, zero external dependencies, no `npm install` needed):
 ```powershell
 # Windows PowerShell: Shift+right-click in the project folder -> "Open terminal here", or cd in
 node --version
-npm test            # 313 tests (313/313 passing as of 2026-12-28)
+npm test            # 359 tests (359/359 passing as of 2026-12-28)
 npm run benchmark   # re-run the synthetic benchmark (see BENCHMARK.md)
 npm run examples    # web signup / Discord join (mock) / agent authorization / signal pipeline / VERANTH Pass
 ```
@@ -182,12 +199,22 @@ earns allow, and the pack/rate limit are not enforced after joining).
 Run the demo (`npm run example:pass`): one evening, three AIs try to
 enter a Discord community, then a separate pass verifies on a web
 forum.
+Tier-3 identity is attested with the `attest` command in
+`bot/pass-cli.js` (bound to the pass and expiring; expired or
+mismatched attestations read as self-claimed). The 7-day observation
+window starts at the first **verified** proof, not at registration.
+⚠️ A pass belongs to a regular account the owner controls — do not
+register a Discord bot-application account and expect a join card.
 Guide: [docs/VERANTH_PASS.md](docs/VERANTH_PASS.md);
 spec: [docs/PASS_SPEC.md](docs/PASS_SPEC.md).
 
 ## Synthetic benchmark (after the base-rate warning above)
 
-v0.3 fixed benchmark (360 accounts, 52% problem accounts): Precision 98.3%,
+v0.3 fixed benchmark (360 accounts total; 330 labeled — 172 problem
+accounts, i.e. 52% **of labeled accounts** — plus 30 ambiguous
+accounts excluded from Precision/Recall; all 30 ambiguous accounts
+are flagged as soft challenges, so they are not silently allowed):
+Precision 98.3%,
 Recall 100.0%, F1 99.1%, FPR 1.9%, Hard FP 0.0%, zero negative-example blocks
 (TP 172 / FP 3 / TN 155 / FN 0); slow and human-operated farms flagged at 100%
 (mostly challenge). Per-account human review burden 22.2%; batch review needs
@@ -237,7 +264,10 @@ immediately. See [docs/FAQ.md](docs/FAQ.md).
 - **Account review**: search/filter/sort; per-account scores, reasons, cluster evidence.
 - **Relationship graph, policy presets** (conservative / balanced (default) /
   high-recall), threshold sliders with live recomputation.
-- **Appeals and moderator overrides** (reason required), all in an audit log.
+- **Appeals and moderator overrides in the dashboard** (practice flow,
+  reason required, audit log in the page; the Discord bot has no
+  built-in appeal/override — communities run their own appeal channel
+  and can record decisions via the SDK feedback API).
 - **Import/export**: score pasted JSON signals locally; export JSON/CSV reports.
 - **SDK**: zero-dependency engine in `src/`, `schemas/`, `examples/`
   (not on npm, no hosted API).
@@ -248,6 +278,19 @@ immediately. See [docs/FAQ.md](docs/FAQ.md).
   ([docs/CLOUD_DEPLOY.md](docs/CLOUD_DEPLOY.md); example configs
   `Dockerfile` / `Procfile` / `render.yaml` / `fly.toml` are in the repo root).
 
+Bot reality check (cluster wording): the SDK/dashboard review
+*cluster units*; the Discord bot posts one suggestion card per join
+(with "this wave of joins" context) and, during a burst, one summary
+card for the wave so the queue stays readable (from the 12th join
+within 60 seconds, joins aggregate; one summary per 25 aggregated
+joins, flushed within 10 seconds; queue overflow merges into a
+summary instead of dropping cards). The bot is **not a
+single-account scam detector**: one account named e.g. `freegift1234`
+joining alone, with no coordinated wave around it, will usually look
+like an ordinary new member on join traits — catching lone scammers
+needs message/report signals the bot deliberately does not read.
+Moderators still act on reports and message content themselves.
+
 Suggested test order: open the adversarial v0.3 scenario and its evaluation area →
 inspect slow/human-operated farms → inspect a flagged shared-network real user →
 compare authorized / out-of-scope / expired agents → check a compromised old
@@ -256,7 +299,7 @@ import the sample data and export a report.
 
 When reporting back, say: which account was judged wrong and why; what evidence a
 missed farm would need; which reason was unclear; at what threshold the burden
-becomes unacceptable; what is still missing before a first community pilot.
+becomes unacceptable; what is still missing before relying on it in a large community.
 
 ## Getting started
 
@@ -298,8 +341,10 @@ AI agents, appeals, cloud, open-source status): [docs/FAQ.md](docs/FAQ.md). The 
   testing; for real use deploy it to the cloud 24/7
   ([docs/CLOUD_DEPLOY.md](docs/CLOUD_DEPLOY.md)).
 - **What if a real user is flagged?** Challenge is a soft action (delayed
-  permissions / extra verification, not a ban), with an appeal and
-  moderator-override path; shared dorm networks are not guilt by association.
+  permissions / extra verification, not a ban). Appeal/override are
+  dashboard practice + SDK feedback, not bot built-ins — your
+  community provides the appeal channel; shared dorm networks are
+  not guilt by association.
 - **Can I use it publicly / commercially now?** Yes. Apache-2.0 open source;
   keep the license and attribution (see License and maintenance).
 
@@ -315,7 +360,7 @@ AI agents, appeals, cloud, open-source status): [docs/FAQ.md](docs/FAQ.md). The 
 | Shadow mode | Recommend only, enforce nothing; the moderator decides |
 | Challenge | Soft action: delayed permissions / extra verification / rate limit / observation — not a ban, not a CAPTCHA |
 | Held-out | Synthetic test with different seeds/parameters; same generator, not real-world generalization |
-| Override | A moderator replaces the recommendation with their own action (reason required) |
+| Override | A moderator replaces the recommendation with their own action (reason required; dashboard/SDK, not a bot feature) |
 | Pseudonymization | Hashed identifiers instead of raw ones; still potentially reversible, not anonymity |
 | Benchmark | Re-running scoring on fixed synthetic data to check numbers did not regress; not real-world accuracy |
 | Fail-open | On error or insufficient data, allow/challenge first instead of banning real users; fail-closed holds for review instead |

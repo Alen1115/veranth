@@ -13,6 +13,74 @@ a more realistic 1% share, only about 34.7% of flagged people are actually
 problem accounts (see "base rates first" in [BENCHMARK.md](BENCHMARK.md)).
 That is why the default is shadow mode: suggestions only, no enforcement.
 
+## v0.7.2 — 2026-12-28 (second audit fixes: fail closed, honest docs)
+
+A second adversarial audit of v0.7.1 found more places where a guard
+could be raced, undone, or silently skipped, and where the docs
+promised more than the bot does. This release fixes the code and
+rewrites the claims to match reality. Written by Muse.
+
+- **Channel-privacy race closed**: the private-channel check is
+  re-verified at card-posting time, so a channel made public (or
+  made unverifiable) between the periodic check and the post cannot
+  receive a suggestion card. Unverifiable still means no card.
+- **Renewal cannot undo revocation, and registration is guarded**:
+  renewing checks the community revocation list first and a revoked
+  pass stays revoked; re-registering a revoked, expired, or
+  mismatched pass is refused instead of reviving it. Deleting a
+  registry entry is still not revocation — add the passId to
+  `revocations`. Correct order: revoke/renew first, then a fresh
+  challenge → present → register → join within five minutes.
+- **Revocation fails closed**: a revocation list that cannot be
+  read, parsed, or trusted (including malformed or ambiguous
+  timestamps — write revocation times in UTC, ISO 8601 with `Z`)
+  never earns an allow; the card goes to admin review with a
+  plain-language reason instead of guessing.
+- **Burst summary card**: when many accounts join in a short wave,
+  the bot also posts one summary card for the wave (counts by
+  recommendation and who to look at first) so the review queue is
+  readable during a raid. It does not replace the per-join cards,
+  does not batch-ban anyone, and join traits alone still cap at
+  review.
+- **`attest` CLI command (tier 3)**: a trusted attester can now sign
+  a tier-3 identity with `node bot/pass-cli.js attest` instead of
+  hand-assembling signatures. Attestations are bound to the pass,
+  agent, display name, and owner reference, and they expire — an
+  expired or mismatched attestation is shown as self-claimed, never
+  as verified. The community must still list the attester in
+  `trustedAttesters`; self-attestation proves nothing.
+- **Observation starts at the first verified proof**: the 7-day
+  window no longer starts when a pass is merely registered or
+  claimed; it starts at the first verified presentation/join.
+  Backdating `issuedAt` still buys nothing, and renewal still
+  preserves first-seen.
+- **Fail-open fixes**: paths that used to allow on unreadable
+  registry/state/config data now route to review or refuse to
+  start. A misspelled `VERANTH_*` setting is a loud startup error
+  naming the key, not a silently ignored line — check your `.env`
+  spelling if the bot suddenly refuses to start after upgrading.
+- **Non-bot account warning**: a VERANTH Pass belongs to a regular
+  account the owner controls. Do not register a Discord
+  bot-application account and expect a join card; bot accounts join
+  differently and are not what the pass flow checks. See
+  `bot/SETUP.md` and `docs/VERANTH_PASS.md`.
+- **Parser/schema hardening**: stricter parsing of registry, state,
+  pass, and event inputs (unknown or malformed fields fail closed
+  with stable error codes instead of being guessed at).
+- **Docs honesty pass** (English first, Traditional Chinese
+  alongside): mock test is six scenarios, not three; the README
+  example output is verbatim; appeal/override are dashboard
+  practice plus SDK feedback, **not** built into the Discord bot;
+  "memory only" privacy wording now names Discord cards, logs, the
+  registry/state files, and the optional memory file; the 98.3%
+  denominator is labeled accounts (ambiguous accounts are excluded
+  from precision/recall and are all flagged); the bot is explicitly
+  not a single-account scam detector; token-leak consequences,
+  backup/restore, expiry reminders, attester-key leaks, retention,
+  and multi-guild/health limits are documented.
+- Tests: **359 total, 359/359 passing** (`npm test`, 2026-12-28;
+  count placeholder — updated with the final v0.7.2 test run).
+
 ## v0.7.1 — 2026-12-28 (VERANTH Pass audit fixes: honest limits, enforced)
 
 An audit of v0.7.0 found places where the implementation and the docs

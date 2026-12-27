@@ -8,6 +8,21 @@ body:
       value: |
         First check the positioning in the README and docs/MAINTENANCE.md: no hosting, no payments, one maintainer.
         Whether a suggestion is adopted is the maintainer's decision; you are welcome to fork and implement it yourself. Please use synthetic data in examples.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Which area?
+      options:
+        - Discord bot (bot/, setup, cards)
+        - VERANTH Pass / pass-cli
+        - Main dashboard index.html
+        - Simulator simulation/
+        - SDK src/
+        - Examples examples/
+        - Documentation
+        - Other
+    validations:
+      required: true
   - type: textarea
     id: problem
     attributes:

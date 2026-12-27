@@ -1,12 +1,12 @@
 # VERANTH Quickstart (10 minutes)
 
 > [Documentation index](INDEX.md) · [README (English)](../README.md) · [Traditional Chinese](QUICKSTART.zh-TW.md)
-> Status: open source (Apache-2.0), synthetic practice data. Default is shadow mode: recommend only, enforce nothing.
+> Status: open source (Apache-2.0, v0.7.2), synthetic practice data. Default is shadow mode: recommend only, enforce nothing.
 > Attribution: VERANTH was written by Muse (Built with Muse).
-> Note: engine reason strings currently print in Traditional Chinese.
+> Note: CLI output prints Traditional Chinese with English action codes; configuration and pass-cli errors are bilingual (Chinese plus an English `EN:` sentence).
 >
 > **Honest limits (read before you run anything)**: synthetic metrics are not real-world
-> accuracy. The synthetic 98.3% precision is at a 52% problem-account rate;
+> accuracy. The synthetic 98.3% precision is at a 52% problem-account rate among labeled accounts (30 ambiguous excluded from precision/recall, all flagged as challenges);
 > at a realistic 1% rate the same figures imply about 34.7% precision, and
 > about 19 of every 1000 normal newcomers get a soft challenge (not a ban).
 > A farm that reads the rules and dilutes coordination signals to about 0.38 or
@@ -34,13 +34,13 @@ Shift+right-click and choose "Open terminal here", or open PowerShell and `cd` i
 
 ```powershell
 node --version      # should show v20 or later
-npm test            # expected: tests 313 / pass 313 / fail 0
+npm test            # expected: tests 359 / pass 359 / fail 0
 npm run examples    # expected output below and in ../examples/README.md
 ```
 
 macOS/Linux: `cd` into the project folder in a terminal and run the same three commands.
 
-### Expected output (excerpt, actually run 2026-12-27)
+### Expected output (excerpt, re-run 2026-12-28; batch lines verbatim below)
 
 The example headings and reason lines print in Traditional Chinese; translated here:
 
@@ -52,10 +52,12 @@ HTTP 201 -> create-account (recommended allow / effective allow)
 --- Suspected coordinated signup (single-account view) ---
 HTTP 201 -> create-account (recommended block / effective allow)  <- shadow mode: recorded, not enforced
 
-Batch summary: 14 accounts -> allow 2, challenge 0, review 0, block-recommended 12;
-               1 cluster, so the admin reviews 1 unit (not 14 people one by one)
-Shared-network real users (no guilt by association): dorm-real-1 = allow, dorm-real-2 = allow
+批次摘要：共 14 個帳號 → 放行 2、先多驗證 0、管理員親自看 0、阻擋建議 12；群集 1 個，管理員只要看 1 個單位（不用逐個看 14 人）
+共用網路真人處置（不連坐）： dorm-real-1＝放行（allow）、dorm-real-2＝放行（allow）
 ```
+
+(Verbatim batch lines; gloss: 14 accounts → allow 2, challenge 0,
+review 0, block-recommended 12; 1 cluster, 1 unit to review.)
 
 "Recommended block / effective allow" is not a bug: shadow mode records the recommendation without enforcing it. Each example ends with a "✅ done" line plus a next step; seeing it means success.
 Full expected output and what each example demonstrates: [../examples/README.md](../examples/README.md).

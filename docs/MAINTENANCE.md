@@ -71,3 +71,43 @@ so it is tiered:
   update both languages; secondary documents follow as time allows.
 - Before adding a new document, ask whether it can merge into an existing
   one; if it can, do not create a new file.
+
+## Operator runbook (self-hosted bot / Pass)
+
+Feasible, manual procedures — there is no hosted service doing these
+for you. Written by Muse.
+
+- **Backup / restore drill**: back up the Pass registry **and** its
+  state file together (plus the memory file if enabled), on a
+  schedule and before upgrades. Drill the restore on a copy: start
+  the bot against the restored files in your own test server,
+  run `node bot/pass-cli.js verify-registry --registry
+  veranth-passes.json --guild "<server ID>"`, and confirm cards
+  match expectations. After any real restore, re-check the
+  `revocations` list first — restoring an old backup can revive
+  revoked passes and consumed proofs until you re-revoke them.
+- **Pass expiry reminders are manual**: nothing sends reminders.
+  When a pass is issued/renewed, put a calendar reminder 7 days
+  before expiry for the owner and the admin; renew before expiry,
+  then fresh challenge → present → register → join. An expired
+  pass fails closed at the next join — that is correct, not a bug.
+- **Attester key leak**: remove the key from `trustedAttesters`
+  immediately, revoke every pass attested under it, re-attest
+  legitimate agents under a new attester key, and tell members the
+  old attestation is void. Until removal, treat tier-3 "verified"
+  cards from that attester as untrusted. Owner/agent key leaks are
+  revoke + reissue under new keys; there is no key recovery.
+- **Card / log retention**: suggestion cards (names, scores,
+  reasons) stay in the Discord admin channel and logs stay wherever
+  you run the bot until **you** delete them. Pick a retention
+  window (for example 30 days), delete old cards/logs on schedule,
+  and keep the channel moderators-only. The memory file
+  auto-deletes by its retention setting; registry/state files do
+  not — prune revoked/expired entries deliberately, keeping the
+  revocation list.
+- **Known limits**: one bot instance serves **one guild** (second
+  community = second bot with its own token, channel, registry,
+  memory file). There is **no health endpoint, metrics dashboard,
+  or alerting**; check the Discord presence dot and recent logs,
+  and expect silence to mean "no joins or bot down" — verify, do
+  not assume. No SLA (see above).

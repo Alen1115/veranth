@@ -34,7 +34,8 @@ fetch（內建網路請求）貼建議卡。不用 discord.js、不用 npm insta
 [../docs/CLOUD_DEPLOY.md](../docs/CLOUD_DEPLOY.zh-TW.md)，範例設定檔
 `Dockerfile`／`Procfile`／`render.yaml`／`fly.toml` 在專案根目錄，
 鑰匙放平台環境變數、不進程式碼。
-假測試（免鑰匙免網路，跑完看到「✅ 假測試跑完」就是成功）：`node bot/mock-test.js`
+假測試（免鑰匙免網路，七種情境：三種加入＋三種 VERANTH Pass＋一種湧入摘要；看到兩行「✅ …假測試跑完」就是成功）：`node bot/mock-test.js`
+大量湧入時 bot 會多貼一張這波摘要卡（各建議數量、先看誰），不會整批封人或放行，純加入特徵最高還是審核。bot 不是單帳號詐騙偵測器：`freegift1234` 這種單獨加入的帳號通常跟普通新成員分不出來。`VERANTH_*` 設定拼錯字會明確報錯點名，不會默默忽略。
 
 ## 誠實限制（裝之前先懂）
 

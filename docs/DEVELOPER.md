@@ -2,12 +2,12 @@
 
 > [Documentation index](INDEX.md) · [README (English)](../README.md) · [Quickstart](QUICKSTART.md) · [Traditional Chinese](DEVELOPER.zh-TW.md)
 
-> Open source (Apache-2.0, v0.7.1): not published to npm, no hosted API, calibrated on synthetic data.
+> Open source (Apache-2.0, v0.7.2): not published to npm, no hosted API, calibrated on synthetic data.
 > The goal is to prove that "an external developer can integrate locally in 10 minutes and get explainable scores",
 > not to claim production readiness. Start with **shadow mode (recommendations only: record them, enforce nothing)**; do not start by banning people.
 >
 > **Honest limits**: synthetic metrics are not real-world accuracy (98.3% is the
-> synthetic figure at a 52% problem-account rate; at a realistic 1% rate it converts to about 34.7%, and about 19 of every 1000
+> synthetic figure at a 52% problem-account rate among labeled accounts; at a realistic 1% rate it converts to about 34.7%, and about 19 of every 1000
 > normal newcomers get a soft challenge). A farm that dilutes coordination signals (to about 0.38 or below) or splits into groups of 5 or fewer can still
 > slip through (known-rules floor). Integration order: shadow recording -> `recordFeedback` against
 > admin decisions -> inspect false-flag slices (which normal people get flagged) -> only then discuss enforce (actually applying actions).
@@ -31,8 +31,9 @@ npm test
 npm run examples
 ```
 
-The four examples demonstrate website signup, Discord join (mock = fake-data demo, no token needed),
-agent authorization credentials (issue / verify / revoke / out-of-scope), and the signal pipeline (event CSV/JSON to signals).
+The five examples demonstrate website signup, Discord join (mock = fake-data demo, no token needed),
+agent authorization credentials (issue / verify / revoke / out-of-scope), the signal pipeline (event CSV/JSON to signals),
+and VERANTH Pass (three AIs enter a community; `npm run example:pass`).
 
 ## 2. Minimal integration (3 minutes)
 
@@ -88,7 +89,7 @@ Cluster evidence comes from shared group ids (hash first; never send raw IP/devi
 ```js
 import { hashIdentifier } from './src/index.js';
 // The salt (the secret string protecting the hash) is a per-tenant secret; keep it in a secret manager, never hard-code it
-const hashGroup = hashIdentifier(rawIp, { salt: process.env.VERANTH_HASH_SALT });
+const hashGroup = hashIdentifier(rawIp, { salt: process.env.VERANTH_HASH_SALT, purpose: 'ip' }); // HMAC-SHA256, purpose domain-separates ip/device/email hashes
 ```
 
 ## 4. Events to signals (prototype)

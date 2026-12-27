@@ -16,17 +16,19 @@
 // - An approved appeal resolves that account to allow; a rejected appeal
 //   keeps the original recommendation. Appeal handling never escalates
 //   an account beyond its original recommendation (never to block).
+import { randomUUID } from 'node:crypto';
 import { VERANTH_API_VERSION } from './engine.js';
 import {
   VeranthValidationError, errorCodeFor, isSafeIdentifier,
-  isIsoTimestampString, snapshotObject, normalizeNfc
+  isIsoTimestampString, snapshotObject, normalizeNfc, findPrivateKeyField
 } from './validate.js';
 
-export const FEEDBACK_SOURCES = ['appeal', 'manual-review', 'label'];
-export const HUMAN_LABELS = [
+export const FEEDBACK_SOURCES = Object.freeze(['appeal', 'manual-review', 'label']);
+export const HUMAN_LABELS = Object.freeze([
   'confirmed-abuse', 'confirmed-legit', 'authorized-agent', 'ambiguous', 'unknown'
-];
-export const APPEAL_OUTCOMES = ['approved', 'rejected', 'pending', 'none'];
+]);
+export const APPEAL_OUTCOMES = Object.freeze(
+  ['approved', 'rejected', 'pending', 'none']);
 const ACTIONS = ['allow', 'challenge', 'review', 'block'];
 const RECORD_FIELDS = new Set([
   'apiVersion', 'id', 'accountId', 'source', 'recommendedAction',
@@ -67,6 +69,11 @@ function validateFeedbackRecordInner(rawInput) {
       errors.push(err(key, 'unknown feedback field (free text / personal data is not stored)'));
     }
   }
+  const pkPath = findPrivateKeyField(input);
+  if (pkPath) {
+    errors.push(err(pkPath,
+      'private key material must never be sent in a feedback record; remove it and rotate the key if it left your server'));
+  }
   if (input.apiVersion !== undefined && input.apiVersion !== VERANTH_API_VERSION) {
     // Never String() an untrusted value into the message: a hostile
     // toString could throw or forge log content.
@@ -77,9 +84,13 @@ function validateFeedbackRecordInner(rawInput) {
     errors.push(err('accountId',
       'required non-empty string (max 128 chars, no control/invisible characters or formula-leading character)'));
   }
-  if (input.id !== undefined && !isSafeIdentifier(input.id, 128)) {
+  // id: null is the normalized "no caller id" value this module
+  // itself emits, so it must round-trip (validate -> store/summarize
+  // -> validate) instead of failing its own output.
+  if (input.id !== undefined && input.id !== null &&
+      !isSafeIdentifier(input.id, 128)) {
     errors.push(err('id',
-      'must be a non-empty string (max 128 chars, no control/invisible characters or formula-leading character)'));
+      'must be a non-empty string (max 128 chars, no control/invisible characters or formula-leading character) or null'));
   }
   const source = input.source ?? 'label';
   if (!FEEDBACK_SOURCES.includes(source)) {
@@ -183,10 +194,13 @@ const ratio = (n, d) => (d > 0 ? Math.round((n / d) * 10000) / 10000 : null);
  * records throw so bad data cannot silently skew calibration.
  */
 function normalizeFeedbackRecords(records) {
-  if (!Array.isArray(records)) {
+  let recordsLength;
+  try { recordsLength = Array.isArray(records) ? records.length : -1; }
+  catch { recordsLength = -1; }
+  if (recordsLength < 0) {
     throw new VeranthValidationError([err('records', 'must be an array')]);
   }
-  if (records.length > MAX_FEEDBACK_SUMMARY_RECORDS) {
+  if (recordsLength > MAX_FEEDBACK_SUMMARY_RECORDS) {
     throw new VeranthValidationError([err('records',
       `must contain at most ${MAX_FEEDBACK_SUMMARY_RECORDS} records`)]);
   }
@@ -333,8 +347,13 @@ export function createFeedbackStore(rawOptions = {}) {
       }
       const value = { ...r.value };
       if (value.id === null) {
-        seq += 1;
-        value.id = `fb-${seq}`;
+        // Counter + UUID: a bare fb-<seq> collided with caller ids
+        // (record fb-1 by hand, next auto id threw duplicate) and
+        // reissued the same ids after clear()/export-import.
+        do {
+          seq += 1;
+          value.id = `fb-${seq}-${randomUUID()}`;
+        } while (ids.has(normalizeNfc(value.id)));
       }
       if (ids.has(normalizeNfc(value.id))) {
         const e = new VeranthValidationError(

@@ -55,13 +55,25 @@ only; **for real use, run it in the cloud 24/7** (no terminal to keep open)
 files `Dockerfile` / `Procfile` / `render.yaml` / `fly.toml` live in the
 project root; the token goes in the platform's environment variables, never
 in code.
-Mock test (no token, no network; success means it finishes with
-"✅ 假測試跑完", i.e. "mock test finished"): `node bot/mock-test.js`
+Mock test (no token, no network; seven scenarios — three join, three
+VERANTH Pass, one join-burst summary; success means both "✅ …假測試跑完" / "mock test
+finished" lines print; CLI output is Traditional Chinese with
+English action codes, config/pass-cli errors also carry an English
+`EN:` sentence): `node bot/mock-test.js`
+During a join burst the bot also posts one summary card for the
+wave (counts by recommendation, who to look at first); it never
+batch-bans or batch-allows, and join traits alone still cap at
+review. It is not a single-account scam detector: a lone
+`freegift1234`-style account usually looks like an ordinary new
+member on join traits. A misspelled `VERANTH_*` config key is a
+loud startup error naming the key, not silently ignored.
 
 ## Honest limitations (know these before installing)
 
 - Synthetic calibration is not real-world accuracy: the synthetic precision
-  of 98.3% is measured when problem accounts make up 52% of joins; at a
+  of 98.3% is measured when problem accounts make up 52% of **labeled**
+  accounts (30 ambiguous excluded from precision/recall, all flagged
+  as challenges); at a
   realistic 1% share the conversion gives about 34.7%, so most flagged
   accounts are normal people. That is why suggestion cards lean on soft
   challenges and never auto-ban (shadow only).

@@ -16,6 +16,18 @@
 
 不用花錢、不用裝套件。需要：你的 Discord 帳號、一個你自己的私人伺服器、電腦有 Node.js（版本 22 以上）。
 
+> ⚠️ **VERANTH Pass 綁的是一般帳號，不是 Discord bot 應用程式帳號。**
+> AI 要帶證加入，就登記主人能控制的那個一般帳號。bot 應用程式帳號
+> 是用 OAuth 加入、不是一般成員，不會跳這份教學講的 Pass 加入卡
+> ——不要登記 bot 帳號然後期待流程會動。（這裡唯一要建的 bot 帳號
+> 是 VERANTH bot 本身。）
+>
+> bot 也**不是單帳號詐騙偵測器**：例如 `freegift1234` 單獨加入，
+> 在加入特徵上通常跟普通新成員一樣。它讓「一波加入」變得可審：
+> 逐一加入的卡附「這波加入」上下文，大量湧入時再多一張摘要卡（60 秒內第 12 個起聚合、每 25 個一張、10 秒內貼出、溢出合併不丟）；
+> 單獨詐騙者還是靠檢舉／訊息內容，由管理員處置。
+
+
 這份指南是**本機測試版**：bot 跑在你電腦的終端機裡，關掉視窗就下線，適合先試。
 **正式給社群用，推薦把 bot 放到雲端 24 小時跑**，不用開著電腦、不用開終端機：
 照 [docs/CLOUD_DEPLOY.md](../docs/CLOUD_DEPLOY.zh-TW.md) 做（Railway／Render／Fly.io／
@@ -153,6 +165,16 @@ VERANTH_MEMORY_MAX_ENTRIES=1000
   經手大約七個檔案（兩把私鑰、證、挑戰、證明、登記檔和它的
   狀態檔）。這就是沒有中央服務的真實成本。
 
+**指令打在哪裡：** bot 在它自己的終端機跑著不要關（第 7 步），
+另外開**第二個終端機、站在專案根目錄**（有 `package.json`、
+`bot/`、`docs/` 的那層）跑所有 `node bot/pass-cli.js ...` 指令；
+鑰匙／證／挑戰／證明檔會建在那個資料夾。（例外：`--registry
+veranth-passes.json` 以 `bot` 資料夾為準，跟 `bot/.env` 一致。）
+**佔位符要連引號一起換：** 像 `"<AI 帳號的 Discord 使用者 ID>"`
+這種寫法，把整段含角括號換成你的真值；範例加引號是因為沒引號的
+`<...>` 在 cmd／PowerShell 是重新導向，指令會失敗或讀錯檔。
+值裡有空格時保留引號。
+
 **順序很重要：先讓登記檔與 bot 跑起來，再做挑戰。**證明只有
 五分鐘效期；bot 還沒在看的時候先出挑戰，只會白白過期。照這個
 順序做：
@@ -182,7 +204,7 @@ VERANTH_PASS_REGISTRY=./veranth-passes.json
    一張證只寫一個社群：
    `node bot/pass-cli.js keygen --out owner`、
    `node bot/pass-cli.js keygen --out agent`，然後
-   `node bot/pass-cli.js issue --owner-key owner.private.pem --agent-id <AI 帳號的 Discord 使用者 ID> --agent-name <名字> --agent-public-key <印出的公鑰> --purpose <一句用途> --community <你的伺服器 ID> --out pass.json`。
+   `node bot/pass-cli.js issue --owner-key owner.private.pem --agent-id "<AI 帳號的 Discord 使用者 ID>" --agent-name "<名字>" --agent-public-key "<印出的公鑰>" --purpose "<一句用途>" --community "<你的伺服器 ID>" --out pass.json`。
    私鑰檔留在主人／AI 手上，永遠不要分享或上傳。`--out` 沒有
    `--force` 就拒絕覆寫已存在的檔案（私鑰永遠不覆寫，連
    `--force` 也不行，換一個 `--out` 名字），不認識的旗標直接
@@ -190,14 +212,25 @@ VERANTH_PASS_REGISTRY=./veranth-passes.json
    `trustedAttesters` 裡信任的證明者簽章，卡片會老實寫主人
    「自稱」；「官方公告」證沒有已證明身分、也沒有你明確的社群
    核准時，先限制或審核，永遠不是放行。
+   **第三級證明流程（v0.7.2 `attest` 指令）：**（1）社群信任的
+   證明者做鑰匙（`node bot/pass-cli.js keygen --out attester --role attester`），
+   把公鑰給你；（2）登記時用 `--trusted-attester "<證明者公鑰>"`
+   把它列為信任（第 5 步）；（3）主人先發一張第三級草稿證，
+   證明者簽它：`node bot/pass-cli.js attest --attester-key attester.private.pem --pass draft.json --days 90 --out attestation.json`
+   （綁定 pass id、AI 帳號、AI 鑰匙、顯示名、用途、社群、等級、
+   主人參照，90 天內**到期**）；（4）主人發正式第三級證時加上
+   `--attestation attestation.json`。垃圾或到期證明發證當場被拒。
+   到期、對不上、或證明者不在信任清單的證明，一律標「自稱」、
+   不會標已驗證；已證明身分的證續期要為新 pass id 重新證明。
+   自己證明自己什麼都不算，不要列為信任。
 3. 你（管理員）出一個五分鐘挑戰：
-   `node bot/pass-cli.js challenge --community <你的伺服器 ID> --out challenge.json`，
+   `node bot/pass-cli.js challenge --community "<你的伺服器 ID>" --out challenge.json`，
    把 `challenge.json` 給主人。
 4. 主人用 AI 的鑰匙回答：
    `node bot/pass-cli.js present --pass pass.json --challenge challenge.json --agent-key agent.private.pem --out proof.json`，
    把 `proof.json` 給你。
 5. 你存登記（只有公開資料）：
-   `node bot/pass-cli.js register --registry veranth-passes.json --agent-id <Discord 使用者 ID> --owner-public-key <主人公鑰> --pass pass.json --proof proof.json`
+   `node bot/pass-cli.js register --registry veranth-passes.json --agent-id "<Discord 使用者 ID>" --owner-public-key "<主人公鑰>" --pass pass.json --proof proof.json`
    登記欄位注意：
    - `ownerMemberId`（主人的 Discord 使用者 ID）是**選填**。只有
      登記了它，卡片才寫「管理員知道出事找誰」；沒登記時，卡片只
@@ -205,8 +238,8 @@ VERANTH_PASS_REGISTRY=./veranth-passes.json
    - 行為紀錄乾淨是**你自己宣告的**，永遠不能從證推論，這份範例
      也不預先幫你填。只有 AI 紀錄真的乾淨時才加 `--clean-record`；
      它會帶時間戳、30 天後過期。
-   - register 選填旗標：`--owner-member-id <Discord 使用者 ID>`
-     登記管理員找誰（見上）；`--trusted-attester <公鑰文字>` 加入
+   - register 選填旗標：`--owner-member-id "<Discord 使用者 ID>"`
+     登記管理員找誰（見上）；`--trusted-attester "<公鑰文字>"` 加入
      你社群信任的第三級身分證明者；`--community-approved-official`
      記錄你對未經證明身分的官方公告證的明確核准。
 6. AI 在證明做好後五分鐘內加入。建議卡會多一個 **VERANTH Pass**
@@ -222,14 +255,16 @@ VERANTH_PASS_REGISTRY=./veranth-passes.json
   已登記、即時證明待補，建議先限制。截圖或自稱什麼都拿不到。
   沒登記、只是自稱授權 AI 的帳號，拿到一般加入建議卡，不是
   Pass 阻擋卡。
-- 7 天觀察期從 bot **第一次看到**這張證起算，不是證上寫的日期
+- 7 天觀察期從**第一次驗證成功**的證明／加入起算（v0.7.2：只是登記或自稱不啟動計時），不是從 bot 第一次看到這張證起算，不是證上寫的日期
   ——倒填 `issuedAt` 沒有用。續期保留首次見到時間；用
-  `node bot/pass-cli.js renew --registry veranth-passes.json --agent-id <Discord 使用者 ID> --owner-key owner.private.pem --update-registry`
-  續期（它會讀登記檔的撤銷清單，已撤銷的證不能續期；
-  `--update-registry` 把登記換成新證，下次加入前還是要新的證明）。
+  `node bot/pass-cli.js renew --registry veranth-passes.json --agent-id "<Discord 使用者 ID>" --owner-key owner.private.pem --update-registry`
+  續期（它先讀登記檔的撤銷清單，已撤銷的證不能續期、續期永遠不能 undo 撤銷；
+  `--update-registry` 把登記換成新證）。續期順序：盡量在到期前
+  先續期，再挑戰 → 出示證明 → 登記新證明 → 五分鐘內加入。登記
+  也有守門：登記已撤銷、已到期或對不上的證／證明會被拒絕，
+  重新登記不能讓已撤銷的證復活。
 - 到期、撤銷、竄改、進錯社群的證，擋下並用白話講原因。要撤銷，
-  把 passId 加進登記檔的 `revocations` 清單——下一次加入就生效，
-  不用重啟。**刪掉登記不是撤銷**：重新登記證就復活。撤銷清單
+  把 passId 加進登記檔的 `revocations` 清單——下一次加入就生效，不用重啟。⚠️ **撤銷時間請用 UTC 寫**（ISO 8601 結尾加 `Z`，例如 `2026-12-28T12:00:00Z`）：沒寫時區的本地時間可能被讀差好幾小時，格式錯誤或含糊的撤銷條目會擋下優先（審核、永不放行）直到你修好——先看卡片理由，不要以為撤銷「沒生效」。**刪掉登記不是撤銷**：重新登記證就復活。撤銷清單
   新不新是你的責任：沒有中央服務，所以舊登記檔、雲端檔案系統
   清空、還原舊備份（登記檔或狀態檔），都可能讓已撤銷的證復活，
   直到你再次撤銷。還原之後，要重新檢查撤銷清單。
@@ -251,7 +286,7 @@ VERANTH_PASS_REGISTRY=./veranth-passes.json
 當私人檔案：不要上傳、不要分享、不要 commit（預設名
 `veranth-passes.json` 和它的狀態檔都已 gitignore）。AI 加入之前
 先檢查 bot 會得出什麼結論：
-`node bot/pass-cli.js verify-registry --registry veranth-passes.json --guild <你的伺服器 ID>`。
+`node bot/pass-cli.js verify-registry --registry veranth-passes.json --guild "<你的伺服器 ID>"`。
 雲端平台重新部署時檔案系統可能被清空——登記檔與狀態檔不見，
 撤銷、用過的證明、首次見到紀錄就都沒了——所以登記檔最適合放在
 自己電腦或有持久硬碟的 VPS 上。由 Muse 撰寫。
@@ -260,17 +295,30 @@ VERANTH_PASS_REGISTRY=./veranth-passes.json
 ## 第 7 步：啟動
 
 最簡單：雙擊專案資料夾裡的 **`launch.html`**，照上面的一鍵複製指令做（離線檔案，不連網路）。
-或自己在專案資料夾開終端機，逐行跑：
+或自己開終端機逐行跑。**cmd**（Win + R 輸入 `cmd`）用：
 
 ```
 cd /d "%USERPROFILE%\Desktop\VERANTH"
 node bot/index.js
 ```
 
-（第一行是走進專案資料夾；如果你的資料夾不在桌面或名字不同，把引號裡換成你的資料夾路徑。
-也可以用 `npm run bot`，或雙擊 `bot/start.bat` 範本。）
+**PowerShell** 第一行不一樣——`cd /d` 與 `%USERPROFILE%` 是 cmd
+寫法，在 PowerShell 會失敗：
 
-看到 `✅ VERANTH bot 上線` 加「成功了：有人加入伺服器時，建議卡會貼到管理員頻道」就成功了。啟動紀錄還會印出綁定的伺服器名、管理員頻道名，和被允許看那個頻道的身分組清單——確認清單裡真的只有審核人員。如果看到的是「建議卡已暫停」警告（頻道公開或查不到權限），照警告說的把頻道權限改好，bot 約 1 分鐘內會再檢查、自己恢復貼卡，不用重啟。bot 會一直跑著，**你關掉這個視窗或按 Ctrl+C，bot 就下線**——私人測試這樣完全可以，不用租伺服器。
+```powershell
+cd "$env:USERPROFILE\Desktop\VERANTH"
+node bot/index.js
+```
+
+（第一行是走進專案資料夾——專案根目錄，有 `package.json` 的那層；
+如果你的資料夾不在桌面或名字不同，把引號裡換成你的資料夾路徑。
+也可以用 `npm run bot`，或雙擊 `bot/start.bat` 範本。之後 Pass
+指令開**第二個**終端機站在同一專案根目錄跑，這個 bot 終端機
+不要關。設定鍵拼錯字（`VERANTH_*`）bot 會明確報錯點名是哪個鍵、
+不會默默忽略——升級後啟動失敗先看錯誤點名的那一行，改好拼字
+重啟，不要為了消錯誤把整行刪掉，除非你本來就想關掉那個功能。）
+
+看到 `✅ VERANTH bot 上線` 加「成功了：有人加入伺服器時，建議卡會貼到管理員頻道」就成功了。啟動紀錄還會印出綁定的伺服器名、管理員頻道名，和被允許看那個頻道的身分組清單——確認清單裡真的只有審核人員。如果看到的是「建議卡已暫停」警告（頻道公開或查不到權限），照警告說的把頻道權限改好，bot 約 1 分鐘內會再檢查、自己恢復貼卡，不用重啟。bot 會一直跑著，**你關掉這個視窗或按 Ctrl+C，bot 就下線**——在自己伺服器測試這樣完全可以，不用租伺服器。
 不想一直開著終端機、或要正式給社群用，就把 bot 搬到雲端：
 [docs/CLOUD_DEPLOY.md](../docs/CLOUD_DEPLOY.zh-TW.md)（推薦正式用；搬上去後記得把本機這份關掉，
 兩份一起跑建議卡會出現兩次）。
@@ -281,8 +329,7 @@ node bot/index.js
 node bot/mock-test.js
 ```
 
-假測試會示範三種情境：老朋友加入（放行）、一群老朋友同時加入（放行，最多挑戰）、
-極端 raid 湧入（建議一路升到審核——純加入特徵最高審核，永遠不會阻擋）。
+假測試會示範**七種**情境：三種加入情境（老朋友加入放行、一群老朋友同時加入放行最多挑戰、極端 raid 湧入建議升到審核——純加入特徵最高審核，永遠不會阻擋），加三種 VERANTH Pass 情境（證明成立放行、只有登記自稱先限制、20 張同主人真證一起加入先限制），加一種湧入情境（一分鐘 30 人加入會聚合成摘要卡，不貼 30 張）。看到兩行「✅ …假測試跑完」就是成功。
 
 ## 之後怎麼重啟（白話版）
 
@@ -294,7 +341,7 @@ node bot/mock-test.js
 
 ## 第 8 步：測試
 
-1. 先跟朋友講清楚：這是私人測試，bot 只會在管理員頻道貼建議卡，
+1. 先跟朋友講清楚：這是在你自己伺服器的測試，bot 只會在管理員頻道貼建議卡，
    不會踢人／封鎖，他隨時可退出。講好再邀他加入（或用小帳）。
 2. 看 `#veranth-建議` 有沒有出現建議卡。出現就是成功。
 3. 怎麼看卡：信任分數越高越好；「像機器人程度」「一起行動風險」
@@ -302,7 +349,9 @@ node bot/mock-test.js
    卡片最後有「管理員下一步（含申訴提醒）」，照那欄做就好。
 4. 記下：建議合理嗎？理由看得懂嗎？朋友被誤判了嗎？
 5. 測完到 GitHub 開 issue 回報結果：https://github.com/Alen1115/veranth/issues
-   （只用合成資料；絕對不要貼鑰匙）。
+   （只用合成資料；絕對不要貼鑰匙）。紀錄文字照原樣引用——bot
+   紀錄是繁中，設定／pass-cli 錯誤還附英文 `EN:` 句，兩半都貼，
+   本來就是設計來回報的；名字／ID 換成假的。
 
 ## 常見問題
 
@@ -326,15 +375,13 @@ node bot/mock-test.js
   bot 只看得到加入時的公開資料，證據要累積；看卡片上的「這波加入」
   上下文自己判斷，別把單張卡當定罪或洗白。
 - **朋友正常加入卻被建議挑戰**：挑戰只是軟性建議（延遲權限／多看
-  一下），bot 不會真的處置他。記下原因回報，這正是私人測試要抓的誤判。
+  一下），bot 不會真的處置他。記下原因回報，這正是先在自己伺服器測試要抓的誤判。
 - **真人被建議審核怎麼辦**（純加入特徵最高審核；阻擋需要 bot 沒收集的危害證據）：先不要照做。看卡片「管理員下一步」：
   核對是不是活動、共用網路或老朋友一起來，逐個看不要整群連坐，
   不要公開說他是假帳號。若你最後真的限制／阻擋了某人，要告訴他
   理由類別與申訴方法，誤判時改判並解除。
 - **bot 收集的資料去哪了**：只用加入時的公開資料（帳號年齡、加入
-  節奏、名字、頭像等），不看訊息內容、不收私訊／IP／證件；預設資料
-  只放記憶體、程式關掉就沒了，唯一例外是你自己打開的選配記憶檔
-  （第 6 步）。
+  節奏、名字、頭像等），不看訊息內容、不收私訊／IP／證件；預設加入群集只放記憶體、程式關掉就沒了——但建議卡會留在 Discord 管理員頻道直到你刪、終端機／雲端紀錄會留印過的東西，選配記憶檔與 Pass 登記檔＋狀態檔（第 6 步，預設關閉）會留在你機器上。請訂刪舊卡與紀錄的習慣（見 ../docs/MAINTENANCE.zh-TW.md）。大量湧入時先看摘要卡（各建議數量、先看誰），再開不確定的人的個別卡；摘要卡不會整批封人或放行。
 - **Node 版本夠跑範例、bot 卻啟動失敗**：bot 要 Node 22 以上
   （範例只要 20 以上）；`node --version` 確認後升級 LTS 再重啟。
 
@@ -353,8 +400,7 @@ node bot/mock-test.js
   特徵永遠不會產生阻擋建議，阻擋需要加入之外的實測危害證據（檢舉成立、
   越界濫用），bot 沒有收集——而且永遠只是建議卡，bot 不執行任何處置。
 - 合成校準不代表真實準確率；前幾個 raid 帳號在證據還沒累積時可能先被建議放行，
-  卡片上的「這波加入」上下文會讓你自己看得出苗頭。合成精確率 98.3% 是
-  問題帳號佔 52% 時的數字；真實比例 1% 時換算約 34.7%，被標記者多數是
+  卡片上的「這波加入」上下文會讓你自己看得出苗頭。合成精確率 98.3% 是問題帳號佔**有標籤帳號** 52% 時的數字（30 個模稜帳號不進精確率／召回、全部被標記為挑戰）；真實比例 1% 時換算約 34.7%，被標記者多數是
   正常人——所以只給軟性建議、永遠不自動封鎖。農場壓低協同訊號或拆成
   5 人以下小群慢慢進來，仍可能漏放（知規則底線）；bot 是省審核時間的
   工具，不是「抓光假帳號」的保證。
@@ -364,5 +410,5 @@ node bot/mock-test.js
 - 只裝在你自己的私人伺服器，不碰別人的社群。
 - 只給建議，不自動處置；朋友加入前先講清楚這是測試、隨時可退出。
 - 不收集私訊、IP、證件；只用公開的加入訊號（帳號年齡、加入節奏、名稱、頭像等，見「它怎麼判斷」）。
-- 預設資料只放記憶體（本機或雲端），程式關掉就沒了。選配記憶檔只在
-  你自己機器存最小加入特徵、自動刪舊，刪掉檔案就全刪（見第 6 步）。
+- 預設加入群集只放記憶體（本機或雲端），程式關掉就沒了；Discord 裡的卡與印出的紀錄要你自己刪。選配記憶檔只在你自己機器存最小加入特徵、自動刪舊，刪掉檔案就全刪（見第 6 步）。
+- 一份 bot 只服務**一個伺服器**。第二個社群就跑第二份 bot（自己的鑰匙、管理員頻道、登記檔、記憶檔），不要一份登記檔指兩個伺服器。沒有健康檢查端點或指標儀表板；「還活著嗎」看 Discord 綠點加最近紀錄（見 ../docs/MAINTENANCE.zh-TW.md）。

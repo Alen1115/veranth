@@ -35,7 +35,10 @@ bash `VERANTH_MODE=enforce npm run example:web`.
 Numbers may differ slightly with random salts/timestamps; the **direction of
 each recommendation** should match. Seeing "recommended: block recommendation
 / actual: allow" is recommend-only mode working as intended, not a bug.
-(Console wording is shown in English here; exact phrasing may vary by version.)
+(Console wording below is glossed in English; the programs print
+Traditional Chinese with English action codes — config/pass-cli
+errors also carry an English `EN:` sentence. Verbatim batch lines
+are in the README/Quickstart.)
 
 ### 1. Website signup `example:web`
 
@@ -172,7 +175,7 @@ cross-account signals (long-window coordination, beneficiary concentration,
 etc.) mostly still have to be computed by the platform itself, and the
 pipeline has not been validated on real data — synthetic examples running
 smoothly doesn't mean a real community would be scored accurately. At a
-realistic 1% rate, converted precision is about 34.7%, and roughly 19 of every
+realistic 1% rate, converted precision is about 34.7% (98.3% is at 52% of labeled accounts; 30 ambiguous excluded from precision/recall, all flagged), and roughly 19 of every
 1,000 normal new members get a soft challenge; a farm that suppresses
 coordination signals or splits into small clusters may still slip through
 (the known-rules floor). So the integration order is always: shadow first and

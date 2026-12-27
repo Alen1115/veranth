@@ -63,7 +63,19 @@
 // joins that may already have been allowed, and the bot posts an
 // extra admin alert. Known limitation (drip): joins spaced more
 // than ten minutes apart never trigger this pattern check; the
-// persisted window only covers the ten-minute burst.
+// persisted window only covers the ten-minute burst. ONLY joins with
+// verified live proof count toward coordination: a proof-pending
+// join (anyone can register a pass for an account they do not hold
+// the key for) must not pollute the window and get a later verified
+// join restricted by association.
+//
+// firstSeen (new-pass observation anchor) is keyed by the exact
+// triple passId + ownerFingerprint + agentId and is stamped ONLY on
+// a verified proof presentation at join time — never on register or
+// registry load, so registering early and waiting cannot skip the
+// observation window, and a renewed/reassigned pass does not
+// inherit another pass's sighting. An expired proof in the registry
+// warns loudly at load/reload and on the card.
 import {
   chmodSync, existsSync, readFileSync, renameSync, statSync,
   unlinkSync, writeFileSync
@@ -239,17 +251,26 @@ function normalizeRevocations(raw) {
       warnings++;
       continue;
     }
-    const keys = Object.keys(entry);
-    const ok = keys.every(k =>
-      ['passId', 'ownerFingerprint', 'revokedAt', 'reason'].includes(k)) &&
-      typeof entry.passId === 'string' && SAFE_ID_RE.test(entry.passId) &&
+    // Unknown annotation fields are ignored, never a reason to skip
+    // the revocation itself: dropping a revocation over an extra
+    // field would fail OPEN. The identity fields are still strict.
+    const ok = typeof entry.passId === 'string' && SAFE_ID_RE.test(entry.passId) &&
       (entry.ownerFingerprint === undefined ||
         (typeof entry.ownerFingerprint === 'string' &&
           FINGERPRINT_RE.test(entry.ownerFingerprint))) &&
       (entry.revokedAt === undefined || isIsoTime(entry.revokedAt)) &&
       (entry.reason === undefined ||
         (typeof entry.reason === 'string' && entry.reason.length <= 200));
-    if (!ok) { warnings++; continue; }
+    if (!ok) {
+      warnings++;
+      // Fail closed for the named pass: a malformed revocation
+      // (bad revokedAt/reason/fingerprint) must never silently
+      // un-revoke it. Keep a bare {passId} revocation.
+      if (typeof entry.passId === 'string' && SAFE_ID_RE.test(entry.passId)) {
+        revocations.push({ passId: entry.passId });
+      }
+      continue;
+    }
     revocations.push({
       passId: entry.passId,
       ...(entry.ownerFingerprint !== undefined
@@ -486,10 +507,13 @@ export function writePassJsonAtomic(filePath, value) {
 //                     "ownerFingerprint": "<64 hex>",
 //                     "joinedAtMs": 123 }]
 // }
-// firstSeen is keyed by passId+ownerFingerprint, with agentId kept
-// on the record so a renewed pass (new passId, same agent+owner)
-// inherits the original first-seen time instead of restarting
-// new-pass observation.
+// firstSeen is keyed by the exact triple passId+ownerFingerprint+
+// agentId: a renewed pass (new passId), a reassigned pass (new
+// agentId), or a different owner never inherits a sighting. It is
+// stamped only on verified proof presentation at join.
+// recentJoins records carry verifiedProof:true; records without it
+// (older state files, proof-pending joins) never count toward
+// coordination.
 
 export function emptyPassState() {
   return { version: PASS_STATE_VERSION, consumedNonces: [], firstSeen: [], recentJoins: [] };
@@ -532,6 +556,7 @@ export function parsePassState(data) {
         typeof j.agentId !== 'string' || !/^\d{1,20}$/.test(j.agentId) ||
         typeof j.ownerFingerprint !== 'string' ||
         !FINGERPRINT_RE.test(j.ownerFingerprint) ||
+        (j.verifiedProof !== undefined && typeof j.verifiedProof !== 'boolean') ||
         !validTimeMs(j.joinedAtMs)) bad();
   }
   return {
@@ -542,7 +567,9 @@ export function parsePassState(data) {
       ownerFingerprint: f.ownerFingerprint, firstSeenAtMs: f.firstSeenAtMs
     })),
     recentJoins: recentJoins.map(j => ({
-      agentId: j.agentId, ownerFingerprint: j.ownerFingerprint, joinedAtMs: j.joinedAtMs
+      agentId: j.agentId, ownerFingerprint: j.ownerFingerprint,
+      joinedAtMs: j.joinedAtMs,
+      ...(j.verifiedProof === true ? { verifiedProof: true } : {})
     }))
   };
 }
@@ -591,39 +618,37 @@ export function prunePassState(state, now = Date.now()) {
   return state;
 }
 
-/** Earliest first-seen for this pass, or for the same agent+owner
- *  (renewal: new passId inherits the original sighting). */
+/** First-seen for the EXACT triple passId+ownerFingerprint+agentId.
+ *  No inheritance across passId (renewal), agentId (reassignment),
+ *  or owner: each triple starts its own observation window. */
 export function lookupFirstSeen(state, { agentId, passId, ownerFingerprint } = {}) {
   let best = null;
   for (const f of state?.firstSeen ?? []) {
     if (f.ownerFingerprint !== ownerFingerprint) continue;
-    if (f.passId !== passId && f.agentId !== String(agentId)) continue;
+    if (f.passId !== passId || f.agentId !== String(agentId)) continue;
     if (best === null || f.firstSeenAtMs < best) best = f.firstSeenAtMs;
   }
   return best;
 }
 
 /** Record first-seen if absent (earliest wins, never reset).
+ *  Stamped ONLY on a verified proof presentation at join time:
+ *  callers must pass verifiedProof:true, which only the bot's join
+ *  evaluation does after verification succeeds. Register/load paths
+ *  calling this without it are a no-op, so registering a pass early
+ *  and waiting can never skip the observation window.
  *  Returns true when the state changed. */
-export function stampFirstSeen(state, { agentId, passId, ownerFingerprint, now }) {
+export function stampFirstSeen(state, {
+  agentId, passId, ownerFingerprint, now, verifiedProof
+} = {}) {
+  if (verifiedProof !== true) return false;
   if (!SAFE_ID_RE.test(String(passId ?? '')) ||
       !FINGERPRINT_RE.test(String(ownerFingerprint ?? '')) ||
       !/^\d{1,20}$/.test(String(agentId ?? '')) || !validTimeMs(now)) {
     return false;
   }
   const existing = lookupFirstSeen(state, { agentId, passId, ownerFingerprint });
-  if (existing !== null && existing <= now) {
-    // Keep a record under the current passId too, so the history is
-    // visible per pass; the earliest time still wins everywhere.
-    const hasPassRecord = state.firstSeen.some(f =>
-      f.passId === passId && f.ownerFingerprint === ownerFingerprint);
-    if (hasPassRecord) return false;
-    state.firstSeen.push({
-      agentId: String(agentId), passId, ownerFingerprint,
-      firstSeenAtMs: existing
-    });
-    return true;
-  }
+  if (existing !== null && existing <= now) return false;
   state.firstSeen.push({
     agentId: String(agentId), passId, ownerFingerprint, firstSeenAtMs: now
   });
@@ -631,12 +656,16 @@ export function stampFirstSeen(state, { agentId, passId, ownerFingerprint, now }
 }
 
 function recordRecentJoin(state, { agentId, ownerFingerprint, joinedAtMs }) {
+  // Only verified-proof joins are ever recorded (see evaluateJoinPass
+  // stateUpdates), and the record says so explicitly.
   const existing = state.recentJoins.find(j =>
+    j.verifiedProof === true &&
     j.agentId === String(agentId) && j.ownerFingerprint === ownerFingerprint &&
     joinedAtMs - j.joinedAtMs <= COORDINATED_WINDOW_MS && j.joinedAtMs <= joinedAtMs);
-  if (existing) return false; // earliest join in the window stands
+  if (existing) return false; // earliest verified join in the window stands
   state.recentJoins.push({
-    agentId: String(agentId), ownerFingerprint, joinedAtMs
+    agentId: String(agentId), ownerFingerprint, joinedAtMs,
+    verifiedProof: true
   });
   return true;
 }
@@ -710,8 +739,9 @@ function composeCardText({ verification, recommendation, pass, entry, now, extra
  * Pure with respect to `state`: it reads the snapshot and returns
  * `stateUpdates` for the caller to persist, and it never burns the
  * proof — `pendingProof` is committed via commitProof only after
- * the card is posted. recentJoins: [{id, joinedAtMs}] from the join
- * tracker, merged with the persisted same-owner join window.
+ * the card is posted. recentJoins: [{id, joinedAtMs, verifiedProof}]
+ * from the join tracker, merged with the persisted same-owner join
+ * window; only verifiedProof joins count toward coordination.
  */
 export function evaluateJoinPass(registry, {
   agentId, guildId, now = Date.now(), recentJoins = [],
@@ -727,6 +757,9 @@ export function evaluateJoinPass(registry, {
 
   // Coordination: distinct same-owner agents inside the window, from
   // the persisted state (survives restarts) plus the live tracker.
+  // ONLY verified-proof joins count: proof-pending joins are not
+  // recorded, tracker joins must carry verifiedProof:true, and old
+  // state records without the flag are treated as unproven.
   const earlier = new Map(); // agentId -> earliest joinedAtMs
   const consider = (id, joinedAtMs) => {
     const key = String(id ?? '');
@@ -738,12 +771,14 @@ export function evaluateJoinPass(registry, {
     }
   };
   for (const join of state?.recentJoins ?? []) {
-    if (join.ownerFingerprint === ownerFingerprint) {
+    if (join.verifiedProof === true
+        && join.ownerFingerprint === ownerFingerprint) {
       consider(join.agentId, join.joinedAtMs);
     }
   }
   if (Array.isArray(recentJoins)) {
     for (const join of recentJoins.slice(0, 1000)) {
+      if (join?.verifiedProof !== true) continue; // pending never counts
       const other = registry.entries.get(String(join?.id ?? ''));
       if (other?.ownerFingerprint === ownerFingerprint) {
         consider(join.id, join.joinedAtMs);
@@ -752,11 +787,20 @@ export function evaluateJoinPass(registry, {
   }
   const earlierAgentIds = [...earlier.entries()]
     .sort((a, b) => a[1] - b[1]).map(([id]) => id);
-  const coordinatedCount = earlierAgentIds.length + 1;
-  const coordinatedRisk = coordinatedCount >= COORDINATED_MIN;
-  // Retroactive alert exactly when the pattern crosses the threshold:
-  // the earlier joins were judged one by one and may have been allowed.
-  const retroactiveAlert = earlierAgentIds.length === COORDINATED_MIN - 1
+  // coordinatedCount/coordinatedRisk/retroactiveAlert are finalized
+  // AFTER verification below: the current join only counts (and can
+  // only be restricted/alerted for coordination) if ITS proof
+  // verified too. Placeholders keep the shape stable.
+  let coordinatedCount = earlierAgentIds.length;
+  let coordinatedRisk = false;
+  let retroactiveAlert = null;
+  const finalizeCoordination = verified => {
+    coordinatedCount = earlierAgentIds.length + (verified ? 1 : 0);
+    coordinatedRisk = verified && coordinatedCount >= COORDINATED_MIN;
+    // Retroactive alert exactly when the pattern crosses the
+    // threshold: earlier joins may have been allowed one by one.
+    retroactiveAlert = verified
+      && earlierAgentIds.length === COORDINATED_MIN - 1
     ? {
         coordinatedCount,
         earlierAgentIds,
@@ -765,8 +809,9 @@ export function evaluateJoinPass(registry, {
           `先前加入的 ${earlierAgentIds.join('、')} 可能已被逐一放行，請回頭一起看、先限制。`,
         textEn: `${coordinatedCount} same-owner pass accounts joined within ten minutes; ` +
           `the earlier joins (${earlierAgentIds.join(', ')}) may already have been allowed one by one — please look back and restrict them together.`
-      }
-    : null;
+        }
+      : null;
+  };
 
   const firstSeenExisting = lookupFirstSeen(state, {
     agentId, passId, ownerFingerprint
@@ -795,6 +840,15 @@ export function evaluateJoinPass(registry, {
     communityApprovedOfficial: entry.communityApprovedOfficial === true,
     firstSeenAt
   });
+  const proofVerified = verification.status === 'verified';
+  finalizeCoordination(proofVerified);
+  // Expired proof is stated plainly on the card, whatever wording
+  // the core verifier used: an admin must know to ask for a fresh
+  // five-minute proof, not wonder why a registered pass restricted.
+  const proofExpiresAtMs = Number.isFinite(
+    Date.parse(entry.proof?.challengeExpiresAt ?? ''))
+    ? Date.parse(entry.proof.challengeExpiresAt) : null;
+  const proofExpired = proofExpiresAtMs !== null && proofExpiresAtMs <= at;
 
   // A clean record counts only while fresh: cleanRecord:true with no
   // cleanRecordAt, a future date, or a date over 30 days old is
@@ -819,7 +873,7 @@ export function evaluateJoinPass(registry, {
     // Registered but no live proof: never allow on pass grounds.
     recommendation = {
       recommendation: 'restrict',
-      reasons: [coordinatedRisk ? REASON.coordinated(coordinatedCount) : REASON.proofPending],
+      reasons: [REASON.proofPending],
       status: verification.status
     };
   } else {
@@ -849,6 +903,21 @@ export function evaluateJoinPass(registry, {
 
   const extraZh = [];
   const extraEn = [];
+  if (proofExpired) {
+    extraZh.push('注意：即時證明已過期（挑戰只有五分鐘），這張卡不能放行；請主人重新回答一次挑戰，把新證明存進登記檔，再讓 AI 在五分鐘內加入。');
+    extraEn.push('Note: the real-time proof has expired (challenges live five minutes), so this card cannot allow; ask the owner to answer a fresh challenge, save the new proof into the registry, and let the agent join within five minutes.');
+    if (!recommendation.reasons.some(r =>
+      r.code === 'pass-proof-expired' || r.code === 'pass-challenge-expired')) {
+      recommendation = {
+        ...recommendation,
+        reasons: [...recommendation.reasons, {
+          code: 'pass-proof-expired',
+          textZh: '即時證明已過期（挑戰只有五分鐘），請重新證明。',
+          textEn: 'The real-time proof has expired (five-minute challenge); prove again.'
+        }]
+      };
+    }
+  }
   if (cleanRecordStale) {
     extraZh.push('行為紀錄乾淨的登記已過期或沒有日期（乾淨紀錄只算 30 天），這次不算乾淨紀錄。');
     extraEn.push('The clean-record entry is expired or undated (a clean record counts for 30 days), so it does not count this time.');
@@ -874,6 +943,8 @@ export function evaluateJoinPass(registry, {
     coordinatedCount,
     earlierAgentIds,
     retroactiveAlert,
+    proofExpired,
+    proofVerified,
     pendingProof,
     ownerMemberId: entry.ownerMemberId ?? null,
     ownerFingerprint,
@@ -891,13 +962,18 @@ export function evaluateJoinPass(registry, {
       ? formatPassMemberLabel(verification, 'en', { now: at }) : null,
     stateUpdates: {
       // First proven sighting starts the observation clock; a
-      // proof-pending join does not age the pass.
-      firstSeenRecord: verification.status === 'verified' && passId
-        ? { agentId: String(agentId), passId, ownerFingerprint, now: at }
+      // proof-pending join does not age the pass. Stamped only here,
+      // on verified presentation at join — never on register/load.
+      firstSeenRecord: proofVerified && passId
+        ? {
+            agentId: String(agentId), passId, ownerFingerprint,
+            now: at, verifiedProof: true
+          }
         : null,
-      joinRecord: {
-        agentId: String(agentId), ownerFingerprint, joinedAtMs: at
-      }
+      // Only verified-proof joins enter the coordination window.
+      joinRecord: proofVerified
+        ? { agentId: String(agentId), ownerFingerprint, joinedAtMs: at }
+        : null
     }
   };
 }
@@ -908,9 +984,11 @@ function failClosedResult({ code, zh, en, error }) {
     recommendation: 'review',
     reasons: [{ code, textZh: zh, textEn: en }],
     verification: null,
-    coordinatedCount: 1,
+    coordinatedCount: 0,
     earlierAgentIds: [],
     retroactiveAlert: null,
+    proofExpired: false,
+    proofVerified: false,
     pendingProof: null,
     ownerMemberId: null,
     ownerFingerprint: null,
@@ -942,8 +1020,40 @@ function failClosedResult({ code, zh, en, error }) {
  */
 export function createBotPassRegistry({
   filePath = null, data = null, preset,
-  stateFilePath = null, stateData = null
+  stateFilePath = null, stateData = null,
+  log = console.log, errorLog = console.error, now = null
 } = {}) {
+  const safeErrorLog = (...a) => {
+    try { (typeof errorLog === 'function' ? errorLog : console.error)(...a); }
+    catch { /* logging must never break the bot */ }
+  };
+  void log;
+  const loadNowMs = () => {
+    try {
+      const n = typeof now === 'function' ? now() : now;
+      return Number.isFinite(n) ? n : Date.now();
+    } catch { return Date.now(); }
+  };
+  // Expired proofs warn LOUDLY at load/reload (once per distinct
+  // agent+expiry): a proof saved too late silently restricting every
+  // join is exactly the failure an admin cannot diagnose from a card.
+  const warnedExpiredProofs = new Set();
+  function warnExpiredProofs(reg, atMs) {
+    for (const entry of reg.entries.values()) {
+      const expiresAt = entry.proof?.challengeExpiresAt;
+      const expiresMs = Number.isFinite(Date.parse(expiresAt ?? ''))
+        ? Date.parse(expiresAt) : null;
+      if (expiresMs === null || expiresMs > atMs) continue;
+      const key = `${entry.agentId}:${expiresAt}`;
+      if (warnedExpiredProofs.has(key)) continue;
+      warnedExpiredProofs.add(key);
+      safeErrorLog(
+        `⚠️ Pass 即時證明已過期：帳號 ${entry.agentId} 登記的證明在 ${expiresAt} 已過期（挑戰只有五分鐘），` +
+        '它加入時不會被放行。請主人重新回答一次挑戰，把新證明存進登記檔，再讓 AI 在五分鐘內加入。' +
+        ` (EN: expired pass proof for agent ${entry.agentId} — the saved proof expired at ${expiresAt}; ` +
+        'it cannot earn an allow. Answer a fresh challenge, save the new proof, and join within five minutes.)');
+    }
+  }
   if (!filePath && !data) {
     throw registryError('沒有給登記檔路徑。', 'no registry file path was given.');
   }
@@ -962,6 +1072,7 @@ export function createBotPassRegistry({
     loadedHash = createHash('sha256').update(text).digest('hex');
     registry = parseRegistryText(text, { preset });
   }
+  warnExpiredProofs(registry, loadNowMs());
   let degradedSinceMs = null;
   let reloadError = null;
   let lastUnregisteredNoticeAtMs = null;
@@ -996,6 +1107,7 @@ export function createBotPassRegistry({
       if (hash !== loadedHash) {
         registry = parseRegistryText(text, { preset });
         loadedHash = hash;
+        warnExpiredProofs(registry, now);
       }
       degradedSinceMs = null;
       reloadError = null;
@@ -1072,6 +1184,7 @@ export function createBotPassRegistry({
       if (isBot !== true) return null; // humans never take the pass path
       const at = Number.isFinite(now) ? now : Date.now();
       const degraded = reloadIfChanged(at);
+      warnExpiredProofs(registry, at);
       refreshState();
       const registered = registry.entries.has(String(agentId));
 

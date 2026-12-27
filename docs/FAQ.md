@@ -13,14 +13,18 @@ No. There is no kick/ban functionality in the code — it only posts
 recommendation cards for moderators to look at, and the moderator decides
 whether to act. Even when a recommendation is wrong, a flagged person usually
 meets a "challenge" first — a soft measure (delayed privileges, extra
-verification, rate limiting, observation) — not a ban, and there is an appeal
-and override path (see question 7). When data is thin or signals conflict, the
+verification, rate limiting, observation) — not a ban, and your community must provide an appeal path (see question 7; appeal/override are dashboard practice + SDK feedback, not bot built-ins). When data is thin or signals conflict, the
 principle is to challenge or review first, not to recommend blocking outright.
 
 ## 2. Is 98.3% the real-world accuracy?
 
-No. That number comes from synthetic practice data in which problem accounts
-make up 52% — far higher than in a real community. Converting the same figures
+No. That number comes from synthetic practice data: 360 accounts
+total, 330 labeled (172 problem accounts = 52% **of labeled
+accounts**; far higher than in a real community) plus 30 ambiguous
+accounts. The ambiguous 30 are excluded from the precision/recall
+denominator — and all 30 are flagged as soft challenges, so
+excluding them does not hide silent allows; it does mean 98.3% is
+not "98.3% of everyone who joined was judged correctly". Converting the same figures
 to a more realistic rate: when problem accounts are 1%, only about 34.7% of
 flagged people are actually a problem, and roughly 19 out of every 1,000
 normal new members get challenged (a soft measure, not a ban). That's exactly
@@ -42,11 +46,19 @@ for details.
 ## 4. Where does the data live? Is it uploaded anywhere?
 
 There is no VERANTH cloud server to upload to. The dashboard is an offline
-single file, and imported data is scored only inside your own browser; the bot
-version runs on a machine you choose, keeps data only in that machine's memory,
-and it's gone when the process stops. Exported review reports are files in
-your hands — guard them the way you'd guard personal data. All practice data
-is synthetic; there is no real user data.
+single file, and imported data is scored only inside your own browser.
+For the bot, "memory only" needs correcting: by default its join
+cohort lives in RAM and is forgotten on restart, **but** suggestion
+cards (member name, score, reasons) stay in your Discord admin
+channel until you delete them, terminal/cloud logs keep whatever
+the bot printed, the optional memory file (off by default) persists
+minimal join traits on your machine, and the optional Pass registry
+plus its state file persist passes, proofs, revocations, and
+first-seen records on the admin's machine. Set a deletion routine
+for cards and logs (see docs/MAINTENANCE.md). Exported review
+reports are files in your hands — guard them the way you'd guard
+personal data. All practice data is synthetic; there is no real
+user data in this repo.
 
 ## 5. Does it cost money? Will it charge later?
 
@@ -77,8 +89,11 @@ crowd of accounts"), without being publicly labeled a fake account. If an
 appeal succeeds, the restriction is lifted and the wrong label is corrected or
 deleted; moderator overrides require a stated reason, and everything goes into
 the audit log. Soft challenge restrictions themselves must also expire
-automatically — see [CHALLENGE_MENU.md](CHALLENGE_MENU.md). During private
-testing, appealing simply means going straight to a community moderator.
+automatically — see [CHALLENGE_MENU.md](CHALLENGE_MENU.md). Appeal and
+override are **not built into the Discord bot**: practice them in the
+offline dashboard, record decisions with the SDK feedback API, and
+give members a real channel your community runs (a form or a
+moderator they can message).
 
 ## 8. Does the bot have to keep my computer on? Can it run in the cloud?
 
@@ -134,3 +149,27 @@ be allowed (measured in the bot join benchmark, `npm run benchmark`).
 The 98.3% / 100.0% synthetic numbers measure the full-signal engine,
 not the bot. Catching aged farms needs beyond-join signals; until
 then, treat the bot as a raid/cluster review aid, not a farm guarantee.
+
+## 13. One scammer joined alone (e.g. `freegift1234`). Why didn't the bot flag them?
+
+Because the bot is a coordinated-wave / cluster review aid, not a
+single-account scam detector. It sees only public join-time traits
+(account age, name template, avatar, join rhythm). A lone account
+with a scammy name and no coordinated wave around it usually looks
+like an ordinary new member on those traits, and name keywords
+alone never convict. Catching lone scammers needs message content
+and member reports, which this bot deliberately does not read —
+moderators still act on reports themselves, and the card's job is
+to make *waves* reviewable as one unit.
+
+## 14. During a raid the channel fills with cards. What is the burst summary card?
+
+When many accounts join in a short wave, the bot also posts one
+summary card for the wave: counts by recommendation (allow /
+challenge / review), the shared traits it saw, and who to look at
+first, so the review queue is readable instead of a wall of cards.
+It does not replace the per-join cards, does not batch-ban or
+batch-allow anyone, and join traits alone still cap at review.
+Work the summary first, then open individual cards for the people
+you are unsure about; a legitimate event crowd and a raid can look
+alike, so verify against the expected roster/source (question 11).

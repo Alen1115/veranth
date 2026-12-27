@@ -1,4 +1,4 @@
-# VERANTH API 參考（v0.7.1）
+# VERANTH API 參考（v0.7.2）
 
 > [文件總覽](INDEX.zh-TW.md) · [README（繁中）](../README.zh-TW.md) · [快速開始](QUICKSTART.zh-TW.md)
 
@@ -36,7 +36,7 @@ createVeranthClient({
 
 ## client.assessAccount(input) → Assessment
 
-驗證失敗丟 `VeranthValidationError`（含 `errors: [{path, message}]`）。
+驗證失敗丟 `VeranthValidationError`（含 `errors: [{path, message, code}]`，`error.code === 'VERANTH_VALIDATION_FAILED'`；用 `code` 判斷，不要看訊息文字）。
 
 輸入 `AccountInput`：
 
@@ -74,7 +74,7 @@ createVeranthClient({
 | `reasons[]` | `{code, direction, strength, text}`，每個處置必有理由 |
 
 安全不變量：低信心不 block、單一訊號不 block、共用網路本身不 block、
-授權範圍內 agent 放行、越界失去保護、模稜兩可進 challenge/review。
+授權範圍內 agent **不因自動化被重罰——這不是保證放行**：協同、濫用、越界或行為突變證據仍可把已驗證 agent 送 challenge/review/block（`agent-verified-but-abused`）；越界失去保護；模稜兩可進 challenge/review。
 未證明／過期／撤銷 agent 執行自動化動作時至少 challenge（SDK 政策守衛）。
 
 ## client.assessAccountSafe(input) → Assessment
@@ -235,10 +235,16 @@ payload 裡的 `agentId`——絕不能從憑證本身抄，否則別人憑證�
 
 給管理員介面／稽核紀錄的人類可讀說明行。
 
-## hashIdentifier(value, {salt}) → string
+## hashIdentifier(value, {salt, purpose}) → string
 
-SHA-256 加鹽雜湊群組 id。salt（保護雜湊的秘密字串）至少 16 字元、每租戶不同、放 secret manager（保管秘密的工具）。
-原始 IP／裝置 id／email 永遠不要傳進 VERANTH。
+HMAC-SHA256 雜湊群組 id（`h_` 加 32 個 hex 字元），用 salt 當金鑰
+——不是單純加鹽雜湊。值會先去空白、NFC 正規化、轉小寫（大小寫
+變體會撞在一起：email/IP 類識別碼沒問題，大小寫敏感的裝置 id
+要先想清楚）。選填 `purpose`（例如 `'ip'`）做領域分隔，IP 雜湊
+永遠不會等於裝置雜湊。salt 要 16–1024 字元、至少 8 種不同字元
+（建議 32+ 隨機 bytes），每租戶不同、放 secret manager；太弱或
+單一重複字元的 salt 丟 `TypeError`。原始 IP／裝置 id／email
+永遠不要送進 VERANTH。
 
 ## 理由代碼（節錄）
 
@@ -256,10 +262,9 @@ SHA-256 加鹽雜湊群組 id。salt（保護雜湊的秘密字串）至少 16 �
 
 ## 錯誤與版本
 
-- 輸入錯誤：`VeranthValidationError`，`errors[]` 逐欄位說明。
+- 輸入錯誤：`VeranthValidationError`（`code: 'VERANTH_VALIDATION_FAILED'`），`errors[]` 逐欄位 `{path, message, code}`；欄位碼：`required`、`unknown_field`、`invalid_type`、`invalid_enum`、`invalid_value`、`out_of_range`、`too_large`、`duplicate`。設定錯誤（policy/mode/failMode/options 不合法）：`TypeError` 加 `code: 'VERANTH_INVALID_OPTION'`；其他穩定碼 `VERANTH_ASSESSMENT_FAILED`、`VERANTH_FEEDBACK_STORE_FULL`、`VERANTH_DUPLICATE_FEEDBACK`，完整清單匯出為 `VERANTH_ERROR_CODES`，用 `code` 判斷、不要看訊息文字。理由方向看每條 `reasons[].direction`（`risk`｜`trust`｜`neutral`），不要用代碼名猜——尤其 `agent-out-of-scope` 是 **risk** 不是 trust；完整清單匯出為 `VERANTH_REASON_CODES`。
 - 設定錯誤（policy/mode/failMode 不合法）：`TypeError`。
-- 版本 `0.7.1`：1.0 之前無相容性承諾；API 可能調整、
-  定義錯誤碼與棄用政策。
+- 版本 `0.7.2`（`VERANTH_VERSION`）：1.0 之前無相容性承諾；API 可能調整，棄用政策尚待定義。
 
 ## 處置與顯示提醒
 
@@ -269,7 +274,7 @@ SHA-256 加鹽雜湊群組 id。salt（保護雜湊的秘密字串）至少 16 �
   避免攻擊者故意送壞資料繞過；`'open'` 只用於低風險且可用性優先的流程，並監控錯誤率。
 - `explain()` 與 `reasons[].text` 顯示到網頁時一律用 `textContent`，**不要用 `innerHTML`**：
   理由文字可能含帳號名稱等用戶輸入，innerHTML 會變成 XSS（把用戶輸入當程式碼執行）入口。
-- 合成指標比例提醒：Precision 98.3% 是問題帳號佔 52% 時的合成數字，
+- 合成指標比例提醒：Precision 98.3% 是問題帳號佔**有標籤帳號** 52% 時的合成數字（共 360、有標籤 330、模稜 30 不進精確率／召回且全部被標記為挑戰），
   不代表真實準確率；1% 時換算約 34.7%，每 1000 名新成員約 24 人被挑戰
   （其中約 19 人是正常人，即每 1000 名正常新成員約 19 人被軟挑戰）。
   Hard FP 0.0%（誤標 3 人全為軟挑戰）；可用 `npm run benchmark` 重跑。

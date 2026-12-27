@@ -20,6 +20,47 @@ export function resolvePassRegistryPath(file, baseDir = BOT_DIR) {
   return isAbsolute(text) ? text : resolve(baseDir || BOT_DIR, text);
 }
 
+/** Memory and registry relative paths share ONE base: the directory
+ *  holding bot/.env (BOT_DIR for cloud env vars / shaped config).
+ *  Neither is ever resolved from the launch folder. */
+export const resolveMemoryFilePath = resolvePassRegistryPath;
+
+/** Every environment variable the bot understands. An unknown
+ *  VERANTH_* name is almost certainly a typo (e.g.
+ *  VERANTH_PASS_REGISTY) that would otherwise silently leave the
+ *  feature it meant to enable switched off, so it is a loud startup
+ *  error, never a silent ignore. */
+export const KNOWN_ENV_KEYS = Object.freeze([
+  'DISCORD_BOT_TOKEN', 'VERANTH_ADMIN_CHANNEL_ID', 'VERANTH_GUILD_ID',
+  'VERANTH_MEMORY_FILE', 'VERANTH_MEMORY_DAYS',
+  'VERANTH_MEMORY_MAX_ENTRIES', 'VERANTH_PASS_REGISTRY',
+  'VERANTH_PASS_PRESET'
+]);
+const KNOWN_SHAPED_KEYS = new Set([
+  'token', 'channelId', 'guildId', 'memoryFile', 'memoryDays',
+  'memoryMaxEntries', 'passRegistryFile', 'passPreset'
+]);
+// Words people write meaning "off"/"on". For a file-path setting they
+// are NOT paths and NOT a disable spelling: empty is the only off, a
+// real path is the only on. Anything else fails loudly at startup
+// instead of silently disabling (or creating a file named "off").
+const TOGGLE_WORDS = new Set([
+  'off', 'on', 'true', 'false', 'yes', 'no', 'none', 'disabled',
+  'disable', 'enabled', 'enable', '0', '1'
+]);
+function checkNotToggleWord(value, name, example) {
+  if (TOGGLE_WORDS.has(value.toLowerCase())) {
+    throw new Error(`${name} 不能填「${value}」：它是一個檔案路徑（例如 ${example}），想關閉就整行刪掉或留空（預設關閉），沒有 off/on 這種寫法。(EN: ${name} is a file path like ${example}, not an on/off switch — leave it empty to keep it off.)`);
+  }
+}
+function checkUnknownEnvKeys(values) {
+  const unknown = Object.keys(values).filter(key =>
+    key.startsWith('VERANTH_') && !KNOWN_ENV_KEYS.includes(key));
+  if (unknown.length) {
+    throw new Error(`不認識的設定 ${unknown.join('、')}：可能是拼錯了，拼錯的設定會被當成沒設定、功能默默關閉，所以 bot 拒絕啟動。正確名稱只有 ${KNOWN_ENV_KEYS.filter(k => k.startsWith('VERANTH_')).join('、')}，請改好或刪掉那行。(EN: unknown setting ${unknown.join(', ')} — probably a typo; a misspelled setting would silently stay off, so the bot refuses to start. Fix or remove that line.)`);
+  }
+}
+
 const SNOWFLAKE_RE = /^[1-9]\d{16,19}$/; // Discord ids are 17-20 digit snowflakes, no leading zero
 // Real bot tokens are three base64url-ish parts. Anything outside this
 // charset (control chars, zero-width paste junk, CJK) is a bad paste,
@@ -121,13 +162,15 @@ function checkPathValue(value) {
   return value.length <= 1024 && !/[\0\r\n]/.test(value);
 }
 
-function checkMemoryFile(raw) {
+function checkMemoryFile(raw, baseDir = BOT_DIR) {
   const value = cleanValue(raw);
   if (!value) return null; // default: off, nothing is written to disk
+  checkNotToggleWord(value, 'VERANTH_MEMORY_FILE', './veranth-memory.json');
   if (isPlaceholder(value) || !checkPathValue(value)) {
-    throw new Error(`選配記憶檔路徑看起來不對：VERANTH_MEMORY_FILE 應該是一個檔案路徑（例如 ./veranth-memory.json），不想用就整行刪掉或留空（預設關閉）。(EN: VERANTH_MEMORY_FILE must be a file path like ./veranth-memory.json, or empty/off.)`);
+    throw new Error(`選配記憶檔路徑看起來不對：VERANTH_MEMORY_FILE 應該是一個檔案路徑（例如 ./veranth-memory.json，相對路徑以 bot 資料夾為準），不想用就整行刪掉或留空（預設關閉）。(EN: VERANTH_MEMORY_FILE must be a file path like ./veranth-memory.json — relative paths are resolved from the bot folder — or empty/off.)`);
   }
-  return value;
+  // Same base as the Pass registry: the bot/.env directory.
+  return resolveMemoryFilePath(value, baseDir);
 }
 
 function checkMemoryInt(raw, { name, min, max, fallback, label }) {
@@ -143,7 +186,9 @@ function checkMemoryInt(raw, { name, min, max, fallback, label }) {
 function checkPassRegistryFile(raw, baseDir) {
   const value = cleanValue(raw);
   if (!value) return null; // default: off, join cards unchanged
-  if (!checkPathValue(value)) {
+  checkNotToggleWord(value, 'VERANTH_PASS_REGISTRY', './veranth-passes.json');
+  if (value.includes('貼上') || value.includes('在這裡')
+      || /^placeholder/i.test(value) || !checkPathValue(value)) {
     throw new Error(`選配 Pass 登記檔路徑看起來不對：VERANTH_PASS_REGISTRY 應該是一個檔案路徑（例如 ./veranth-passes.json，相對路徑以 bot 資料夾為準），不想用就整行刪掉或留空（預設關閉）。(EN: VERANTH_PASS_REGISTRY must be a file path like ./veranth-passes.json — relative paths are resolved from the bot folder — or empty/off.)`);
   }
   // Resolved once here so every consumer (bot, CLI, state file next
@@ -171,9 +216,9 @@ function passOptions(values, keys, baseDir) {
   };
 }
 
-function memoryOptions(values, keys) {
+function memoryOptions(values, keys, baseDir = BOT_DIR) {
   return {
-    memoryFile: checkMemoryFile(values[keys.file]),
+    memoryFile: checkMemoryFile(values[keys.file], baseDir),
     memoryDays: checkMemoryInt(values[keys.days], {
       name: 'VERANTH_MEMORY_DAYS', min: 1, max: 30,
       fallback: DEFAULT_MEMORY_DAYS, label: '選配記憶檔保留天數'
@@ -192,13 +237,14 @@ function memoryOptions(values, keys) {
  */
 export function validateConfig(values = {}, { envDir = BOT_DIR } = {}) {
   const safe = (values && typeof values === 'object') ? values : {};
+  checkUnknownEnvKeys(safe);
   const token = checkToken(cleanValue(safe.DISCORD_BOT_TOKEN));
   const channelId = checkChannelId(cleanValue(safe.VERANTH_ADMIN_CHANNEL_ID));
   const guildId = checkGuildId(cleanValue(safe.VERANTH_GUILD_ID));
   const memory = memoryOptions(safe, {
     file: 'VERANTH_MEMORY_FILE', days: 'VERANTH_MEMORY_DAYS',
     max: 'VERANTH_MEMORY_MAX_ENTRIES'
-  });
+  }, envDir);
   const pass = passOptions(safe, {
     file: 'VERANTH_PASS_REGISTRY', preset: 'VERANTH_PASS_PRESET'
   }, envDir);
@@ -217,6 +263,12 @@ export function validateConfig(values = {}, { envDir = BOT_DIR } = {}) {
  */
 export function validateBotConfig(config = {}) {
   const safe = (config && typeof config === 'object') ? config : {};
+  // A typo'd shaped key (passRegistery, memoryfile, ...) would
+  // silently leave that feature off; refuse loudly instead.
+  const unknownKeys = Object.keys(safe).filter(k => !KNOWN_SHAPED_KEYS.has(k));
+  if (unknownKeys.length) {
+    throw new Error(`不認識的 bot 設定欄位 ${unknownKeys.join('、')}：可能是拼錯了，拼錯會讓功能默默關閉，所以拒絕啟動。正確欄位只有 ${[...KNOWN_SHAPED_KEYS].join('、')}。(EN: unknown bot config field ${unknownKeys.join(', ')} — probably a typo that would silently disable a feature; refusing to start.)`);
+  }
   const token = checkToken(cleanValue(safe.token));
   const channelId = checkChannelId(cleanValue(safe.channelId));
   const guildId = checkGuildId(cleanValue(safe.guildId));
@@ -257,10 +309,13 @@ export function loadConfig(env = process.env, envPath = null) {
     fileValues = parseEnvText(readFileSync(path, 'utf8'));
   }
   const merged = { ...fileValues };
-  for (const key of ['DISCORD_BOT_TOKEN', 'VERANTH_ADMIN_CHANNEL_ID', 'VERANTH_GUILD_ID',
-    'VERANTH_MEMORY_FILE', 'VERANTH_MEMORY_DAYS', 'VERANTH_MEMORY_MAX_ENTRIES',
-    'VERANTH_PASS_REGISTRY', 'VERANTH_PASS_PRESET']) {
+  for (const key of KNOWN_ENV_KEYS) {
     if (cleanValue(env?.[key])) merged[key] = env[key]; // empty env = unset
+  }
+  // Carry unknown VERANTH_* names through so validateConfig can
+  // refuse them loudly instead of silently ignoring a typo.
+  for (const key of Object.keys(env ?? {})) {
+    if (key.startsWith('VERANTH_') && cleanValue(env[key])) merged[key] = env[key];
   }
   // A relative VERANTH_PASS_REGISTRY is resolved from the directory
   // holding bot/.env (BOT_DIR when there is no .env file, e.g. cloud

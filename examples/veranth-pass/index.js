@@ -166,6 +166,16 @@ function demo() {
 
   const attester = createPassAttester(); // a party this community trusts
   const attestedPassId = 'announcer-pass-1';
+  const attestation = attester.attest({
+    passId: attestedPassId, agentId: 'announcer-1',
+    agentPublicKey: announcer.publicKey,
+    displayName: '攻略站站長', purpose: '發布社群公告',
+    communityId: DISCORD, tier: 3,
+    ownerRef: owner.ownerRefFor(DISCORD),
+    attestationRef: 'community-attestation-1',
+    issuedAt: Date.now() - 14 * DAY,
+    expiresAt: Date.now() + 76 * DAY
+  });
   const attestedPass = owner.issue({
     passId: attestedPassId,
     agentId: 'announcer-1',
@@ -176,11 +186,11 @@ function demo() {
     displayName: '攻略站站長',
     identityVerified: true,
     issuerType: 'attested-identity',
-    attestationRef: 'community-attestation-1',
-    attestationSignature: attester.sign({
-      passId: attestedPassId, agentId: 'announcer-1',
-      displayName: '攻略站站長', ownerRef: owner.ownerRefFor(DISCORD)
-    }),
+    attestationRef: attestation.attestationRef,
+    attestationSignature: attestation.signature,
+    attestationIssuedAt: attestation.issuedAt,
+    attestationExpiresAt: attestation.expiresAt,
+    attesterPublicKey: attester.publicKey,
     permissionPack: 'official-announcements',
     communities: [DISCORD],
     ownerRef: owner.ownerRefFor(DISCORD),

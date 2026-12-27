@@ -454,7 +454,8 @@ export type AppealOutcome = 'approved' | 'rejected' | 'pending' | 'none';
 
 export interface FeedbackRecordInput {
   apiVersion?: string;
-  id?: string;
+  /** Caller id; omit or null for a store-assigned id. */
+  id?: string | null;
   accountId: string;
   source?: FeedbackSource;
   recommendedAction: Action;
@@ -612,9 +613,9 @@ export const VERANTH_VERSION: string;
 export const VERANTH_API_VERSION: string;
 export const VERANTH_ERROR_CODES: readonly string[];
 export const THRESHOLD_KEYS: readonly (keyof Thresholds)[];
-export const FEEDBACK_SOURCES: FeedbackSource[];
-export const HUMAN_LABELS: HumanLabel[];
-export const APPEAL_OUTCOMES: AppealOutcome[];
+export const FEEDBACK_SOURCES: readonly FeedbackSource[];
+export const HUMAN_LABELS: readonly HumanLabel[];
+export const APPEAL_OUTCOMES: readonly AppealOutcome[];
 export function validateFeedbackRecord(
   input: FeedbackRecordInput
 ): ValidationResult<FeedbackRecord>;
@@ -637,12 +638,12 @@ export function eventsToAccounts(
   notes: string[];
 };
 export const VERANTH_LIMITS: Readonly<VeranthLimits>;
-export const POLICY_NAMES: PolicyName[];
-export const SIGNAL_FIELDS: SignalField[];
-export const UNIT_FIELDS: UnitSignalField[];
-export const COUNT_FIELDS: CountSignalField[];
-export const EVENT_TYPES: EventType[];
-export const ACTION_LABEL: Record<Action, string>;
+export const POLICY_NAMES: readonly PolicyName[];
+export const SIGNAL_FIELDS: readonly SignalField[];
+export const UNIT_FIELDS: readonly UnitSignalField[];
+export const COUNT_FIELDS: readonly CountSignalField[];
+export const EVENT_TYPES: readonly EventType[];
+export const ACTION_LABEL: Readonly<Record<Action, string>>;
 /** Every reasons[].code an assessment can carry (stable; branch on these). */
 export const VERANTH_REASON_CODES: readonly string[];
 /** Every reasons[].code verifyAgentAuthorization can return. */
@@ -712,6 +713,9 @@ export interface PassAccountability {
   /** Tier 3 only: attester Ed25519 signature (base64url) over
    *  {passId, agentId, displayName, ownerRef}. */
   attestationSignature?: string;
+  /** Required with identityVerified; attestation window <= 90 days. */
+  attestationIssuedAt?: string;
+  attestationExpiresAt?: string;
 }
 export interface PassPayload {
   passId: string;
@@ -752,6 +756,9 @@ export interface IssuePassInput {
   identityVerified?: boolean;
   attestationRef?: string;
   attestationSignature?: string;
+  attestationIssuedAt?: string;
+  attestationExpiresAt?: string;
+  attesterPublicKey?: KeyObject | string;
   issuerType?: PassAccountability['issuerType'];
   /** Default 'public-qa'. */
   permissionPack?: PermissionPackId;
@@ -799,6 +806,8 @@ export interface PassVerificationResult {
   /** ownerKeyFingerprint of the owner key; group coordinated
    *  same-owner passes by this. Null when no valid owner key. */
   ownerFingerprint: string | null;
+  warnings: string[];
+  revocationWarning: string | null;
 }
 export interface VerifyPassOptions {
   /** Required; never copy it from the pass itself. */
@@ -854,6 +863,9 @@ export interface PassOwner {
       passId?: string;
       attestationRef?: string;
       attestationSignature?: string;
+      attestationIssuedAt?: string;
+      attestationExpiresAt?: string;
+      attesterPublicKey?: KeyObject | string;
     }
   ): CommunityAgentPass;
   revoke(passId: string, reason?: string):
@@ -867,12 +879,24 @@ export interface PassAgent {
     options?: { now?: string | number | Date }
   ): PassProof;
 }
+export interface IdentityAttestationFields {
+  passId: string; agentId: string;
+  agentPublicKey: KeyObject | string;
+  displayName: string; purpose: string; communityId: string;
+  tier: 3; ownerRef: string; attestationRef: string;
+  issuedAt: string | number | Date; expiresAt: string | number | Date;
+}
+export interface IdentityAttestation extends Omit<IdentityAttestationFields,
+  'agentPublicKey' | 'issuedAt' | 'expiresAt'> {
+  type: 'community-agent-pass.identity-attestation'; version: 1;
+  agentPublicKey: string; issuedAt: string; expiresAt: string;
+  attesterPublicKey: string; signature: string;
+}
 export interface PassAttester {
   publicKey: KeyObject;
   publicKeyText: string;
-  sign(fields: {
-    passId: string; agentId: string; displayName: string; ownerRef: string;
-  }): string;
+  sign(fields: IdentityAttestationFields): string;
+  attest(fields: IdentityAttestationFields): IdentityAttestation;
 }
 export const PASS_TYPE: 'community-agent-pass';
 export const PASS_VERSION: 1;
@@ -893,12 +917,21 @@ export function derivePairwiseOwnerRef(
 export function ownerKeyFingerprint(
   ownerPublicKey: KeyObject | string
 ): string;
+export const PASS_ATTESTATION_MAX_TTL_DAYS: number;
+export const PASS_ATTESTATION_FIELDS: readonly string[];
 export function signIdentityAttestation(
-  fields: {
-    passId: string; agentId: string; displayName: string; ownerRef: string;
-  },
+  fields: IdentityAttestationFields,
   attesterPrivateKey: KeyObject
 ): string;
+export function createIdentityAttestation(
+  fields: IdentityAttestationFields,
+  attesterPrivateKey: KeyObject
+): IdentityAttestation;
+export function verifyIdentityAttestation(
+  attestation: IdentityAttestation,
+  attesterPublicKey: KeyObject | string,
+  options?: { now?: string | number | Date }
+): { valid: boolean; expired: boolean; code: string; text: string };
 export function issuePass(
   input: IssuePassInput, ownerPrivateKey: KeyObject
 ): CommunityAgentPass;
@@ -914,6 +947,9 @@ export function renewPass(
     passId?: string;
     attestationRef?: string;
     attestationSignature?: string;
+    attestationIssuedAt?: string;
+    attestationExpiresAt?: string;
+    attesterPublicKey?: KeyObject | string;
   }
 ): CommunityAgentPass;
 export function revokePass(

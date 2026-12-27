@@ -20,7 +20,7 @@
   <text x="124" y="68" font-family="system-ui,-apple-system,'Segoe UI',sans-serif" font-size="24" font-weight="700" letter-spacing="5" fill="#f4f4f4">VERANTH</text>
   <text x="126" y="90" font-family="system-ui,-apple-system,'Segoe UI',sans-serif" font-size="10.5" letter-spacing="2.2" fill="#949494">ACCOUNT TRUST INFRASTRUCTURE</text>
   <rect x="880" y="46" width="264" height="38" rx="19" fill="none" stroke="#3a3a3a"/>
-  <text x="1012" y="70" text-anchor="middle" font-family="system-ui,-apple-system,'Segoe UI',sans-serif" font-size="14" fill="#b0b0b0">Private test · Recommend-only</text>
+  <text x="1012" y="70" text-anchor="middle" font-family="system-ui,-apple-system,'Segoe UI',sans-serif" font-size="14" fill="#b0b0b0">Open source · Recommend-only</text>
 
   <text x="56" y="156" font-family="system-ui,-apple-system,'Segoe UI',sans-serif" font-size="34" font-weight="700" fill="#f4f4f4">One batch of new accounts. One unit to review.</text>
   <text x="56" y="188" font-family="system-ui,-apple-system,'Segoe UI',sans-serif" font-size="16" fill="#a8a8a8">14 accounts joined together (synthetic example data): 12 coordinated raid accounts + 2 real people on a shared dorm network</text>
@@ -64,8 +64,8 @@
   <text x="752" y="384" font-family="system-ui,-apple-system,'Segoe UI',sans-serif" font-size="15.5" fill="#a8a8a8">A human always makes the final call.</text>
   <line x1="752" y1="404" x2="1112" y2="404" stroke="#262626"/>
   <text x="752" y="436" font-family="system-ui,-apple-system,'Segoe UI',sans-serif" font-size="16.5" font-weight="600" fill="#f4f4f4">Wrongly flagged?</text>
-  <text x="752" y="462" font-family="system-ui,-apple-system,'Segoe UI',sans-serif" font-size="15" fill="#b0b0b0">Appeals are built in; moderators can overturn</text>
-  <text x="752" y="484" font-family="system-ui,-apple-system,'Segoe UI',sans-serif" font-size="15" fill="#b0b0b0">a decision (with a reason). All logged.</text>
+  <text x="752" y="462" font-family="system-ui,-apple-system,'Segoe UI',sans-serif" font-size="15" fill="#b0b0b0">Appeal via your community channel; dashboard</text>
+  <text x="752" y="484" font-family="system-ui,-apple-system,'Segoe UI',sans-serif" font-size="15" fill="#b0b0b0">practice + SDK feedback record decisions.</text>
   <line x1="752" y1="502" x2="1112" y2="502" stroke="#262626"/>
   <text x="752" y="534" font-family="system-ui,-apple-system,'Segoe UI',sans-serif" font-size="14.5" fill="#b0b0b0">Authorized AI agents are not treated as a farm.</text>
 

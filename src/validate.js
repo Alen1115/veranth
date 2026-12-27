@@ -27,7 +27,7 @@ import {
   agentAuthorizationStatus
 } from './engine.js';
 
-export const SIGNAL_FIELDS = [
+export const SIGNAL_FIELDS = Object.freeze([
   'accountAgeDays','activeDays','cadenceRegularity','contentSimilarity',
   'sharedHashClusterSize','networkClustering','verificationLevel',
   'behaviorEntropy','syncScore','reportsUpheld','appealsApproved',
@@ -35,22 +35,23 @@ export const SIGNAL_FIELDS = [
   'scopeViolationScore','signalConflictScore','goalCoordinationScore',
   'longWindowCoordination','dataFreshness','beneficiaryConcentration',
   'templateFamilyScore','lifecycleSyncScore'
-];
-export const UNIT_FIELDS = [
+]);
+export const UNIT_FIELDS = Object.freeze([
   'cadenceRegularity','contentSimilarity','networkClustering','behaviorEntropy',
   'syncScore','dataCompleteness','behaviorChangeScore','scopeViolationScore',
   'signalConflictScore','goalCoordinationScore','longWindowCoordination',
   'dataFreshness','beneficiaryConcentration','templateFamilyScore','lifecycleSyncScore'
-];
-export const COUNT_FIELDS = [
+]);
+export const COUNT_FIELDS = Object.freeze([
   'accountAgeDays','activeDays','sharedHashClusterSize',
   'reportsUpheld','appealsApproved','appealsRejected'
-];
-export const EVENT_TYPES = [
+]);
+export const EVENT_TYPES = Object.freeze([
   'account.created','community.joined','content.posted','invite.sent',
   'reward.claimed','report.filed','appeal.submitted','agent.action'
-];
-export const GROUP_FIELDS = ['hashGroup','contentGroup','syncGroup','goalGroup','longWindowGroup'];
+]);
+export const GROUP_FIELDS = Object.freeze(
+  ['hashGroup','contentGroup','syncGroup','goalGroup','longWindowGroup']);
 const UNIT_FIELD_SET = new Set(UNIT_FIELDS);
 const COUNT_FIELD_SET = new Set(COUNT_FIELDS);
 const SIGNAL_FIELD_SET = new Set(SIGNAL_FIELDS);
@@ -164,10 +165,62 @@ const isNonEmptyString = (v, max) =>
 export const isSafeIdentifier = (v, max) =>
   isNonEmptyString(v, max) && !'=+@|%-'.includes(v[0]);
 const ISO_TIMESTAMP_RE =
-  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,9})?)?(Z|[+-]\d{2}:?\d{2})$/;
-export const isIsoTimestampString = v =>
-  typeof v === 'string' && v.length <= 64 && ISO_TIMESTAMP_RE.test(v) &&
-  Number.isFinite(Date.parse(v));
+  /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,9})?)?(Z|[+-]\d{2}:?\d{2})$/;
+/** Strict ISO-8601 timestamp check. Date.parse alone silently
+ *  normalizes impossible calendar dates (2026-02-31 -> Mar 3) and
+ *  overflow times, so components are range-checked against the real
+ *  calendar (including leap years) before parsing. */
+export const isIsoTimestampString = v => {
+  if (typeof v !== 'string' || v.length > 64) return false;
+  const m = ISO_TIMESTAMP_RE.exec(v);
+  if (!m) return false;
+  const year = +m[1], month = +m[2], day = +m[3];
+  const hour = +m[4], minute = +m[5], second = m[6] === undefined ? 0 : +m[6];
+  if (month < 1 || month > 12 || hour > 23 || minute > 59 || second > 59) {
+    return false;
+  }
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const daysInMonth = [31, leap ? 29 : 28, 31, 30, 31, 30,
+    31, 31, 30, 31, 30, 31][month - 1];
+  if (day < 1 || day > daysInMonth) return false;
+  if (m[7] !== 'Z') {
+    const off = m[7].replace(':', '');
+    const offHour = +off.slice(1, 3), offMinute = +off.slice(3, 5);
+    if (offHour > 14 || offMinute > 59 || (offHour === 14 && offMinute > 0)) {
+      return false;
+    }
+  }
+  return Number.isFinite(Date.parse(v));
+};
+/** Field names that must never ride along in account/event/feedback
+ *  payloads, at any nesting depth: a private key in an unknown or
+ *  nested field is rejected loudly instead of being stripped/echoed,
+ *  so the caller learns their secret leaked into the wrong place. */
+const PRIVATE_KEY_FIELD_RE =
+  /^(private[-_]?key|secret[-_]?key|signing[-_]?key|seed[-_]?phrase|mnemonic)$/i;
+export function findPrivateKeyField(value, maxDepth = 8) {
+  const seen = new Set();
+  let budget = 512;
+  const walk = (v, depth, path) => {
+    if (!v || typeof v !== 'object' || depth > maxDepth || budget-- <= 0) {
+      return null;
+    }
+    if (seen.has(v)) return null;
+    seen.add(v);
+    let keys;
+    try { keys = Object.keys(v); } catch { return null; }
+    for (const key of keys.slice(0, 128)) {
+      const childPath = path ? `${path}.${key}` : key;
+      if (PRIVATE_KEY_FIELD_RE.test(key)) return childPath.slice(0, 256);
+      let child;
+      try { child = v[key]; } catch { continue; }
+      const found = walk(child, depth + 1, childPath);
+      if (found) return found;
+    }
+    return null;
+  };
+  return walk(value, 0, '');
+}
 /** Read an object's own enumerable keys exactly once into a plain
  *  snapshot (getter TOCTOU defense). Throws on hostile getters/proxies;
  *  callers convert that into a validation error. */
@@ -301,6 +354,11 @@ function validateAccountInner(rawInput) {
     if (!ACCOUNT_FIELDS.includes(key)) {
       warnings.push({ path: key, message: 'unknown account field (ignored; check for typos)' });
     }
+  }
+  const pkPath = findPrivateKeyField(input);
+  if (pkPath) {
+    errors.push({ path: pkPath,
+      message: 'private key material must never be sent in an account payload; remove it and rotate the key if it left your server' });
   }
   if (!isSafeIdentifier(input.id, MAX_ID_LENGTH)) {
     errors.push({ path: 'id',
@@ -567,7 +625,19 @@ function validateEventInner(rawEvent) {
     if (!md) {
       errors.push({ path: 'metadata', message: `at most ${MAX_METADATA_KEYS} keys` });
     } else {
-      metadata = md;
+      const pkPath = findPrivateKeyField(md);
+      if (pkPath) {
+        errors.push({ path: `metadata.${pkPath}`,
+          message: 'private key material must never be sent in event metadata; remove it and rotate the key if it left your server' });
+      }
+      // Allowlist: only metadata aggregateEvents reads survives
+      // normalization. Unknown keys (rawIp, rawEmail, free text...)
+      // are dropped here at every layer, never stored or echoed.
+      metadata = {};
+      for (const field of [...METADATA_STRING_FIELDS,
+          ...METADATA_BOOLEAN_FIELDS, 'verificationLevel']) {
+        if (md[field] !== undefined) metadata[field] = md[field];
+      }
       if (md.verificationLevel !== undefined &&
           (typeof md.verificationLevel !== 'string' ||
            !Object.prototype.hasOwnProperty.call(VERIFICATION_SCORE, md.verificationLevel))) {
@@ -585,10 +655,11 @@ function validateEventInner(rawEvent) {
           errors.push({ path: `metadata.${field}`, message: 'must be a boolean' });
         }
       }
-      // Unknown metadata is tolerated at this layer (the SDK entry point
-      // whitelists it) but bounded to primitives so it cannot smuggle
-      // unbounded nested payloads through aggregation. The returned
-      // metadata is our snapshot copy, never the caller's object.
+      // Unknown metadata is dropped by the allowlist above; it is
+      // still type-bounded here so a nested/unbounded payload is a
+      // loud validation error instead of silently riding through
+      // aggregation. The returned metadata is our snapshot copy,
+      // never the caller's object.
       for (const [key, v] of Object.entries(md)) {
         if (v !== null && !['string','number','boolean'].includes(typeof v)) {
           errors.push({ path: `metadata.${key}`, message: 'must be a string, number, boolean, or null' });

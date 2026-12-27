@@ -373,16 +373,22 @@ test('adv: clock drift backwards does not break dedupe or prune the cohort', asy
 
 test('adv: raid of 200 joins stays fast enough to keep heartbeating', async () => {
   const tracker = createJoinTracker({ log: () => {} });
-  let cards = 0;
+  const cards = [];
   const started = performance.now();
   let last = null;
   for (let i = 0; i < 200; i++) {
     last = await tracker.handle(
       member(`freegift${1001 + i}`, 0.5, { avatar: null, global: null, pending: true, flags: 0 }),
-      async () => { cards++; }, BASE + i * 1000);
+      async card => { cards.push(card); }, BASE + i * 1000);
   }
+  await tracker.flushBurst(async card => { cards.push(card); }, BASE + 200000);
   const elapsed = performance.now() - started;
-  assert.equal(cards, 200);
+  // Burst aggregation: 11 individual cards + summaries, not 200 cards,
+  // and full assessments are capped far below one per join.
+  assert.ok(cards.length < 25, `expected summary cards, got ${cards.length}`);
+  assert.ok(cards.some(c => c.embeds[0].title.includes('爆量摘要')));
+  assert.ok(tracker.stats().fullAssessments < 25,
+    `full assessments ${tracker.stats().fullAssessments}`);
   // Audit #4: even a 200-join raid caps at review on join traits alone.
   assert.equal(last.recommendedAction, 'review');
   assert.ok(elapsed < 5000, `200 joins took ${Math.round(elapsed)}ms (heartbeat would starve)`);
@@ -452,13 +458,20 @@ test('adv: card posts are serialized and the queue is bounded', async () => {
   const p2 = postToAdminChannel(cfg, { embeds: [] }, deps);
   const third = await withTimeout(postToAdminChannel(cfg, { embeds: [] }, deps), 1000);
   assert.notEqual(third, '__timeout__');
-  assert.equal(third.ok, false); // dropped: queue full, memory bounded
+  // Queue full: aggregated into an overflow summary, never dropped.
+  assert.equal(third.ok, false);
+  assert.equal(third.aggregated, true);
+  assert.equal(third.dropped, false);
   for (let i = 0; i < 20 && calls === 0; i++) await new Promise(r => setImmediate(r));
   assert.equal(calls, 1); // serialized: second post has not hit the network yet
   release();
   assert.equal((await p1).ok, true);
   assert.equal((await p2).ok, true);
-  assert.equal(calls, 2);
+  // The overflow summary posts once the queue drains.
+  for (let i = 0; i < 50 && calls < 3; i++) {
+    await new Promise(r => setImmediate(r));
+  }
+  assert.equal(calls, 3);
 });
 
 // ---------- gateway client ----------

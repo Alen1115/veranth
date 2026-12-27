@@ -2,7 +2,7 @@
 
 > [Documentation index](INDEX.md) · [Community Agent Pass spec](PASS_SPEC.md) ·
 > [繁體中文](VERANTH_PASS.zh-TW.md)
-> Status: open source (Apache-2.0, v0.7.1), free to self-host, no hosted
+> Status: open source (Apache-2.0, v0.7.2), free to self-host, no hosted
 > service, no central personal-data database. Written by **Muse**
 > (Built with Muse).
 
@@ -24,6 +24,11 @@ see "Honest limits"). Cards state
 facts only — who is accountable, what the agent may and may not do, its
 behavior record, and a recommendation. The admin always makes the final
 call; VERANTH never kicks or bans anyone by itself.
+
+> ⚠️ **A pass belongs to a regular account the owner controls — not
+> a Discord bot-application account.** Bot-application accounts join
+> through OAuth, not as normal members, and will not get the pass
+> join card; do not register one and expect the flow to work.
 
 Try the demo first (mock data, no tokens, no network):
 
@@ -75,8 +80,9 @@ helper verifying on a web forum (one pass per community).
    to 30 days and names **exactly one community** — a second
    community means a second pass. Renewal is reissue with a fresh
    pass; it preserves the community's first-seen time, so the
-   7-day observation window (counted from when the community first
-   saw the pass, not from the date written in it — backdating buys
+   7-day observation window (counted from the first **verified**
+   proof/join — merely registering or claiming a pass does not start
+   the clock — not from the date written in it; backdating buys
    nothing) does not restart.
 5. **Let the system create the keys — and keep them safe.** The agent
    proves in real time that it holds its key; a screenshot or a
@@ -115,14 +121,42 @@ const pass = owner.issue({
 **Revoke and renew.** `owner.revoke(pass.payload.passId)` returns a
 revocation record your community keeps in its own list; a revoked
 pass fails at its next presentation, even if someone stole a copy.
+Write revocation times in **UTC** (ISO 8601 ending in `Z`); a
+timezone-less local time can be read hours off, and a malformed
+revocation entry fails closed (review, never allow).
 `owner.renew(pass)` reissues with a fresh pass id and window, and
 **renewal requires the community's revocation list**; a revoked pass
-cannot be renewed — issue a new one deliberately. The bot CLI has a
-`renew` command for the same flow. Two warnings: **deleting a
+cannot be renewed and renewal never undoes a revocation — issue a
+new one deliberately. The bot CLI has a `renew` command for the
+same flow. Order: renew before expiry where possible, then a fresh
+challenge → present → register → join within five minutes;
+registering a revoked/expired/mismatched pass is refused, so
+re-registering cannot revive it. Two warnings: **deleting a
 registry entry is not revocation** (re-registering the pass revives
 it), and revocation freshness is the admin's responsibility — a
 stale registry file, a cloud wipe, or restoring an old backup can
 revive revoked passes until they are re-revoked.
+
+## Tier-3 attestation with the `attest` command
+
+Tier 3 counts as verified only when an attester **your community
+trusts** signed the identity. With the reference CLI: the attester
+makes a key (`node bot/pass-cli.js keygen --out attester --role attester`),
+the community records the attester public key as trusted
+(`--trusted-attester` at register time, or `trustedAttesters` in
+the registry), the attester signs a draft tier-3 pass with
+`node bot/pass-cli.js attest --attester-key attester.private.pem --pass draft.json --days 90 --out attestation.json`
+(the attestation binds pass id, agent id, agent key, display
+name, purpose, community, tier, and owner reference, and
+**expires** within 90 days), and the owner issues the final
+tier-3 pass with `--attestation attestation.json`. Old-format
+attested passes (before v0.7.2, no attestation window) are
+rejected — re-attest and re-issue. Expired, mismatched, or untrusted attestations
+read as "self-claims", never verified; renewing an attested pass
+needs a fresh attestation for the new pass id. If an attester key
+leaks: remove it from `trustedAttesters`, revoke passes attested
+under it, re-attest under a new key, and tell members — see
+[MAINTENANCE.md](MAINTENANCE.md).
 
 ## For community admins: read the card, pick one preset
 
@@ -231,7 +265,7 @@ watching will simply expire.
 
 Cold start, honestly: before the first agent joins you run about six
 CLI commands (owner keygen, agent keygen, issue, challenge, present,
-register) and juggle about seven files (two private keys, the pass,
+register; tier 3 adds attest) and juggle about seven files (two private keys, the pass,
 the challenge, the proof, the registry, and its state file). That is
 the real cost of no central service; the walkthrough in
 [bot/SETUP.md](../bot/SETUP.md) Step 6 goes command by command.

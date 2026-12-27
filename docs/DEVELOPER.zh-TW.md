@@ -2,7 +2,7 @@
 
 > [文件總覽](INDEX.zh-TW.md) · [README（繁中）](../README.zh-TW.md) · [快速開始](QUICKSTART.zh-TW.md)
 
-> 開源專案（Apache-2.0，v0.7.1）：未發布到 npm、沒有託管 API、合成資料校準。
+> 開源專案（Apache-2.0，v0.7.2）：未發布到 npm、沒有託管 API、合成資料校準。
 > 目標是證明「外部開發者 10 分鐘能在本機接上並得到可解釋分數」，
 > 不是宣稱可直接上線。先用 **shadow mode（只建議模式：只記錄建議、不執行處置）**，不要一開始就封人。
 >
@@ -31,8 +31,9 @@ npm test
 npm run examples
 ```
 
-四個範例分別示範網站註冊、Discord 加入（mock＝假資料示範，無 token＝不用鑰匙）、
-Agent 授權憑證（簽發／驗證／撤銷／越界）、訊號管線（事件 CSV/JSON 轉訊號）。
+五個範例分別示範網站註冊、Discord 加入（mock＝假資料示範，無 token＝不用鑰匙）、
+Agent 授權憑證（簽發／驗證／撤銷／越界）、訊號管線（事件 CSV/JSON 轉訊號）、
+VERANTH Pass（三個 AI 進社群；`npm run example:pass`）。
 
 ## 2. 最小接入（3 分鐘）
 

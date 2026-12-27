@@ -151,3 +151,5 @@ VERANTH signal pipeline（訊號管線範例）：365 筆事件 → 11 個帳號
 所以接入順序永遠是：先 shadow 比對管理員決定，再談 enforce。
 欄位定義與推估方向見 [../docs/DEVELOPER.md](../docs/DEVELOPER.zh-TW.md) 與
 [../schemas/account-signals.schema.json](../schemas/account-signals.schema.json)。
+
+補充（v0.7.2）：98.3% 是問題帳號佔**有標籤帳號** 52% 時的合成數字（共 360、有標籤 330、模稜 30 不進精確率／召回且全部被標記為挑戰）；程式輸出是繁中加英文處置碼，設定／pass-cli 錯誤另附英文 `EN:` 句。

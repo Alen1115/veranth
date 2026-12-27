@@ -1,11 +1,11 @@
 # VERANTH 快速開始（10 分鐘）
 
 > [文件總覽](INDEX.zh-TW.md) · [README（繁中）](../README.zh-TW.md) · English: [QUICKSTART.en.md](../QUICKSTART.en.md)
-> 狀態：開源（Apache-2.0）、合成練習資料。預設 shadow mode：只建議、不執行。
+> 狀態：開源（Apache-2.0，v0.7.2）、合成練習資料。預設 shadow mode：只建議、不執行。
 > 署名：本專案由 Muse 撰寫（Built with Muse）。
 >
 > **誠實限制（跑之前先懂）**：合成指標不代表真實準確率。合成精確率 98.3%
-> 是問題帳號佔 52% 時的數字；真實比例 1% 時換算約 34.7%，每 1000 名正常
+> 是問題帳號佔**有標籤帳號** 52% 時的數字（模稜 30 個不進精確率／召回、全部被標記為挑戰）；真實比例 1% 時換算約 34.7%，每 1000 名正常
 > 新成員約 19 人會被軟挑戰（不是封鎖）。農場讀懂規則、把協同訊號壓到約
 > 0.38 以下或拆成 5 人以下小群，仍可能被放行（知規則底線）。所以一律先
 > shadow（只建議）、只看建議，不要直接 enforce（真的執行處置）封人。完整換算見 `../BENCHMARK.zh-TW.md`。
@@ -30,13 +30,13 @@ Shift+右鍵「在終端機中開啟」，或開 PowerShell `cd` 到專案資料
 
 ```powershell
 node --version      # 應顯示 v20 以上
-npm test            # 預期：tests 313 / pass 313 / fail 0
+npm test            # 預期：tests 359 / pass 359 / fail 0
 npm run examples    # 預期輸出見下方與 ../examples/README.zh-TW.md
 ```
 
 macOS／Linux：終端機 `cd` 到專案資料夾，跑同樣三條指令。
 
-### 預期輸出（節錄，2026-12-27 實跑）
+### 預期輸出（節錄，2026-12-28 重跑；批次行逐字）
 
 ```text
 --- 正常真人 ---

@@ -12,8 +12,8 @@ body:
     id: version
     attributes:
       label: Version
-      description: For example 0.4.0, or a short commit hash
-      placeholder: "0.4.0"
+      description: For example 0.7.2, or a short commit hash
+      placeholder: "0.7.2"
     validations:
       required: true
   - type: dropdown
@@ -21,6 +21,8 @@ body:
     attributes:
       label: Where is it broken?
       options:
+        - Discord bot (bot/, setup, cards)
+        - VERANTH Pass / pass-cli (registry, proof, attest, renew, revoke)
         - Main dashboard index.html
         - Simulator simulation/
         - SDK src/

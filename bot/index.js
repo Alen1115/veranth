@@ -20,14 +20,20 @@
 //    foreign host named by a payload
 //  - card posts are serialized through a bounded queue with a
 //    circuit breaker for 401/403/404 and a Discord nonce, so retries
-//    and replays cannot duplicate cards or spam a deleted channel
-//  - the admin channel must prove it is private before every card
-//    (channel-privacy.js, 60s cache): @everyone explicitly denied
-//    View Channel, channel inside the bound guild, or no card at all
+//    and replays cannot duplicate cards or spam a deleted channel;
+//    queue overflow is aggregated into a summary card, never dropped
+//  - burst joins (>=12 in 60s, or a saturated card queue) get a cheap
+//    pre-check and ONE summary card per 25 aggregated joins instead
+//    of a full assessment + card per join (raid CPU/backpressure)
+//  - the admin channel must pass the privacy guard immediately
+//    before every card posts (channel-privacy.js, 60s cache plus a
+//    sequence guard so a stale "private" can never overwrite a newer
+//    "public"): @everyone explicitly denied View Channel, channel
+//    inside the bound guild, or no card at all
 import { createVeranthClient } from '../src/index.js';
 import { loadConfig, validateBotConfig } from './config.js';
-import { memberToAccount, membersToAccounts } from './signals.js';
-import { buildCard, buildPassCoordinationAlertCard, sanitize } from './card.js';
+import { memberToAccount, membersToAccounts, cheapJoinPrecheck } from './signals.js';
+import { buildCard, buildPassCoordinationAlertCard, buildBurstSummaryCard, sanitize } from './card.js';
 import { checkAdminChannelPrivacy, resetChannelPrivacyCache } from './channel-privacy.js';
 import { createMemoryStore } from './memory.js';
 import { createBotPassRegistry } from './pass-registry.js';
@@ -130,15 +136,37 @@ function mergePassAction(assessment, passResult) {
   return ACTION_RANK[mapped] > ACTION_RANK[engine] ? mapped : engine;
 }
 
+// Burst aggregation thresholds (docs: keep in sync). The first
+// BURST_THRESHOLD_JOINS-1 joins in a window still get individual
+// cards exactly as before; from the 12th join inside 60 seconds (or
+// whenever the card-post queue is saturated) joins are aggregated
+// and summarized, one summary card per 25 aggregated joins, flushed
+// at the latest BURST_FLUSH_MS after the first aggregated join.
+export const BURST_WINDOW_MS = 60000;
+export const BURST_THRESHOLD_JOINS = 12;
+export const BURST_BATCH_SIZE = 25;
+export const BURST_FLUSH_MS = 10000;
+export const BURST_QUEUE_DEPTH = 40;
+export const BURST_BUCKET_MAX_ITEMS = 300;
+
 export function createJoinTracker({
   log = console.log, memoryStore = null, memorySaveIntervalMs = 2000,
-  passRegistry = null
+  passRegistry = null, assessBatch = null, getQueueDepth = null,
+  burstThresholdJoins = BURST_THRESHOLD_JOINS,
+  burstBatchSize = BURST_BATCH_SIZE, burstFlushMs = BURST_FLUSH_MS,
+  setTimeoutImpl = setTimeout, clearTimeoutImpl = clearTimeout
 } = {}) {
   const safeLog = safeLogger(typeof log === 'function' ? log : console.log);
   const guilds = new Map(); // guildId -> [{id, username, joinedAtMs, member, eventKey, cardState}]
+  const burstBuckets = new Map(); // guildId -> {items, firstAtMs, lastAtMs, postCard, timer, flushing}
+  const stats = {
+    fullAssessments: 0, aggregatedJoins: 0, summariesPosted: 0,
+    repostedCards: 0
+  };
   let lastNowMs = null;
   let lastSweepAtMs = null;
   let handlesSinceSweep = 0;
+  let repostInFlight = null;
   // Optional memory file (off by default): when enabled, retention
   // stretches from 30 minutes to the configured days so slow drip
   // cohorts survive restarts; when disabled nothing below runs and
@@ -204,6 +232,313 @@ export function createJoinTracker({
     handlesSinceSweep = 0;
   }
 
+  /** One full engine batch assessment (counted for raid tests). */
+  function fullAssess(accounts) {
+    stats.fullAssessments++;
+    return typeof assessBatch === 'function'
+      ? assessBatch(accounts) : client.assessBatchSafe(accounts);
+  }
+  const fallbackAssessment = userId => ({
+    accountId: userId, recommendedAction: 'review', trustScore: 0,
+    automationRisk: 0, coordinationRisk: 0, confidence: 0, reasons: []
+  });
+  function passSection(passResult) {
+    return {
+      status: passResult.status,
+      recommendation: passResult.recommendation,
+      coordinatedCount: passResult.coordinatedCount,
+      proofExpired: passResult.proofExpired === true,
+      cardTextZh: passResult.cardTextZh,
+      cardTextEn: passResult.cardTextEn,
+      memberLabelZh: passResult.memberLabelZh,
+      memberLabelEn: passResult.memberLabelEn,
+      ownerMemberId: passResult.ownerMemberId ?? null,
+      retroactiveAlert: passResult.retroactiveAlert ?? null,
+      degraded: passResult.degraded === true,
+      reloadError: passResult.reloadError ?? null
+    };
+  }
+  // Optional VERANTH Pass registry (off by default): only bot
+  // accounts with a registered pass get a Pass section — a human
+  // account never takes the pass path, even if its id is in the
+  // registry — and a registered pass without fresh live proof
+  // never earns allow. Only verified-proof joins are flagged for
+  // the coordination window.
+  function evaluatePass(member, userId, guildKey, now, joins) {
+    if (!passRegistry || member?.user?.bot !== true) return null;
+    return passRegistry.evaluateJoin({
+      agentId: userId, guildId: guildKey, now, isBot: true,
+      recentJoins: joins.map(j => ({
+        id: j.id, joinedAtMs: j.joinedAtMs,
+        verifiedProof: j.passVerified === true
+      }))
+    });
+  }
+  function commitPassProof(passResult, now) {
+    if (!passResult?.pendingProof) return;
+    // Burn the proof only now that its card (or its burst summary)
+    // actually posted — allow, restrict, review, and block alike.
+    // A failed post leaves the proof usable for the retry.
+    try {
+      const committed = passRegistry.commitProof(passResult, now);
+      if (!committed.ok) {
+        safeLog(`[VERANTH] Pass 證明沒有燒掉：${sanitize(committed.message, 200)}`);
+      }
+    } catch {
+      safeLog('[VERANTH] Pass 證明沒有燒掉：狀態檔寫入失敗，請檢查權限。');
+    }
+  }
+  async function postRetroAlert(passResult, postCard, now) {
+    if (!passResult?.retroactiveAlert) return;
+    try {
+      const alertResult = await postCard(
+        buildPassCoordinationAlertCard(passResult.retroactiveAlert, now));
+      if (alertResult && typeof alertResult === 'object' &&
+          alertResult.ok === false && !alertResult.aggregated) {
+        safeLog('[VERANTH] Pass 協同警示卡沒有貼成功，請管理員留意同主人帳號一起加入。');
+      }
+    } catch {
+      safeLog('[VERANTH] Pass 協同警示卡沒有貼成功，請管理員留意同主人帳號一起加入。');
+    }
+  }
+  const postSucceeded = result =>
+    !(result && typeof result === 'object' && result.ok === false);
+  const postAggregated = result =>
+    Boolean(result && typeof result === 'object' && result.aggregated);
+
+  function scheduleBurstTimer(guildKey, bucket) {
+    if (bucket.timer || !(burstFlushMs > 0)) return;
+    bucket.timer = setTimeoutImpl(() => {
+      bucket.timer = null;
+      flushBurstBucket(guildKey, null, effectiveNow(Date.now()))
+        .catch(() => {});
+    }, burstFlushMs);
+    bucket.timer?.unref?.();
+  }
+
+  /**
+   * Post ONE summary card for a guild's aggregated joins: a single
+   * full batch assessment for the whole batch (counts by final
+   * recommendation, coordinated group noted, sample names capped),
+   * never one assessment/card per join. A failed summary keeps its
+   * items queued for the next flush and marks entries failed, so
+   * nothing is silently dropped.
+   */
+  function flushBurstBucket(guildKey, postCardOverride, nowMs) {
+    const bucket = burstBuckets.get(guildKey);
+    if (!bucket || !bucket.items.length) {
+      return Promise.resolve(null);
+    }
+    if (bucket.flushing) return bucket.flushing;
+    const postCard = postCardOverride ?? bucket.postCard;
+    if (typeof postCard !== 'function') return Promise.resolve(null);
+    if (bucket.timer) { clearTimeoutImpl(bucket.timer); bucket.timer = null; }
+    const items = bucket.items.splice(0, bucket.items.length);
+    const overflowCount = bucket.overflowCount ?? 0;
+    bucket.overflowCount = 0;
+    const now = effectiveNow(nowMs ?? bucket.lastAtMs ?? Date.now());
+    bucket.flushing = (async () => {
+      try {
+        const joins = guilds.get(guildKey) ?? items.map(i => i.entry);
+        let counts = { allow: 0, challenge: 0, review: 0, block: 0, unknown: 0 };
+        let maxCoordinationRisk = 0;
+        let passCoordinatedCount = 0;
+        try {
+          const accountsWithMeta = membersToAccounts(joins, now);
+          const accounts = accountsWithMeta.map(({ _meta, ...clean }) => clean);
+          const batch = fullAssess(accounts);
+          const byId = new Map((batch.assessments ?? [])
+            .map(a => [a.accountId, a]));
+          for (const item of items) {
+            const assessment = byId.get(item.entry.id)
+              ?? fallbackAssessment(item.entry.id);
+            const action = mergePassAction(assessment, item.passResult);
+            counts[Object.hasOwn(counts, action) ? action : 'unknown']++;
+            maxCoordinationRisk = Math.max(maxCoordinationRisk,
+              assessment.coordinationRisk ?? 0);
+            passCoordinatedCount = Math.max(passCoordinatedCount,
+              item.passResult?.coordinatedCount ?? 0);
+          }
+        } catch {
+          // Assessment failure must not lose the summary: fall back
+          // to the cheap provisional actions counted at join time.
+          counts = { allow: 0, challenge: 0, review: 0, block: 0, unknown: 0 };
+          for (const item of items) {
+            counts[Object.hasOwn(counts, item.provisionalAction)
+              ? item.provisionalAction : 'unknown']++;
+          }
+        }
+        if (overflowCount > 0) counts.unknown += overflowCount;
+        const card = buildBurstSummaryCard({
+          total: items.length + overflowCount,
+          counts,
+          coordinatedCount: items.length,
+          passCoordinatedCount,
+          maxCoordinationRisk,
+          sampleNames: items.map(i => i.displayName),
+          windowSeconds: Math.max(1, Math.round(
+            ((bucket.lastAtMs ?? now) - (bucket.firstAtMs ?? now)) / 1000))
+        }, now);
+        const result = await postCard(card);
+        if (postSucceeded(result) || postAggregated(result)) {
+          stats.summariesPosted++;
+          for (const item of items) {
+            item.entry.cardState = postAggregated(result)
+              ? 'aggregated' : 'posted';
+            commitPassProof(item.passResult, now);
+          }
+          for (const item of items) {
+            await postRetroAlert(item.passResult, postCard, now);
+          }
+          safeLog(`[VERANTH] 加入爆量摘要已貼：${items.length + overflowCount} 人合併一張卡（只建議不執行）`);
+          scheduleMemorySave(now);
+          return { ok: true, total: items.length + overflowCount, counts, aggregated: postAggregated(result) };
+        }
+        // Summary failed: keep every item for the next flush.
+        for (const item of items) item.entry.cardState = 'failed';
+        bucket.items.unshift(...items);
+        bucket.overflowCount = (bucket.overflowCount ?? 0) + overflowCount;
+        scheduleMemorySave(now);
+        scheduleBurstTimer(guildKey, bucket);
+        safeLog('[VERANTH] 加入爆量摘要沒有貼成功，已保留這批人稍後重貼，不會默默丟掉。');
+        return { ok: false, total: items.length + overflowCount, counts };
+      } catch {
+        for (const item of items) item.entry.cardState = 'failed';
+        bucket.items.unshift(...items);
+        bucket.overflowCount = (bucket.overflowCount ?? 0) + overflowCount;
+        scheduleMemorySave(now);
+        scheduleBurstTimer(guildKey, bucket);
+        return { ok: false, total: items.length };
+      } finally {
+        bucket.flushing = null;
+        if (!bucket.items.length) burstBuckets.delete(guildKey);
+      }
+    })();
+    return bucket.flushing;
+  }
+
+  async function flushBurst(postCard = null, nowMs = Date.now()) {
+    const results = [];
+    for (const guildKey of [...burstBuckets.keys()]) {
+      results.push(await flushBurstBucket(guildKey, postCard, nowMs));
+    }
+    return results;
+  }
+
+  function pendingRestoredEntries(exceptId = null) {
+    const pending = [];
+    for (const [guildKey, joins] of guilds) {
+      for (const entry of joins) {
+        if (entry.restored && entry.id !== exceptId
+            && (entry.cardState === 'pending'
+              || entry.cardState === 'failed')) {
+          pending.push({ guildKey, entry });
+        }
+      }
+    }
+    return pending;
+  }
+
+  /**
+   * Repost cards that failed before a restart (memory file only):
+   * restored entries persisted as cardState 'pending' get their card
+   * now that a postCard exists. Raw names were never stored, so the
+   * card says so and names the user id. A large pending set becomes
+   * one burst summary instead of a flood.
+   */
+  function repostPending(postCard, nowMs = Date.now(), { exceptId = null } = {}) {
+    if (typeof postCard !== 'function') {
+      return Promise.reject(new TypeError(
+        'createJoinTracker.repostPending requires a postCard function'));
+    }
+    if (repostInFlight) return repostInFlight;
+    const pending = pendingRestoredEntries(exceptId);
+    if (!pending.length) return Promise.resolve({ reposted: 0, pending: 0 });
+    const now = effectiveNow(nowMs);
+    repostInFlight = (async () => {
+      let reposted = 0;
+      try {
+        const byGuild = new Map();
+        for (const item of pending) {
+          if (!byGuild.has(item.guildKey)) byGuild.set(item.guildKey, []);
+          byGuild.get(item.guildKey).push(item.entry);
+        }
+        for (const [guildKey, entries] of byGuild) {
+          const joins = guilds.get(guildKey) ?? entries;
+          const accountsWithMeta = membersToAccounts(joins, now);
+          const accounts = accountsWithMeta.map(({ _meta, ...clean }) => clean);
+          let byId = new Map();
+          try {
+            byId = new Map((fullAssess(accounts).assessments ?? [])
+              .map(a => [a.accountId, a]));
+          } catch { /* provisional review below */ }
+          if (entries.length >= burstThresholdJoins) {
+            const counts = { allow: 0, challenge: 0, review: 0, block: 0, unknown: 0 };
+            let maxCoordinationRisk = 0;
+            for (const entry of entries) {
+              const assessment = byId.get(entry.id)
+                ?? fallbackAssessment(entry.id);
+              counts[Object.hasOwn(counts, assessment.recommendedAction)
+                ? assessment.recommendedAction : 'unknown']++;
+              maxCoordinationRisk = Math.max(maxCoordinationRisk,
+                assessment.coordinationRisk ?? 0);
+            }
+            const result = await postCard(buildBurstSummaryCard({
+              total: entries.length, counts,
+              coordinatedCount: entries.length, maxCoordinationRisk,
+              sampleNames: entries.map(e => `使用者 ID ${e.id}`)
+            }, now));
+            if (postSucceeded(result) || postAggregated(result)) {
+              for (const entry of entries) {
+                entry.cardState = postAggregated(result)
+                  ? 'aggregated' : 'posted';
+                entry.restored = false;
+                reposted++;
+              }
+              stats.summariesPosted++;
+            }
+            continue;
+          }
+          for (const entry of entries) {
+            const account = accountsWithMeta.find(a => a.id === entry.id);
+            const assessment = byId.get(entry.id)
+              ?? fallbackAssessment(entry.id);
+            const member = {
+              ...entry.member,
+              user: {
+                ...entry.member.user,
+                username: entry.member.user.username
+                  || `使用者 ID ${entry.id}`
+              }
+            };
+            const cardAccount = {
+              ...(account ?? memberToAccount(member, joins, now)),
+              displayName: `（重啟後補貼，原始名字未保存）使用者 ID ${entry.id}`
+            };
+            const result = await postCard(
+              buildCard(member, cardAccount, assessment, now));
+            if (postSucceeded(result) || postAggregated(result)) {
+              entry.cardState = postAggregated(result)
+                ? 'aggregated' : 'posted';
+              entry.restored = false;
+              reposted++;
+            } else {
+              entry.cardState = 'failed'; // stays pending on disk
+            }
+          }
+        }
+      } catch {
+        // Entries keep their pending/failed state and retry later.
+      } finally {
+        stats.repostedCards += reposted;
+        scheduleMemorySave(now);
+        repostInFlight = null;
+      }
+      return { reposted, pending: pendingRestoredEntries(exceptId).length };
+    })();
+    return repostInFlight;
+  }
+
   async function handle(member, postCard, nowMs = Date.now()) {
     if (typeof postCard !== 'function') {
       throw new TypeError('createJoinTracker.handle requires a postCard function');
@@ -216,6 +551,17 @@ export function createJoinTracker({
 
     const guildKey = String(member.guild_id ?? '').slice(0, 32);
     const userId = String(member.user.id);
+    // Cards that failed before a restart are reposted as soon as a
+    // postCard exists (first join after restart, or bot start).
+    if (pendingRestoredEntries(userId).length) {
+      await repostPending(postCard, now, { exceptId: userId });
+    }
+    // A stale burst bucket flushes before this join is judged alone.
+    const staleBucket = burstBuckets.get(guildKey);
+    if (staleBucket?.items.length
+        && now - (staleBucket.lastAtMs ?? now) > BURST_WINDOW_MS) {
+      await flushBurstBucket(guildKey, postCard, now);
+    }
     let joins;
     if (guilds.has(guildKey)) {
       joins = guilds.get(guildKey);
@@ -243,10 +589,18 @@ export function createJoinTracker({
       const duplicate = sameEvent === true
         || (sameEvent === null && now - existing.joinedAtMs < DEDUPE_WINDOW_MS);
       if (duplicate) {
-        // One card is enough — unless the first attempt failed, in
-        // which case this replay is the retry opportunity.
-        if (existing.cardState !== 'failed') return null;
+        // One card is enough — unless the first attempt failed or
+        // was still pending across a restart, in which case this
+        // replay is the retry opportunity.
+        if (existing.cardState !== 'failed'
+            && !(existing.restored && existing.cardState === 'pending')) {
+          return null;
+        }
         entry = existing;
+        entry.member = trimMember(member);
+        entry.username = entry.member.user.username;
+        entry.restored = false;
+        delete entry.restoredTraits;
       } else {
         joins.splice(existingIdx, 1); // left and rejoined: replace, don't duplicate ids in batch
       }
@@ -266,87 +620,106 @@ export function createJoinTracker({
     entry.cardState = 'pending';
 
     try {
+      // Cheap pre-check BEFORE any full assessment: burst joins (or
+      // a saturated card queue) aggregate into a summary instead of
+      // paying a full batch assessment + card per join.
+      const precheck = cheapJoinPrecheck(member, joins, now, {
+        windowMs: BURST_WINDOW_MS
+      });
+      let queueDepth = 0;
+      try {
+        queueDepth = typeof getQueueDepth === 'function'
+          ? getQueueDepth() : postQueueDepth;
+      } catch { queueDepth = 0; }
+      const bursting = precheck.joinsInWindow >= burstThresholdJoins
+        || queueDepth >= BURST_QUEUE_DEPTH;
+      if (bursting) {
+        const passResult = evaluatePass(member, userId, guildKey, now, joins);
+        entry.passVerified = passResult?.status === 'verified';
+        const provisional = {
+          accountId: userId,
+          recommendedAction: mergePassAction({
+            recommendedAction: precheck.provisionalAction,
+            coordinationRisk: precheck.suspiciousTraits >= 3 ? 70 : 40
+          }, passResult),
+          trustScore: 0, automationRisk: 0,
+          coordinationRisk: precheck.suspiciousTraits >= 3 ? 70 : 40,
+          confidence: 30,
+          reasons: [{
+            code: 'burst-aggregated',
+            text: '加入爆量中，這個人合併進爆量摘要卡，沒有逐張貼卡。'
+          }],
+          burstAggregated: true,
+          ...(passResult ? { pass: passSection(passResult) } : {})
+        };
+        let bucket = burstBuckets.get(guildKey);
+        if (!bucket) {
+          bucket = {
+            items: [], firstAtMs: now, lastAtMs: now,
+            postCard, timer: null, flushing: null
+          };
+          burstBuckets.set(guildKey, bucket);
+        }
+        if (!bucket.items.length) bucket.firstAtMs = now;
+        bucket.lastAtMs = now;
+        bucket.postCard = postCard;
+        if (bucket.items.length >= BURST_BUCKET_MAX_ITEMS) {
+          // Summary posting is failing while the raid continues:
+          // count overflow instead of growing memory without bound.
+          // The count lands in the next summary as unknown.
+          bucket.overflowCount = (bucket.overflowCount ?? 0) + 1;
+        } else {
+          bucket.items.push({
+            entry, displayName: precheck.displayName,
+            provisionalAction: provisional.recommendedAction,
+            passResult, joinedAtMs: now
+          });
+        }
+        entry.cardState = 'aggregated';
+        stats.aggregatedJoins++;
+        scheduleMemorySave(now);
+        scheduleBurstTimer(guildKey, bucket);
+        safeLog(`[VERANTH] ${sanitize(precheck.displayName)} → 爆量聚合（${bucket.items.length} 人待摘要，只建議不執行）`);
+        while (bucket.items.length >= burstBatchSize) {
+          const flushed = await flushBurstBucket(guildKey, postCard, now);
+          if (!flushed?.ok) break; // failed summary retries on timer
+        }
+        return provisional;
+      }
+
       // One shared cohort computation for the whole batch (see
       // signals.js): per-join recomputation starved heartbeats in raids.
       const accountsWithMeta = membersToAccounts(joins, now);
       const account = accountsWithMeta.find(a => a.id === userId)
         ?? memberToAccount(member, joins, now);
       const accounts = accountsWithMeta.map(({ _meta, ...clean }) => clean);
-      const batch = client.assessBatchSafe(accounts);
+      const batch = fullAssess(accounts);
       const assessment = batch.assessments.find(a => a.accountId === userId)
         ?? batch.assessments[batch.assessments.length - 1]
-        ?? {
-          accountId: userId, recommendedAction: 'review', trustScore: 0,
-          automationRisk: 0, coordinationRisk: 0, confidence: 0, reasons: []
-        };
-      // Optional VERANTH Pass registry (off by default): only bot
-      // accounts with a registered pass get a Pass section — a human
-      // account never takes the pass path, even if its id is in the
-      // registry — and a registered pass without fresh live proof
-      // never earns allow.
+        ?? fallbackAssessment(userId);
+      const passResult = evaluatePass(member, userId, guildKey, now, joins);
+      entry.passVerified = passResult?.status === 'verified';
       let finalAssessment = assessment;
-      let passResult = null;
-      if (passRegistry && member?.user?.bot === true) {
-        passResult = passRegistry.evaluateJoin({
-          agentId: userId, guildId: guildKey, now, isBot: true,
-          recentJoins: joins.map(j => ({ id: j.id, joinedAtMs: j.joinedAtMs }))
-        });
-        if (passResult) {
-          finalAssessment = {
-            ...assessment,
-            recommendedAction: mergePassAction(assessment, passResult),
-            pass: {
-              status: passResult.status,
-              recommendation: passResult.recommendation,
-              coordinatedCount: passResult.coordinatedCount,
-              cardTextZh: passResult.cardTextZh,
-              cardTextEn: passResult.cardTextEn,
-              memberLabelZh: passResult.memberLabelZh,
-              memberLabelEn: passResult.memberLabelEn,
-              ownerMemberId: passResult.ownerMemberId ?? null,
-              retroactiveAlert: passResult.retroactiveAlert ?? null,
-              degraded: passResult.degraded === true,
-              reloadError: passResult.reloadError ?? null
-            }
-          };
-        }
+      if (passResult) {
+        finalAssessment = {
+          ...assessment,
+          recommendedAction: mergePassAction(assessment, passResult),
+          pass: passSection(passResult)
+        };
       }
       const result = await postCard(buildCard(member, account, finalAssessment, now));
-      const posted = !(result && typeof result === 'object' && result.ok === false);
-      entry.cardState = posted ? 'posted' : 'failed';
-      if (posted && passResult?.pendingProof) {
-        // Burn the proof only now that its card actually posted —
-        // allow, restrict, review, and block outcomes alike. A
-        // failed post leaves the proof usable for the retry.
-        try {
-          const committed = passRegistry.commitProof(passResult, now);
-          if (!committed.ok) {
-            safeLog(`[VERANTH] Pass 證明沒有燒掉：${sanitize(committed.message, 200)}`);
-          }
-        } catch {
-          safeLog('[VERANTH] Pass 證明沒有燒掉：狀態檔寫入失敗，請檢查權限。');
-        }
-      }
-      if (passResult?.retroactiveAlert) {
-        // Same-owner joins crossed the coordination threshold: post
-        // an extra alert naming the earlier joins that may already
-        // have been allowed one by one.
-        try {
-          const alertResult = await postCard(
-            buildPassCoordinationAlertCard(passResult.retroactiveAlert, now));
-          if (alertResult && typeof alertResult === 'object' &&
-              alertResult.ok === false) {
-            safeLog('[VERANTH] Pass 協同警示卡沒有貼成功，請管理員留意同主人帳號一起加入。');
-          }
-        } catch {
-          safeLog('[VERANTH] Pass 協同警示卡沒有貼成功，請管理員留意同主人帳號一起加入。');
-        }
-      }
+      const posted = postSucceeded(result);
+      const aggregated = postAggregated(result);
+      entry.cardState = posted ? 'posted' : aggregated ? 'aggregated' : 'failed';
+      if (posted || aggregated) commitPassProof(passResult, now);
+      await postRetroAlert(passResult, postCard, now);
+      scheduleMemorySave(now);
       safeLog(`[VERANTH] ${sanitize(account.displayName)} → ${sanitize(finalAssessment.recommendedAction, 32)}` +
         `（信任 ${Math.round(finalAssessment.trustScore ?? 0)}，只建議不執行）`);
       return finalAssessment;
     } catch (err) {
       entry.cardState = 'failed'; // a replayed event may retry the card
+      scheduleMemorySave(now);
       throw err;
     }
   }
@@ -364,13 +737,32 @@ export function createJoinTracker({
   return {
     handle,
     flushMemory,
+    flushBurst,
+    repostPending,
+    pendingCount() { return pendingRestoredEntries().length; },
+    burstPendingCount() {
+      let n = 0;
+      for (const bucket of burstBuckets.values()) {
+        n += bucket.items.length + (bucket.overflowCount ?? 0);
+      }
+      return n;
+    },
+    stats() { return { ...stats }; },
     memoryEnabled: Boolean(memory),
     reset() {
       if (memoryTimer) { clearTimeout(memoryTimer); memoryTimer = null; }
+      for (const bucket of burstBuckets.values()) {
+        if (bucket.timer) clearTimeoutImpl(bucket.timer);
+      }
+      burstBuckets.clear();
       guilds.clear();
       lastNowMs = null;
       lastSweepAtMs = null;
       handlesSinceSweep = 0;
+      stats.fullAssessments = 0;
+      stats.aggregatedJoins = 0;
+      stats.summariesPosted = 0;
+      stats.repostedCards = 0;
     },
     size(guildId = '') { return prunedJoins(guildId).length; },
     joins(guildId = '') { return [...prunedJoins(guildId)]; },
@@ -388,15 +780,26 @@ export function resetRecentJoins() { defaultTracker.reset(); }
 let postQueueTail = Promise.resolve();
 let postQueueDepth = 0;
 const postBreakers = new Map(); // channelId -> {untilMs, status, message}
-let lastDropLogAtMs = 0;
 let nonceCounter = 0;
 const lastPrivacyLog = new Map(); // channelId -> {atMs, message}
+// Queue overflow is aggregated per channel into ONE summary card
+// posted as soon as the queue drains — never silently dropped.
+const overflowBuckets = new Map(); // channelId -> {count, samples, cfg, deps, firstAtMs, lastAtMs, scheduled}
 
-/** Test/maintenance hook: forget breaker state (queue keeps running). */
+/** Current card-post queue depth (burst backpressure signal). */
+export function cardPostQueueDepth() { return postQueueDepth; }
+/** Cards currently waiting in overflow summaries (tests/diagnostics). */
+export function cardOverflowPendingCount() {
+  let n = 0;
+  for (const bucket of overflowBuckets.values()) n += bucket.count;
+  return n;
+}
+
+/** Test/maintenance hook: forget breaker/overflow state. */
 export function resetCardPostState() {
   postBreakers.clear();
-  lastDropLogAtMs = 0;
   lastPrivacyLog.clear();
+  overflowBuckets.clear();
   resetChannelPrivacyCache();
 }
 
@@ -418,26 +821,82 @@ const clampOption = (value, min, max, fallback) => {
   return Number.isFinite(n) ? Math.min(max, Math.max(min, Math.floor(n))) : fallback;
 };
 
+function overflowSample(card) {
+  try {
+    const embed = card.embeds?.[0] ?? {};
+    const title = typeof embed.title === 'string' ? embed.title : '';
+    const description = typeof embed.description === 'string'
+      ? embed.description.split('\n')[0] : '';
+    return sanitize(`${title} ${description}`.trim(), 80) || '建議卡';
+  } catch { return '建議卡'; }
+}
+
+/** Enqueue the overflow summary for a channel once the queue has
+ *  room. The summary itself bypasses the overflow check (it IS the
+ *  overflow), still passes the privacy guard, and a failed summary
+ *  is re-bucketed with a loud log instead of vanishing. */
+function maybePostOverflowSummary(channelId) {
+  const bucket = overflowBuckets.get(channelId);
+  if (!bucket || !bucket.count || bucket.scheduled) return;
+  const maxQueue = clampOption(bucket.deps.maxQueue, 1, 500, 50);
+  if (postQueueDepth >= maxQueue) return; // retried on next drain
+  bucket.scheduled = true;
+  const { cfg, deps } = bucket;
+  const total = bucket.count;
+  const samples = bucket.samples;
+  const windowSeconds = Math.max(1, Math.round(
+    ((bucket.lastAtMs ?? Date.now()) - (bucket.firstAtMs ?? Date.now())) / 1000));
+  overflowBuckets.delete(channelId);
+  const card = buildBurstSummaryCard({
+    total, overflow: true, windowSeconds,
+    counts: { unknown: total },
+    sampleNames: samples
+  });
+  enqueueCardPost(cfg, card, deps, { isOverflowSummary: true })
+    .then(result => {
+      if (!result.ok) {
+        const errorLog = safeLogger(
+          typeof deps.errorLog === 'function' ? deps.errorLog : console.error);
+        errorLog(`⚠️ 貼卡排隊溢出的摘要卡（${total} 張合併）沒有貼成功：${result.message ?? ''}請管理員留意這段時間的加入。`);
+        // Re-bucket so a later drain retries instead of dropping.
+        const retry = overflowBuckets.get(channelId) ?? {
+          count: 0, samples: [], cfg, deps,
+          firstAtMs: bucket.firstAtMs, lastAtMs: bucket.lastAtMs,
+          scheduled: false
+        };
+        retry.count += total;
+        retry.samples = [...samples, ...retry.samples].slice(0, 10);
+        retry.scheduled = false;
+        retry.retries = (bucket.retries ?? 0) + 1;
+        if (retry.retries <= 5) {
+          overflowBuckets.set(channelId, retry);
+          const timer = setTimeout(
+            () => maybePostOverflowSummary(channelId), 61000);
+          timer.unref?.();
+        } else {
+          errorLog(`⚠️ 貼卡排隊溢出的摘要卡（${total} 張合併）重試多次仍貼不出去，請管理員檢查管理員頻道權限與隱私設定。`);
+        }
+      }
+    })
+    .catch(() => {});
+}
+
 /**
  * Post one card, retrying 429/5xx/network with backoff. Never throws.
- * Immediately before posting, the admin channel must pass the privacy
- * guard (channel-privacy.js): public or unverifiable means no card.
- * Posts are serialized (a raid cannot burst the REST rate limit),
- * the queue is bounded (overload drops shadow cards instead of
- * growing memory), and 401/403/404 trip a per-channel breaker so a
- * deleted channel or missing permission is reported once, not on
- * every join. The channel id is validated before it reaches a URL.
+ * Immediately before posting (inside the serial queue, not at
+ * enqueue time), the admin channel must pass the privacy guard
+ * (channel-privacy.js): public or unverifiable means no card, and a
+ * newer in-flight privacy verdict is awaited rather than posting on
+ * a stale cached "private". Posts are serialized (a raid cannot
+ * burst the REST rate limit), the queue is bounded, and overflow is
+ * aggregated into a summary card instead of being dropped.
+ * 401/403/404 trip a per-channel breaker so a deleted channel or
+ * missing permission is reported once, not on every join. The
+ * channel id is validated before it reaches a URL.
  */
 export async function postToAdminChannel(config, card, deps = {}) {
   const errorLog = safeLogger(
     typeof deps.errorLog === 'function' ? deps.errorLog : console.error);
-  const nowFn = typeof deps.now === 'function' ? deps.now : Date.now;
-  const safeNow = () => {
-    try {
-      const n = nowFn();
-      return Number.isFinite(n) ? n : Date.now();
-    } catch { return Date.now(); }
-  };
   let cfg;
   try {
     cfg = validateBotConfig(config);
@@ -455,6 +914,19 @@ export async function postToAdminChannel(config, card, deps = {}) {
     errorLog(`⚠️ 貼卡片失敗：${message}`);
     return { ok: false, status: null, attempts: 0, message };
   }
+  return enqueueCardPost(cfg, card, deps, {});
+}
+
+function enqueueCardPost(cfg, card, deps, { isOverflowSummary = false } = {}) {
+  const errorLog = safeLogger(
+    typeof deps.errorLog === 'function' ? deps.errorLog : console.error);
+  const nowFn = typeof deps.now === 'function' ? deps.now : Date.now;
+  const safeNow = () => {
+    try {
+      const n = nowFn();
+      return Number.isFinite(n) ? n : Date.now();
+    } catch { return Date.now(); }
+  };
   const breakerResult = () => {
     const breaker = postBreakers.get(cfg.channelId);
     if (!breaker || breaker.untilMs <= safeNow()) return null;
@@ -464,19 +936,32 @@ export async function postToAdminChannel(config, card, deps = {}) {
     };
   };
   const suppressed = breakerResult();
-  if (suppressed) return suppressed;
+  if (suppressed && !isOverflowSummary) return Promise.resolve(suppressed);
 
   const maxQueue = clampOption(deps.maxQueue, 1, 500, 50);
-  if (postQueueDepth >= maxQueue) {
+  if (!isOverflowSummary && postQueueDepth >= maxQueue) {
+    // Overflow: aggregate into a summary card, never silently drop.
     const now = safeNow();
-    if (now - lastDropLogAtMs >= 60000) {
-      lastDropLogAtMs = now;
-      errorLog('⚠️ 貼卡排隊已滿（加入太密集），先丟棄部分建議卡，bot 繼續運作。');
+    let bucket = overflowBuckets.get(cfg.channelId);
+    if (!bucket) {
+      bucket = {
+        count: 0, samples: [], cfg, deps,
+        firstAtMs: now, lastAtMs: now, scheduled: false
+      };
+      overflowBuckets.set(cfg.channelId, bucket);
+      errorLog('⚠️ 貼卡排隊已滿（加入太密集）：溢出的建議卡會合併成一張摘要卡，排隊消化後自動貼出，不會被丟掉。');
     }
-    return {
-      ok: false, status: null, attempts: 0, dropped: true,
-      message: '貼卡排隊已滿，先丟棄這張建議卡。'
-    };
+    bucket.count++;
+    bucket.lastAtMs = now;
+    bucket.cfg = cfg;
+    bucket.deps = deps;
+    if (bucket.samples.length < 10) bucket.samples.push(overflowSample(card));
+    return Promise.resolve({
+      ok: false, status: null, attempts: 0,
+      dropped: false, aggregated: true, overflow: true,
+      summaryScheduled: true,
+      message: '貼卡排隊已滿，這張卡已合併進溢出摘要卡，稍後自動貼出。'
+    });
   }
 
   postQueueDepth++;
@@ -484,6 +969,9 @@ export async function postToAdminChannel(config, card, deps = {}) {
     try {
       const stillSuppressed = breakerResult();
       if (stillSuppressed) return stillSuppressed;
+      // Re-verify privacy immediately before posting: this check
+      // runs at post time inside the queue, and waits for any newer
+      // in-flight verdict instead of trusting a stale cache entry.
       const privacy = await checkAdminChannelPrivacy(cfg, deps);
       if (!privacy.ok) {
         // Fail closed, but do not spam the log on every join in a raid:
@@ -530,6 +1018,8 @@ export async function postToAdminChannel(config, card, deps = {}) {
       return { ok: false, status: null, attempts: 0, message };
     } finally {
       postQueueDepth--;
+      // Queue drained a slot: an overflow summary may now post.
+      maybePostOverflowSummary(cfg.channelId);
     }
   };
   const queued = postQueueTail.then(run, run);
@@ -580,7 +1070,8 @@ export function createBot(config, deps = {}) {
       // pass-registry.js rather than crashing the bot.
       passRegistry: cfg.passRegistryFile
         ? createBotPassRegistry({
-          filePath: cfg.passRegistryFile, preset: cfg.passPreset
+          filePath: cfg.passRegistryFile, preset: cfg.passPreset,
+          log, errorLog
         })
         : null
     })
@@ -606,9 +1097,9 @@ export function createBot(config, deps = {}) {
   let helloTimer = null;
   let reconnectTimer = null;
   let privacyTimer = null;
-  let privacyCheckRunning = false;
   let lastPrivacySignature = null;
   let lastPrivacyResult = null;
+  let lastPrivacySequence = 0;
   let pendingReconnect = null; // {resume, delayMs?} set by op7/op9/zombie/deadlines
 
   const isCurrent = conn => conn === currentConn && !conn.closed;
@@ -865,11 +1356,18 @@ export function createBot(config, deps = {}) {
    * are not re-logged every period; changes always are.
    */
   async function runPrivacyCheck(force = false) {
-    if (privacyCheckRunning) return lastPrivacyResult;
-    privacyCheckRunning = true;
     try {
       const result = await checkAdminChannelPrivacy(cfg,
         { ...deps, forcePrivacyCheck: force });
+      // Sequence guard: a slow stale check resolving after a newer
+      // one must not overwrite the newer verdict or its log line.
+      if (Number.isFinite(result.sequence)
+          && result.sequence < lastPrivacySequence) {
+        return lastPrivacyResult;
+      }
+      if (Number.isFinite(result.sequence)) {
+        lastPrivacySequence = result.sequence;
+      }
       lastPrivacyResult = result;
       const signature = `${result.ok}:${result.reason}:${result.message}`;
       if (signature !== lastPrivacySignature) {
@@ -881,8 +1379,6 @@ export function createBot(config, deps = {}) {
     } catch {
       // checkAdminChannelPrivacy never throws by design; stay silent-safe.
       return lastPrivacyResult;
-    } finally {
-      privacyCheckRunning = false;
     }
   }
 
@@ -977,6 +1473,12 @@ export function createBot(config, deps = {}) {
       // channel made public later is caught even between joins.
       lastPrivacySignature = null; // startup always logs the result
       runPrivacyCheck(true).catch(() => {});
+      // Cards that failed before a restart (memory file) repost now;
+      // postToAdminChannel still privacy-guards every card.
+      try {
+        tracker.repostPending?.(
+          card => postToAdminChannel(cfg, card, deps))?.catch?.(() => {});
+      } catch { /* repost retries on the first join */ }
       const intervalMs = deps.privacyCheckIntervalMs === 0 ? 0
         : clampOption(deps.privacyCheckIntervalMs, 1000, 3600000, 300000);
       if (intervalMs > 0 && !privacyTimer) {
@@ -989,6 +1491,13 @@ export function createBot(config, deps = {}) {
     /** Re-run the admin-channel privacy check now (logs on change). */
     checkChannelPrivacy() { return runPrivacyCheck(true); },
     stop() {
+      // Flush any aggregated burst summary, then persist memory.
+      // Aggregated entries persist as pending until their summary
+      // posts, so a hard stop still reposts after restart.
+      try {
+        tracker.flushBurst?.(
+          card => postToAdminChannel(cfg, card, deps))?.catch?.(() => {});
+      } catch { /* summary retries via pending memory state */ }
       try { tracker.flushMemory?.(); } catch { /* memory never blocks stop */ }
       started = false;
       stopped = true;
@@ -1015,8 +1524,13 @@ export function createBot(config, deps = {}) {
         memoryEnabled: Boolean(cfg.memoryFile),
         passRegistryEnabled: Boolean(cfg.passRegistryFile),
         channelPrivacy: lastPrivacyResult
-          ? { ok: lastPrivacyResult.ok, reason: lastPrivacyResult.reason }
-          : null
+          ? {
+              ok: lastPrivacyResult.ok, reason: lastPrivacyResult.reason,
+              sequence: lastPrivacyResult.sequence ?? null
+            }
+          : null,
+        cardQueueDepth: postQueueDepth,
+        cardOverflowPending: cardOverflowPendingCount()
       };
     }
   };

@@ -2,7 +2,7 @@
 
 > [Documentation index](INDEX.md) · [VERANTH Pass guide](VERANTH_PASS.md) ·
 > [繁體中文](PASS_SPEC.zh-TW.md)
-> Status: open specification draft implemented by VERANTH Pass v0.7.1
+> Status: open specification draft implemented by VERANTH Pass v0.7.2
 > (Apache-2.0). English is the primary version. Written by **Muse**
 > (Built with Muse).
 
@@ -50,7 +50,7 @@ Rules:
   is a **self-claim**: implementations must show the name as
   "self-claims", never as a verified or official identity. Issuers
   must not set `identityVerified` without an attestation, and the
-  reference CLI never marks tier 3 attested by default.
+  reference CLI never marks tier 3 attested by default; its `attest` command produces a bound, expiring attestation, and an expired or mismatched attestation is a self-claim.
 - The `official-announcements` pack additionally requires an attested
   identity (above) **or explicit approval recorded by the community
   itself**. Without one of those, the recommendation is restrict or
@@ -111,8 +111,9 @@ privileges.
 | `general` | 2 | Restricted during the observation window |
 | `strict` | 2 | Restricted during observation; below-tier passes go to admin review |
 
-The observation window for a new pass is 7 days from when **the
-community first saw the pass** (its first-seen record), not from the
+The observation window for a new pass is 7 days from the first
+**verified** presentation/join (its first-verified record; merely
+registering or claiming a pass does not start the clock), not from the
 `issuedAt` date written in the pass. Backdating `issuedAt` therefore
 buys nothing: a pass the community has never seen is new, however old
 it claims to be. Renewal preserves the community's first-seen time,

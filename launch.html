@@ -6,6 +6,11 @@
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#0a0a0a">
 <meta name="description" content="VERANTH Discord bot 啟動與重啟：本機測試兩行指令、雲端正式跑法、錯誤對照表。只建議模式，不踢人、不封鎖。">
+<meta property="og:type" content="website">
+<meta property="og:title" content="VERANTH bot 啟動與重啟">
+<meta property="og:description" content="VERANTH Discord bot 啟動與重啟：本機測試、雲端正式跑法、錯誤對照表。只建議模式，不踢人、不封鎖。">
+<meta property="og:image" content="assets/og-image.svg">
+<meta name="twitter:card" content="summary_large_image">
 <title>VERANTH bot 啟動與重啟</title>
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http%3A%2F%2Fwww.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='13' fill='%230a0a0a'/%3E%3Cpath d='M13 15 L32 51 L51 15' fill='none' stroke='%23f4f4f4' stroke-width='6' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='13' cy='15' r='5' fill='%23f4f4f4'/%3E%3Ccircle cx='51' cy='15' r='5' fill='%23f4f4f4'/%3E%3Ccircle cx='32' cy='51' r='5' fill='%23f4f4f4'/%3E%3Ccircle cx='32' cy='27' r='5.4' fill='%230a0a0a' stroke='%23f4f4f4' stroke-width='4'/%3E%3C/svg%3E">
@@ -257,8 +262,7 @@ body{animation:page-in .2s ease both}
     <h2 id="s-cloud"><span class="step" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18.5h10a4 4 0 0 0 .8-7.9A5.5 5.5 0 0 0 7.3 8.8 4.5 4.5 0 0 0 7 18.5z"/></svg></span>正式用：把 bot 放到雲端（推薦）</h2>
     <p>這一頁的終端機跑法<strong>只適合測試</strong>：電腦關機或視窗關掉，bot 就下線。</p>
     <p><strong>正式給社群用，推薦把 bot 放到雲端 24 小時跑</strong>，不用開著電腦、
-    不用開終端機，大批假帳號半夜湧入（raid）它也在。做法看專案裡的
-    <code>docs\CLOUD_DEPLOY.md</code>：Railway、Render、Fly.io、免費雲端主機、自己的雲端伺服器
+    不用開終端機，大批假帳號半夜湧入（raid）它也在。做法看專案裡的 <a href="docs/CLOUD_DEPLOY.zh-TW.md">雲端部署教學（docs/CLOUD_DEPLOY.zh-TW.md）</a>：Railway、Render、Fly.io、免費雲端主機、自己的雲端伺服器
     都有白話步驟，鑰匙填在平台的設定欄位（就是放鑰匙的設定格，工程師叫它環境變數），不進程式碼、不要貼進聊天。</p>
     <ul>
       <li>雲端版一樣<strong>只貼建議卡，不踢人、不封鎖</strong>，最後由管理員決定。</li>
@@ -297,6 +301,16 @@ body{animation:page-in .2s ease both}
     </div>
     <div class="note">
       想關掉 bot：在終端機按 <strong>Ctrl + C</strong>，或直接關視窗。下次照上面兩行再開就好。
+    </div>
+    <div class="note">
+      上面兩行是給 <strong>cmd</strong>（Win + R 輸入 <code>cmd</code> 開的那個）用的，
+      <code>cd /d</code> 與 <code>%USERPROFILE%</code> 是 cmd 的寫法。如果你開的是
+      <strong>PowerShell</strong>，第一行要改成
+      <code>cd "$env:USERPROFILE\Desktop\VERANTH"</code>，第二行一樣。
+      大量加入時 bot 還會多貼一張「這波摘要卡」（各建議數量、先看誰），
+      先看摘要、再開不確定的人的個別卡；摘要卡不會整批封人或放行。
+      設定拼錯字（例如 <code>VERANTH_</code> 開頭的鍵打錯）bot 會明確報錯
+      並點名是哪個鍵，不會默默忽略——啟動失敗先看錯誤訊息點名的那一行。
     </div>
   </section>
 
@@ -371,7 +385,7 @@ body{animation:page-in .2s ease both}
     <h2 id="s-key"><span class="step" aria-hidden="true">!</span>鑰匙如果給別人看過：先換一把新的</h2>
     <p>bot 鑰匙就像你家的鑰匙。<strong>只要它曾經出現在聊天、截圖或任何別人看得到的地方，
     就當作已經外洩，換一把新的最安全</strong>，舊的換掉就自動作廢。
-    這把鑰匙只能冒充 bot 發訊息、沒有踢人權限，所以不用慌，但還是要換。</p>
+    拿到鑰匙的人在你換掉之前，可以**完整冒充這個 bot**：用 bot 的身分在它所在的伺服器發訊息、看它看得到的頻道與成員資料，做 bot 權限允許的一切事（我們只給了看頻道＋發訊息＋嵌入連結，所以不能踢人，但足以冒充 bot 騙人）。換鑰匙（Reset Token）後舊鑰匙立刻作廢，所以越快換越好；換完也要檢查管理員頻道最近有沒有不是你貼的訊息。</p>
     <ol>
       <li>打開 Discord 開發者後台（Developer Portal），進你的 VERANTH 應用程式，點左邊「機器人」。</li>
       <li>按「重設權杖」（就是換一把新鑰匙），新鑰匙出現後<strong>自己複製</strong>。</li>
@@ -385,13 +399,13 @@ body{animation:page-in .2s ease both}
   <section aria-labelledby="s-mock">
     <h2 id="s-mock"><span class="step" aria-hidden="true">3</span>先不想連真 Discord：跑假測試</h2>
     <p>不用鑰匙、不用網路，在專案資料夾的終端機跑這行，
-    會用假資料示範三種情境：朋友加入、朋友群加入、大批假帳號湧入。</p>
+    會用假資料示範七種情境：朋友加入、朋友群加入、大批假帳號湧入，三種 VERANTH Pass 情境（證明成立放行、只有自稱先限制、同主人大量真證先限制），外加一種湧入摘要卡。</p>
     <div class="cmd">
       <span class="lineno">›</span>
       <code id="cmd3" tabindex="0" aria-label="假測試指令（太長時可左右捲動查看）">node bot\mock-test.js</code>
       <button class="copy" type="button" data-copy="cmd3" aria-label="複製假測試指令">複製</button>
     </div>
-    <p>跑完看到三種情境的建議卡，就代表程式本身正常 ✓。這是假資料，不會連到真 Discord，也不會聯絡任何人。</p>
+    <p>跑完看到七種情境的建議卡與兩行「✅ …假測試跑完」，就代表程式本身正常 ✓。這是假資料，不會連到真 Discord，也不會聯絡任何人。</p>
     <div class="grid">
       <div class="mini">
         <h3><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></svg>它看得到什麼</h3>

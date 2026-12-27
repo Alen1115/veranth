@@ -165,7 +165,7 @@ test('cloud and bot setup steps can actually be followed in order', () => {
 test('docs do not claim unmeasured things that have since been measured', () => {
   assert.doesNotMatch(read('docs/PRIVACY_SECURITY.md'), /知規則攻擊者，目前未測/);
   noMatchIf(readOpt('internal/OPEN_SOURCE_BOUNDARY.md'), /只測「不知道規則」/);
-  assert.match(read('docs/DEVELOPER.md'), /four examples/i, 'DEVELOPER: there are four examples, not three');
+  assert.match(read('docs/DEVELOPER.md'), /five examples/i, 'DEVELOPER: there are five examples (incl. VERANTH Pass)');
   assert.doesNotMatch(read('README.zh-TW.md'), /pilot-viewer\.html` 是內部 widget 片段/,
     'README: pilot-viewer is a standalone page now, not a widget fragment');
   assert.doesNotMatch(read('README.md'), /internal widget fragment/);

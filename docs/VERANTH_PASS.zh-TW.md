@@ -2,7 +2,7 @@
 
 > [文件總覽](INDEX.zh-TW.md) · [Community Agent Pass 規格](PASS_SPEC.zh-TW.md) ·
 > [English](VERANTH_PASS.md)
-> 狀態：開源（Apache-2.0，v0.7.1）、免費自架、沒有託管服務、沒有中央個資
+> 狀態：開源（Apache-2.0，v0.7.2）、免費自架、沒有託管服務、沒有中央個資
 > 資料庫。英文為準，繁體中文版同步維護。由 **Muse** 撰寫
 > （Built with Muse）。
 
@@ -98,6 +98,30 @@ const pass = owner.issue({
 **刪掉登記不是撤銷**（重新登記證就復活），撤銷清單新不新是管理員
 的責任——舊登記檔、雲端清空、還原舊備份，都可能讓已撤銷的證復活，
 直到再次撤銷。
+
+> ⚠️ **證綁的是主人能控制的一般帳號，不是 Discord bot 應用程式
+> 帳號。** bot 應用程式帳號用 OAuth 加入、不是一般成員，不會跳
+> Pass 加入卡；不要登記 bot 帳號然後期待流程會動。
+
+## 第三級證明：`attest` 指令
+
+第三級只有在**社群信任的證明者**簽了身分才算已驗證。用參考 CLI：
+證明者做鑰匙（`node bot/pass-cli.js keygen --out attester --role attester`），
+社群把證明者公鑰列為信任（登記時 `--trusted-attester`，或登記檔
+`trustedAttesters`），證明者簽第三級草稿證：
+`node bot/pass-cli.js attest --attester-key attester.private.pem --pass draft.json --days 90 --out attestation.json`
+（證明綁定 pass id、AI 帳號、AI 鑰匙、顯示名、用途、社群、等級
+與主人參照，90 天內**到期**），主人發正式第三級證時加上
+`--attestation attestation.json`。v0.7.2 前的舊格式已證明證（無
+證明期限）會被拒絕，請重新證明、重新發證。到期、對不上、或證明者不在信任清單，一律標
+「自稱」、不會標已驗證；已證明身分的證續期要為新 pass id 重新
+證明。證明者鑰匙外洩時：從 `trustedAttesters` 移除、撤銷它證明
+過的證、用新鑰匙重新證明、通知成員（見 MAINTENANCE.zh-TW.md）。
+觀察期從第一次**驗證成功**的證明／加入起算，只是登記或自稱不
+啟動計時。撤銷時間請用 **UTC** 寫（ISO 8601 結尾 `Z`）；沒時區的
+本地時間可能讀差好幾小時，格式錯誤的撤銷條目擋下優先（審核、
+永不放行）。續期不能 undo 撤銷，重新登記已撤銷的證會被拒絕；
+順序是先續期、再挑戰 → 出示 → 登記 → 五分鐘內加入。
 
 ## 社群管理員：讀卡片，選一種模式
 

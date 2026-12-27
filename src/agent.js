@@ -46,7 +46,7 @@ import {
 
 export { AGENT_VERIFICATION_TTL_MS };
 import {
-  isSafeIdentifier, isIsoTimestampString, snapshotObject
+  isSafeIdentifier, isIsoTimestampString, snapshotObject, findPrivateKeyField
 } from './validate.js';
 
 const CREDENTIAL_TYPE = 'veranth.agent-authorization';
@@ -76,7 +76,10 @@ function validScopes(scopes) {
 function parseTime(v) {
   if (v instanceof Date) return v.getTime();
   if (typeof v === 'number') return v;
-  if (typeof v === 'string') return Date.parse(v);
+  // Strict calendar check: Date.parse alone normalizes 2026-02-31.
+  if (typeof v === 'string') {
+    return isIsoTimestampString(v) ? Date.parse(v) : NaN;
+  }
   return NaN;
 }
 
@@ -111,6 +114,11 @@ export function issueAgentCredential(rawInput, privateKey) {
     throw new TypeError('issueAgentCredential input could not be read');
   }
   if (!input) throw new TypeError('issueAgentCredential input has too many fields');
+  if (findPrivateKeyField(input)) {
+    throw new TypeError(
+      'issueAgentCredential input must not contain private key material; ' +
+      'pass the key as the separate argument and rotate it if it was logged');
+  }
   for (const key of Object.keys(input)) {
     if (!['principalId', 'agentId', 'scopes', 'expiresAt', 'issuedAt',
       'credentialId'].includes(key)) {
@@ -297,8 +305,29 @@ function verifyInner(credential, rawOptions, reasons, done, invalid, meta) {
   if (!cred) return invalid('agent-credential-malformed', 'Credential has too many fields.');
   // Declared-only claims never earn protection.
   if (cred.proofLevel === 'self-declared' || !cred.signature || !cred.payload) {
-    const p = (cred.payload && typeof cred.payload === 'object' &&
+    const rawPayload = (cred.payload && typeof cred.payload === 'object' &&
       !Array.isArray(cred.payload)) ? snapshotObject(cred.payload, 16) : null;
+    if (rawPayload && findPrivateKeyField(rawPayload)) {
+      return invalid('agent-credential-malformed',
+        'Credential payload must not contain private key material.');
+    }
+    // Echo only allowlisted, type-checked payload fields: returning
+    // the raw declared payload leaked unknown/nested fields (incl.
+    // private keys) back into results and logs.
+    let p = null;
+    if (rawPayload) {
+      p = {};
+      for (const field of ['credentialId', 'principalId', 'agentId',
+          'issuedAt', 'expiresAt']) {
+        if (typeof rawPayload[field] === 'string') p[field] = rawPayload[field];
+      }
+      if (Array.isArray(rawPayload.scopes)) {
+        try {
+          p.scopes = Array.from(rawPayload.scopes)
+            .filter(x => typeof x === 'string').slice(0, MAX_SCOPES);
+        } catch { p.scopes = []; }
+      }
+    }
     if (p && typeof p.agentId === 'string' && p.agentId &&
         p.agentId !== options.expectedAgentId) {
       return invalid('agent-id-mismatch',

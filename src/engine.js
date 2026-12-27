@@ -144,17 +144,17 @@ function __getVerificationBrand(result){
    min(reported, computed): claiming completeness:1 with no actual
    signals yields 0, and omitting the advanced coordination signals
    lowers confidence instead of looking benign. */
-const CORE_SIGNAL_FIELDS = [
+const CORE_SIGNAL_FIELDS = Object.freeze([
   'accountAgeDays','activeDays','cadenceRegularity','contentSimilarity',
   'sharedHashClusterSize','networkClustering','verificationLevel',
   'behaviorEntropy','syncScore','reportsUpheld','appealsApproved',
   'appealsRejected','dataFreshness'
-];
-const ADVANCED_SIGNAL_FIELDS = [
+]);
+const ADVANCED_SIGNAL_FIELDS = Object.freeze([
   'behaviorChangeScore','scopeViolationScore','signalConflictScore',
   'goalCoordinationScore','longWindowCoordination','beneficiaryConcentration',
   'templateFamilyScore','lifecycleSyncScore'
-];
+]);
 const UNIT_SIGNAL_SET = new Set([
   'cadenceRegularity','contentSimilarity','networkClustering','behaviorEntropy',
   'syncScore','dataFreshness','behaviorChangeScore','scopeViolationScore',
@@ -187,8 +187,8 @@ function computeDataCompleteness(signals){
 /* ============================================================
    2. Scoring Engine — 純函式，輸入帳號訊號，輸出 Assessment
    ============================================================ */
-const VERIFICATION_SCORE = { none: 0, email: 0.35, phone: 0.6, oauth: 0.7, community: 0.9 };
-const VERIFICATION_LABEL = { none: '未驗證', email: 'Email', phone: '手機', oauth: 'OAuth', community: '社群擔保' };
+const VERIFICATION_SCORE = Object.freeze({ none: 0, email: 0.35, phone: 0.6, oauth: 0.7, community: 0.9 });
+const VERIFICATION_LABEL = Object.freeze({ none: '未驗證', email: 'Email', phone: '手機', oauth: 'OAuth', community: '社群擔保' });
 
 /** Full authorization judgment for one account. `nowMs` is injectable
  *  for tests; production callers omit it and get the wall clock.
@@ -311,10 +311,10 @@ function agentAuthorizationDetail(account, nowMs){
 function agentAuthorizationStatus(account, nowMs){
   return agentAuthorizationDetail(account, nowMs).status;
 }
-const AGENT_STATUS_LABEL = {
+const AGENT_STATUS_LABEL = Object.freeze({
   none: '沒有 AI 代理授權', declared: '僅宣稱授權（未證明）', verified: '授權已證明',
   expired: '授權已過期', revoked: '授權已撤銷', 'out-of-scope': '授權範圍外'
-};
+});
 
 const SIGNAL_SNAPSHOT_FIELDS = [
   'accountAgeDays','activeDays','cadenceRegularity','contentSimilarity',
@@ -703,13 +703,13 @@ function scoreAccount(account, clusterInfo){
 /* ============================================================
    3. Graph Engine — 邊、候選群集、群集證據
    ============================================================ */
-const EDGE_TYPES = [
-  { key: 'hashGroup', weight: 0.9, evidence: '共用裝置/IP 雜湊' },
-  { key: 'syncGroup', weight: 0.8, evidence: '同步活動' },
-  { key: 'contentGroup', weight: 0.7, evidence: '內容相似' },
-  { key: 'goalGroup', weight: 0.45, evidence: '共同目標/任務窗口' },
-  { key: 'longWindowGroup', weight: 0.5, evidence: '長時間一起行動' }
-];
+const EDGE_TYPES = Object.freeze([
+  Object.freeze({ key: 'hashGroup', weight: 0.9, evidence: '共用裝置/IP 雜湊' }),
+  Object.freeze({ key: 'syncGroup', weight: 0.8, evidence: '同步活動' }),
+  Object.freeze({ key: 'contentGroup', weight: 0.7, evidence: '內容相似' }),
+  Object.freeze({ key: 'goalGroup', weight: 0.45, evidence: '共同目標/任務窗口' }),
+  Object.freeze({ key: 'longWindowGroup', weight: 0.5, evidence: '長時間一起行動' })
+]);
 
 function buildGraph(accounts){
   if (!Array.isArray(accounts)) throw new TypeError('buildGraph requires an accounts array');
@@ -895,10 +895,29 @@ function buildGraph(accounts){
 
   const clusters = [];
   const clusterByAccount = new Map();
-  let clusterSeq = 0;
+  // Cluster ids are a hash of the SORTED member ids: the same cluster
+  // gets the same id regardless of input order or which other
+  // clusters are present (sequential ids renumbered on reorder, so
+  // feedback recorded against cluster-1 pointed at a different group
+  // after a reshuffle). Four FNV-1a lanes with distinct seeds give a
+  // 128-bit id without a crypto dependency (dashboard parity).
+  const clusterIdFor = sortedIds => {
+    const lanes = [0x811c9dc5, 0x01000193, 0x9e3779b1, 0x85ebca6b];
+    const joined = sortedIds.map(id => id.length + ':' + id).join('\0');
+    for (let lane = 0; lane < 4; lane++){
+      let h = lanes[lane] >>> 0;
+      for (let i = 0; i < joined.length; i++){
+        h ^= joined.charCodeAt(i) + lane;
+        h = Math.imul(h, 0x01000193) >>> 0;
+        h ^= h >>> 13;
+      }
+      lanes[lane] = h >>> 0;
+    }
+    return 'cluster-' + lanes.map(h => h.toString(16).padStart(8, '0')).join('');
+  };
   for (const [root, memberIds] of components){
     if (memberIds.length < 3) continue;
-    clusterSeq += 1;
+    memberIds.sort();
     const members = memberIds.map(id => byId.get(id)).filter(Boolean);
     const agg = clusterAgg.get(root)
       ?? { evidenceSet: new Set(), weightSum: 0, internalEdges: 0, multiEvidenceEdges: 0 };
@@ -949,8 +968,8 @@ function buildGraph(accounts){
       + 0.05 * templateShare + 0.04 * lifecycleShare + 0.03 * suspiciousShare)
       - benignShare * 18 - clamp(avgIdentity - 55, 0, 45) * 0.08, 0, 100);
     const cluster = {
-      id: 'cluster-' + clusterSeq, memberIds: memberIds.slice(),
-      size: memberIds.length, evidence: Array.from(evidenceSet),
+      id: clusterIdFor(memberIds), memberIds: memberIds.slice(),
+      size: memberIds.length, evidence: Array.from(evidenceSet).sort(),
       evidenceScore: round1(evidenceScore * 100) / 100,
       clusterRisk: round1(clusterRisk),
       benignShare: round1(benignShare * 100) / 100,
@@ -964,34 +983,35 @@ function buildGraph(accounts){
     clusters.push(cluster);
     for (const id of memberIds) clusterByAccount.set(id, cluster);
   }
+  clusters.sort((a, b) => a.id < b.id ? -1 : (a.id > b.id ? 1 : 0));
   return { edges, clusters, clusterByAccount, peerByAccount, accounts };
 }
 
 /* ============================================================
    4. Policy Engine — 門檻與處置，保守優先
    ============================================================ */
-const DEFAULT_THRESHOLDS = {
+const DEFAULT_THRESHOLDS = Object.freeze({
   blockCoordination: 70, blockAutomation: 65,
   reviewTrust: 42, challengeTrust: 62, minBlockConfidence: 60,
   reviewCoordination: 68
-};
-const POLICY_PRESETS = {
-  conservative: {
+});
+const POLICY_PRESETS = Object.freeze({
+  conservative: Object.freeze({
     name: '保守（少誤傷）', desc: '審核人力有限、真人體驗優先；漏判較多',
-    thresholds: { blockCoordination: 74, blockAutomation: 70, reviewTrust: 38,
-      challengeTrust: 58, minBlockConfidence: 66, reviewCoordination: 72 }
-  },
-  balanced: {
+    thresholds: Object.freeze({ blockCoordination: 74, blockAutomation: 70, reviewTrust: 38,
+      challengeTrust: 58, minBlockConfidence: 66, reviewCoordination: 72 })
+  }),
+  balanced: Object.freeze({
     name: '平衡（預設）', desc: '一群一起審 + 高危害優先；兼顧抓到比例與人力',
-    thresholds: Object.assign({}, DEFAULT_THRESHOLDS)
-  },
-  highRecall: {
+    thresholds: Object.freeze(Object.assign({}, DEFAULT_THRESHOLDS))
+  }),
+  highRecall: Object.freeze({
     name: '抓更多（多審核）', desc: '攻擊期間使用；抓更多，但挑戰與審核負擔上升',
-    thresholds: { blockCoordination: 66, blockAutomation: 60, reviewTrust: 48,
-      challengeTrust: 68, minBlockConfidence: 55, reviewCoordination: 58 }
-  }
-};
-const ACTION_LABEL = { allow: '放行', challenge: '先多驗證（不封鎖）', review: '管理員親自看', block: '阻擋建議' };
+    thresholds: Object.freeze({ blockCoordination: 66, blockAutomation: 60, reviewTrust: 48,
+      challengeTrust: 68, minBlockConfidence: 55, reviewCoordination: 58 })
+  })
+});
+const ACTION_LABEL = Object.freeze({ allow: '放行', challenge: '先多驗證（不封鎖）', review: '管理員親自看', block: '阻擋建議' });
 
 function recommendAction(assessment, thresholds){
   const t = { ...DEFAULT_THRESHOLDS };
@@ -1236,25 +1256,61 @@ function assessBatchSafeCore(inputs, options = {}){
   if (!Array.isArray(inputs)) {
     throw new TypeError('assessBatchSafe requires an accounts array');
   }
-  if (inputs.length > MAX_BATCH_ACCOUNTS) {
+  // Cheap guard first: a hostile/huge batch is rejected on length
+  // alone, before any per-account work. A Proxy whose length getter
+  // throws is a safe failure (one review fallback), never a throw
+  // out of the Safe variant and never a fail-open allow.
+  let inputLength;
+  try { inputLength = inputs.length; } catch {
+    const err = { name: 'VeranthValidationError',
+      message: 'input could not be read',
+      errors: [{ path: 'accounts', message: 'input could not be read (getter/proxy threw)' }] };
+    const fallback = fallbackAssessment('unknown', err,
+      { mode: 'shadow', policy: 'balanced', failMode: 'closed' });
+    return { assessments: [fallback],
+      errors: [{ index: null, accountId: 'unknown', errors: err.errors }],
+      clusters: [],
+      summary: { total: 1, allow: 0, challenge: 0, review: 1, block: 0 } };
+  }
+  if (inputLength > MAX_BATCH_ACCOUNTS) {
     throw new RangeError(
-      `VERANTH batch too large: ${inputs.length} accounts exceeds the ` +
+      `VERANTH batch too large: ${inputLength} accounts exceeds the ` +
       `${MAX_BATCH_ACCOUNTS}-account limit per assessBatch call. Split the ` +
       'input into chunks (ideally by community or time window) and assess ' +
       'each chunk separately; cluster detection only sees within a chunk.');
   }
-  const mode = options.mode === 'enforce' ? 'enforce' : 'shadow';
-  const policy = typeof options.policy === 'string' ? options.policy : 'balanced';
-  const config = { mode, policy, failMode: options.failMode };
-  const assessments = new Array(inputs.length);
+  let inputList;
+  try { inputList = Array.from(inputs); } catch {
+    const err = { name: 'VeranthValidationError',
+      message: 'input could not be read',
+      errors: [{ path: 'accounts', message: 'input could not be read (getter/proxy threw)' }] };
+    const fallback = fallbackAssessment('unknown', err,
+      { mode: 'shadow', policy: 'balanced', failMode: 'closed' });
+    return { assessments: [fallback],
+      errors: [{ index: null, accountId: 'unknown', errors: err.errors }],
+      clusters: [],
+      summary: { total: 1, allow: 0, challenge: 0, review: 1, block: 0 } };
+  }
+  let mode = 'shadow', policy = 'balanced', failMode = 'closed';
+  let validateFn = null, thresholds;
+  try {
+    mode = options.mode === 'enforce' ? 'enforce' : 'shadow';
+    policy = typeof options.policy === 'string' ? options.policy : 'balanced';
+    failMode = options.failMode;
+    validateFn = typeof options.validateAccount === 'function'
+      ? options.validateAccount : null;
+    thresholds = options.thresholds;
+  } catch { /* unreadable options: shadow + fail-closed defaults */ }
+  const config = { mode, policy, failMode };
+  const assessments = new Array(inputList.length);
   const errors = [];
   const valid = []; // { index, account }
   const seen = new Set();
-  inputs.forEach((input, index) => {
+  inputList.forEach((input, index) => {
    try {
     let account = input;
-    if (typeof options.validateAccount === 'function') {
-      const r = options.validateAccount(input);
+    if (validateFn) {
+      const r = validateFn(input);
       if (!r?.ok) {
         const err = {
           name: 'VeranthValidationError',
@@ -1294,7 +1350,7 @@ function assessBatchSafeCore(inputs, options = {}){
     errors.push({ index, accountId: safeAccountId(rawId), errors: err.errors });
    }
   });
-  const { graph, assessments: byId } = assessAll(valid.map(v => v.account), options.thresholds);
+  const { graph, assessments: byId } = assessAll(valid.map(v => v.account), thresholds);
   for (const { index, account } of valid) {
     const guarded = applySdkGuards(byId.get(account.id), account);
     assessments[index] = {

@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createJoinTracker } from '../bot/index.js';
 import { createMemoryStore, entryToStoredRecord } from '../bot/memory.js';
-import { validateConfig } from '../bot/config.js';
+import { validateConfig, BOT_DIR } from '../bot/config.js';
 import { memberToAccount } from '../bot/signals.js';
 
 const GUILD = '123456789012345678';
@@ -51,7 +51,9 @@ test('memory config: off by default, opt-in parses, bad values rejected', () => 
     ...base, VERANTH_MEMORY_FILE: './veranth-memory.json',
     VERANTH_MEMORY_DAYS: '3', VERANTH_MEMORY_MAX_ENTRIES: '200'
   });
-  assert.equal(on.memoryFile, './veranth-memory.json');
+  // Relative memory path resolves from the bot/.env directory,
+  // the same base as the Pass registry — never the launch folder.
+  assert.equal(on.memoryFile, join(BOT_DIR, 'veranth-memory.json'));
   assert.equal(on.memoryDays, 3);
   assert.equal(on.memoryMaxEntries, 200);
   assert.throws(() => validateConfig({ ...base, VERANTH_MEMORY_DAYS: '99' }),

@@ -283,10 +283,11 @@ test('B7 assessment schema covers every emitted field', () => {
 test('B7 feedback schema matches validator (id, decidedAt)', () => {
   const schema = JSON.parse(readFileSync(
     new URL('../schemas/feedback.schema.json', import.meta.url), 'utf8'));
-  assert.deepEqual(schema.properties.id.type, 'string');
+  // id: null is the normalized no-id value; it must round-trip.
+  assert.deepEqual(schema.properties.id.type, ['string', 'null']);
   assert.ok(JSON.stringify(schema.properties.decidedAt).includes('number'));
   assert.equal(validateFeedbackRecord({ id: null, accountId: 'x',
-    recommendedAction: 'allow', humanLabel: 'confirmed-legit' }).ok, false);
+    recommendedAction: 'allow', humanLabel: 'confirmed-legit' }).ok, true);
   assert.equal(validateFeedbackRecord({ accountId: ' ',
     recommendedAction: 'allow', humanLabel: 'confirmed-legit' }).ok, false);
 });
@@ -346,7 +347,7 @@ test('B10 exact duplicate events do not inflate appeal counts', () => {
 });
 
 // --- B11: CSV/JSON pipeline ---
-test('B11 CSV duplicate headers and formula ids are rejected; quoted newline parses', () => {
+test('B11 CSV duplicate headers and formula ids are rejected; quoted fields parse', () => {
   assert.throws(() => parseEventsCsv(
     'type,type,accountId,timestamp\ncontent.posted,agent.action,u1,2026-01-01T00:00:00.000Z'),
     VeranthValidationError);
@@ -355,9 +356,14 @@ test('B11 CSV duplicate headers and formula ids are rejected; quoted newline par
     VeranthValidationError);
   const events = parseEventsCsv(
     'type,accountId,timestamp,templateId\n' +
-    'content.posted,u1,2026-01-01T00:00:00.000Z,"line1\nline2"');
+    'content.posted,u1,2026-01-01T00:00:00.000Z,"tpl,1"');
   assert.equal(events.length, 1);
-  assert.equal(events[0].metadata.templateId, 'line1\nline2');
+  assert.equal(events[0].metadata.templateId, 'tpl,1');
+  // Control characters inside a quoted field are rejected, not stored.
+  assert.throws(() => parseEventsCsv(
+    'type,accountId,timestamp,templateId\n' +
+    'content.posted,u1,2026-01-01T00:00:00.000Z,"line1\nline2"'),
+    VeranthValidationError);
 });
 
 test('B11 parseEventsJson validates events instead of passing raw data through', () => {

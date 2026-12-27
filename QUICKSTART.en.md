@@ -1,13 +1,13 @@
 # VERANTH Quickstart (10 minutes)
 
 > [README.md](README.md) · 繁體中文：[docs/QUICKSTART.zh-TW.md](docs/QUICKSTART.zh-TW.md)
-> Status: open source (Apache-2.0), synthetic practice data.
+> Status: open source (Apache-2.0, v0.7.2), synthetic practice data.
 > Default is shadow mode: recommend only, enforce nothing.
-> Note: engine reason strings currently print in Traditional Chinese.
+> Note: CLI output prints Traditional Chinese with English action codes; configuration and pass-cli errors are bilingual (Chinese plus an English `EN:` sentence).
 > Attribution: VERANTH was written by Muse (Built with Muse).
 >
 > **Honest limits (read first)**: synthetic metrics are not real-world
-> accuracy. The synthetic 98.3% precision is at a 52% problem-account rate;
+> accuracy. The synthetic 98.3% precision is at a 52% problem-account rate among labeled accounts (30 ambiguous excluded from precision/recall, all flagged as challenges);
 > at a realistic 1% rate the same figures imply about 34.7% precision, and
 > about 19 of every 1,000 normal newcomers get a soft challenge (not a ban).
 > A farm that reads the rules and dilutes coordination signals to ~0.38 or
@@ -34,28 +34,27 @@ into the project folder, then:
 
 ```powershell
 node --version      # should show v20 or later
-npm test            # expected: tests 313 / pass 313 / fail 0
+npm test            # expected: tests 359 / pass 359 / fail 0
 npm run examples    # expected output below and in examples/README.md
 ```
 
 macOS/Linux: `cd` into the project folder in a terminal and run the same three
 commands.
 
-### Expected output (excerpt, actually run 2026-12-27)
+### Expected output (excerpt, verbatim, re-run 2026-12-28)
+
+Verbatim program output (Traditional Chinese; gloss below the block):
 
 ```text
---- 正常真人 ---            (normal real user)
-HTTP 201 -> 建立帳號 (create-account) (recommended allow / effective allow)
-  trust 82.4 | automation risk 15 | coordination risk 2 | identity assurance 84 | confidence 60
-
---- 疑似協同註冊 ---        (suspected coordinated signup, single-account view)
-HTTP 201 -> 建立帳號 (create-account) (recommended block / effective allow)  <- shadow: recorded, not enforced
-
-批次摘要：共 14 個帳號 → 放行 2、阻擋建議 12；群集 1 個，管理員只要看 1 個單位
-  (14 accounts -> allow 2, block-recommended 12; 1 cluster, 1 unit to review)
-共用網路真人處置（不連坐）：dorm-real-1＝放行（allow）、dorm-real-2＝放行（allow）
-  (shared-network real users allowed — no guilt by association)
+批次摘要：共 14 個帳號 → 放行 2、先多驗證 0、管理員親自看 0、阻擋建議 12；群集 1 個，管理員只要看 1 個單位（不用逐個看 14 人）
+群集 cluster-1：14 人，群集風險 79.1（0–100，越高越危險），證據：共用裝置/IP 雜湊、同步活動、內容相似、共同目標/任務窗口、長時間一起行動；群內處置：放行 2、先多驗證 0、管理員親自看 0、阻擋建議 12（逐帳號算，不整群連坐）
+批次審核佇列（管理員看單位，不逐帳號看）：
+  群集單位 cluster-1（14 人，審核優先序 51.8，越高越先看）
+共用網路真人處置（不連坐）： dorm-real-1＝放行（allow）、dorm-real-2＝放行（allow）
 ```
+
+Gloss: 14 accounts → allow 2, challenge 0, review 0, block-recommended
+12; 1 cluster, 1 unit to review; shared-network real users allowed.
 
 "Recommended block / effective allow" is not a bug — that is shadow mode.
 Each example ends with a "✅ 跑完了" (done) line plus a next step; seeing it means success.
@@ -148,3 +147,7 @@ Local terminal runs (SETUP step 7, `launch.html`) are for testing only:
 closing the window takes the bot offline. Cloud costs and free-tier limits
 (sleeping, quotas) are stated honestly in CLOUD_DEPLOY.md. Shadow only
 applies in the cloud too: suggestion cards only, no kicks, no bans.
+Optional: `VERANTH_MEMORY_FILE` (off by default) keeps minimal join traits
+for 7 days so restarts resume the cohort and slow cross-day drips score as
+one group; most cloud filesystems are wiped on restart, so it mainly helps
+on your own machine/VPS. See [bot/SETUP.md](bot/SETUP.md) Step 6.

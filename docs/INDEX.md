@@ -9,7 +9,7 @@
 - **Just want to understand what it does**: the 30-second example at the top of [../README.md](../README.md)
 - **Want to try it yourself**: Route A (no install) or Route B (run the examples; seeing the "✅ done" line means success) in [QUICKSTART.md](QUICKSTART.md)
 - **Want to install the Discord bot for testing**: [../bot/SETUP.md](../bot/SETUP.md) (plain-language steps; recommends only, never kicks)
-- **Worried about false bans, privacy, or appeals**: the plain-language opening of [PRIVACY_SECURITY.md](PRIVACY_SECURITY.md)
+- **Worried about false bans, privacy, or appeals**: [FAQ.md](FAQ.md) (plain-language Q&A), then the opening of [PRIVACY_SECURITY.md](PRIVACY_SECURITY.md)
 
 ## By role
 
@@ -17,10 +17,9 @@
 1. [../simulation/README.md](../simulation/README.md) — play with the simulator first (offline, practice data)
 2. [../bot/SETUP.md](../bot/SETUP.md) — plain-language steps for self-hosting the Discord bot
 3. [CHALLENGE_MENU.md](CHALLENGE_MENU.md) — what a "challenge" actually does: the soft-action menu
-4. [../simulation/README.md](../simulation/README.md) — simulating your own server
-5. [../bot/README.md](../bot/README.md) — the Discord bot (self-hosted, recommends only, enforces nothing)
-6. [CLOUD_DEPLOY.md](CLOUD_DEPLOY.md) — run the bot in the cloud 24/7 (recommended for real use; a local terminal is for testing only)
-7. [VERANTH_PASS.md](VERANTH_PASS.md) — VERANTH Pass: owners issue a pass in five steps, admins read the card and pick a preset
+4. [../bot/README.md](../bot/README.md) — the Discord bot (self-hosted, recommends only, enforces nothing)
+5. [CLOUD_DEPLOY.md](CLOUD_DEPLOY.md) — run the bot in the cloud 24/7 (recommended for real use; a local terminal is for testing only)
+6. [VERANTH_PASS.md](VERANTH_PASS.md) — VERANTH Pass: owners issue a pass in five steps, admins read the card and pick a preset
 
 ### Developers
 1. [QUICKSTART.md](QUICKSTART.md) / [../QUICKSTART.en.md](../QUICKSTART.en.md) — up and running in 10 minutes (with Windows commands and expected output)
@@ -32,6 +31,7 @@
 7. [PASS_SPEC.md](PASS_SPEC.md) — Community Agent Pass open specification: tiers, packs, presets, challenge-response, conformance tests
 
 ### Evaluating credibility / making a decision
+- [FAQ.md](FAQ.md) — plain-language Q&A: false bans, privacy, appeals, single-account limits, burst summary card
 - [../BENCHMARK.md](../BENCHMARK.md) — synthetic benchmark, base-rate conversion (read first), slices, ablation
 
 ### Maintenance and community

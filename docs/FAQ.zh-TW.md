@@ -79,7 +79,7 @@ out-of-scope behavior loses that protection.*
 標籤他是假帳號；申訴成立就解除限制、修正或刪除錯誤標籤，
 管理員改判要填理由，全部進稽核紀錄。挑戰類軟性限制本身也要有
 自動解除期限，見 [CHALLENGE_MENU.md](CHALLENGE_MENU.zh-TW.md)。
-私人測試階段，申訴就是直接找社群管理員。
+申訴與改判**不是 Discord bot 內建功能**：先在離線儀表板練習、用 SDK 回饋 API 記錄決定，社群要自己給成員一個真的申訴管道（表單或能私訊的管理員）。
 
 *EN: Flagged users get a reason category and a real appeal path;
 a successful appeal clears the label, and overrides are audited.*
@@ -142,3 +142,26 @@ traits — a farm can time itself to your event.*
 *EN: Often not — aged farms look like old friends on join traits and
 may all be allowed. Synthetic numbers measure the full-signal engine,
 not the bot.*
+
+## 補充：98.3% 的分母、資料到底留在哪、單獨詐騙者與湧入摘要卡
+
+- **98.3% 的分母**：合成基準共 360 帳號，有標籤 330 個（問題帳號
+  172 個＝佔**有標籤帳號的 52%**），另有 30 個模稜帳號不進
+  精確率／召回的分母；30 個模稜帳號全部被標記為軟挑戰，不是
+  默默放行。所以 98.3% 不是「加入的人 98.3% 都判對」。
+- **「只放記憶體」要修正**：bot 預設把加入群集放 RAM、重開就忘，
+  但建議卡（成員名稱、分數、理由）會留在你的 Discord 管理員頻道
+  直到你刪掉，終端機／雲端紀錄會留 bot 印過的東西，選配記憶檔
+  （預設關閉）會在你機器上保留最小加入特徵，選配 Pass 登記檔與
+  狀態檔會保留證、證明、撤銷與首次見到紀錄。請訂卡片與紀錄的
+  刪除習慣（見 MAINTENANCE.zh-TW.md）。
+- **單獨詐騙者（例如 `freegift1234` 單獨加入）**：bot 是協同波次／
+  群集審核工具，不是單帳號詐騙偵測器。它只看加入當下公開特徵；
+  單獨一個名字很詐騙、周圍沒有協同波次的帳號，通常跟普通新成員
+  分不出來，名字關鍵字單獨也不定罪。抓單獨詐騙者靠訊息內容與
+  成員檢舉，bot 刻意不讀那些，管理員還是要自己處置檢舉。
+- **湧入摘要卡**：短時間大量加入時，bot 會多貼一張這波的摘要卡
+  （各建議數量、共同特徵、先看誰），佇列才看得懂。它不取代逐一
+  加入的卡、不整批封人也不整批放行，純加入特徵最高還是審核。
+  先看摘要，再開不確定的人的個別卡；合法活動人群跟 raid 可能
+  長得很像，要對照預期名單／來源確認。

@@ -30,3 +30,15 @@ veranth-memory.json*
 
 # Optional VERANTH Pass registry: admin-local config, never commit
 veranth-passes.json*
+
+# Custom-named registry / memory / state files (any folder): private
+# join records, passes, proofs, revocations — never commit, whatever
+# the operator named them. Schemas and examples are not state files.
+*passes*.json
+*pass-registry*.json
+*registry*.json
+*memory*.json
+*.state.json
+*veranth-state*.json
+!schemas/*.schema.json
+!examples/**/*.json

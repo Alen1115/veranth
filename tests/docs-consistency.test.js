@@ -93,7 +93,7 @@ test('open source decided: Apache-2.0 LICENSE, NOTICE attribution, package not o
   assert.match(notice, /Apache License, Version 2\.0/);
   const pkg = JSON.parse(read('package.json'));
   assert.equal(pkg.license, 'Apache-2.0');
-  assert.equal(pkg.version, '0.7.1');
+  assert.equal(pkg.version, '0.7.2');
   assert.equal(pkg.private, true, 'private:true prevents accidental npm publish');
 });
 
@@ -121,7 +121,7 @@ test('user-facing docs explain jargon and do not claim the bot does not exist', 
   // count does not change when guards are added)
   for (const doc of ['CONTRIBUTING.md', 'CONTRIBUTING.zh-TW.md',
     '.github/PULL_REQUEST_TEMPLATE.md']) {
-    assert.match(read(doc), /313/, `${doc}: current test count`);
+    assert.match(read(doc), /359/, `${doc}: current test count`);
     assert.doesNotMatch(read(doc), /\b209\b|\b243\b/, `${doc}: stale test count`);
   }
   for (const doc of ['SECURITY.md', 'SECURITY.zh-TW.md']) {
@@ -225,4 +225,29 @@ test('user-facing docs explain jargon and do not claim the bot does not exist', 
       VERANTH_GUILD_ID: 'paste-the-server-ID-from-step-5-required' }),
     /還沒填管理員頻道 ID.*EN:/s);
   assert.match(read('bot/SETUP.md'), /Language note/);
+  // --- v0.7.2 second-audit docs guards (inside existing test) ---
+  assert.match(read('README.md'), /v0\.7\.2/);
+  assert.match(read('CHANGELOG.md'), /## v0\.7\.2/);
+  assert.match(read('CHANGELOG.zh-TW.md'), /## v0\.7\.2/);
+  for (const doc of ['bot/SETUP.md', 'bot/SETUP.zh-TW.md', 'launch.html']) {
+    assert.doesNotMatch(read(doc), /three scenarios|三種情境：朋友|示範三種情境/,
+      `${doc}: mock test is six scenarios`);
+  }
+  assert.match(read('bot/SETUP.md'), /six/);
+  assert.match(read('bot/SETUP.md'), /pass-cli\.js attest/);
+  assert.match(read('bot/SETUP.zh-TW.md'), /pass-cli\.js attest/);
+  assert.match(read('docs/FAQ.md'), /freegift1234/);
+  assert.match(read('docs/FAQ.md'), /burst summary/i);
+  assert.doesNotMatch(read('assets/showcase.svg'), /Appeals are built in|Private test/);
+  for (const page of ['home.html', 'index.html', 'launch.html']) {
+    assert.match(read(page), /property="og:image" content="assets\/og-image\.svg"/, `${page}: OG image wired`);
+  }
+  assert.match(read('.github/ISSUE_TEMPLATE/bug_report.yml'), /0\.7\.2/);
+  assert.match(read('.github/ISSUE_TEMPLATE/bug_report.yml'), /VERANTH Pass/);
+  for (const pat of ['*passes*.json', '*.state.json', '*memory*.json']) {
+    assert.ok(read('.gitignore').includes(pat), `.gitignore covers ${pat}`);
+    assert.ok(read('.dockerignore').includes(pat), `.dockerignore covers ${pat}`);
+  }
+  assert.match(read('docs/API.md'), /VERANTH_ERROR_CODES/);
+  assert.match(read('docs/API.md'), /agent-out-of-scope.*\*\*risk\*\*/s);
 });

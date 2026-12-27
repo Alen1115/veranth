@@ -36,13 +36,13 @@
       "anyOf": [
         {
           "format": "date-time",
-          "type": "string",
-          "maxLength": 64
+          "maxLength": 64,
+          "type": "string"
         },
         {
-          "type": "number",
+          "maximum": 4102444800000,
           "minimum": 0,
-          "maximum": 4102444800000
+          "type": "number"
         },
         {
           "type": "null"
@@ -61,10 +61,13 @@
       "type": "string"
     },
     "id": {
+      "description": "Caller id; omit or null for store-assigned id. Null is the normalized no-id value and round-trips.",
       "maxLength": 128,
       "minLength": 1,
-      "type": "string",
-      "description": "Caller id; omit for store-assigned id. Null is not accepted."
+      "type": [
+        "string",
+        "null"
+      ]
     },
     "recommendedAction": {
       "enum": [

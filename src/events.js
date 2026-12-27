@@ -13,7 +13,9 @@
 // beneficiary concentration needs its own beneficiaryId evidence
 // instead of double-counting targetId, and `now` / verificationLevel
 // are validated instead of producing NaN / garbage output.
-import { validateEvent, VeranthValidationError, snapshotObject } from './validate.js';
+import {
+  validateEvent, VeranthValidationError, snapshotObject, isIsoTimestampString
+} from './validate.js';
 import { computeDataCompleteness } from './engine.js';
 
 const clamp01 = v => Math.min(1, Math.max(0, v));
@@ -49,10 +51,13 @@ function modeOf(values) {
  * event time is used for account age and dataFreshness is omitted.
  */
 export function aggregateEvents(events, options = {}) {
-  if (!Array.isArray(events) || events.length === 0) {
+  let eventsLength;
+  try { eventsLength = Array.isArray(events) ? events.length : -1; }
+  catch { eventsLength = -1; }
+  if (eventsLength <= 0) {
     throw new VeranthValidationError([{ path: 'events', message: 'must be a non-empty array' }]);
   }
-  if (events.length > MAX_EVENTS) {
+  if (eventsLength > MAX_EVENTS) {
     throw new VeranthValidationError([{
       path: 'events',
       message: `at most ${MAX_EVENTS} events per aggregation; window the events first`
@@ -79,7 +84,7 @@ export function aggregateEvents(events, options = {}) {
   if (opts.now !== undefined) {
     now = opts.now instanceof Date ? opts.now.getTime()
       : (typeof opts.now === 'number' ? opts.now
-        : (typeof opts.now === 'string' ? Date.parse(opts.now) : NaN));
+        : (isIsoTimestampString(opts.now) ? Date.parse(opts.now) : NaN));
     if (!Number.isFinite(now) || now < 0 || now > 4102444800000) {
       throw new VeranthValidationError([{
         path: 'options.now', message: 'must be a valid ISO-8601 string, epoch ms, or Date'

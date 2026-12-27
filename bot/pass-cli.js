@@ -8,7 +8,8 @@
 //   3. Admin:  node bot/pass-cli.js register --registry veranth-passes.json --agent-id <discordUserId> --owner-public-key <text> --pass pass.json --proof proof.json
 //   4. The agent joins the server within five minutes; the bot checks
 //      the registry and puts the Pass result on the suggestion card.
-// Also: keygen (owner/agent keys), issue (owner issues a pass),
+// Also: keygen (owner/agent/attester keys), attest (attester signs
+// a tier-3 identity attestation), issue (owner issues a pass),
 // renew (owner renews via the registry revocation list),
 // verify-registry (admin checks what the bot will see).
 //
@@ -22,8 +23,14 @@
 // communityApprovedOfficial plus firstSeen history in the state
 // file; present refuses a mismatched agent key and expired, foreign,
 // or prohibited challenges; issue defaults to tier 2, 30 days, and
-// the public-qa pack, and a tier-3 pass is NOT attested unless both
-// --attestation-signature and --attestation-ref are given.
+// the public-qa pack, and a tier-3 pass is NOT attested unless a
+// complete attestation (--attestation file from `attest`, or the
+// signature/ref/window/attester-key flags) verifies against the
+// supplied attester public key at issue time. Register refuses to
+// replace a registry entry with an older-issued pass (renewal must
+// not be silently undone) unless --force is given with a loud
+// warning; --out never overwrites a private-key file, force or
+// not. (Written by Muse.)
 //
 // Paths: --registry relative paths resolve from the bot folder (the
 // bot/.env directory), exactly like VERANTH_PASS_REGISTRY in the
@@ -41,11 +48,12 @@ import {
   readFileSync, writeFileSync, existsSync, lstatSync, chmodSync
 } from 'node:fs';
 import { generateKeyPairSync, createPrivateKey, createPublicKey } from 'node:crypto';
-import { resolve } from 'node:path';
+import { resolve, dirname, basename } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
   createPassChallenge, presentPass, issuePass, derivePairwiseOwnerRef,
-  renewPass, verifyPassPresentation, ownerKeyFingerprint
+  renewPass, verifyPassPresentation, ownerKeyFingerprint,
+  createIdentityAttestation, verifyIdentityAttestation
 } from '../src/pass.js';
 import {
   parsePassRegistry, loadPassRegistryFile, evaluateJoinPass,
@@ -56,24 +64,48 @@ import { resolvePassRegistryPath } from './config.js';
 
 const HELP = `VERANTH Pass helper / VERANTH Pass 小工具 (written by Muse)
 
-  keygen --out <prefix>
-      Make an owner or agent key pair: <prefix>.private.pem (keep it
-      private, never share; never overwritten, symlink refused)
-      + prints the public key text.
-      產生主人或 AI 的鑰匙：私鑰檔自己保管、絕不外傳、不覆寫，畫面只印公鑰。
+  keygen --out <prefix> [--role owner|agent|attester]
+      Make a key pair: <prefix>.private.pem (keep it private, never
+      share; never overwritten, symlink targets and symlinked
+      folders refused) + prints the public key text.
+      --role only changes the guidance printed: owner = pass owner,
+      agent = the AI account's key, attester = third-party identity
+      attester (give the public key to admins for --trusted-attester).
+      產生鑰匙：私鑰檔自己保管、絕不外傳、不覆寫，畫面只印公鑰。
+      --role 分主人／AI／第三方證明者，只影響說明文字。
+
+  attest --attester-key <attester.private.pem> --pass <draft-pass.json>
+         [--days 90] [--attestation-ref <id>]
+         [--out attestation.json] [--force]
+      Attester signs a tier-3 identity attestation for the fields in
+      a draft pass file (issue a self-claimed tier-3 pass first, then
+      attest it, then re-issue with --attestation). The signature
+      binds passId, agent, agent key, display name, purpose,
+      community, tier, ownerRef, ref, and an expiry (max 90 days).
+      Explicit-field form (no --pass): --pass-id --agent-id
+      --agent-public-key --display-name --purpose --community
+      (--owner-ref <ref> | --owner-public-key <text>).
+      第三方證明者簽身分證明（綁定證的欄位與到期日，最多 90 天）。
+      先發一張自稱身分的第三級證當草稿，attest 後再帶證明重新發證。
 
   issue --owner-key <owner.private.pem> --agent-id <discordUserId>
         --agent-name <name> --agent-public-key <text> --purpose <text>
         --community <serverId> [--tier 1|2|3]
         [--pack public-qa|community-helper|official-announcements]
         [--days 30] [--display-name <name>] [--out pass.json] [--force]
-        [--pass-id <id> --attestation-signature <text> --attestation-ref <id>]
+        [--attestation attestation.json]
       Owner issues a pass for exactly one community (default tier 2,
       30 days, public-qa pack). Tier 3 needs --display-name and is
-      self-claimed unless BOTH attestation flags (and --pass-id)
-      are given.
+      self-claimed unless --attestation verifies against the
+      attester public key inside it at issue time; whether the
+      community trusts that key is the admin's decision at register
+      time (--trusted-attester). Legacy flag form:
+      --pass-id --attestation-signature --attestation-ref
+      --attestation-issued-at --attestation-expires-at
+      --attester-public-key (all required together).
       主人發一張通行證（只限一個社群；預設第二級、30 天、公開問答包）。
-      第三級要 --display-name；沒有同時給證明簽名與證明編號，身分只是自稱。
+      第三級要 --display-name；證明簽名會當場對照證明者公鑰驗證，
+      社群信不信任那把鑰匙由管理員登記時決定。
 
   challenge --community <serverId> [--action public-reply]
             [--out challenge.json] [--force]
@@ -89,31 +121,45 @@ const HELP = `VERANTH Pass helper / VERANTH Pass 小工具 (written by Muse)
            --owner-public-key <text> --pass pass.json [--proof proof.json]
            [--clean-record] [--owner-member-id <discordUserId>]
            [--community-approved-official] [--preset open|general|strict]
-           [--trusted-attester <publicKeyText>] [--violations <n>]
+           [--trusted-attester <publicKeyText>] [--violations <n>] [--force]
       Admin saves/updates one registry entry (public material only).
       Existing violations/clean-record/owner history is preserved.
-      --registry relative paths resolve from the bot folder.
+      The agent account must be a Discord BOT account. Registering a
+      pass issued EARLIER than the existing entry is refused (it
+      would undo a renewal) unless --force, which warns loudly.
+      --registry relative paths resolve from the bot folder; a
+      symlinked registry file is refused.
       管理員把一筆登記存進登記檔（只有公開資料，舊紀錄會保留）。
-      --registry 相對路徑以 bot 資料夾為準。
+      AI 帳號必須是 Discord bot 帳號。比現有登記更舊的證會被拒絕
+      （避免把續期蓋掉），除非加 --force 並看清楚警告。
 
   renew --registry veranth-passes.json --agent-id <discordUserId>
         --owner-key <owner.private.pem> [--days 30]
-        [--out pass.json] [--force] [--update-registry]
+        [--out pass-renewed.json] [--force] [--update-registry]
+        [--attestation attestation.json]
       Owner renews a registered pass. The registry revocation list
-      is required reading: a revoked pass cannot be renewed.
-      --update-registry also swaps the entry to the new pass and
-      drops the old proof (a fresh proof is still needed).
-      主人續期已登記的證；被撤銷的證不能續期。
+      is required reading: a revoked pass cannot be renewed. The new
+      pass is always written to a file (--out, or
+      pass-renewed-<agentId>.json) and the exact next commands
+      (challenge / present / register with the NEW pass file) are
+      printed. --update-registry also swaps the entry to the new
+      pass and drops the old proof (a fresh proof is still needed).
+      主人續期已登記的證；被撤銷的證不能續期。新證一定寫成檔案，
+      並印出下一步照抄的指令（用新證檔，不要用舊的）。
 
   verify-registry --registry veranth-passes.json --guild <serverId>
                   [--agent <discordUserId>] [--preset open|general|strict]
       Admin checks what the bot will conclude right now (same preset
       resolution, coordination window, and consumed-nonce state as
-      the bot; read-only — no proof is burned by checking).
+      the bot; read-only — no proof is burned by checking). The
+      registered agent account must be a Discord BOT account; a
+      human account never takes the pass path.
       管理員先檢查 bot 現在會怎麼判斷（只讀，不會燒掉證明）。
+      登記的 AI 帳號必須是 Discord bot 帳號，真人帳號不會走 Pass。
 
---out never overwrites an existing file without --force.
---out 不會覆寫已存在的檔案，除非加 --force（私鑰永遠不覆寫）。
+--out never overwrites an existing file without --force, and never
+overwrites a private-key file at all, force or not.
+--out 不會覆寫已存在的檔案，除非加 --force；私鑰檔永遠不覆寫。
 A pass proves authorization, not behavior. 證證明授權，不證明行為。`;
 
 const ACTIONS = ['public-reply', 'answer-when-mentioned', 'post-links-public',
@@ -136,19 +182,28 @@ function wrapCore(zh, fn) {
 }
 
 const FLAG_SPECS = {
-  keygen: { bool: ['force'], value: ['out'] },
+  keygen: { bool: ['force'], value: ['out', 'role'] },
+  attest: {
+    bool: ['force'],
+    value: ['attester-key', 'pass', 'pass-id', 'agent-id',
+      'agent-public-key', 'display-name', 'purpose', 'community',
+      'tier', 'owner-ref', 'owner-public-key', 'days',
+      'attestation-ref', 'out']
+  },
   issue: {
     bool: ['force', 'identity-verified'],
     value: ['owner-key', 'agent-id', 'agent-name', 'agent-public-key',
       'purpose', 'community', 'tier', 'pack', 'days', 'display-name',
-      'out', 'appeal-route', 'pass-id', 'attestation-signature',
-      'attestation-ref']
+      'out', 'appeal-route', 'pass-id', 'attestation',
+      'attestation-signature', 'attestation-ref',
+      'attestation-issued-at', 'attestation-expires-at',
+      'attester-public-key']
   },
   challenge: { bool: ['force'], value: ['community', 'action', 'out'] },
   present: { bool: ['force'], value: ['pass', 'challenge', 'agent-key', 'out'] },
   register: {
     bool: ['clean-record', 'no-clean-record', 'community-approved-official',
-      'no-community-approved-official'],
+      'no-community-approved-official', 'force'],
     value: ['registry', 'agent-id', 'owner-public-key', 'pass', 'proof',
       'owner-member-id', 'preset', 'violations', 'clean-record-at'],
     repeat: ['trusted-attester']
@@ -156,7 +211,9 @@ const FLAG_SPECS = {
   renew: {
     bool: ['force', 'update-registry'],
     value: ['registry', 'agent-id', 'owner-key', 'days', 'out', 'pass-id',
-      'attestation-signature', 'attestation-ref']
+      'attestation', 'attestation-signature', 'attestation-ref',
+      'attestation-issued-at', 'attestation-expires-at',
+      'attester-public-key']
   },
   'verify-registry': { bool: [], value: ['registry', 'guild', 'agent', 'preset'] }
 };
@@ -213,16 +270,106 @@ const need = (flags, name) => {
   return flags[name];
 };
 
+// JSON input guards (written by Muse): size cap, nesting cap, and
+// duplicate-key detection. JSON.parse silently keeps the last of
+// duplicate keys, so {"passId":"good","passId":"evil"} must be
+// refused before parsing, not half-read.
+const MAX_JSON_BYTES = 16 * 1024 * 1024;
+const MAX_JSON_DEPTH = 64;
+function assertNoDuplicateJsonKeys(text, path) {
+  let i = 0;
+  const fail = () => {
+    throw cliError(`看不懂 JSON 檔：${path}（內容要是完整 JSON）。`,
+      `cannot parse JSON file: ${path} (it must be complete JSON).`);
+  };
+  const skipWs = () => {
+    while (i < text.length && ' \t\n\r'.includes(text[i])) i++;
+  };
+  const readString = () => {
+    if (text[i] !== '"') fail();
+    const start = i;
+    i++;
+    while (i < text.length) {
+      if (text[i] === '\\') { i += 2; continue; }
+      if (text[i] === '"') {
+        i++;
+        try { return JSON.parse(text.slice(start, i)); } catch { fail(); }
+      }
+      i++;
+    }
+    fail();
+  };
+  const readValue = depth => {
+    if (depth > MAX_JSON_DEPTH) {
+      throw cliError(`JSON 檔 ${path} 巢狀太深（超過 ${MAX_JSON_DEPTH} 層），拒絕讀取。`,
+        `JSON file ${path} is nested too deeply (over ${MAX_JSON_DEPTH} levels); refusing to read it.`);
+    }
+    skipWs();
+    const ch = text[i];
+    if (ch === '{') {
+      i++;
+      const keys = new Set();
+      skipWs();
+      if (text[i] === '}') { i++; return; }
+      for (;;) {
+        skipWs();
+        const key = readString();
+        if (keys.has(key)) {
+          throw cliError(
+            `JSON 檔 ${path} 有重複的欄位「${key.slice(0, 64)}」，拒絕讀取（重複欄位會讓人看錯內容）。請刪掉重複的那一行。`,
+            `JSON file ${path} has a duplicate key "${key.slice(0, 64)}"; refusing to read it. Remove the duplicate line.`);
+        }
+        keys.add(key);
+        skipWs();
+        if (text[i] !== ':') fail();
+        i++;
+        readValue(depth + 1);
+        skipWs();
+        if (text[i] === ',') { i++; continue; }
+        if (text[i] === '}') { i++; return; }
+        fail();
+      }
+    } else if (ch === '[') {
+      i++;
+      skipWs();
+      if (text[i] === ']') { i++; return; }
+      for (;;) {
+        readValue(depth + 1);
+        skipWs();
+        if (text[i] === ',') { i++; continue; }
+        if (text[i] === ']') { i++; return; }
+        fail();
+      }
+    } else if (ch === '"') {
+      readString();
+    } else {
+      const match = /^-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|^true|^false|^null/
+        .exec(text.slice(i, i + 64));
+      if (!match) fail();
+      i += match[0].length;
+    }
+  };
+  readValue(0);
+  skipWs();
+  if (i !== text.length) fail();
+}
+
 const readJson = path => {
   let text;
   try { text = readFileSync(path, 'utf8'); } catch {
     throw cliError(`讀不到檔案：${path}（檢查路徑存在）。`,
       `cannot read file: ${path} (check the path exists).`);
   }
+  if (Buffer.byteLength(text, 'utf8') > MAX_JSON_BYTES) {
+    throw cliError(
+      `檔案 ${path} 太大（超過 ${MAX_JSON_BYTES / 1024 / 1024} MB），拒絕讀取。`,
+      `file ${path} is too large (over ${MAX_JSON_BYTES / 1024 / 1024} MB); refusing to read it.`);
+  }
   if (PEM_PRIVATE_KEY_RE.test(text)) {
     throw cliError(`檔案 ${path} 裡有私鑰，這裡只能放公開資料，請不要把私鑰放進 JSON。`,
       `file ${path} contains a private key; only public material belongs in JSON here.`);
   }
+  assertNoDuplicateJsonKeys(text, path);
   try { return JSON.parse(text); } catch {
     throw cliError(`看不懂 JSON 檔：${path}（內容要是完整 JSON）。`,
       `cannot parse JSON file: ${path} (it must be complete JSON).`);
@@ -254,23 +401,53 @@ function lstatOrNull(path) {
   try { return lstatSync(path); } catch { return null; }
 }
 
-/** Write --out (or print). Refuses to overwrite without --force and
- *  refuses symlink targets outright. */
+/** A --out target that looks like a private-key file: a
+ *  `.private.` name, a `private*.pem` name, or existing content
+ *  that is a PEM private key. Such files are NEVER overwritten,
+ *  --force or not (written by Muse). */
+function looksLikePrivateKeyFile(path) {
+  const name = basename(path).toLowerCase();
+  if (name.includes('.private.') || name.endsWith('.private.pem') ||
+      /^private.*\.pem$/.test(name)) return true;
+  const stat = lstatOrNull(path);
+  if (stat?.isFile() && stat.size <= 1024 * 1024) {
+    try {
+      return PEM_PRIVATE_KEY_RE.test(readFileSync(path, 'utf8'));
+    } catch { return false; }
+  }
+  return false;
+}
+
+/** Refuse a --out target before any state changes: symlink target,
+ *  private-key file (always), or existing file without --force. */
+function preflightWriteOut(outPath, force) {
+  if (!outPath) return;
+  const stat = lstatOrNull(outPath);
+  if (stat?.isSymbolicLink()) {
+    throw cliError(`--out 指到的 ${outPath} 是捷徑（symlink），拒絕寫入，換一個真正的檔案路徑。`,
+      `--out target ${outPath} is a symlink; refusing to write through it.`);
+  }
+  if (looksLikePrivateKeyFile(outPath)) {
+    throw cliError(
+      `⚠️ ${outPath} 看起來是私鑰檔，永遠不覆寫（加 --force 也不行）。換一個 --out 名字，私鑰不要動它。`,
+      `${outPath} looks like a private-key file and is never overwritten, not even with --force. Pick another --out name and leave the key alone.`);
+  }
+  if (stat && !force) {
+    throw cliError(`${outPath} 已經存在，不覆寫。要覆寫請加 --force，或換一個 --out 名字。`,
+      `${outPath} already exists and will not be overwritten. Add --force or pick another --out name.`);
+  }
+}
+
+/** Write --out (or print). Refuses to overwrite without --force,
+ *  refuses symlink targets outright, and never overwrites a
+ *  private-key file. */
 function writeOut(flags, value, log) {
   const text = JSON.stringify(value, null, 2) + '\n';
   if (!flags.out) {
     log(text.trimEnd());
     return null;
   }
-  const stat = lstatOrNull(flags.out);
-  if (stat?.isSymbolicLink()) {
-    throw cliError(`--out 指到的 ${flags.out} 是捷徑（symlink），拒絕寫入，換一個真正的檔案路徑。`,
-      `--out target ${flags.out} is a symlink; refusing to write through it.`);
-  }
-  if (stat && !flags.force) {
-    throw cliError(`${flags.out} 已經存在，不覆寫。要覆寫請加 --force，或換一個 --out 名字。`,
-      `${flags.out} already exists and will not be overwritten. Add --force or pick another --out name.`);
-  }
+  preflightWriteOut(flags.out, flags.force);
   try {
     writeFileSync(flags.out, text, { flag: flags.force ? 'w' : 'wx' });
   } catch (err) {
@@ -281,6 +458,25 @@ function writeOut(flags, value, log) {
   return flags.out;
 }
 
+/** Registry (and its state file) must not be a symlink: writing
+ *  through one could replace a file the admin did not name.
+ *  Written by Muse. */
+function assertRegistryNotSymlink(registryPath) {
+  for (const path of [registryPath, passStateFilePath(registryPath)]) {
+    if (lstatOrNull(path)?.isSymbolicLink()) {
+      throw cliError(
+        `⚠️ ${path} 是捷徑（symlink），拒絕寫入登記檔。請用真正的檔案路徑，不要用捷徑。`,
+        `${path} is a symlink; refusing to write the registry through it. Use the real file path.`);
+    }
+  }
+}
+
+/** Shell-quote a path for printed next-step commands. */
+function quoteArg(value) {
+  const text = String(value);
+  return /[\s"']/.test(text) ? `"${text.replace(/"/g, '\\"')}"` : text;
+}
+
 function checkCommunity(value) {
   if (typeof value !== 'string' || /[\s,]/.test(value) ||
       !/^[A-Za-z0-9._-]{1,128}$/.test(value)) {
@@ -289,11 +485,11 @@ function checkCommunity(value) {
   }
   return value;
 }
-function checkDays(flags) {
-  const days = flags.days === undefined ? 30 : Number(flags.days);
+function checkDays(flags, defaultDays = 30) {
+  const days = flags.days === undefined ? defaultDays : Number(flags.days);
   if (!Number.isInteger(days) || days < 1 || days > 90) {
-    throw cliError('--days 必須是 1～90 的整數（預設 30）。',
-      '--days must be an integer 1-90 (default 30).');
+    throw cliError(`--days 必須是 1～90 的整數（預設 ${defaultDays}）。`,
+      `--days must be an integer 1-90 (default ${defaultDays}).`);
   }
   return days;
 }
@@ -305,6 +501,77 @@ function checkPresetFlag(value) {
       '--preset must be open, general, or strict.');
   }
   return preset;
+}
+
+/**
+ * Resolve attestation flags into a verified attestation, or null
+ * when none was given (written by Muse). Two forms, never mixed:
+ * --attestation <file> (from `attest`), or the legacy flag set
+ * (--attestation-signature + --attestation-ref +
+ * --attestation-issued-at + --attestation-expires-at +
+ * --attester-public-key, all together). The signature is verified
+ * against the supplied attester public key HERE, at issue/renew
+ * time: a garbage, expired, or field-mismatched attestation refuses
+ * the command instead of printing as third-party verified.
+ * `expected` carries the bound fields this pass will have; every
+ * one must match the attestation exactly.
+ */
+function resolveAttestation(flags, expected, now) {
+  const legacy = ['attestation-signature', 'attestation-ref',
+    'attestation-issued-at', 'attestation-expires-at',
+    'attester-public-key'].filter(name => flags[name]);
+  if (flags.attestation && legacy.length) {
+    throw cliError(
+      '證明只能給一種：用 --attestation 檔案，或用整組證明旗標，不要混著給。',
+      'give the attestation one way only: --attestation file, or the full flag set, not both.');
+  }
+  if (!flags.attestation && !legacy.length) return null;
+  let attestation;
+  if (flags.attestation) {
+    attestation = readJson(flags.attestation);
+    if (!attestation || typeof attestation !== 'object' ||
+        Array.isArray(attestation)) {
+      throw cliError(`證明檔看不懂：${flags.attestation}（要是 attest 產生的 attestation.json）。`,
+        `the attestation file is not readable: ${flags.attestation} (it must be the attestation.json from attest).`);
+    }
+  } else {
+    if (legacy.length !== 5) {
+      throw cliError(
+        '第三方身分證明要整組給：--attestation-signature、--attestation-ref、--attestation-issued-at、--attestation-expires-at、--attester-public-key（或改用 --attestation attestation.json）。少給就不算證明。',
+        'identity attestation needs the full set: --attestation-signature, --attestation-ref, --attestation-issued-at, --attestation-expires-at, --attester-public-key (or use --attestation attestation.json).');
+    }
+    attestation = {
+      type: 'community-agent-pass.identity-attestation', version: 1,
+      ...expected,
+      attestationRef: flags['attestation-ref'],
+      issuedAt: flags['attestation-issued-at'],
+      expiresAt: flags['attestation-expires-at'],
+      attesterPublicKey: flags['attester-public-key'],
+      signature: flags['attestation-signature']
+    };
+  }
+  for (const [field, value] of Object.entries(expected)) {
+    if (value !== undefined && attestation[field] !== value) {
+      throw cliError(
+        `證明綁定的 ${field} 跟這張證對不上，拒絕使用這份證明。請證明者照這張證的欄位重新 attest。`,
+        `the attestation binds a different ${field} than this pass; refusing to use it. Ask the attester to attest this pass's exact fields.`);
+    }
+  }
+  const check = verifyIdentityAttestation(
+    attestation, attestation.attesterPublicKey, { now });
+  if (!check.valid) {
+    throw cliError(
+      `⚠️ 第三方身分證明驗不過（${check.code}）：${check.text} 身分沒有被證明，拒絕發成已證明身分。請確認證明檔沒被改過、沒到期，並請證明者重新 attest。`,
+      `the identity attestation does not verify (${check.code}): ${check.text} The identity is NOT verified; refusing to issue it as attested.`);
+  }
+  return {
+    passId: attestation.passId,
+    attestationRef: attestation.attestationRef,
+    attestationSignature: attestation.signature,
+    attestationIssuedAt: attestation.issuedAt,
+    attestationExpiresAt: attestation.expiresAt,
+    attesterPublicKey: attestation.attesterPublicKey
+  };
 }
 
 /** Registry writes: atomic + 0600 where supported; Windows warning. */
@@ -321,9 +588,11 @@ function writeRegistryFile(registryPath, data, log, platform) {
   }
 }
 
-/** Stamp firstSeen in the state file (earliest wins; re-register and
- *  renewal preserve history). State is loaded before any registry
- *  write by callers so a corrupt state file stops the command. */
+/** v0.7.2: register/renew no longer stamp firstSeen — observation
+ *  starts only when the agent first joins with a verified proof, so
+ *  registering early cannot wait out the observation period. The
+ *  state file is still loaded/saved here so a corrupt state file
+ *  stops the command before any registry write. */
 function stampStateFirstSeen(statePath, state, record) {
   stampFirstSeen(state, record);
   savePassStateFile(statePath, state);
@@ -348,7 +617,18 @@ export function runPassCli(argv, {
     switch (command) {
       case 'keygen': {
         const prefix = need(flags, 'out');
+        const role = flags.role ?? 'owner';
+        if (!['owner', 'agent', 'attester'].includes(role)) {
+          throw cliError('--role 只能是 owner（主人）、agent（AI）或 attester（第三方證明者）。',
+            '--role must be owner, agent, or attester.');
+        }
         const privatePath = `${prefix}.private.pem`;
+        const parentDir = dirname(resolve(privatePath));
+        if (lstatOrNull(parentDir)?.isSymbolicLink()) {
+          throw cliError(
+            `⚠️ ${parentDir} 是捷徑（symlink）資料夾，拒絕把私鑰寫進去。換一個真正的資料夾。`,
+            `${parentDir} is a symlinked folder; refusing to write a private key into it. Pick a real folder.`);
+        }
         const stat = lstatOrNull(privatePath);
         if (stat?.isSymbolicLink()) {
           throw cliError(`${privatePath} 是捷徑（symlink），拒絕把私鑰寫進去。換一個 --out 名字。`,
@@ -369,6 +649,134 @@ export function runPassCli(argv, {
         }
         log(`私鑰寫好了：${privatePath}（自己保管，絕不傳給任何人、不要上傳）`);
         log(`公鑰（可以給管理員登記）：${publicKeyText(publicKey)}`);
+        if (role === 'attester') {
+          log('這是第三方證明者鑰匙：私鑰只有證明者自己保管；公鑰給社群管理員，登記時用 --trusted-attester 加進信任名單，證明才算數。' +
+            ' (EN: attester key — keep the private key with the attester; give the public key to admins to register with --trusted-attester.)');
+        } else if (role === 'agent') {
+          log('這是 AI 帳號的鑰匙：發證時把公鑰填進 --agent-public-key，present 時用這把私鑰回答挑戰。' +
+            ' (EN: agent key — put the public key in --agent-public-key at issue time; present signs with this private key.)');
+        } else {
+          log('這是主人鑰匙：發證（issue）和續期（renew）用這把私鑰，公鑰給管理員登記。' +
+            ' (EN: owner key — issue and renew sign with this private key; give the public key to the admin to register.)');
+        }
+        return 0;
+      }
+      case 'attest': {
+        // Third-party identity attestation (written by Muse): the
+        // attester signs the exact fields the tier-3 pass will
+        // carry, with an expiry. Output feeds `issue --attestation`.
+        const attesterPrivateKey = readPrivateKey(
+          need(flags, 'attester-key'), '證明者', 'attester');
+        const days = checkDays(flags, 90);
+        let fields;
+        if (flags.pass) {
+          const draft = readJson(flags.pass);
+          const payload = draft?.payload;
+          if (!payload || typeof payload !== 'object') {
+            throw cliError('通行證檔看不懂（沒有 payload），檢查 --pass 是不是完整的證。',
+              'the pass file is not a complete pass (no payload).');
+          }
+          if (payload.accountability?.tier !== 3) {
+            throw cliError('第三方身分證明只用在第三級的證：--pass 要先是一張第三級證（可以先發自稱身分的草稿）。',
+              'identity attestation exists only for tier-3 passes: --pass must be a tier-3 pass (a self-claimed draft is fine).');
+          }
+          const communities = Array.isArray(payload.communities)
+            ? payload.communities : [];
+          if (communities.length !== 1) {
+            throw cliError('一張證只限一個社群，這張草稿證的 communities 不是剛好一個，拒絕證明。',
+              'one pass, one community: this draft does not name exactly one community; refusing to attest.');
+          }
+          fields = {
+            // --pass-id may name the NEXT pass (renewal reissue):
+            // every other field still binds the draft exactly.
+            passId: flags['pass-id'] ?? payload.passId,
+            agentId: payload.agentId,
+            agentPublicKey: payload.agentPublicKey,
+            displayName: payload.accountability.displayName,
+            purpose: payload.purpose, communityId: communities[0],
+            tier: 3, ownerRef: payload.accountability.ownerRef
+          };
+          const explicit = {
+            'agent-id': fields.agentId,
+            'agent-public-key': fields.agentPublicKey,
+            'display-name': fields.displayName, purpose: fields.purpose,
+            community: fields.communityId, 'owner-ref': fields.ownerRef
+          };
+          for (const [flag, value] of Object.entries(explicit)) {
+            if (flags[flag] !== undefined && flags[flag] !== value) {
+              throw cliError(
+                `--${flag} 跟草稿證上的欄位對不上。證明綁定草稿證的欄位，要改欄位請先重新發草稿證。`,
+                `--${flag} does not match the draft pass. The attestation binds the draft's exact fields; re-issue the draft to change them.`);
+            }
+          }
+          if (flags['owner-public-key'] !== undefined) {
+            let ownerKey;
+            try {
+              ownerKey = createPublicKey({
+                key: Buffer.from(flags['owner-public-key'], 'base64url'),
+                type: 'spki', format: 'der'
+              });
+            } catch {
+              throw cliError('--owner-public-key 不是有效的 Ed25519 公鑰文字（base64url）。',
+                '--owner-public-key is not a valid Ed25519 public key (base64url).');
+            }
+            if (derivePairwiseOwnerRef(ownerKey, fields.communityId) !==
+                fields.ownerRef) {
+              throw cliError('--owner-public-key 跟草稿證上的 ownerRef 對不上，拒絕證明。',
+                '--owner-public-key does not bind to the draft pass ownerRef; refusing to attest.');
+            }
+          }
+        } else {
+          const community = checkCommunity(need(flags, 'community'));
+          let ownerRef = flags['owner-ref'];
+          if (!ownerRef && flags['owner-public-key']) {
+            let ownerKey;
+            try {
+              ownerKey = createPublicKey({
+                key: Buffer.from(flags['owner-public-key'], 'base64url'),
+                type: 'spki', format: 'der'
+              });
+              if (ownerKey.asymmetricKeyType !== 'ed25519' ||
+                  publicKeyText(ownerKey) !== flags['owner-public-key']) {
+                throw new Error('not ed25519');
+              }
+            } catch {
+              throw cliError('--owner-public-key 不是有效的 Ed25519 公鑰文字（base64url）。',
+                '--owner-public-key is not a valid Ed25519 public key (base64url).');
+            }
+            ownerRef = derivePairwiseOwnerRef(ownerKey, community);
+          }
+          if (!ownerRef) {
+            throw cliError('少了 --owner-ref 或 --owner-public-key（證明要綁定主人）。照範例補上。',
+              'missing --owner-ref or --owner-public-key (the attestation binds the owner).');
+          }
+          if (flags.tier !== undefined && Number(flags.tier) !== 3) {
+            throw cliError('第三方身分證明只用在第三級（--tier 3）。',
+              'identity attestation exists only at tier 3 (--tier 3).');
+          }
+          fields = {
+            passId: need(flags, 'pass-id'),
+            agentId: need(flags, 'agent-id'),
+            agentPublicKey: need(flags, 'agent-public-key'),
+            displayName: need(flags, 'display-name'),
+            purpose: need(flags, 'purpose'),
+            communityId: community, tier: 3, ownerRef
+          };
+        }
+        const attestation = wrapCore('簽證明失敗', () =>
+          createIdentityAttestation({
+            ...fields,
+            attestationRef: flags['attestation-ref'] ?? `attest-${now}`,
+            issuedAt: new Date(now).toISOString(),
+            expiresAt: new Date(now + days * 86400000).toISOString()
+          }, attesterPrivateKey));
+        writeOut(flags, attestation, log);
+        log(`身分證明簽好了：${days} 天內有效（到期 ${attestation.expiresAt}），綁定 passId ${attestation.passId}。`);
+        log(`證明者公鑰（給管理員登記信任名單用）：${attestation.attesterPublicKey}`);
+        log('下一步：主人用同一組欄位發證並帶上這份證明：' +
+          `node bot/pass-cli.js issue --owner-key <owner.private.pem> --tier 3 --attestation ${quoteArg(flags.out ?? 'attestation.json')} …（其他欄位照草稿證填）`);
+        log('注意：社群信不信任這把證明者鑰匙，由管理員登記時用 --trusted-attester 決定；沒登記信任，身份就只是自稱。' +
+          ' (EN: whether the community trusts this attester key is the admin\'s decision via --trusted-attester at register time.)');
         return 0;
       }
       case 'issue': {
@@ -385,24 +793,17 @@ export function runPassCli(argv, {
           throw cliError(`--pack 只能是 ${PACKS.join('、')}（預設 public-qa）。`,
             `--pack must be one of ${PACKS.join(', ')} (default public-qa).`);
         }
-        const hasSig = Boolean(flags['attestation-signature']);
-        const hasRef = Boolean(flags['attestation-ref']);
-        if (hasSig !== hasRef) {
-          throw cliError('第三方身分證明要同時給 --attestation-signature 和 --attestation-ref，只給一個不算證明。',
-            'identity attestation needs BOTH --attestation-signature and --attestation-ref; one alone proves nothing.');
+        const wantsAttestation = Boolean(flags.attestation ||
+          flags['attestation-signature'] || flags['attestation-ref'] ||
+          flags['attestation-issued-at'] || flags['attestation-expires-at'] ||
+          flags['attester-public-key']);
+        if (flags['identity-verified'] && !wantsAttestation) {
+          throw cliError('--identity-verified 不能自己宣稱：要給 --attestation attestation.json（attest 產生的證明），由第三方證明。沒有就不要加，第三級身分會標成自稱。',
+            '--identity-verified cannot be self-claimed: give --attestation attestation.json from attest, or leave it off and the tier-3 identity stays self-claimed.');
         }
-        const attested = hasSig && hasRef;
-        if (flags['identity-verified'] && !attested) {
-          throw cliError('--identity-verified 不能自己宣稱：要同時給 --attestation-signature、--attestation-ref 和 --pass-id，由社群信任的第三方證明。沒有就不要加，第三級身分會標成自稱。',
-            '--identity-verified cannot be self-claimed: give --attestation-signature, --attestation-ref, and --pass-id from a trusted attester, or leave it off and the tier-3 identity stays self-claimed.');
-        }
-        if (attested && tier !== 3) {
+        if (wantsAttestation && tier !== 3) {
           throw cliError('第三方身分證明只用在第三級（--tier 3）。',
             'identity attestation exists only at tier 3 (--tier 3).');
-        }
-        if (attested && !flags['pass-id']) {
-          throw cliError('第三方證明綁定 passId：請同時給 --pass-id（證明簽的就是這個 id）。',
-            'the attestation binds a passId: also give --pass-id (the id the attester signed).');
         }
         if (tier === 3 && !flags['display-name']) {
           throw cliError('第三級要給 --display-name（公開負責人名字，自願公開）。',
@@ -413,14 +814,31 @@ export function runPassCli(argv, {
             '--display-name exists only at tier 3.');
         }
         const ownerPublicKey = createPublicKey(ownerPrivateKey);
+        const ownerRef = derivePairwiseOwnerRef(ownerPublicKey, community);
+        // Verify the attestation against the supplied attester key
+        // NOW (written by Muse): garbage/expired/mismatched refuses
+        // issuance; nothing prints as third-party verified on a
+        // signature that does not check out.
+        const attestation = wantsAttestation
+          ? resolveAttestation(flags, {
+              passId: flags['pass-id'],
+              agentId: need(flags, 'agent-id'),
+              agentPublicKey: need(flags, 'agent-public-key'),
+              displayName: flags['display-name'],
+              purpose: need(flags, 'purpose'),
+              communityId: community, tier: 3, ownerRef
+            }, now)
+          : null;
+        const attested = attestation !== null;
         const pass = wrapCore('發證失敗', () => issuePass({
-          ...(flags['pass-id'] ? { passId: flags['pass-id'] } : {}),
+          ...((flags['pass-id'] ?? attestation?.passId)
+            ? { passId: flags['pass-id'] ?? attestation.passId } : {}),
           agentId: need(flags, 'agent-id'),
           agentDisplayName: need(flags, 'agent-name'),
           agentPublicKey: need(flags, 'agent-public-key'),
           purpose: need(flags, 'purpose'),
           tier,
-          ownerRef: derivePairwiseOwnerRef(ownerPublicKey, community),
+          ownerRef,
           issuerType: tier === 1 ? 'self'
             : tier === 2 ? 'community-bound'
             : attested ? 'attested-identity' : 'self',
@@ -428,8 +846,11 @@ export function runPassCli(argv, {
             displayName: flags['display-name'],
             identityVerified: attested,
             ...(attested ? {
-              attestationRef: flags['attestation-ref'],
-              attestationSignature: flags['attestation-signature']
+              attestationRef: attestation.attestationRef,
+              attestationSignature: attestation.attestationSignature,
+              attestationIssuedAt: attestation.attestationIssuedAt,
+              attestationExpiresAt: attestation.attestationExpiresAt,
+              attesterPublicKey: attestation.attesterPublicKey
             } : {})
           } : {}),
           permissionPack: pack,
@@ -441,7 +862,10 @@ export function runPassCli(argv, {
         writeOut(flags, pass, log);
         log(`第 ${tier} 級、${pack} 包、${days} 天，只限社群 ${community}` +
           (tier === 3
-            ? (attested ? '，身分有第三方證明。' : '，身分只是自稱（未經第三方證明）。')
+            ? (attested
+                ? '，身分證明簽名已對照提供的證明者公鑰驗證通過；社群信不信任這把鑰匙，由管理員登記時用 --trusted-attester 決定（沒登記信任就只是自稱）。' +
+                  ' (EN: attestation signature verified against the supplied attester key; the community must still register that key with --trusted-attester for it to count.)'
+                : '，身分只是自稱（未經第三方證明）。')
             : '。'));
         log(`主人公鑰（給管理員登記用）：${publicKeyText(ownerPublicKey)}`);
         return 0;
@@ -511,6 +935,7 @@ export function runPassCli(argv, {
       }
       case 'register': {
         const registryPath = resolvePassRegistryPath(need(flags, 'registry'));
+        assertRegistryNotSymlink(registryPath);
         const agentId = need(flags, 'agent-id');
         if (!/^\d{1,20}$/.test(agentId)) {
           throw cliError('--agent-id 必須是 AI 帳號的 Discord 使用者 ID（一串數字）。',
@@ -574,6 +999,23 @@ export function runPassCli(argv, {
         if (payload.accountability?.ownerRef !== expectedOwnerRef) {
           throw cliError('證上的 ownerRef 跟主人公鑰對不上（可能抄錯公鑰或證不是這位主人發的），拒絕登記。',
             'the pass ownerRef does not bind to the owner public key (wrong key copied, or not this owner\'s pass); refusing to register.');
+        }
+        // Renewal must not be silently undone (written by Muse):
+        // registering a pass issued earlier than the existing entry
+        // for this agent is refused unless --force, loudly.
+        const existingIssuedMs = Date.parse(
+          existing?.pass?.payload?.issuedAt ?? '');
+        const newIssuedMs = Date.parse(payload.issuedAt ?? '');
+        if (existing && Number.isFinite(existingIssuedMs) &&
+            Number.isFinite(newIssuedMs) &&
+            newIssuedMs < existingIssuedMs) {
+          if (!flags.force) {
+            throw cliError(
+              `⚠️ 這張證的發證時間（${payload.issuedAt}）比登記檔裡現有的證（${existing.pass.payload.issuedAt}）還舊，拒絕登記——登記舊證會把續期蓋掉。請登記續期後的新證檔；真的要換回舊證，加 --force 並先看清楚。`,
+              `this pass was issued earlier (${payload.issuedAt}) than the registered pass (${existing.pass.payload.issuedAt}); refusing to register it — that would undo a renewal. Register the renewed pass file, or add --force if you really mean to roll back.`);
+          }
+          log('⚠️⚠️ 警告：你用 --force 把登記換成一張更舊的證，續期會被蓋掉，新證的證明與觀察紀錄可能對不上。確定這是你要的再繼續看結果。' +
+            ' (EN: WARNING: --force is rolling the registry back to an older-issued pass; this undoes the renewal.)');
         }
         if (proof !== undefined) {
           if (proof.passId !== payload.passId || proof.agentId !== agentId) {
@@ -679,8 +1121,8 @@ export function runPassCli(argv, {
         else data.entries.push(entry);
         const parsed = parsePassRegistry(data); // validate before writing
         if (parsed.revocationWarnings > 0) {
-          log(`⚠️ 登記檔有 ${parsed.revocationWarnings} 筆撤銷紀錄格式不對、已被略過，請修好。` +
-            ` (EN: ${parsed.revocationWarnings} malformed revocation entries were skipped; please fix them.)`);
+          log(`⚠️ 登記檔有 ${parsed.revocationWarnings} 筆撤銷紀錄格式不對，請修好（格式不對的撤銷紀錄不應被當成沒事，相關的證會被擋下）。` +
+            ` (EN: ${parsed.revocationWarnings} malformed revocation entries; please fix them — malformed revocations must not be treated as nothing, the passes they name are blocked.)`);
         }
         // Load state before writing anything: a corrupt state file
         // stops the command instead of half-registering.
@@ -693,6 +1135,8 @@ export function runPassCli(argv, {
         });
         log(`登記好了：${registryPath}（agentId ${agentId}，preset ${parsed.preset}）` +
           '。登記檔是管理員私人設定，不要上傳、不要推 GitHub。');
+        log('提醒：登記的 AI 帳號必須是 Discord bot 帳號；真人帳號不會走 Pass 判斷，也不會被當成授權 AI。' +
+          ' (EN: the registered agent account must be a Discord bot account; a human account never takes the pass path.)');
         if (!entry.ownerMemberId) {
           log('提醒：沒有登記主人成員帳號（--owner-member-id），卡片會寫「管理員需自行確認找誰」。');
         }
@@ -703,18 +1147,13 @@ export function runPassCli(argv, {
       }
       case 'renew': {
         const registryPath = resolvePassRegistryPath(need(flags, 'registry'));
+        if (flags['update-registry']) assertRegistryNotSymlink(registryPath);
         const agentId = need(flags, 'agent-id');
         const days = checkDays(flags);
-        const hasSig = Boolean(flags['attestation-signature']);
-        const hasRef = Boolean(flags['attestation-ref']);
-        if (hasSig !== hasRef) {
-          throw cliError('第三方身分證明要同時給 --attestation-signature 和 --attestation-ref。',
-            'identity attestation needs BOTH --attestation-signature and --attestation-ref.');
-        }
-        if (hasSig && !flags['pass-id']) {
-          throw cliError('第三方證明綁定新的 passId：請同時給 --pass-id。',
-            'the attestation binds the new passId: also give --pass-id.');
-        }
+        const wantsAttestation = Boolean(flags.attestation ||
+          flags['attestation-signature'] || flags['attestation-ref'] ||
+          flags['attestation-issued-at'] || flags['attestation-expires-at'] ||
+          flags['attester-public-key']);
         const registry = loadPassRegistryFile(registryPath);
         const entry = registry.entries.get(agentId);
         if (!entry) {
@@ -736,10 +1175,28 @@ export function runPassCli(argv, {
           throw cliError('這張證已被撤銷，不能續期。主人要重新發一張新的（issue）並重新登記。',
             'this pass is revoked and cannot be renewed. Issue a new pass deliberately and register it again.');
         }
-        if (oldPayload?.accountability?.identityVerified === true && !hasSig) {
-          throw cliError('這張第三級證的身分有第三方證明，證明綁定舊 passId：續期要同時給 --pass-id、--attestation-signature、--attestation-ref（新的證明），或重新 issue 一張自稱身分的證。',
-            'this tier-3 pass has an attested identity bound to the old passId: renew with --pass-id plus a fresh --attestation-signature/--attestation-ref, or issue a new self-claimed pass.');
+        if (oldPayload?.accountability?.identityVerified === true &&
+            !wantsAttestation) {
+          throw cliError('這張第三級證的身分有第三方證明，證明綁定舊 passId：續期要給新的證明（--attestation attestation.json，先 attest 新 passId），或重新 issue 一張自稱身分的證。',
+            'this tier-3 pass has an attested identity bound to the old passId: renew with a fresh attestation (--attestation attestation.json for the new passId), or issue a new self-claimed pass.');
         }
+        // The new pass is ALWAYS written to a file (written by
+        // Muse) so the printed next commands can name it exactly;
+        // preflight before any registry write.
+        const outPath = flags.out ?? `pass-renewed-${agentId}.json`;
+        preflightWriteOut(outPath, flags.force);
+        const attestation = wantsAttestation
+          ? resolveAttestation(flags, {
+              passId: flags['pass-id'],
+              agentId: oldPayload.agentId,
+              agentPublicKey: oldPayload.agentPublicKey,
+              displayName: oldPayload.accountability?.displayName,
+              purpose: oldPayload.purpose,
+              communityId: oldPayload.communities?.[0],
+              tier: oldPayload.accountability?.tier,
+              ownerRef: oldPayload.accountability?.ownerRef
+            }, now)
+          : null;
         const statePath = passStateFilePath(registryPath);
         const state = flags['update-registry']
           ? loadPassStateFile(statePath) : null;
@@ -749,15 +1206,17 @@ export function runPassCli(argv, {
           now,
           expiresAt: now + days * 86400000,
           revocations: registry.revocations,
-          ...(flags['pass-id'] ? { passId: flags['pass-id'] } : {}),
-          ...(hasSig ? {
-            attestationRef: flags['attestation-ref'],
-            attestationSignature: flags['attestation-signature']
+          ...((flags['pass-id'] ?? attestation?.passId)
+            ? { passId: flags['pass-id'] ?? attestation.passId } : {}),
+          ...(attestation ? {
+            attestationRef: attestation.attestationRef,
+            attestationSignature: attestation.attestationSignature,
+            attestationIssuedAt: attestation.attestationIssuedAt,
+            attestationExpiresAt: attestation.attestationExpiresAt,
+            attesterPublicKey: attestation.attesterPublicKey
           } : {})
         }));
-        if (flags.out || !flags['update-registry']) {
-          writeOut(flags, renewed, log);
-        }
+        writeOut({ out: outPath, force: flags.force }, renewed, log);
         if (flags['update-registry']) {
           const data = readJson(registryPath);
           const idx = data.entries.findIndex(
@@ -778,9 +1237,13 @@ export function runPassCli(argv, {
           });
           log(`登記檔已更新為續期後的新證：${registryPath}（舊證明已移除，需要新的即時證明）。`);
         }
-        log(`續期好了：新證 ${days} 天。下一步：${flags['update-registry']
-          ? '出挑戰、present 新證明、register 存進登記檔'
-          : 'register 新證'}，再讓 AI 在證明五分鐘內加入。觀察期紀錄（firstSeen）會保留，不會因續期重算。`);
+        const community = renewed.payload.communities[0];
+        log(`續期好了：新證 ${days} 天，寫在 ${outPath}。下一步照順序做（用續期後的新證檔 ${outPath}，不要用舊證檔）：`);
+        log(`1. node bot/pass-cli.js challenge --community ${quoteArg(community)} --out challenge.json`);
+        log(`2. node bot/pass-cli.js present --pass ${quoteArg(outPath)} --challenge challenge.json --agent-key <agent.private.pem> --out proof.json`);
+        log(`3. node bot/pass-cli.js register --registry ${quoteArg(flags.registry)} --agent-id ${quoteArg(agentId)} --owner-public-key ${entry.ownerPublicKeyText} --pass ${quoteArg(outPath)} --proof proof.json`);
+        log('然後讓 AI 在證明五分鐘內加入。續期是新證，觀察期從 AI 第一次帶著有效證明加入時重新起算（登記本身不會開始觀察期）。' +
+          ' (EN: renewed — run the three commands above with the NEW pass file, then have the agent join within the proof\'s five minutes.)');
         return 0;
       }
       case 'verify-registry': {
@@ -804,9 +1267,11 @@ export function runPassCli(argv, {
         log(`登記檔：${registryPath}（preset ${registry.preset}，來源：${
           registry.presetSource === 'override' ? '環境變數/參數覆寫'
             : registry.presetSource === 'registry' ? '登記檔' : '預設'}）`);
+        log('⚠️ 登記的 AI 帳號必須是 Discord bot 帳號：真人帳號不會走 Pass 判斷、不會被當成授權 AI。登記前先確認 agentId 是 bot 帳號的 ID。' +
+          ' (EN: the registered agent account must be a Discord bot account; a human account never takes the pass path and is never treated as an authorized AI.)');
         if (registry.revocationWarnings > 0) {
-          log(`⚠️ 有 ${registry.revocationWarnings} 筆撤銷紀錄格式不對、已被略過，請修好。` +
-            ` (EN: ${registry.revocationWarnings} malformed revocation entries skipped.)`);
+          log(`⚠️ 有 ${registry.revocationWarnings} 筆撤銷紀錄格式不對，請修好（格式不對的撤銷紀錄不應被當成沒事，相關的證會被擋下）。` +
+            ` (EN: ${registry.revocationWarnings} malformed revocation entries; please fix them — the passes they name are blocked.)`);
         }
         const ids = flags.agent ? [flags.agent] : [...registry.entries.keys()];
         if (!ids.length) log('登記檔裡還沒有任何登記。');

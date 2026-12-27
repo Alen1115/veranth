@@ -23,6 +23,24 @@ code. The final decision is always yours. This is called shadow only
 (suggestions-only mode). The score is a risk suggestion, not a verdict that
 "this person is a fake account".
 
+> ⚠️ **A VERANTH Pass belongs to a regular account, not a Discord
+> bot-application account.** If an AI will join with a pass, register
+> the regular account the owner controls. A bot-application account
+> joins through OAuth, not as a normal member, and will not get the
+> pass join card this guide describes — do not register one and
+> expect the flow to work. (This VERANTH bot itself is the only bot
+> account you create here.)
+>
+> The bot is also **not a single-account scam detector**: a lone
+> account (say `freegift1234`) joining by itself usually looks like
+> an ordinary new member on join traits. It makes *waves* of joins
+> reviewable — per-join cards with "this wave" context, plus one
+> burst summary card for a large wave (from the 12th join in
+> 60 seconds; one summary per 25 aggregated joins, within
+> 10 seconds; overflow merges, never silently drops) — while lone
+> scammers remain
+> a reports/message-content job for moderators.
+
 It costs nothing and needs no packages. You need: your Discord account, a
 private server of your own, and Node.js (version 22 or newer) on your
 computer. Traditional Chinese version: [SETUP.zh-TW.md](SETUP.zh-TW.md).
@@ -141,6 +159,13 @@ VERANTH_GUILD_ID=paste-the-server-ID-from-step-5-required
 
 3. Save. `.env` is excluded by gitignore and will not be uploaded. The token
    must never go into code or the repository.
+4. Spell the keys exactly as above. Since v0.7.2 a misspelled
+   `VERANTH_*` key (in `bot/.env` or cloud environment variables) is
+   a **loud startup error naming the key**, not a silently ignored
+   line — if the bot refuses to start after an upgrade, read the
+   error, fix that key's spelling, and restart. Do not delete the
+   line to make the error go away unless you meant to turn that
+   feature off.
 
 
 ### Optional: memory file (off by default)
@@ -209,6 +234,20 @@ Honest limits first, before the steps:
   the pass, the challenge, the proof, the registry, and its state
   file). That is the real cost of having no central service.
 
+**Where to type these commands:** keep the bot running in its own
+terminal (Step 7). Open a **second terminal in the project root**
+(the folder containing `package.json`, `bot/`, and `docs/`) and run
+every `node bot/pass-cli.js ...` command there; key/pass/challenge/
+proof files are created in that folder. (`--registry
+veranth-passes.json` is the exception: registry paths resolve
+relative to the `bot` folder, matching `bot/.env`.)
+**Placeholders:** values like `<the AI account's Discord user ID>`
+must be replaced **including the angle brackets**, and the examples
+below quote them (`"<...>"`) because an unquoted `<...>` is shell
+redirection in cmd/PowerShell and the command will fail or read the
+wrong file. Replace the whole quoted placeholder with your real
+value, keeping the quotes if the value contains spaces.
+
 **Order matters: registry and bot running BEFORE the challenge.**
 A proof lives five minutes; if you create the challenge before the
 bot is watching, it expires unused. Do it in this order:
@@ -244,7 +283,7 @@ VERANTH_PASS_REGISTRY=./veranth-passes.json
    the agent may post links). One pass names exactly one community:
    `node bot/pass-cli.js keygen --out owner`,
    `node bot/pass-cli.js keygen --out agent`, then
-   `node bot/pass-cli.js issue --owner-key owner.private.pem --agent-id <the AI account's Discord user ID> --agent-name <name> --agent-public-key <printed public key> --purpose <one line> --community <your server ID> --out pass.json`.
+   `node bot/pass-cli.js issue --owner-key owner.private.pem --agent-id "<the AI account's Discord user ID>" --agent-name "<name>" --agent-public-key "<printed public key>" --purpose "<one line>" --community "<your server ID>" --out pass.json`.
    Private key files stay with the owner/agent; never share or upload
    them. `--out` refuses to overwrite an existing file unless you add
    `--force` (private keys are never overwritten, not even with
@@ -256,14 +295,31 @@ VERANTH_PASS_REGISTRY=./veranth-passes.json
    (自稱), and an `official-announcements` pass without attested
    identity or your explicit community approval is restricted or
    reviewed, never allowed.
+   **Tier-3 attestation flow (v0.7.2 `attest` command):** (1) the
+   attester your community trusts makes a key
+   (`node bot/pass-cli.js keygen --out attester --role attester`)
+   and gives you the public key; (2) you record it as trusted when
+   registering (`--trusted-attester "<attester public key>"` in
+   step 5); (3) the owner first issues a draft tier-3 pass, then
+   the attester signs it:
+   `node bot/pass-cli.js attest --attester-key attester.private.pem --pass draft.json --days 90 --out attestation.json`
+   (binds pass id, agent id, agent key, display name, purpose,
+   community, tier, owner reference; **expires** within 90 days);
+   (4) the owner issues the final tier-3 pass with
+   `--attestation attestation.json` added to the issue command.
+   Garbage or expired attestations are refused at issue time. An expired, mismatched, or untrusted-attester
+   attestation is shown as self-claimed (自稱), never verified, and
+   renewing an attested pass needs a fresh attestation for the new
+   pass id. Self-attestation (owner signing their own identity)
+   proves nothing and must not be listed as trusted.
 3. You (the admin) make a five-minute challenge:
-   `node bot/pass-cli.js challenge --community <your server ID> --out challenge.json`
+   `node bot/pass-cli.js challenge --community "<your server ID>" --out challenge.json`
    and give `challenge.json` to the owner.
 4. The owner answers with the agent key:
    `node bot/pass-cli.js present --pass pass.json --challenge challenge.json --agent-key agent.private.pem --out proof.json`
    and gives you `proof.json`.
 5. You save the registration (public material only):
-   `node bot/pass-cli.js register --registry veranth-passes.json --agent-id <Discord user ID> --owner-public-key <owner public key> --pass pass.json --proof proof.json`
+   `node bot/pass-cli.js register --registry veranth-passes.json --agent-id "<Discord user ID>" --owner-public-key "<owner public key>" --pass pass.json --proof proof.json`
    Notes on the registry entry:
    - `ownerMemberId` (the owner's Discord user ID) is **optional**.
      The card says "admins know whom to contact" only when it is
@@ -273,9 +329,8 @@ VERANTH_PASS_REGISTRY=./veranth-passes.json
      from the pass and never pre-filled by these examples. Only add
      `--clean-record` when the agent's record really is clean; it is
      timestamped and expires after 30 days.
-   - Optional register flags: `--owner-member-id <Discord user ID>`
-     records whom admins contact (above); `--trusted-attester
-     <public key text>` adds an attester your community trusts for
+   - Optional register flags: `--owner-member-id "<Discord user ID>"`
+     records whom admins contact (above); `--trusted-attester "<public key text>"` adds an attester your community trusts for
      tier-3 identity; `--community-approved-official` records your
      explicit approval for an official-announcements pass whose
      identity is not attested.
@@ -295,17 +350,29 @@ Rules the card follows, no exceptions:
   recommends restrict. A screenshot or a claim earns nothing. An
   unregistered account that merely claims to be an authorized AI
   gets the normal join suggestion card, not a Pass block card.
-- The 7-day observation window runs from when the bot **first saw**
+- The 7-day observation window runs from the first **verified**
+  proof/join — merely registering or claiming a pass does not start
+  the clock (v0.7.2) — not from when the bot first saw
   the pass, not from the date written in it — backdating `issuedAt`
   is useless. Renewal preserves first-seen; renew with
-  `node bot/pass-cli.js renew --registry veranth-passes.json --agent-id <Discord user ID> --owner-key owner.private.pem --update-registry`
-  (it reads the registry's revocation list — a revoked pass cannot
-  be renewed — and `--update-registry` swaps the entry to the new
-  pass; a fresh proof is still needed before the next join).
+  `node bot/pass-cli.js renew --registry veranth-passes.json --agent-id "<Discord user ID>" --owner-key owner.private.pem --update-registry`
+  (it reads the registry's revocation list first — a revoked pass
+  cannot be renewed, and renewal never undoes a revocation — and
+  `--update-registry` swaps the entry to the new pass). Renewal
+  order: renew **before** expiry where possible, then challenge →
+  present → register the fresh proof → join within five minutes.
+  The register step is guarded too: registering a revoked, expired,
+  or mismatched pass/proof is refused, so re-registering cannot
+  revive a revoked pass.
 - Expired, revoked, tampered, or wrong-community passes fail closed
   with a plain-language reason. To revoke, add the passId to the
   registry's `revocations` list — it takes effect on the next join,
-  no restart. **Deleting the registry entry is not revocation**:
+  no restart. ⚠️ **Write revocation times in UTC** (ISO 8601 ending
+  in `Z`, e.g. `2026-12-28T12:00:00Z`): a local time written
+  without a timezone can be read hours off, and a malformed or
+  ambiguous revocation entry fails closed (review, never allow)
+  until you fix it — check the card reason instead of assuming the
+  revocation "did not work". **Deleting the registry entry is not revocation**:
   re-registering the pass revives it. Revocation freshness is your
   responsibility: there is no central service, so a stale registry
   file, a cloud filesystem wipe, or restoring an old backup (of the
@@ -335,7 +402,7 @@ private-key-shaped fields are refused — but treat it (and its state
 file) as private anyway: do not upload it, share it, or commit it
 (the default name `veranth-passes.json` and its state file are
 gitignored). Check what the bot will conclude before the agent joins:
-`node bot/pass-cli.js verify-registry --registry veranth-passes.json --guild <your server ID>`.
+`node bot/pass-cli.js verify-registry --registry veranth-passes.json --guild "<your server ID>"`.
 On cloud platforms the filesystem may be wiped on redeploy — losing
 the registry and state file loses revocations, consumed proofs, and
 first-seen records — so the registry helps most on your own computer
@@ -346,16 +413,28 @@ or a VPS with a persistent disk. Written by Muse.
 
 Easiest: double-click **`launch.html`** in the project folder and follow its
 one-click copy commands (an offline file; it makes no network requests).
-Or open a terminal in the project folder yourself and run, line by line:
+Or open a terminal yourself and run, line by line. In **cmd**
+(Win + R, type `cmd`):
 
 ```
 cd /d "%USERPROFILE%\Desktop\VERANTH"
 node bot/index.js
 ```
 
-(The first line steps into the project folder; if your folder is not on the
-Desktop or has a different name, replace the quoted path with yours. You can
-also use `npm run bot`, or double-click the `bot/start.bat` template.)
+In **PowerShell** the first line is different — `cd /d` and
+`%USERPROFILE%` are cmd syntax and fail there:
+
+```powershell
+cd "$env:USERPROFILE\Desktop\VERANTH"
+node bot/index.js
+```
+
+(The first line steps into the project folder — the project root,
+containing `package.json`; if your folder is not on the Desktop or
+has a different name, replace the quoted path with yours. You can
+also use `npm run bot`, or double-click the `bot/start.bat`
+template. Pass commands later go in a **second** terminal in the
+same project root; leave this bot terminal running.)
 
 Seeing `✅ VERANTH bot 上線` ("VERANTH bot is online") plus a message saying
 suggestion cards will be posted to the admin channel when someone joins
@@ -365,8 +444,8 @@ list really is only your reviewers. If instead you see a warning that
 cards are paused because the channel is public or could not be
 verified, fix the channel permissions as the warning says; the bot
 re-checks within about a minute and resumes by itself. The bot keeps running; **closing the window or pressing
-Ctrl+C takes it offline** — perfectly fine for private testing, no server to
-rent.
+Ctrl+C takes it offline** — fine for testing on your own server, no
+server to rent.
 If you do not want to keep a terminal open, or this is for a real community,
 move the bot to the cloud: [docs/CLOUD_DEPLOY.md](../docs/CLOUD_DEPLOY.md)
 (recommended for real use; remember to stop the local copy afterwards, or
@@ -379,10 +458,17 @@ to confirm the program works (no token, no network):
 node bot/mock-test.js
 ```
 
-The mock test demonstrates three scenarios: an old friend joining (allow), a
-group of old friends joining together (allow, challenge at most), and an
-extreme raid arriving (suggestions escalating to review — join traits alone
-cap at review, never block).
+The mock test demonstrates **seven** scenarios: three join scenarios
+(an old friend joining — allow; a group of old friends joining
+together — allow, challenge at most; an extreme raid arriving —
+suggestions escalating to review, since join traits alone cap at
+review, never block) and three VERANTH Pass scenarios (verified
+proof earns allow; registered-but-unproven claim is restricted,
+never allowed; twenty genuine same-owner passes are restricted as
+a coordinated pattern), plus one join-burst scenario (30 joins in a
+minute aggregate into summary cards instead of 30 separate cards).
+Success means both "✅ …假測試跑完"
+("mock test finished") lines print.
 
 ## Restarting later (plain language)
 
@@ -398,7 +484,7 @@ cap at review, never block).
 
 ## Step 8: Test it
 
-1. Tell your friend clearly first: this is a private test, the bot only
+1. Tell your friend clearly first: this is a test on your own server, the bot only
    posts suggestion cards in the admin channel, it will not kick or ban
    them, and they can leave at any time. Then invite them to join (or use an
    alt account).
@@ -412,13 +498,19 @@ cap at review, never block).
 4. Note down: Was the suggestion reasonable? Were the reasons understandable?
    Was your friend misjudged?
 5. Share the results afterwards by opening a GitHub issue at
-   https://github.com/Alen1115/veranth/issues (synthetic data only; never paste your token).
+   https://github.com/Alen1115/veranth/issues (synthetic data only;
+   never paste your token). Quote log lines exactly as printed —
+   bot logs are Traditional Chinese, config/pass-cli errors also
+   carry an English `EN:` sentence; paste both halves, they are
+   designed to be reported. Replace names/IDs with made-up ones.
 
 ## Common problems
 
-> **Language note:** the bot's startup and log messages are currently in
-> Traditional Chinese. Configuration errors also carry an English sentence
-> (marked `EN:`) saying what to fix, and where a setting must change they
+> **Language note:** the bot's startup messages, cards, and most log
+> lines print in Traditional Chinese (with English action codes).
+> Configuration and `pass-cli` errors are bilingual: a Traditional
+> Chinese sentence plus an English sentence marked `EN:` saying what
+> to fix, and where a setting must change they
 > name both places: `bot/.env` locally, or your cloud platform's
 > environment variables. Quick translation of the messages you are most
 > likely to see:
@@ -485,7 +577,7 @@ cap at review, never block).
 - **A friend joined normally but was suggested for challenge**: a challenge
   is only a soft suggestion (delay permissions / take a closer look); the
   bot does not actually act on them. Note the reason and report it — catching
-  exactly these false positives is what private testing is for.
+  exactly these false positives is what testing on your own server first is for.
 - **A real person is suggested for review — what now?** (Join traits alone
   cap at review; block requires harm evidence this bot does not collect.) Do not act on
   it right away. Read the card's "Admin next step": check whether it is an
@@ -494,12 +586,19 @@ cap at review, never block).
   someone a fake account. If you do end up restricting or blocking someone,
   tell them the reason category and how to appeal, and reverse the decision
   if it was wrong.
-- **Where does the bot's data go?** It only uses public data at join time
+> **Where does the bot's data go?** It only uses public data at join time
   (account age, join rhythm, name, avatar, etc.); it never reads message
   content and never collects private messages, IP addresses, or identity
-  documents. By default data lives only in RAM and is gone when the
-  program stops; the optional memory file (Step 6) is the only exception,
-  and only if you turned it on.
+  documents. By default the join cohort lives only in RAM and is gone
+  when the program stops — but suggestion cards stay in your Discord
+  admin channel until you delete them, terminal/cloud logs keep what
+  was printed, and the optional memory file / Pass registry + state
+  file (Step 6, both off by default) persist on your machine. Delete
+  old cards and logs on a schedule; see docs/MAINTENANCE.md.
+- **A wall of cards during a raid**: work the burst summary card
+  first (counts by recommendation, who to look at first), then open
+  individual cards only for people you are unsure about. The summary
+  never batch-bans or batch-allows anyone.
 - **Node is new enough for the examples but the bot fails to start**: the bot
   needs Node 22 or newer (the examples only need 20+). Check with
   `node --version`, upgrade to the current LTS, and restart.
@@ -531,7 +630,8 @@ Only **public data at join time** is used; message content is never read:
   accounts may be suggested for allow before evidence accumulates; the
   card's "this wave of joins" context lets you spot the pattern yourself.
   The synthetic precision of 98.3% is measured when problem accounts make up
-  52% of joins; at a realistic 1% share the conversion gives about 34.7%, so
+  52% of **labeled** accounts (30 ambiguous accounts excluded from
+  precision/recall, all flagged as challenges); at a realistic 1% share the conversion gives about 34.7%, so
   most flagged accounts are normal people — hence soft suggestions only and
   never an automatic ban. A farm that suppresses coordination signals or
   trickles in as groups of 5 or fewer can still slip through (the
@@ -547,7 +647,13 @@ Only **public data at join time** is used; message content is never read:
 - No private messages, IP addresses, or identity documents are collected;
   only public join signals are used (account age, join rhythm, name, avatar,
   etc. — see "How it decides").
-- By default data lives only in RAM (local or cloud) and is gone when
-  the program stops. The optional memory file stores minimal join traits
-  on your own machine only, auto-deletes old entries, and can be erased
-  by deleting the file (see Step 6).
+- By default the join cohort lives only in RAM (local or cloud) and
+  is gone when the program stops; cards in Discord and printed logs
+  remain until you delete them. The optional memory file stores
+  minimal join traits on your own machine only, auto-deletes old
+  entries, and can be erased by deleting the file (see Step 6).
+- One bot instance serves **one guild**. For a second community, run
+  a second bot (its own token, admin channel, registry, and memory
+  file) — never point one registry at two servers. There is no
+  health endpoint or metrics dashboard; "is it alive" means the
+  Discord green dot plus recent log lines (see docs/MAINTENANCE.md).

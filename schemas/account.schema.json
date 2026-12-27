@@ -106,8 +106,36 @@
         "untrustedClaim": {
           "type": "boolean",
           "description": "Set by normalization when input claimed verified/signed without internal proof."
+        },
+        "credentialId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^(?![=+@|%-])[^\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2060\\ufeff]+$",
+          "description": "Credential id from agentFromVerification; only trusted on the branded object, dropped as a claim otherwise."
+        },
+        "requestedScope": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "The single scope the verification was bound to."
+        },
+        "verifiedAt": {
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 64,
+          "description": "ISO-8601 verification time; protection lasts 5 minutes."
         }
       }
+    },
+    "requestedScope": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1,
+      "maxLength": 64,
+      "description": "Action scope under assessment; the engine judges it against the credential itself. Normalization emits it (filled from the verified brand when omitted, otherwise null), so normalized accounts conform to this schema."
     },
     "hashGroup": {
       "type": [

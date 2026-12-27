@@ -39,6 +39,26 @@ function sliceCodePoints(text, max) {
   return points.length > max ? points.slice(0, max).join('') : bounded;
 }
 
+const WARNING_LINE_RE = /注意|警告|過期|協同警示|降級|expired|warning/i;
+/** Truncate joined lines to max code points WITHOUT dropping warning
+ *  lines: warnings are kept whole (in order) and ordinary lines are
+ *  cut first. A card whose warning was truncated away is a card that
+ *  lies by omission. */
+export function truncatePreservingWarnings(lines, max = 1000) {
+  const clean = (Array.isArray(lines) ? lines : []).filter(Boolean);
+  const joined = clean.join('\n');
+  if ([...joined].length <= max) return joined;
+  const warnings = clean.filter(l => WARNING_LINE_RE.test(l));
+  const warningText = warnings.join('\n');
+  if ([...warningText].length >= max) {
+    return sliceCodePoints(warningText, max);
+  }
+  const rest = clean.filter(l => !WARNING_LINE_RE.test(l));
+  const budget = max - [...warningText].length - (warningText ? 1 : 0);
+  const head = sliceCodePoints(rest.join('\n'), Math.max(0, budget - 1));
+  return [head ? `${head}…` : '', warningText].filter(Boolean).join('\n');
+}
+
 export function sanitize(value, max = 100) {
   const limit = Number.isFinite(max) ? Math.min(1000, Math.max(0, Math.floor(max))) : 100;
   const raw = typeof value === 'string' ? value
@@ -50,6 +70,12 @@ export function sanitize(value, max = 100) {
     .replace(/@/g, '@\u200b') // never ping anyone from a crafted name
     .replace(/(https?)(:)/gi, '$1\u200b$2') // bare URLs must not become links
     .replace(/\b(www)(\.)/gi, '$1\u200b$2')
+    // Invite-link residue: Discord linkifies bare discord.gg/<code>
+    // (and friends) even without a scheme, and a crafted name like
+    // "discord . gg / code" must not survive as a usable invite.
+    .replace(/(discord(?:app)?|dsc|invite)(\s*\.\s*)(gg|com|me)\b/gi,
+      '$1\u200b$2$3')
+    .replace(/(discord\.com)(\s*\/\s*)(invite)\b/gi, '$1\u200b$2$3')
     .replace(/([\\`*_~|[\]()<>])/g, '\\$1'); // escape markdown incl. [link](url) and <@id>
 }
 
@@ -175,7 +201,7 @@ function passField(passResult) {
   const rec = PASS_REC_ZH[passResult.recommendation] ?? '管理員審核';
   return {
     name: `VERANTH Pass 通行證（建議：${rec}；證證明授權，不證明行為）`,
-    value: sliceCodePoints(lines.join('\n'), 1000) ||
+    value: truncatePreservingWarnings(lines, 1000) ||
       '通行證狀態不明，先讓管理員看過，不要直接放行。'
   };
 }
@@ -198,7 +224,7 @@ export function buildCard(member, account, assessment, nowMs = Date.now(), passR
   }
   if (meta.isBot) reasonLines.push('• 這是 bot 帳號（Discord 標記）；bot 標記不等於經過授權');
   if (meta.pending === true) reasonLines.push('• 還沒完成伺服器的入群篩選（pending）');
-  const reasons = sliceCodePoints(reasonLines.slice(0, 8).join('\n'), 1000)
+  const reasons = truncatePreservingWarnings(reasonLines.slice(0, 8), 1000)
     || '• 沒有足夠的理由資料：先人工看，不要只憑分數處置他。';
   // hasOwn: '__proto__' / 'constructor' are not actions.
   const actionKey = typeof safeAssessment.recommendedAction === 'string'
@@ -296,6 +322,105 @@ export function buildPassCoordinationAlertCard(alert, nowMs = Date.now()) {
         }
       ],
       footer: { text: 'VERANTH 私人測試 · 只建議不執行 · Pass 協同警示' },
+      timestamp
+    }],
+    allowed_mentions: { parse: [] }
+  };
+}
+
+/**
+ * Burst summary card: when joins arrive faster than one card each is
+ * useful (see BURST_* in index.js), the aggregated joins get ONE
+ * summary instead of a flood — counts by recommendation, whether a
+ * coordinated group is suspected, and a capped sample of names.
+ * Also used for post-queue overflow, so overflow is summarized,
+ * never silently dropped. Text only, shadow only, like every card.
+ * summary: { total, counts:{allow,challenge,review,block,unknown},
+ *   coordinated, coordinatedCount, maxCoordinationRisk,
+ *   sampleNames, windowSeconds, overflow, passCoordinatedCount }
+ */
+export function buildBurstSummaryCard(summary, nowMs = Date.now()) {
+  const safe = asObject(summary);
+  const countsIn = asObject(safe.counts);
+  const counts = {
+    allow: count(countsIn.allow) ?? 0,
+    challenge: count(countsIn.challenge) ?? 0,
+    review: count(countsIn.review) ?? 0,
+    block: count(countsIn.block) ?? 0,
+    unknown: count(countsIn.unknown) ?? 0
+  };
+  const total = count(safe.total)
+    ?? (counts.allow + counts.challenge + counts.review
+      + counts.block + counts.unknown);
+  const sampleNames = (Array.isArray(safe.sampleNames)
+    ? safe.sampleNames : []).slice(0, 10)
+    .map(name => sanitize(String(name), 40)).filter(Boolean);
+  const when = Number.isFinite(nowMs) && Math.abs(nowMs) <= 8.64e15 ? nowMs : Date.now();
+  let timestamp;
+  try { timestamp = new Date(when).toISOString(); } catch { timestamp = new Date().toISOString(); }
+  const worst = counts.block > 0 ? 'block'
+    : counts.review > 0 ? 'review'
+    : counts.challenge > 0 ? 'challenge' : 'allow';
+  const coordinatedCount = count(safe.coordinatedCount) ?? 0;
+  const passCoordinatedCount = count(safe.passCoordinatedCount) ?? 0;
+  const coordinated = safe.coordinated === true
+    || coordinatedCount >= 3 || passCoordinatedCount >= 3
+    || (clampNum(safe.maxCoordinationRisk, 0, 100) ?? 0) >= 70;
+  const windowSeconds = count(safe.windowSeconds);
+  const countLines = [
+    `✅ 建議放行 ${counts.allow} 人`,
+    `🟡 建議先多驗證 ${counts.challenge} 人`,
+    `🟠 建議管理員親自看 ${counts.review} 人`,
+    `🔴 阻擋建議 ${counts.block} 人`,
+    ...(counts.unknown > 0 ? [`⚪ 無法判斷 ${counts.unknown} 人`] : [])
+  ];
+  const warning = '注意：這是一群人的一張摘要，群裡可能混著真人（例如社群活動、宿舍／公司共用網路），' +
+    '請逐個看、不要整群連坐；處置時記下理由並給申訴方法。';
+  return {
+    embeds: [{
+      title: sliceCodePoints(safe.overflow
+        ? `VERANTH 摘要：貼卡排隊溢出，${total} 張建議卡合併成這一張`
+        : `VERANTH 加入爆量摘要：${total} 人合併成一張卡`, 256),
+      description:
+        (safe.overflow
+          ? '加入太密集、貼卡排隊已滿，原本要逐張貼的建議卡合併成這張摘要，沒有被默默丟掉。\n'
+          : `短時間內加入的人太多${windowSeconds ? `（約 ${windowSeconds} 秒內）` : ''}，` +
+            '這批人合併成一張摘要，避免洗版；爆量開始前的人已有個別卡，不在這張重複。\n') +
+        '這是只建議模式（shadow only）：bot 不會踢人、不會封鎖、不會改身分組，最後由管理員決定。',
+      color: ACTION_COLOR[worst],
+      fields: [
+        {
+          name: `這批共 ${total} 人，依建議分類`,
+          value: truncatePreservingWarnings(countLines, 1000)
+        },
+        {
+          name: '疑似一起行動的群組',
+          value: coordinated
+            ? `有：${passCoordinatedCount >= 3
+              ? `同主人的帶證帳號已加入 ${passCoordinatedCount} 個；` : ''}` +
+              `${coordinatedCount >= 3 ? `一起加入的群組至少 ${coordinatedCount} 人；` : ''}` +
+              '這批人的加入模式像約好一起來的，請優先一起看。'
+            : '這批資料還看不出明確的協同群組（人多本身不算證據），仍請管理員抽看。'
+        },
+        {
+          name: `名字範例（最多列 10 個，共 ${total} 人）`,
+          value: truncatePreservingWarnings(
+            sampleNames.length ? sampleNames : ['（沒有可列的名字）'], 1000)
+        },
+        {
+          name: '管理員下一步（含申訴提醒）',
+          value: truncatePreservingWarnings([
+            '先看「建議管理員親自看」那批，逐個確認是不是活動／共用網路／老朋友一起來。',
+            warning
+          ], 1000)
+        },
+        {
+          name: '誠實限制',
+          value: '摘要是爆量時的彙總，個別理由被合併了；只用加入時的公開資料，' +
+            '看不到訊息內容、IP／裝置，也量不到誰受益。合成校準不代表真實準確率。'
+        }
+      ],
+      footer: { text: 'VERANTH 私人測試 · 只建議不執行 · 爆量摘要' },
       timestamp
     }],
     allowed_mentions: { parse: [] }

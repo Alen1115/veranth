@@ -220,9 +220,14 @@ export function evaluateChannelPrivacy({ channel, guild, roles } = {}, config = 
     : '';
   return {
     ok: true, reason: 'private',
-    message: `🔒 管理員頻道檢查通過：伺服器「${guildName}」的頻道「#${channelName}」`
+    // Honest wording: this proves @everyone is explicitly denied,
+    // NOT that only reviewers can see the cards. The bot cannot see
+    // who is inside each allowed role, and administrators / listed
+    // members can see the channel regardless.
+    message: `🔒 管理員頻道初步檢查：伺服器「${guildName}」的頻道「#${channelName}」`
       + `已對 @everyone 明確關閉「看頻道」。${allowedText}${adminText}${memberText}`
-      + '請確認上面這些都是負責審核的人。',
+      + '注意：bot 無法證明只有審核人員看得到——它看不到每個身分組裡實際有誰，'
+      + '管理員與上面列出的成員也看得到。請你親自確認這些都是負責審核的人。',
     guildId, channelId, guildName, channelName,
     allowedRoles, adminRoles, allowedMemberIds
   };
@@ -274,14 +279,22 @@ async function getJson(fetchImpl, url, token, timeoutMs) {
 }
 
 // Short-TTL cache + in-flight dedupe, keyed by guild+channel.
-const cache = new Map(); // key -> { result, checkedAtMs }
-const inFlight = new Map(); // key -> Promise<result>
+// Sequence guard: every fresh fetch takes the next per-key sequence
+// number. Only the newest sequence may write the cache, so a slow
+// earlier "private" result that resolves AFTER a newer "public"
+// result can never overwrite it and re-open card posting. A caller
+// that would be served a cache entry older than an in-flight check
+// waits for that newer check instead (re-verify before posting).
+const cache = new Map(); // key -> { result, checkedAtMs, sequence }
+const inFlight = new Map(); // key -> { sequence, promise }
+const latestSequence = new Map(); // key -> newest fetch sequence started
 let cacheGeneration = 0;
 
 /** Test/maintenance hook: forget cached privacy results. */
 export function resetChannelPrivacyCache() {
   cache.clear();
   inFlight.clear();
+  latestSequence.clear();
   cacheGeneration++;
 }
 
@@ -313,13 +326,38 @@ export async function checkAdminChannelPrivacy(config, deps = {}) {
   const nowMs = resolveNow(deps);
   if (!deps.forcePrivacyCheck && ttlMs > 0) {
     const hit = cache.get(key);
-    if (hit && nowMs - hit.checkedAtMs >= 0 && nowMs - hit.checkedAtMs < ttlMs) {
-      return { ...hit.result, cached: true, checkedAtMs: hit.checkedAtMs };
-    }
     const pending = inFlight.get(key);
-    if (pending) return pending;
+    if (hit && nowMs - hit.checkedAtMs >= 0 && nowMs - hit.checkedAtMs < ttlMs) {
+      if (!pending || pending.sequence <= hit.sequence) {
+        return { ...hit.result, cached: true, checkedAtMs: hit.checkedAtMs };
+      }
+      // A newer check is already running (e.g. the periodic guard
+      // just saw the channel turn public): never post on the older
+      // cached verdict — wait for the newer one. Loop in case an
+      // even newer check started while we waited.
+      let newest = pending;
+      while (newest) {
+        const result = await newest.promise;
+        const next = inFlight.get(key);
+        if (!next || next.sequence <= newest.sequence) return result;
+        newest = next;
+      }
+    }
+    if (pending) {
+      // Dedupe onto the running check, but if a newer one starts
+      // while we wait, its verdict is the one that counts.
+      let newest = pending;
+      while (newest) {
+        const result = await newest.promise;
+        const next = inFlight.get(key);
+        if (!next || next.sequence <= newest.sequence) return result;
+        newest = next;
+      }
+    }
   }
   const generation = cacheGeneration;
+  const sequence = (latestSequence.get(key) ?? 0) + 1;
+  latestSequence.set(key, sequence);
   const run = (async () => {
     let result;
     if (typeof fetchImpl !== 'function') {
@@ -368,16 +406,31 @@ export async function checkAdminChannelPrivacy(config, deps = {}) {
       }
     }
     const checkedAtMs = resolveNow(deps);
-    const finalResult = { ...result, cached: false, checkedAtMs };
-    if (generation === cacheGeneration && ttlMs > 0) {
-      cache.set(key, { result: finalResult, checkedAtMs });
+    const superseded = generation !== cacheGeneration
+      || latestSequence.get(key) !== sequence;
+    // Fail closed: a superseded "private" verdict must not be acted
+    // on by ANY caller — a newer check already knows better.
+    const finalResult = superseded && result.ok
+      ? {
+          ...result, ok: false, reason: 'superseded',
+          message: '⚠️ 建議卡已暫停：管理員頻道隱私檢查有更新的結果，這次較舊的檢查結果已作廢，所以拒絕貼卡。',
+          cached: false, checkedAtMs, sequence, superseded: true
+        }
+      : {
+          ...result, cached: false, checkedAtMs, sequence,
+          ...(superseded ? { superseded: true } : {})
+        };
+    // Sequence guard: a stale result never overwrites a newer one.
+    if (!superseded && ttlMs > 0) {
+      cache.set(key, { result: finalResult, checkedAtMs, sequence });
     }
     return finalResult;
   })();
-  if (ttlMs > 0 && generation === cacheGeneration) {
-    inFlight.set(key, run);
+  if (generation === cacheGeneration) {
+    const entry = { sequence, promise: run };
+    inFlight.set(key, entry);
     run.finally(() => {
-      if (inFlight.get(key) === run) inFlight.delete(key);
+      if (inFlight.get(key) === entry) inFlight.delete(key);
     }).catch(() => {});
   }
   return run;

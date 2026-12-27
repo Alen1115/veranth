@@ -516,7 +516,7 @@ test('state survives restart: nonces, firstSeen, coordination window', async () 
   assert.ok(state.recentJoins.length >= 3);
 });
 
-test('renewal preserves firstSeen via agentId+ownerFingerprint', async () => {
+test('renewal does NOT inherit firstSeen (exact passId+owner+agent triple)', async () => {
   const { entry, pass, owner, agent } = makeEntry();
   const renewed = owner.renew(pass, { revocations: [], now: NOW });
   const proof = agent.present(renewed, createPassChallenge({
@@ -531,8 +531,10 @@ test('renewal preserves firstSeen via agentId+ownerFingerprint', async () => {
     agentId: entry.agentId, guildId: GUILD, now: NOW, isBot: true
   });
   assert.equal(result.status, 'verified');
-  assert.equal(result.isNewPass, false);
-  assert.equal(result.recommendation, 'allow');
+  // New passId = new triple: observation restarts, no inheritance
+  // from the old pass's sighting (wait-out / transfer protection).
+  assert.equal(result.isNewPass, true);
+  assert.notEqual(result.recommendation, 'allow');
 });
 
 test('corrupt state file fails closed without crashing', async () => {
@@ -744,10 +746,15 @@ test('official pack needs attestation or community approval; attesters verify', 
   const attester = createPassAttester();
   const agentId = nextId();
   const passId = 'attested-pass-1';
-  const signature = attester.sign({
-    passId, agentId, displayName: '公開負責人',
-    ownerRef: owner.ownerRefFor(GUILD)
+  const attestation = attester.attest({
+    passId, agentId, agentPublicKey: agent.publicKeyText,
+    displayName: '公開負責人', purpose: '發布社群公告',
+    communityId: GUILD, tier: 3,
+    ownerRef: owner.ownerRefFor(GUILD), attestationRef: 'attest-1',
+    issuedAt: new Date(NOW - 86400000).toISOString(),
+    expiresAt: new Date(NOW + 30 * 86400000).toISOString()
   });
+  const signature = attestation.signature;
   const pass = owner.issue({
     passId, agentId, agentDisplayName: '公告小幫手',
     agentPublicKey: agent.publicKeyText, purpose: '發布社群公告',
@@ -755,6 +762,8 @@ test('official pack needs attestation or community approval; attesters verify', 
     issuerType: 'attested-identity', displayName: '公開負責人',
     identityVerified: true, attestationRef: 'attest-1',
     attestationSignature: signature,
+    attestationIssuedAt: attestation.issuedAt,
+    attestationExpiresAt: attestation.expiresAt,
     permissionPack: 'official-announcements', communities: [GUILD],
     issuedAt: NOW - 10 * 86400000, expiresAt: NOW + 20 * 86400000,
     appealRoute: 'community-admin'

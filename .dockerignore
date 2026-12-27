@@ -16,3 +16,12 @@ dist/
 .git/
 versions/
 exports/
+
+# Custom-named registry / memory / state files stay out of the image.
+*passes*.json
+*pass-registry*.json
+*registry*.json
+*memory*.json
+*.state.json
+*veranth-state*.json
+internal/

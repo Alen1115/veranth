@@ -318,8 +318,10 @@ monthly for stability.
 - Keep bot permissions minimal: View Channels + Send Messages + Embed Links
   + SERVER MEMBERS INTENT. No message-content intent, and no kick, ban, or
   administrator permissions.
-- By default data lives only in RAM (join records from roughly the last
-  30 minutes) and is cleared on restart; no private messages, IP
+- By default the join cohort lives only in RAM (join records from roughly
+  the last 30 minutes) and is cleared on restart — but suggestion cards
+  stay in the Discord admin channel and platform logs keep what was
+  printed, until you delete them; no private messages, IP
   addresses, or identity documents are collected. The optional memory
   file (`VERANTH_MEMORY_FILE`, off by default) stores minimal join traits
   for 7 days, but most cloud filesystems are wiped on redeploy/restart,

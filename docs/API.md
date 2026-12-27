@@ -1,4 +1,4 @@
-# VERANTH API Reference (v0.7.1)
+# VERANTH API Reference (v0.7.2)
 
 > [Documentation index](INDEX.md) · [README (English)](../README.md) · [Quickstart](QUICKSTART.md) · [Traditional Chinese](API.zh-TW.md)
 
@@ -37,7 +37,7 @@ Synthetic metrics are not real-world accuracy (see `../BENCHMARK.md`).
 
 ## client.assessAccount(input) -> Assessment
 
-Throws `VeranthValidationError` on validation failure (with `errors: [{path, message}]`).
+Throws `VeranthValidationError` on validation failure (with `errors: [{path, message, code}]` and `error.code === 'VERANTH_VALIDATION_FAILED'`; branch on `code`, never on message text).
 
 Input `AccountInput`:
 
@@ -75,7 +75,11 @@ Main output `Assessment` fields:
 | `reasons[]` | `{code, direction, strength, text}`; every action must have reasons |
 
 Safety invariants: low confidence never blocks, a single signal never blocks, a shared network alone never blocks,
-in-scope authorized agents are allowed, out-of-scope loses protection, ambiguity goes to challenge/review.
+ambiguity goes to challenge/review. An in-scope authorized agent is
+**not heavily penalized for automation** — that is not a guarantee of
+allow: coordination, abuse, scope-violation, or behavior-change
+evidence can still challenge/review/block a verified agent
+(`agent-verified-but-abused`), and out-of-scope loses protection.
 Unproven/expired/revoked agents performing automated actions get at least challenge (SDK policy guard).
 
 ## client.assessAccountSafe(input) -> Assessment
@@ -184,8 +188,7 @@ open spec: [PASS_SPEC.md](PASS_SPEC.md).
   claim, replay, tamper, expiry, revocation, wrong agent/community,
   ownerRef mismatch, and out-of-scope actions fail closed.
   `consumedNonces` is a `Set` the community persists across restarts
-  so each proof is single-use. `firstSeenAt` is when the community
-  first saw the pass; the 7-day observation window runs from there,
+  so each proof is single-use. `firstSeenAt` is the first **verified** presentation time (merely registering/claiming does not start the clock); the 7-day observation window runs from there,
   not from `issuedAt` (backdating is useless).
 - `recommendPassAction(verification, {cleanRecord, violations,
   coordinatedRisk, coordinatedCount, preset})` -> allow / restrict /
@@ -253,31 +256,56 @@ later verifies stay `revoked` even without the list. Across processes, the
 
 Human-readable explanation lines for admin UIs / audit logs.
 
-## hashIdentifier(value, {salt}) -> string
+## hashIdentifier(value, {salt, purpose}) -> string
 
-Salted SHA-256 hash group id. The salt (the secret string protecting the hash) is at least 16 characters, differs per tenant, and lives in a secret manager.
-Never send raw IP/device id/email into VERANTH.
+HMAC-SHA256 hash group id (`h_` + 32 hex chars), keyed by the salt —
+not a plain salted hash. The value is trimmed, NFC-normalized, and
+lower-cased first (so case variants collide: fine for email/IP-style
+identifiers, think before using it for case-sensitive device ids).
+Optional `purpose` (e.g. `'ip'`) domain-separates hashes so an IP
+hash can never equal a device hash. The salt is 16–1024 characters
+with at least 8 distinct characters (use 32+ random bytes), differs
+per tenant, and lives in a secret manager; a weak/repeated-character
+salt throws `TypeError`. Never send raw IP/device id/email into
+VERANTH.
 
 ## Reason codes (excerpt)
 
-Risk: `cadence-regular`, `low-entropy`, `content-similar`, `shared-hash`,
-`sync-activity`, `network-cluster`, `cumulative-weak-evidence`,
-`cumulative-evidence-v03`, `beneficiary-concentration`, `template-family`,
-`cluster-member`, `reports-upheld`, `behavior-change`, `scope-violation`,
-`agent-expired`, `agent-revoked`.
-Trust/neutral: `agent-verified`, `agent-out-of-scope`, `agent-scope-mismatch`,
-`agent-verification-stale`, `shared-network-protected`,
-`shared-network-autoclear`, `sparse-benign`, `ai-assisted-context`,
+Direction is per-reason (`risk` | `trust` | `neutral`) — read
+`reasons[].direction`, do not infer it from the code name. In
+particular `agent-out-of-scope` is **risk**, not trust.
+Risk (examples): `cadence-regular`, `low-entropy`, `content-similar`,
+`shared-hash`, `sync-activity`, `network-cluster`,
+`cumulative-weak-evidence`, `cumulative-evidence-v03`,
+`beneficiary-concentration`, `template-family`, `cluster-member`,
+`reports-upheld`, `behavior-change`, `scope-violation`,
+`agent-out-of-scope`, `agent-expired`, `agent-revoked`.
+Trust (examples): `agent-verified`, `shared-network-protected`,
+`sparse-benign`, `long-history`, `strong-verification`,
+`appeal-approved`.
+Neutral (examples): `agent-verified-but-abused`,
+`agent-scope-mismatch`, `agent-verification-stale`,
 `agent-declared-only`, `agent-unverified-action`, `signal-conflict`,
-`long-history`, `strong-verification`, `new-account`, `low-data`,
-`stale-signals`, `no-anomaly`, `assessment-failed`.
+`new-account`, `low-data`, `stale-signals`, `no-anomaly`,
+`assessment-failed`. The full frozen list is exported as
+`VERANTH_REASON_CODES` (agent verification: `AGENT_REASON_CODES`,
+pass: `PASS_REASON_CODES`).
 
 ## Errors and versioning
 
-- Input errors: `VeranthValidationError`, with per-field explanations in `errors[]`.
-- Configuration errors (invalid policy/mode/failMode): `TypeError`.
-- Version `0.7.1`: no compatibility promise before 1.0; the API may change,
-  and error codes and a deprecation policy are still to be defined.
+- Input errors: `VeranthValidationError` (`code:
+  'VERANTH_VALIDATION_FAILED'`), with per-field `{path, message,
+  code}` in `errors[]`. Per-field codes: `required`,
+  `unknown_field`, `invalid_type`, `invalid_enum`, `invalid_value`,
+  `out_of_range`, `too_large`, `duplicate`.
+- Configuration errors (invalid policy/mode/failMode/options):
+  `TypeError` with `code: 'VERANTH_INVALID_OPTION'`. Other stable
+  codes: `VERANTH_ASSESSMENT_FAILED`, `VERANTH_FEEDBACK_STORE_FULL`,
+  `VERANTH_DUPLICATE_FEEDBACK`. The frozen list is exported as
+  `VERANTH_ERROR_CODES`; branch on `code`, never on message text.
+- Version `0.7.2` (`VERANTH_VERSION`): no compatibility promise
+  before 1.0; the API may change. A deprecation policy is still to
+  be defined.
 
 ## Action and display reminders
 
@@ -287,7 +315,7 @@ Trust/neutral: `agent-verified`, `agent-out-of-scope`, `agent-scope-mismatch`,
   so attackers cannot bypass checks with deliberately bad data; `'open'` only for low-risk, availability-first flows, with error-rate monitoring.
 - Always render `explain()` and `reasons[].text` with `textContent`, **never `innerHTML`**:
   reason text may contain user input such as account names, and innerHTML becomes an XSS (executing user input as code) entry point.
-- Synthetic base-rate reminder: Precision 98.3% is the synthetic figure at a 52% problem-account rate
+- Synthetic base-rate reminder: Precision 98.3% is the synthetic figure at a 52% problem-account rate **among labeled accounts** (360 total, 330 labeled, 30 ambiguous excluded from precision/recall and all flagged as challenges)
   and is not real-world accuracy; at 1% it converts to about 34.7%, with about 24 of every 1000 newcomers challenged
   (about 19 of them normal people, i.e. about 19 of every 1000 normal newcomers get a soft challenge).
   Hard FP 0.0% (all 3 false flags are soft challenges); rerun with `npm run benchmark`.

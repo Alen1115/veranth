@@ -22,11 +22,11 @@ import {
   validateEvent, isSafeIdentifier, snapshotObject
 } from './validate.js';
 
-export const EVENT_CSV_COLUMNS = [
+export const EVENT_CSV_COLUMNS = Object.freeze([
   'type', 'accountId', 'timestamp', 'verificationLevel', 'hashedNetworkId',
   'templateId', 'targetId', 'beneficiaryId', 'syncGroupId', 'goalGroupId',
   'longWindowGroupId', 'inScope', 'reportUpheld', 'appealApproved'
-];
+]);
 const METADATA_COLUMNS = EVENT_CSV_COLUMNS.slice(3);
 const BOOLEAN_COLUMNS = new Set(['inScope', 'reportUpheld', 'appealApproved']);
 export const MAX_SIGNAL_PIPELINE_EVENTS = 50000;
@@ -144,37 +144,122 @@ export function parseEventsCsv(text) {
         metadata[col] = raw;
       }
     }
-    if (!isSafeIdentifier(row.accountId, 128)) {
-      throw new VeranthValidationError([err(`csv.row[${i}].accountId`,
-        'must be a non-empty identifier with no control/invisible characters or formula-leading character')]);
-    }
-    // Timestamp/metadata shape is fully validated downstream by
-    // aggregateEvents/validateEvent (which rejects control characters
-    // in metadata ids); the parser only guarantees CSV structure,
-    // a safe accountId, and bounded cell sizes.
-    if (typeof row.timestamp !== 'string' || row.timestamp.length > 64 ||
-        !Number.isFinite(Date.parse(row.timestamp))) {
-      throw new VeranthValidationError([err(`csv.row[${i}].timestamp`,
-        'must be an ISO-8601 timestamp')]);
-    }
-    for (const [col, v] of Object.entries(metadata)) {
-      if (typeof v === 'string' && v.length > 256) {
-        throw new VeranthValidationError([err(`csv.row[${i}].${col}`,
-          'must be at most 256 characters')]);
-      }
-    }
-    events.push({
-      type: row.type, accountId: row.accountId, timestamp: row.timestamp, metadata
+    // Full event validation at parse time (not deferred downstream):
+    // formula-leading metadata (=,+,-,@,|,%), control/invisible
+    // characters, impossible calendar dates (2026-02-31 must not
+    // silently normalize to Mar 3), bad verificationLevel values and
+    // oversized ids are all rejected here, so a parsed export is
+    // always safe to store, log, or re-export.
+    const checked = validateEvent({
+      type: row.type, accountId: row.accountId,
+      timestamp: row.timestamp, metadata
     });
+    if (!checked.ok) {
+      throw new VeranthValidationError(checked.errors.map(e => ({
+        ...e,
+        path: e.path.startsWith('metadata.')
+          ? `csv.row[${i}].${e.path.slice('metadata.'.length)}`
+          : `csv.row[${i}].${e.path}`
+      })));
+    }
+    events.push(checked.value);
   }
   return events;
 }
 
-/** Parse an events JSON export: an array of event objects. */
+/** Detect duplicate object keys anywhere in a JSON text. JSON.parse
+ *  silently keeps the last value, so {"accountId":"a","accountId":"b"}
+ *  would smuggle a second identity past a reviewer reading the first.
+ *  Returns the duplicated key, or null. Malformed JSON returns null
+ *  and lets JSON.parse produce the syntax error. Depth is capped so
+ *  a deeply nested payload is rejected instead of recursing forever. */
+function findDuplicateJsonKey(text) {
+  let i = 0;
+  const n = text.length;
+  const skipWs = () => {
+    while (i < n && (text[i] === ' ' || text[i] === '\t' ||
+        text[i] === '\n' || text[i] === '\r')) i += 1;
+  };
+  const readString = () => {
+    const start = i;
+    i += 1; // opening quote
+    while (i < n) {
+      const ch = text[i];
+      if (ch === '\\') { i += 2; continue; }
+      if (ch === '"') {
+        i += 1;
+        try { return JSON.parse(text.slice(start, i)); } catch { return null; }
+      }
+      i += 1;
+    }
+    return null;
+  };
+  const walk = depth => {
+    if (depth > 100) return '__too_deep__';
+    skipWs();
+    const ch = text[i];
+    if (ch === '{') {
+      i += 1;
+      const keys = new Set();
+      skipWs();
+      if (text[i] === '}') { i += 1; return null; }
+      for (;;) {
+        skipWs();
+        if (text[i] !== '"') return null;
+        const key = readString();
+        if (key === null) return null;
+        if (keys.has(key)) return key;
+        keys.add(key);
+        skipWs();
+        if (text[i] !== ':') return null;
+        i += 1;
+        const dup = walk(depth + 1);
+        if (dup) return dup;
+        skipWs();
+        if (text[i] === ',') { i += 1; continue; }
+        if (text[i] === '}') { i += 1; return null; }
+        return null;
+      }
+    }
+    if (ch === '[') {
+      i += 1;
+      skipWs();
+      if (text[i] === ']') { i += 1; return null; }
+      for (;;) {
+        const dup = walk(depth + 1);
+        if (dup) return dup;
+        skipWs();
+        if (text[i] === ',') { i += 1; continue; }
+        if (text[i] === ']') { i += 1; return null; }
+        return null;
+      }
+    }
+    if (ch === '"') { readString(); return null; }
+    // Number / true / false / null: consume up to a delimiter.
+    while (i < n && !',}] \t\n\r'.includes(text[i])) i += 1;
+    return null;
+  };
+  try { return walk(0); } catch { return '__too_deep__'; }
+}
+
+/** Parse an events JSON export: an array of event objects. Unknown
+ *  metadata keys (rawIp and friends) are dropped by the validateEvent
+ *  allowlist; known keys are type-checked; duplicate JSON keys and
+ *  impossible calendar dates are rejected. */
 export function parseEventsJson(text) {
   if (typeof text !== 'string' || text.length > MAX_SIGNAL_PIPELINE_TEXT_BYTES) {
     throw new VeranthValidationError([err('json',
       `must be a JSON string of at most ${MAX_SIGNAL_PIPELINE_TEXT_BYTES} characters`)]);
+  }
+  const dupKey = findDuplicateJsonKey(text);
+  if (dupKey === '__too_deep__') {
+    throw new VeranthValidationError(
+      [err('json', 'nested too deeply (max 100 levels)')]);
+  }
+  if (dupKey !== null) {
+    throw new VeranthValidationError([err('json',
+      `duplicate key "${String(dupKey).slice(0, 64)}" in JSON object; ` +
+      'duplicate keys are rejected instead of silently keeping the last value')]);
   }
   let data;
   try {
@@ -230,10 +315,13 @@ export function eventsToAccounts(events, rawOptions = {}) {
         [err(`options.${String(key).slice(0, 64)}`, 'unknown option')]);
     }
   }
-  if (!Array.isArray(events) || events.length === 0) {
+  let eventsLength;
+  try { eventsLength = Array.isArray(events) ? events.length : -1; }
+  catch { eventsLength = -1; }
+  if (eventsLength <= 0) {
     throw new VeranthValidationError([err('events', 'must be a non-empty array')]);
   }
-  if (events.length > MAX_SIGNAL_PIPELINE_EVENTS) {
+  if (eventsLength > MAX_SIGNAL_PIPELINE_EVENTS) {
     throw new VeranthValidationError([err('events',
       `must contain at most ${MAX_SIGNAL_PIPELINE_EVENTS} events; window the export first`)]);
   }

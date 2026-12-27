@@ -25,13 +25,18 @@
 //   - Corrupt/unreadable/unwritable file: plain-language warning,
 //     bot keeps running from RAM. Memory is an aid, never a
 //     single point of failure.
+//   - Card delivery state is stored per join: a card that failed to
+//     post (or was aggregated into a burst summary that had not
+//     posted yet) persists as cardState 'pending' and is reposted
+//     after restart; only a successfully posted card is 'posted'.
 import { createHash, randomBytes } from 'node:crypto';
 import {
   chmodSync, existsSync, mkdirSync, readFileSync, renameSync,
   statSync, unlinkSync, writeFileSync
 } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { dirname } from 'node:path';
 import { toJoinRecord } from './signals.js';
+import { BOT_DIR, resolveMemoryFilePath } from './config.js';
 
 export const MEMORY_FILE_VERSION = 1;
 export const DEFAULT_MEMORY_DAYS = 7;
@@ -69,6 +74,11 @@ export function entryToStoredRecord(entry, guildId) {
   return {
     id: rec.id,
     joinedAtMs: Math.round(entry.joinedAtMs),
+    // Card delivery state: only a card that actually posted is
+    // 'posted'. A failed / aggregated / not-yet-posted card persists
+    // as 'pending' so a restart reposts it instead of silently
+    // treating an unseen join as already carded.
+    cardState: entry.cardState === 'posted' ? 'posted' : 'pending',
     // Join-event timestamp key (same information as joinedAtMs) so a
     // gateway replay after restart still dedupes instead of re-carding.
     eventKey: typeof entry.eventKey === 'string' && entry.eventKey.length <= 64
@@ -110,7 +120,12 @@ function storedRecordToEntry(raw, guildId, nowMs, retentionMs) {
     joinedAtMs: raw.joinedAtMs,
     eventKey: typeof raw.eventKey === 'string' && raw.eventKey.length <= 64
       ? raw.eventKey : null,
-    cardState: 'posted', // restored joins never re-post a card
+    // Old files carry no cardState: they were written under the old
+    // "restored = already carded" rule, so keep that reading. New
+    // files say 'pending' explicitly for failed/unposted cards, and
+    // those MUST be reposted after restart.
+    cardState: raw.cardState === 'pending' || raw.cardState === 'failed'
+      ? 'pending' : 'posted',
     restored: true,
     member: {
       guild_id: String(guildId ?? ''),
@@ -152,12 +167,15 @@ function storedRecordToEntry(raw, guildId, nowMs, retentionMs) {
 export function createMemoryStore({
   filePath = null, guildId = '', retentionDays = DEFAULT_MEMORY_DAYS,
   maxEntries = DEFAULT_MEMORY_MAX_ENTRIES, log = console.log,
-  errorLog = console.error
+  errorLog = console.error, baseDir = BOT_DIR
 } = {}) {
   const safeLog = (...a) => { try { log(...a); } catch { /* never break bot */ } };
   const safeError = (...a) => { try { errorLog(...a); } catch { /* never break bot */ } };
   const enabled = typeof filePath === 'string' && filePath.trim().length > 0;
-  const path = enabled ? resolve(filePath.trim()) : null;
+  // Relative paths resolve from the bot/.env directory (BOT_DIR by
+  // default) — the same base as the Pass registry, never the launch
+  // folder, so bot and operator always mean the same file.
+  const path = enabled ? resolveMemoryFilePath(filePath.trim(), baseDir) : null;
   const days = clampMemoryDays(retentionDays);
   const cap = clampMemoryMaxEntries(maxEntries);
   const retentionMs = days * DAY_MS;
@@ -284,6 +302,7 @@ function entryFromRestored(entry, guildId) {
   return {
     id: entry.id,
     joinedAtMs: Math.round(entry.joinedAtMs),
+    cardState: entry.cardState === 'posted' ? 'posted' : 'pending',
     eventKey: typeof entry.eventKey === 'string' && entry.eventKey.length <= 64
       ? entry.eventKey : null,
     hasAvatar: typeof user.avatar === 'string' && user.avatar.length > 0,

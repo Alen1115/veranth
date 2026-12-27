@@ -17,10 +17,9 @@
 1. [../simulation/README.zh-TW.md](../simulation/README.zh-TW.md) — 先玩模擬器（離線、練習資料）
 2. [../bot/SETUP.md](../bot/SETUP.zh-TW.md) — 自架 Discord bot 白話步驟
 3. [CHALLENGE_MENU.md](CHALLENGE_MENU.zh-TW.md) — 「挑戰」到底做什麼：軟性處置選單
-4. [../simulation/README.zh-TW.md](../simulation/README.zh-TW.md) — 自己伺服器模擬說明
-5. [../bot/README.zh-TW.md](../bot/README.zh-TW.md) — Discord bot（自架、只建議不執行）
-6. [CLOUD_DEPLOY.md](CLOUD_DEPLOY.zh-TW.md) — 把 bot 放到雲端 24 小時跑（正式用推薦；本機終端機只適合測試）
-7. [VERANTH_PASS.md](VERANTH_PASS.zh-TW.md) — VERANTH Pass：主人五步發證、管理員讀卡片選模式
+4. [../bot/README.zh-TW.md](../bot/README.zh-TW.md) — Discord bot（自架、只建議不執行）
+5. [CLOUD_DEPLOY.md](CLOUD_DEPLOY.zh-TW.md) — 把 bot 放到雲端 24 小時跑（正式用推薦；本機終端機只適合測試）
+6. [VERANTH_PASS.md](VERANTH_PASS.zh-TW.md) — VERANTH Pass：主人五步發證、管理員讀卡片選模式
 
 ### 開發者
 1. [QUICKSTART.zh-TW.md](QUICKSTART.zh-TW.md) / [../QUICKSTART.en.md](../QUICKSTART.en.md) — 10 分鐘跑起來（含 Windows 指令與預期輸出）
@@ -32,6 +31,7 @@
 7. [PASS_SPEC.md](PASS_SPEC.zh-TW.md) — Community Agent Pass 開放規格：級別、權限包、社群模式、挑戰回應、符合性測試
 
 ### 評估可信度／做決策
+- [FAQ.zh-TW.md](FAQ.zh-TW.md) — 白話問答：誤封、隱私、申訴、單帳號限制、湧入摘要卡
 - [../BENCHMARK.zh-TW.md](../BENCHMARK.zh-TW.md) — 合成基準、比例換算（先看）、分片、消融
 
 ### 維護與社群

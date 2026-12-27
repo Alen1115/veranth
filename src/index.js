@@ -21,7 +21,8 @@ import {
   validateEvent as validateEventCore,
   VeranthValidationError, VERANTH_ERROR_CODES, errorCodeFor, withErrorCodes,
   SIGNAL_FIELDS, UNIT_FIELDS, COUNT_FIELDS, EVENT_TYPES,
-  hasUnsafeTextChars, snapshotObject, normalizeNfc
+  hasUnsafeTextChars, snapshotObject, normalizeNfc,
+  findPrivateKeyField, isIsoTimestampString
 } from './validate.js';
 import {
   validateFeedbackRecord, applyAppealOutcome, summarizeFeedback,
@@ -35,8 +36,10 @@ import {
   PERMISSION_PACKS, COMMUNITY_PRESETS, PASS_TYPE, PASS_VERSION,
   PASS_DEFAULT_TTL_DAYS, PASS_MAX_TTL_DAYS, PASS_CHALLENGE_TTL_MS,
   PASS_NEW_OBSERVATION_DAYS, PASS_REASON_CODES,
+  PASS_ATTESTATION_MAX_TTL_DAYS, PASS_ATTESTATION_FIELDS,
   createPassOwner, createPassAgent, createPassAttester, derivePairwiseOwnerRef,
   ownerKeyFingerprint, signIdentityAttestation,
+  createIdentityAttestation, verifyIdentityAttestation,
   issuePass, renewPass, revokePass, createPassChallenge, presentPass,
   verifyPassPresentation, evaluatePassPreset, recommendPassAction,
   formatPassAdminCard, formatPassMemberLabel
@@ -54,14 +57,16 @@ export {
   PERMISSION_PACKS, COMMUNITY_PRESETS, PASS_TYPE, PASS_VERSION,
   PASS_DEFAULT_TTL_DAYS, PASS_MAX_TTL_DAYS, PASS_CHALLENGE_TTL_MS,
   PASS_NEW_OBSERVATION_DAYS, PASS_REASON_CODES,
+  PASS_ATTESTATION_MAX_TTL_DAYS, PASS_ATTESTATION_FIELDS,
   createPassOwner, createPassAgent, createPassAttester, derivePairwiseOwnerRef,
   ownerKeyFingerprint, signIdentityAttestation,
+  createIdentityAttestation, verifyIdentityAttestation,
   issuePass, renewPass, revokePass, createPassChallenge, presentPass,
   verifyPassPresentation, evaluatePassPreset, recommendPassAction,
   formatPassAdminCard, formatPassMemberLabel
 };
 
-export const VERANTH_VERSION = '0.7.1';
+export const VERANTH_VERSION = '0.7.2';
 
 /** Every `reasons[].code` an assessment can carry. Branch on these
  *  stable codes in your UI/logs; `reasons[].text` is human wording and
@@ -91,7 +96,7 @@ export const AGENT_REASON_CODES = Object.freeze([
   'agent-options-malformed', 'agent-revocations-malformed',
   'agent-expected-id-required', 'agent-id-mismatch'
 ]);
-export const POLICY_NAMES = ['conservative', 'balanced', 'high-recall'];
+export const POLICY_NAMES = Object.freeze(['conservative', 'balanced', 'high-recall']);
 
 /**
  * Hard input limits enforced by this SDK entry point and mirrored in
@@ -168,7 +173,9 @@ export function validateAccount(input) {
 
 function timestampMs(value) {
   if (typeof value === 'number') return value;
-  if (typeof value === 'string' && value.length <= 64) return Date.parse(value);
+  // Strict calendar check: Date.parse alone normalizes 2026-02-31
+  // to Mar 3 and accepts non-ISO strings like "Jan 1 2026".
+  if (isIsoTimestampString(value)) return Date.parse(value);
   return NaN;
 }
 
@@ -212,6 +219,13 @@ export function validateEvent(event) {
       return { ok: false,
         errors: [err('metadata',
           `must contain at most ${VERANTH_LIMITS.maxMetadataKeys} keys`)],
+        warnings: [], value: null };
+    }
+    const pkPath = findPrivateKeyField(md);
+    if (pkPath) {
+      return { ok: false,
+        errors: [err(`metadata.${pkPath}`,
+          'private key material must never be sent in event metadata; remove it and rotate the key if it left your server')],
         warnings: [], value: null };
     }
     for (const key of Object.keys(md)) {
@@ -267,10 +281,13 @@ function optionError(message) {
  * sorting stay bounded (M9).
  */
 export function aggregateEvents(events, rawOptions = {}) {
-  if (!Array.isArray(events) || events.length === 0) {
+  let eventsLength;
+  try { eventsLength = Array.isArray(events) ? events.length : -1; }
+  catch { eventsLength = -1; }
+  if (eventsLength <= 0) {
     throw new VeranthValidationError([err('events', 'must be a non-empty array')]);
   }
-  if (events.length > VERANTH_LIMITS.maxEventsPerAggregate) {
+  if (eventsLength > VERANTH_LIMITS.maxEventsPerAggregate) {
     throw new VeranthValidationError([err('events',
       `must contain at most ${VERANTH_LIMITS.maxEventsPerAggregate} events per aggregate call`)]);
   }
@@ -567,7 +584,29 @@ export function createVeranthClient(rawOptions = {}) {
 
   function assessValidatedBatch(accounts) {
     const { graph, assessments } = assessAll(accounts, thresholds);
-    const decorated = accounts.map(a => decorate(assessments.get(a.id), config, a));
+    // Cluster ids are member hashes; on the (crafted) chance two
+    // distinct clusters collide, disambiguate instead of merging
+    // their review units.
+    const clusterIdByAccount = new Map();
+    const seenClusterIds = new Set();
+    for (const c of graph.clusters) {
+      let id = c.id;
+      if (seenClusterIds.has(id)) {
+        let n = 2;
+        while (seenClusterIds.has(`${id}-${n}`)) n += 1;
+        id = `${id}-${n}`;
+        c.id = id;
+      }
+      seenClusterIds.add(id);
+      for (const memberId of c.memberIds) clusterIdByAccount.set(memberId, id);
+    }
+    const decorated = accounts.map(a => {
+      const d = decorate(assessments.get(a.id), config, a);
+      if (d.clusterId && clusterIdByAccount.has(a.id)) {
+        d.clusterId = clusterIdByAccount.get(a.id);
+      }
+      return d;
+    });
     const membersByCluster = new Map();
     for (const a of decorated) {
       if (!a.clusterId) continue;
@@ -595,7 +634,8 @@ export function createVeranthClient(rawOptions = {}) {
         actionCounts: countActions(members),
         maxReviewPriority
       };
-    }).sort((a, b) => b.clusterRisk - a.clusterRisk);
+    }).sort((a, b) => b.clusterRisk - a.clusterRisk ||
+      (a.id < b.id ? -1 : (a.id > b.id ? 1 : 0)));
 
     const clusterById = new Map(clusters.map(c => [c.id, c]));
     const queue = [];
@@ -621,7 +661,9 @@ export function createVeranthClient(rawOptions = {}) {
         });
       }
     }
-    queue.sort((a, b) => b.reviewPriority - a.reviewPriority);
+    queue.sort((a, b) => b.reviewPriority - a.reviewPriority ||
+      String(a.clusterId ?? a.accountIds[0])
+        .localeCompare(String(b.clusterId ?? b.accountIds[0])));
     return { assessments: decorated, clusters, reviewQueue: queue };
   }
 
@@ -637,7 +679,9 @@ export function createVeranthClient(rawOptions = {}) {
         ...countActions(assessments),
         clusterCount: clusters.length,
         batchReviewUnits: reviewQueue.length,
-        assessedCount: assessments.length - errors.length,
+        // Batch-level failures carry one error and zero assessments;
+        // counts must never go negative.
+        assessedCount: Math.max(0, assessments.length - errors.length),
         errorCount: errors.length
       },
       config
@@ -645,10 +689,15 @@ export function createVeranthClient(rawOptions = {}) {
   }
 
   function assessBatch(inputs) {
-    if (!Array.isArray(inputs)) {
-      throw new VeranthValidationError([err('accounts', 'must be an array')]);
+    let inputsLength;
+    try { inputsLength = Array.isArray(inputs) ? inputs.length : -1; }
+    catch { inputsLength = -1; }
+    if (inputsLength < 0) {
+      throw new VeranthValidationError(
+        [err('accounts', 'must be an array (input could not be read)')]);
     }
-    if (inputs.length > VERANTH_LIMITS.maxBatchSize) {
+    // Cheap guard: reject on length before touching any account.
+    if (inputsLength > VERANTH_LIMITS.maxBatchSize) {
       throw new VeranthValidationError([err('accounts',
         `must contain at most ${VERANTH_LIMITS.maxBatchSize} accounts per batch ` +
         '(public batch cap; engine is linear but capped for safety); split the batch or use assessBatchSafe, ' +
@@ -688,12 +737,20 @@ export function createVeranthClient(rawOptions = {}) {
    * not detected; cluster ids are namespaced per chunk when chunking.
    */
   function assessBatchSafe(inputs) {
-    if (!Array.isArray(inputs)) {
-      const error = new VeranthValidationError([err('accounts', 'must be an array')]);
+    let inputsLength;
+    try { inputsLength = Array.isArray(inputs) ? inputs.length : -1; }
+    catch { inputsLength = -1; }
+    if (inputsLength < 0) {
+      // Non-array or Proxy whose length getter throws: safe failure,
+      // never a throw out of the Safe variant, never fail-open.
+      const error = new VeranthValidationError(
+        [err('accounts', 'must be an array (input could not be read)')]);
       return batchResult([], [], [],
         [{ index: null, accountId: 'unknown', errors: error.errors }]);
     }
-    if (inputs.length > VERANTH_LIMITS.maxBatchSafeSize) {
+    // Cheap guard: reject huge batches on length alone, before
+    // validating or assessing a single account.
+    if (inputsLength > VERANTH_LIMITS.maxBatchSafeSize) {
       const error = new VeranthValidationError([err('accounts',
         `must contain at most ${VERANTH_LIMITS.maxBatchSafeSize} accounts per assessBatchSafe call; split the input`)]);
       return batchResult([], [], [],
@@ -774,8 +831,19 @@ export function createVeranthClient(rawOptions = {}) {
         });
       }
     });
-    clusters.sort((a, b) => b.clusterRisk - a.clusterRisk);
-    reviewQueue.sort((a, b) => b.reviewPriority - a.reviewPriority);
+    for (let i = 0; i < assessments.length; i++) {
+      if (!assessments[i]) {
+        const error = new VeranthValidationError(
+          [err(`accounts[${i}]`, 'assessment failed')]);
+        assessments[i] = fallbackAssessment('unknown', error, config);
+        errors.push({ index: i, accountId: 'unknown', errors: error.errors });
+      }
+    }
+    clusters.sort((a, b) => b.clusterRisk - a.clusterRisk ||
+      (a.id < b.id ? -1 : (a.id > b.id ? 1 : 0)));
+    reviewQueue.sort((a, b) => b.reviewPriority - a.reviewPriority ||
+      String(a.clusterId ?? a.accountIds[0])
+        .localeCompare(String(b.clusterId ?? b.accountIds[0])));
     errors.sort((a, b) => (a.index ?? -1) - (b.index ?? -1));
     return batchResult(assessments, clusters, reviewQueue, errors);
   }

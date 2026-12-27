@@ -687,3 +687,49 @@ export function membersToAccounts(entries, nowMs = Date.now()) {
     .filter(r => inCohort.has(r.id))
     .map(r => accountFromRecord(r, ctx, now));
 }
+
+/**
+ * Cheap join pre-check (raid backpressure): O(recent joins) counting
+ * plus this member's own traits — no cohort recomputation, no engine
+ * assessment. The tracker runs this FIRST; when joins are arriving
+ * faster than the burst threshold (or the card queue is saturated)
+ * the join is aggregated into a burst summary instead of paying a
+ * full batch assessment per join. provisionalAction is a coarse
+ * stand-in for the aggregated join's return value and summary
+ * fallback counts; the summary flush still runs ONE full batch
+ * assessment for the whole aggregated batch. Never 'block': cheap
+ * traits alone cannot justify it.
+ */
+export function cheapJoinPrecheck(member, recentJoins = [], nowMs = Date.now(), {
+  windowMs = 60000
+} = {}) {
+  const now = Number.isFinite(nowMs) ? nowMs : Date.now();
+  const window = Number.isFinite(windowMs) && windowMs > 0 ? windowMs : 60000;
+  let joinsInWindow = 1; // this join
+  const list = Array.isArray(recentJoins) ? recentJoins.slice(-1000) : [];
+  const selfId = String(member?.user?.id ?? '');
+  for (const join of list) {
+    if (!join || String(join.id ?? '') === selfId) continue;
+    const at = join.joinedAtMs;
+    if (Number.isFinite(at) && now - at >= 0 && now - at <= window) {
+      joinsInWindow++;
+    }
+  }
+  const self = toJoinRecord({ member, joinedAtMs: now }, now);
+  const accountAgeDays = self.createdMs
+    ? Math.max(0, Math.floor((now - self.createdMs) / DAY_MS)) : null;
+  let suspiciousTraits = 0;
+  if (accountAgeDays !== null && accountAgeDays <= 7) suspiciousTraits++;
+  if (!self.hasAvatar) suspiciousTraits++;
+  if (!self.hasGlobalName) suspiciousTraits++;
+  if (self.pending === true) suspiciousTraits++;
+  if (self.name.patternRisk >= 0.3) suspiciousTraits++;
+  const provisionalAction = joinsInWindow >= 3 && suspiciousTraits >= 3
+    ? 'review'
+    : suspiciousTraits >= 2 ? 'challenge' : 'allow';
+  return {
+    joinsInWindow, windowMs: window, accountAgeDays,
+    suspiciousTraits, provisionalAction,
+    displayName: self.globalName || self.username || 'unknown'
+  };
+}
