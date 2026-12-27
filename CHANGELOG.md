@@ -13,6 +13,23 @@ a more realistic 1% share, only about 34.7% of flagged people are actually
 problem accounts (see "base rates first" in [BENCHMARK.md](BENCHMARK.md)).
 That is why the default is shadow mode: suggestions only, no enforcement.
 
+## v0.6.0 — 2026-12-28 (optional bot memory file, off by default)
+
+- **Optional join memory file** (`VERANTH_MEMORY_FILE`, off by default;
+  default behaviour unchanged — nothing written to disk). When enabled,
+  the bot keeps minimal join traits on the operator's own machine
+  (default 7 days, max 1000 entries, both configurable) so a restart
+  resumes the recent-join cohort and slow cross-day fake-account drips
+  are scored as one cohort instead of innocent single joins. Raw
+  usernames/display names are not stored (name template/base are hashed),
+  the token is never stored, the file is bound to one guild ID (another
+  guild's file is refused and never overwritten), expired entries are
+  auto-deleted, permissions are owner-only where supported, and a
+  corrupt/unwritable file only warns — the bot keeps running from RAM.
+  Most cloud filesystems are wiped on restart, so this mainly helps
+  self-hosted/VPS runs. Join-only evidence still caps at `review`.
+- Tests: **243 total, 243/243 passing** (`npm test`, 2026-12-28).
+
 ## v0.5.0 — 2026-12-28 (audit fixes: fail-closed channel, single guild, honest bot scope, join-only cap, bound agent credentials)
 
 ### Breaking changes

@@ -30,7 +30,7 @@ Shift+右鍵「在終端機中開啟」，或開 PowerShell `cd` 到專案資料
 
 ```powershell
 node --version      # 應顯示 v20 以上
-npm test            # 預期：tests 235 / pass 235 / fail 0
+npm test            # 預期：tests 243 / pass 243 / fail 0
 npm run examples    # 預期輸出見下方與 ../examples/README.zh-TW.md
 ```
 
@@ -129,3 +129,6 @@ bot 是背景工作者、不是網站（不開 port），正式給社群用不�
 本機終端機跑法（SETUP 第 7 步、`launch.html`）只適合測試：關掉視窗 bot 就下線。
 雲端成本與免費方案限制（會睡、額度）誠實寫在 [CLOUD_DEPLOY.md](CLOUD_DEPLOY.zh-TW.md)，
 shadow only 不變：雲端版一樣只貼建議卡，不踢人、不封鎖。
+選配：`VERANTH_MEMORY_FILE`（預設關閉）可保留 7 天最小加入特徵，讓重開
+接回群集、跨天慢速假帳號當同一群算；多數雲端檔案系統重開會清空，
+主要幫自己的電腦／VPS。見 [../bot/SETUP.md](../bot/SETUP.zh-TW.md) 第 6 步。

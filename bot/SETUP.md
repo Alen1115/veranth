@@ -142,6 +142,46 @@ VERANTH_GUILD_ID=paste-the-server-ID-from-step-5-required
 3. Save. `.env` is excluded by gitignore and will not be uploaded. The token
    must never go into code or the repository.
 
+
+### Optional: memory file (off by default)
+
+By default the bot writes **nothing** to disk: recent joins live only in
+RAM (30-minute window) and a restart forgets them. If fake accounts in
+your community trickle in slowly across days — or the bot restarts often —
+you can opt in to a small memory file so a restart resumes the recent-join
+cohort and slow cross-day drips are scored as one cohort:
+
+```
+VERANTH_MEMORY_FILE=./veranth-memory.json
+VERANTH_MEMORY_DAYS=7
+VERANTH_MEMORY_MAX_ENTRIES=1000
+```
+
+Add those lines to `bot/.env` (or the cloud environment variables) and
+restart. Only the first line is needed; days (1–30, default 7) and max
+entries (50–5000, default 1000) are optional caps. To turn it off again,
+delete the `VERANTH_MEMORY_FILE` line and restart; to erase the records,
+delete the file itself.
+
+What is stored, honestly: user ID, join time, and the minimum traits
+scoring needs (has avatar / display name, bot flag, public badges,
+pending state) plus *derived* name features. **Raw usernames and display
+names are not stored** — name template/base are stored as hashes (only
+equality matters for grouping), with length / digit-tail / entropy /
+pattern-risk numbers. The token is never stored. The file is bound to
+your server ID (a file from another server is refused and never
+overwritten), entries older than the retention days are deleted
+automatically, the file is written with owner-only permissions where the
+OS supports it, and a corrupt or unwritable file only logs a warning —
+the bot keeps running from RAM. Treat the file as private anyway: do not
+upload it, share it, or commit it to git (the default name is gitignored).
+On most cloud platforms the filesystem is wiped on redeploy/restart, so
+the memory file may not survive there — it helps most on your own
+computer or a VPS with a persistent disk. Trade-off: a legitimate group
+that joins slowly over days (a club sign-up week) can now be suggested
+for review as a slow cohort; join traits alone still cap at review,
+never block.
+
 ## Step 7: Start it
 
 Easiest: double-click **`launch.html`** in the project folder and follow its
@@ -297,8 +337,9 @@ cap at review, never block).
 - **Where does the bot's data go?** It only uses public data at join time
   (account age, join rhythm, name, avatar, etc.); it never reads message
   content and never collects private messages, IP addresses, or identity
-  documents. Data lives only in the memory of the machine running the bot
-  and is gone when the program stops.
+  documents. By default data lives only in RAM and is gone when the
+  program stops; the optional memory file (Step 6) is the only exception,
+  and only if you turned it on.
 - **Node is new enough for the examples but the bot fails to start**: the bot
   needs Node 22 or newer (the examples only need 20+). Check with
   `node --version`, upgrade to the current LTS, and restart.
@@ -346,5 +387,7 @@ Only **public data at join time** is used; message content is never read:
 - No private messages, IP addresses, or identity documents are collected;
   only public join signals are used (account age, join rhythm, name, avatar,
   etc. — see "How it decides").
-- Data lives only in the memory of the machine running the bot (local or
-  cloud) and is gone when the program stops.
+- By default data lives only in RAM (local or cloud) and is gone when
+  the program stops. The optional memory file stores minimal join traits
+  on your own machine only, auto-deletes old entries, and can be erased
+  by deleting the file (see Step 6).

@@ -318,9 +318,13 @@ monthly for stability.
 - Keep bot permissions minimal: View Channels + Send Messages + Embed Links
   + SERVER MEMBERS INTENT. No message-content intent, and no kick, ban, or
   administrator permissions.
-- Data lives only in the memory of the machine running the bot (join records
-  from roughly the last 30 minutes) and is cleared on restart; no private
-  messages, IP addresses, or identity documents are collected.
+- By default data lives only in RAM (join records from roughly the last
+  30 minutes) and is cleared on restart; no private messages, IP
+  addresses, or identity documents are collected. The optional memory
+  file (`VERANTH_MEMORY_FILE`, off by default) stores minimal join traits
+  for 7 days, but most cloud filesystems are wiped on redeploy/restart,
+  so it may not survive here — it mainly helps on your own machine or a
+  VPS with a persistent disk. See [bot/SETUP.md](../bot/SETUP.md) Step 6.
 - Install it only on servers you have the authority to manage, and announce
   to members beforehand that this is a suggestions-only test they can leave
   at any time.

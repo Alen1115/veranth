@@ -1,4 +1,4 @@
-# VERANTH API Reference (v0.5.0)
+# VERANTH API Reference (v0.6.0)
 
 > [Documentation index](INDEX.md) · [README (English)](../README.md) · [Quickstart](QUICKSTART.md) · [Traditional Chinese](API.zh-TW.md)
 
@@ -207,7 +207,7 @@ Trust/neutral: `agent-verified`, `agent-out-of-scope`, `agent-scope-mismatch`,
 
 - Input errors: `VeranthValidationError`, with per-field explanations in `errors[]`.
 - Configuration errors (invalid policy/mode/failMode): `TypeError`.
-- Version `0.5.0`: no compatibility promise before 1.0; the API may change,
+- Version `0.6.0`: no compatibility promise before 1.0; the API may change,
   and error codes and a deprecation policy are still to be defined.
 
 ## Action and display reminders

@@ -29,6 +29,8 @@ import { loadConfig, validateBotConfig } from './config.js';
 import { memberToAccount, membersToAccounts } from './signals.js';
 import { buildCard, sanitize } from './card.js';
 import { checkAdminChannelPrivacy, resetChannelPrivacyCache } from './channel-privacy.js';
+import { createMemoryStore } from './memory.js';
+export { createMemoryStore } from './memory.js';
 export { checkAdminChannelPrivacy, resetChannelPrivacyCache } from './channel-privacy.js';
 import {
   classifyCloseCode, reconnectDelayMs, postJsonWithRetry,
@@ -103,12 +105,48 @@ function joinedAtKey(member, nowMs) {
  * card posting. A fresh tracker per test/mock scenario keeps cohorts
  * isolated.
  */
-export function createJoinTracker({ log = console.log } = {}) {
+export function createJoinTracker({
+  log = console.log, memoryStore = null, memorySaveIntervalMs = 2000
+} = {}) {
   const safeLog = safeLogger(typeof log === 'function' ? log : console.log);
   const guilds = new Map(); // guildId -> [{id, username, joinedAtMs, member, eventKey, cardState}]
   let lastNowMs = null;
   let lastSweepAtMs = null;
   let handlesSinceSweep = 0;
+  // Optional memory file (off by default): when enabled, retention
+  // stretches from 30 minutes to the configured days so slow drip
+  // cohorts survive restarts; when disabled nothing below runs and
+  // behaviour is exactly the old RAM-only tracker.
+  const memory = (memoryStore && memoryStore.enabled) ? memoryStore : null;
+  const pruneOptions = memory
+    ? { windowMs: memory.retentionMs, maxEntries: memory.maxEntries }
+    : undefined;
+  let memoryTimer = null;
+  let lastMemorySaveAtMs = 0;
+  if (memory) {
+    const restored = memory.load();
+    if (restored.length) guilds.set(String(memory.guildId ?? ''), restored);
+  }
+  function flushMemory(nowMs = Date.now()) {
+    if (!memory) return false;
+    if (memoryTimer) { clearTimeout(memoryTimer); memoryTimer = null; }
+    lastMemorySaveAtMs = Number.isFinite(nowMs) ? nowMs : Date.now();
+    const entries = guilds.get(String(memory.guildId ?? '')) ?? [];
+    return memory.save(entries, lastMemorySaveAtMs);
+  }
+  function scheduleMemorySave(nowMs) {
+    if (!memory) return;
+    if (nowMs - lastMemorySaveAtMs >= memorySaveIntervalMs) {
+      flushMemory(nowMs);
+      return;
+    }
+    if (memoryTimer) return; // one pending save is enough (raid-safe)
+    memoryTimer = setTimeout(() => {
+      memoryTimer = null;
+      flushMemory();
+    }, Math.max(0, memorySaveIntervalMs - (nowMs - lastMemorySaveAtMs)));
+    memoryTimer.unref?.();
+  }
 
   /**
    * Wall-clock guard. Small backwards steps (NTP) clamp to the last
@@ -126,13 +164,14 @@ export function createJoinTracker({ log = console.log } = {}) {
       for (const entry of joins) entry.joinedAtMs += delta;
     }
     if (lastSweepAtMs != null) lastSweepAtMs += delta;
+    if (lastMemorySaveAtMs) lastMemorySaveAtMs += delta;
     lastNowMs = now;
     return now;
   }
 
   function sweep(nowMs) {
     for (const [guildKey, joins] of guilds) {
-      pruneJoins(joins, nowMs);
+      pruneJoins(joins, nowMs, pruneOptions);
       if (!joins.length) guilds.delete(guildKey);
     }
     lastSweepAtMs = nowMs;
@@ -166,7 +205,7 @@ export function createJoinTracker({ log = console.log } = {}) {
       joins = [];
       guilds.set(guildKey, joins);
     }
-    pruneJoins(joins, now);
+    pruneJoins(joins, now, pruneOptions);
 
     const eventKey = joinedAtKey(member, now);
     const existingIdx = joins.findIndex(j => j.id === userId);
@@ -193,7 +232,10 @@ export function createJoinTracker({ log = console.log } = {}) {
         joinedAtMs: now, member: trimmed, eventKey, cardState: 'pending'
       };
       joins.push(entry);
-      pruneJoins(joins, now);
+      pruneJoins(joins, now, pruneOptions);
+      if (guildKey === String(memory?.guildId ?? guildKey)) {
+        scheduleMemorySave(now);
+      }
     }
     entry.cardState = 'pending';
 
@@ -227,7 +269,7 @@ export function createJoinTracker({ log = console.log } = {}) {
     const joins = guilds.get(String(guildId));
     if (!joins) return [];
     if (lastNowMs != null) {
-      pruneJoins(joins, lastNowMs);
+      pruneJoins(joins, lastNowMs, pruneOptions);
       if (!joins.length) guilds.delete(String(guildId));
     }
     return joins;
@@ -235,7 +277,10 @@ export function createJoinTracker({ log = console.log } = {}) {
 
   return {
     handle,
+    flushMemory,
+    memoryEnabled: Boolean(memory),
     reset() {
+      if (memoryTimer) { clearTimeout(memoryTimer); memoryTimer = null; }
       guilds.clear();
       lastNowMs = null;
       lastSweepAtMs = null;
@@ -432,7 +477,16 @@ export function createBot(config, deps = {}) {
   const log = safeLogger(typeof deps.log === 'function' ? deps.log : console.log);
   const errorLog = safeLogger(typeof deps.errorLog === 'function' ? deps.errorLog : console.error);
   const exit = typeof deps.exit === 'function' ? deps.exit : (code => process.exit(code));
-  const tracker = deps.tracker ?? defaultTracker;
+  const tracker = deps.tracker ?? (cfg.memoryFile
+    ? createJoinTracker({
+      log,
+      memoryStore: createMemoryStore({
+        filePath: cfg.memoryFile, guildId: cfg.guildId,
+        retentionDays: cfg.memoryDays, maxEntries: cfg.memoryMaxEntries,
+        log, errorLog
+      })
+    })
+    : defaultTracker);
   if (!tracker || typeof tracker.handle !== 'function') {
     throw new Error('createBot 需要一個有 handle() 的 join tracker。');
   }
@@ -837,6 +891,7 @@ export function createBot(config, deps = {}) {
     /** Re-run the admin-channel privacy check now (logs on change). */
     checkChannelPrivacy() { return runPrivacyCheck(true); },
     stop() {
+      try { tracker.flushMemory?.(); } catch { /* memory never blocks stop */ }
       started = false;
       stopped = true;
       clearHeartbeat();
@@ -859,6 +914,7 @@ export function createBot(config, deps = {}) {
         attempt, seq, selfId, awaitingAck,
         hasSession: Boolean(sessionId), stopped, started,
         guildId: cfg.guildId, channelId: cfg.channelId,
+        memoryEnabled: Boolean(cfg.memoryFile),
         channelPrivacy: lastPrivacyResult
           ? { ok: lastPrivacyResult.ok, reason: lastPrivacyResult.reason }
           : null
@@ -873,7 +929,11 @@ const isMain = process.argv[1] !== undefined &&
   import.meta.url === pathToFileURL(resolve(process.argv[1])).href;
 if (isMain) {
   try {
-    createBot(loadConfig()).start();
+    const bot = createBot(loadConfig());
+    for (const signal of ['SIGINT', 'SIGTERM']) {
+      process.on(signal, () => { bot.stop(); process.exit(0); });
+    }
+    bot.start();
   } catch (err) {
     console.error('❌ bot 沒有啟動（不會影響任何成員）：', err.message);
     console.error('照上面那行修好再重跑；看不懂就查 bot/SETUP.md「常見問題」。');

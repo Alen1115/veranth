@@ -44,6 +44,8 @@
 //   - networkClustering / goalCoordination = join-cohort clustering
 //     toward this guild in this window, not a social graph.
 
+import { createHash } from 'node:crypto';
+
 const DISCORD_EPOCH = 1420070400000n;
 const DAY_MS = 86400000;
 
@@ -164,11 +166,32 @@ export function toJoinRecord(entry, fallbackJoinedAtMs = Date.now()) {
     : Number.isInteger(rawDiscriminator) ? String(rawDiscriminator) : null;
   const pending = typeof member.pending === 'boolean' ? member.pending
     : typeof safeEntry.pending === 'boolean' ? safeEntry.pending : null;
+  // Restored joins (optional memory file, bot/memory.js) carry derived
+  // name features + presence flags instead of raw names, which are
+  // deliberately never stored. Sanitized again here: a hand-edited
+  // memory file must not inject unbounded strings into group ids.
+  const restored = asObject(safeEntry.restoredTraits);
+  const restoredName = asObject(restored.name);
+  const hasRestoredName = safeEntry.restored === true
+    && restored.name && typeof restored.name === 'object';
+  const boundedNum = (v, min, max) =>
+    (Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : 0);
+  const name = hasRestoredName ? {
+    length: Math.round(boundedNum(restoredName.length, 0, 64)),
+    digitTail: Math.round(boundedNum(restoredName.digitTail, 0, 64)),
+    digitRatio: boundedNum(restoredName.digitRatio, 0, 1),
+    base: cleanString(restoredName.base, 64) ?? '',
+    templateKey: cleanString(restoredName.templateKey, 64) ?? '',
+    entropy: boundedNum(restoredName.entropy, 0, 8),
+    hasKeyword: restoredName.hasKeyword === true,
+    patternRisk: boundedNum(restoredName.patternRisk, 0, 1)
+  } : usernameFeatures(username);
   return {
     id,
     guildId: cleanId(member.guild_id ?? safeEntry.guildId ?? safeEntry.guild_id),
     username,
     globalName: globalName || null,
+    hasGlobalName: Boolean(globalName) || restored.hasGlobalName === true,
     hasAvatar: typeof avatar === 'string' && avatar.length > 0,
     isBot: user.bot === true || safeEntry.isBot === true || safeEntry.bot === true,
     publicFlags,
@@ -176,9 +199,25 @@ export function toJoinRecord(entry, fallbackJoinedAtMs = Date.now()) {
     pending,
     joinedAtMs,
     createdMs: snowflakeCreatedMs(id),
-    name: usernameFeatures(username)
+    name
   };
 }
+
+
+/**
+ * Cohort grouping key for a derived name key. Restored memory-file
+ * records store template/base already hashed (raw names are never
+ * stored); live records carry the plain derived key. Hashing the
+ * plain form here makes both compare equal without storing raw names.
+ */
+export function cohortNameKey(key) {
+  const text = typeof key === 'string' ? key : '';
+  if (!text) return '';
+  if (/^h:[0-9a-f]{32}$/.test(text)) return text;
+  return `h:${createHash('sha256').update(text, 'utf8').digest('hex').slice(0, 32)}`;
+}
+const templateKeyOf = r => cohortNameKey(r.name.templateKey);
+const baseKeyOf = r => (r.name.base.length >= 3 ? cohortNameKey(r.name.base) : '');
 
 /** Largest share of records whose createdMs fall inside any windowMs span. */
 function maxCreatedShare(records, windowMs, nowMs) {
@@ -234,8 +273,10 @@ export function cohortStats(inputRecords, nowMs = Date.now()) {
   const baseCounts = new Map();
   const lengthCounts = new Map();
   for (const r of records) {
-    templateCounts.set(r.name.templateKey, (templateCounts.get(r.name.templateKey) ?? 0) + 1);
-    if (r.name.base.length >= 3) baseCounts.set(r.name.base, (baseCounts.get(r.name.base) ?? 0) + 1);
+    const tk = templateKeyOf(r);
+    templateCounts.set(tk, (templateCounts.get(tk) ?? 0) + 1);
+    const bk = baseKeyOf(r);
+    if (bk) baseCounts.set(bk, (baseCounts.get(bk) ?? 0) + 1);
     lengthCounts.set(r.name.length, (lengthCounts.get(r.name.length) ?? 0) + 1);
   }
   // Iterative max: spreading a huge map into Math.max can overflow the stack.
@@ -276,7 +317,7 @@ export function cohortStats(inputRecords, nowMs = Date.now()) {
     sameDayCreatedShare: round3(maxCreatedShare(records, DAY_MS, now)),
     sameWeekCreatedShare: round3(maxCreatedShare(records, 7 * DAY_MS, now)),
     noAvatarShare: round3(share(records, r => !r.hasAvatar)),
-    noGlobalNameShare: round3(share(records, r => !r.globalName)),
+    noGlobalNameShare: round3(share(records, r => !(r.hasGlobalName ?? r.globalName))),
     pendingShare: knownShare(records, r => r.pending != null, r => r.pending === true),
     botShare: round3(share(records, r => r.isBot)),
     zeroFlagsShare: knownShare(records, r => r.publicFlags != null, r => r.publicFlags === 0),
@@ -319,7 +360,7 @@ export function flagStrength(publicFlags) {
 function profileEntropyProxy(record) {
   let v = 0.25;
   if (record.hasAvatar) v += 0.25;
-  if (record.globalName) v += record.globalName !== record.username ? 0.2 : 0.15;
+  if (record.hasGlobalName ?? record.globalName) v += record.globalName && record.globalName !== record.username ? 0.2 : 0.15;
   v += 0.15 * flagStrength(record.publicFlags);
   v += Math.min(0.15, (record.name.entropy / 4) * 0.15);
   return clamp01(Math.min(0.92, v));
@@ -358,25 +399,47 @@ function buildCohortContext(records, nowMs) {
   let anchor10 = nowMs;
   let anchor30 = nowMs;
   for (const r of w10) {
-    templateCounts10.set(r.name.templateKey, (templateCounts10.get(r.name.templateKey) ?? 0) + 1);
-    if (r.name.base.length >= 3) {
-      baseCounts10.set(r.name.base, (baseCounts10.get(r.name.base) ?? 0) + 1);
-    }
+    const tk = templateKeyOf(r);
+    templateCounts10.set(tk, (templateCounts10.get(tk) ?? 0) + 1);
+    const bk = baseKeyOf(r);
+    if (bk) baseCounts10.set(bk, (baseCounts10.get(bk) ?? 0) + 1);
     if (r.joinedAtMs < anchor10) anchor10 = r.joinedAtMs;
   }
   for (const r of w30) {
     if (r.joinedAtMs < anchor30) anchor30 = r.joinedAtMs;
   }
+  // Slow window (up to 30 days): only populated when the operator
+  // enabled the optional memory file (bot/memory.js) or a caller
+  // passes older joins. With the default RAM-only tracker nothing
+  // older than 30 minutes exists, so this changes nothing by default.
+  // It exists so a drip farm spread across days/restarts is visible
+  // as one cohort instead of many innocent-looking single joins.
+  const slow = records
+    .filter(r => r.joinedAtMs - nowMs <= MAX_FUTURE_JOIN_SKEW_MS
+      && nowMs - r.joinedAtMs <= 30 * DAY_MS)
+    .map(r => (r.joinedAtMs > nowMs ? { ...r, joinedAtMs: nowMs } : r));
+  const templateCountsSlow = new Map();
+  const baseCountsSlow = new Map();
+  let anchorSlow = nowMs;
+  for (const r of slow) {
+    const tk = templateKeyOf(r);
+    templateCountsSlow.set(tk, (templateCountsSlow.get(tk) ?? 0) + 1);
+    const bk = baseKeyOf(r);
+    if (bk) baseCountsSlow.set(bk, (baseCountsSlow.get(bk) ?? 0) + 1);
+    if (r.joinedAtMs < anchorSlow) anchorSlow = r.joinedAtMs;
+  }
   return {
-    w1, w10, w30,
+    w1, w10, w30, slow,
     s10: cohortStats(w10, nowMs),
     s30: cohortStats(w30, nowMs),
-    templateCounts10, baseCounts10, anchor10, anchor30
+    sSlow: cohortStats(slow, nowMs),
+    templateCounts10, baseCounts10, anchor10, anchor30,
+    templateCountsSlow, baseCountsSlow, anchorSlow
   };
 }
 
 function accountFromRecord(self, ctx, nowMs) {
-  const { w1, w10, w30, s10, s30 } = ctx;
+  const { w1, w10, w30, slow, s10, s30, sSlow } = ctx;
 
   const accountAgeDays = self.createdMs
     ? Math.max(0, Math.floor((nowMs - self.createdMs) / DAY_MS)) : 0;
@@ -385,39 +448,83 @@ function accountFromRecord(self, ctx, nowMs) {
   const rate1 = clamp01((w1.length - 1) / 5);
   const rate10 = clamp01((w10.length - 1) / 6);
   const rate30 = clamp01((w30.length - 1) / 9);
-  const syncScore = Math.max(rate1, rate10, rate30 * 0.9);
-  const cadenceRegularity = clamp01(syncScore * (0.35 + 0.65 * s10.regularity));
+  let syncScore = Math.max(rate1, rate10, rate30 * 0.9);
+  let cadenceRegularity = clamp01(syncScore * (0.35 + 0.65 * s10.regularity));
 
   // Name similarity to this cohort (template family incl. self).
-  const sameTemplate = ctx.templateCounts10.get(self.name.templateKey) ?? 0;
-  const sameBase = self.name.base.length >= 3
-    ? (ctx.baseCounts10.get(self.name.base) ?? 0) : 0;
+  const sameTemplate = ctx.templateCounts10.get(templateKeyOf(self)) ?? 0;
+  const sameBase = baseKeyOf(self)
+    ? (ctx.baseCounts10.get(baseKeyOf(self)) ?? 0) : 0;
   const similar = Math.max(sameTemplate, sameBase) - 1; // others like me
   const templateShareSelf = w10.length ? sameTemplate / w10.length : 0;
-  const contentSimilarity = clamp01(Math.max(
+  let contentSimilarity = clamp01(Math.max(
     sameTemplate >= 3 ? templateShareSelf : templateShareSelf * (sameTemplate / 3),
     self.name.patternRisk * 0.55,
     s10.avgPatternRisk * s10.suspicion
   ));
-  const templateFamilyScore = clamp01(sameTemplate >= 3
+  let templateFamilyScore = clamp01(sameTemplate >= 3
     ? templateShareSelf * (0.5 + 0.5 * clamp01((sameTemplate - 2) / 4))
     : self.name.patternRisk * 0.3);
 
-  const networkClustering = clamp01(syncScore * (0.35 + 0.65 * s10.suspicion));
+  let networkClustering = clamp01(syncScore * (0.35 + 0.65 * s10.suspicion));
   // Shared observable target: this guild, this burst window. Only counts
   // when the cohort traits are actually suspicious — friends joining
   // together do not become a "goal group" on burst alone.
-  const goalCoordinationScore = clamp01(
+  let goalCoordinationScore = clamp01(
     syncScore * clamp01(s10.suspicion * 1.15) * (w10.length >= 4 ? 1 : w10.length / 4));
-  const longWindowCoordination = clamp01(
+  let longWindowCoordination = clamp01(
     clamp01((w30.length - 1) / 6) * clamp01(s30.suspicion * 1.15)
     * (w30.length >= 5 ? 1 : w30.length / 5)
     * (s30.spanMs >= 10 * 60 * 1000 ? 1 : 0.88));
-  const lifecycleSyncScore = clamp01(
+
+  // Slow cross-day cohort (optional memory file only; see
+  // buildCohortContext). Conservative on purpose: needs a real cohort
+  // (>=8 joins), suspicious traits, and self must actually resemble
+  // it (shared name template/base, scammy name pattern, or a new
+  // account) — an old friend joining during a farm week is not
+  // flagged for other people's timing. Contribution is capped, and
+  // join-only evidence still caps the recommendation at review.
+  const sameTemplateSlow = ctx.templateCountsSlow.get(templateKeyOf(self)) ?? 0;
+  const sameBaseSlow = baseKeyOf(self)
+    ? (ctx.baseCountsSlow.get(baseKeyOf(self)) ?? 0) : 0;
+  const resemblesSlow = Math.max(sameTemplateSlow, sameBaseSlow) >= 3
+    || self.name.patternRisk >= 0.3 || accountAgeDays <= 30;
+  const slowSpanDays = sSlow.spanMs / DAY_MS;
+  const slowScore = (slow.length >= 8 && slowSpanDays >= 1
+    && sSlow.suspicion >= 0.55 && resemblesSlow)
+    ? Math.min(0.7,
+      clamp01((slow.length - 5) / 7) * clamp01(sSlow.suspicion * 1.15)
+      * (Math.max(sameTemplateSlow, sameBaseSlow) >= 3 ? 1 : 0.75))
+    : 0;
+  if (slowScore > 0) {
+    longWindowCoordination = Math.max(longWindowCoordination, slowScore);
+    goalCoordinationScore = Math.max(goalCoordinationScore, slowScore * 0.85);
+    syncScore = Math.max(syncScore, slowScore * 0.8);
+    networkClustering = Math.max(networkClustering,
+      slowScore * (0.35 + 0.65 * sSlow.suspicion));
+    cadenceRegularity = Math.max(cadenceRegularity,
+      slowScore * (0.35 + 0.65 * sSlow.regularity));
+    const slowTemplateShare = slow.length ? sameTemplateSlow / slow.length : 0;
+    if (sameTemplateSlow >= 3) {
+      contentSimilarity = Math.max(contentSimilarity,
+        Math.min(0.8, slowTemplateShare));
+      templateFamilyScore = Math.max(templateFamilyScore,
+        Math.min(0.8, slowTemplateShare
+          * (0.5 + 0.5 * clamp01((sameTemplateSlow - 2) / 6))));
+    }
+  }
+  let lifecycleSyncScore = clamp01(
     syncScore
     * clamp01(0.65 * s10.sameDayCreatedShare + 0.35 * s10.sameWeekCreatedShare)
     * clamp01(s10.new30dShare * 1.2)
     * (w10.length >= 4 ? 1 : w10.length / 4));
+
+  if (slowScore > 0) {
+    lifecycleSyncScore = Math.max(lifecycleSyncScore,
+      slowScore * clamp01(0.65 * sSlow.sameDayCreatedShare
+        + 0.35 * sSlow.sameWeekCreatedShare)
+      * clamp01(sSlow.new30dShare * 1.2));
+  }
 
   const behaviorEntropy = profileEntropyProxy(self);
 
@@ -429,7 +536,7 @@ function accountFromRecord(self, ctx, nowMs) {
   const ageScore = clamp01(Math.log10(accountAgeDays + 1) / 3);
   const identityStrength = clamp01(
     0.45 * ageScore + (self.hasAvatar ? 0.2 : 0)
-    + (self.globalName ? 0.15 : 0) + 0.2 * flagStrength(self.publicFlags));
+    + ((self.hasGlobalName ?? self.globalName) ? 0.15 : 0) + 0.2 * flagStrength(self.publicFlags));
   const signalConflictScore = clamp01(
     identityStrength * goalCoordinationScore * 0.85
     + (self.name.patternRisk >= 0.6 && accountAgeDays >= 365 ? 0.25 : 0)
@@ -461,12 +568,14 @@ function accountFromRecord(self, ctx, nowMs) {
   // never on self-only traits.
   const guildTag = self.guildId || 'guild';
   const { anchor10, anchor30 } = ctx;
-  const contentGroup = sameTemplate >= 3
-    ? `name-template:${self.name.templateKey}`.slice(0, 120) : null;
+  const contentGroup = sameTemplate >= 3 || sameTemplateSlow >= 3
+    ? `name-template:${templateKeyOf(self)}`.slice(0, 120) : null;
   const goalGroup = w10.length >= 4 && s10.suspicion >= 0.55 && goalCoordinationScore >= 0.5
     ? `join-goal:${guildTag}:${Math.floor(anchor10 / 60000)}` : null;
-  const longWindowGroup = w30.length >= 5 && s30.suspicion >= 0.55 && longWindowCoordination >= 0.45
-    ? `join-long:${guildTag}:${Math.floor(anchor30 / 60000)}` : null;
+  const longWindowGroup = slowScore >= 0.4
+    ? `join-slow:${guildTag}:${Math.floor(ctx.anchorSlow / DAY_MS)}`
+    : w30.length >= 5 && s30.suspicion >= 0.55 && longWindowCoordination >= 0.45
+      ? `join-long:${guildTag}:${Math.floor(anchor30 / 60000)}` : null;
 
   return {
     id: self.id || 'unknown',
@@ -490,7 +599,7 @@ function accountFromRecord(self, ctx, nowMs) {
       hasAvatar: self.hasAvatar,
       isBot: self.isBot,
       pending: self.pending,
-      hasGlobalName: Boolean(self.globalName),
+      hasGlobalName: Boolean(self.hasGlobalName ?? self.globalName),
       patternRisk: round3(self.name.patternRisk),
       cohort: {
         suspicion: s10.suspicion,
@@ -504,6 +613,13 @@ function accountFromRecord(self, ctx, nowMs) {
         sameDayCreatedShare: s10.sameDayCreatedShare,
         digitTailShare: s10.digitTailShare,
         keywordShare: s10.keywordShare
+      },
+      slowCohort: {
+        joins: slow.length,
+        spanDays: Math.round(slowSpanDays * 10) / 10,
+        suspicion: sSlow.suspicion,
+        templateShare: sSlow.templateShare,
+        score: round3(slowScore)
       },
       // Honest limits, surfaced on the card / docs.
       unmeasured: ['message-content', 'ip-or-device', 'beneficiary', 'reports', 'active-days'],
@@ -559,6 +675,14 @@ export function membersToAccounts(entries, nowMs = Date.now()) {
   const records = [...recordsFromEntries(entries, now).values()];
   const ctx = buildCohortContext(records, now);
   const inCohort = new Set(ctx.w30.map(r => r.id));
+  // Slow cross-day cohort (optional memory file): the engine needs
+  // peer evidence, so when a suspicious slow cohort exists its most
+  // recent members join the batch (capped, so raid CPU stays bounded).
+  // Without older records this never triggers.
+  if (ctx.slow.length >= 8 && ctx.sSlow.spanMs >= DAY_MS
+    && ctx.sSlow.suspicion >= 0.55) {
+    for (const r of ctx.slow.slice(-100)) inCohort.add(r.id);
+  }
   return records
     .filter(r => inCohort.has(r.id))
     .map(r => accountFromRecord(r, ctx, now));

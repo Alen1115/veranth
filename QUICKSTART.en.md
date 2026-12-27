@@ -34,7 +34,7 @@ into the project folder, then:
 
 ```powershell
 node --version      # should show v20 or later
-npm test            # expected: tests 235 / pass 235 / fail 0
+npm test            # expected: tests 243 / pass 243 / fail 0
 npm run examples    # expected output below and in examples/README.md
 ```
 

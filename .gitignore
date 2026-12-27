@@ -24,3 +24,6 @@ reports/
 # Release archives are built per release, not tracked
 *.zip
 SHA256SUMS.txt
+
+# Optional bot memory file: private join records, never commit
+veranth-memory.json*

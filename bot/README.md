@@ -75,3 +75,8 @@ Mock test (no token, no network; success means it finishes with
   account.
 - Version note: the bot needs Node 22+; the SDK examples only need Node 20+.
   Do not install the wrong one.
+
+Optional memory file (off by default): set `VERANTH_MEMORY_FILE` to keep
+minimal join traits on your own machine for 7 days so restarts resume the
+cohort and slow cross-day drips score as one group. Raw names and the
+token are never stored. See [SETUP.md](SETUP.md) Step 6.

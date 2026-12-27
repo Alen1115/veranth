@@ -2,13 +2,13 @@
 
 <img src="assets/logo.svg" alt="VERANTH — Account Trust Infrastructure（logo A：人，在網絡裡）" width="320">
 
-`開源 · Apache-2.0` `只建議模式（shadow）` `離線示範` `免費自架（雲端可能付費）` `235 個測試全過` `Built with Muse`
+`開源 · Apache-2.0` `只建議模式（shadow）` `離線示範` `免費自架（雲端可能付費）` `243 個測試全過` `Built with Muse`
 
 **中型 Discord 社群被 raid／假帳號農場淹沒時，管理員不用再一個一個看帳號。**
 VERANTH 把一批新帳號先分群、給出處置建議和理由，管理員只審「群集單位」，
 最後決定永遠是人。它也能分辨經授權的 AI 代理，不把合法自動化當農場打。
 
-> 狀態：**開源（Apache-2.0）、免費自架**（v0.5.0；bot 放雲端平台可能
+> 狀態：**開源（Apache-2.0）、免費自架**（v0.6.0；bot 放雲端平台可能
 > 要付費，見 docs/CLOUD_DEPLOY.zh-TW.md）。
 > 練習資料為合成資料、示範頁離線可用、不託管、不收款、不簽約。授權見 [LICENSE](LICENSE) 與 [NOTICE](NOTICE)。英文版：[README.md](README.md)
 > 署名：本專案由 **Muse** 撰寫（Built with Muse）。
@@ -60,7 +60,7 @@ shadow mode（只建議模式：只給建議、不執行）。還有知規則底
 > 一件，bot 會拒絕貼卡——這是防呆在工作，不是壞掉。細節見
 > [bot/SETUP.md](bot/SETUP.zh-TW.md) 與 [CHANGELOG.md](CHANGELOG.zh-TW.md)。
 
-給管理員：bot 接上之後，只有**之後新加入的人**會出現在建議卡上，名字是他們自己在你社群裡的真名字。原本就在社群裡的舊成員不會被掃描、不會出現；示範頁裡的假名字也不會出現。
+給管理員：bot 接上之後，只有**之後新加入的人**會出現在建議卡上，名字是他們自己在你社群裡的真名字。原本就在社群裡的舊成員不會被掃描、不會出現；示範頁裡的假名字也不會出現。預設 bot 完全不寫檔、重開就忘記加入紀錄；另有**選配記憶檔**（預設關閉，`VERANTH_MEMORY_FILE`）可在你自己機器保留 7 天最小加入特徵，讓跨天慢速進來的假帳號被當同一群算——不存原始名字、不存鑰匙。細節見 [bot/SETUP.md](bot/SETUP.zh-TW.md) 第 6 步。
 
 | 你是 | 先看 |
 |---|---|
@@ -88,7 +88,7 @@ shadow mode（只建議模式：只給建議、不執行）。還有知規則底
 ```powershell
 # Windows PowerShell：在專案資料夾空白處 Shift+右鍵「在終端機中開啟」，或 cd 進來
 node --version
-npm test            # 235 個測試（2026-12-28 實跑 235/235 全過）
+npm test            # 243 個測試（2026-12-28 實跑 243/243 全過）
 npm run benchmark   # 重跑合成基準（數字見 BENCHMARK.md）
 npm run examples    # 網站註冊 / Discord 加入（mock）/ Agent 授權 / 訊號管線
 ```

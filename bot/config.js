@@ -12,6 +12,10 @@ const SNOWFLAKE_RE = /^[1-9]\d{16,19}$/; // Discord ids are 17-20 digit snowflak
 const TOKEN_RE = /^[A-Za-z0-9._-]+$/;
 const MAX_TOKEN_LENGTH = 256;
 const MAX_ENV_FILE_BYTES = 64 * 1024;
+// Optional join memory file (bot/memory.js): OFF unless the operator
+// sets VERANTH_MEMORY_FILE. Retention/cap only matter when it is on.
+export const DEFAULT_MEMORY_DAYS = 7;
+export const DEFAULT_MEMORY_MAX_ENTRIES = 1000;
 
 function cleanValue(raw) {
   if (raw == null) return '';
@@ -94,6 +98,40 @@ function checkChannelId(channelId) {
   return channelId;
 }
 
+
+function checkMemoryFile(raw) {
+  const value = cleanValue(raw);
+  if (!value) return null; // default: off, nothing is written to disk
+  if (isPlaceholder(value) || value.length > 1024 || /[\0\r\n]/.test(value)) {
+    throw new Error(`選配記憶檔路徑看起來不對：VERANTH_MEMORY_FILE 應該是一個檔案路徑（例如 ./veranth-memory.json），不想用就整行刪掉或留空（預設關閉）。(EN: VERANTH_MEMORY_FILE must be a file path like ./veranth-memory.json, or empty/off.)`);
+  }
+  return value;
+}
+
+function checkMemoryInt(raw, { name, min, max, fallback, label }) {
+  const value = cleanValue(raw);
+  if (!value) return fallback;
+  const n = Number(value);
+  if (!Number.isInteger(n) || n < min || n > max) {
+    throw new Error(`${label} 設定不對：${name} 應該是 ${min}～${max} 的整數，或留空用預設 ${fallback}。(EN: ${name} must be an integer ${min}-${max}, or empty for the default ${fallback}.)`);
+  }
+  return n;
+}
+
+function memoryOptions(values, keys) {
+  return {
+    memoryFile: checkMemoryFile(values[keys.file]),
+    memoryDays: checkMemoryInt(values[keys.days], {
+      name: 'VERANTH_MEMORY_DAYS', min: 1, max: 30,
+      fallback: DEFAULT_MEMORY_DAYS, label: '選配記憶檔保留天數'
+    }),
+    memoryMaxEntries: checkMemoryInt(values[keys.max], {
+      name: 'VERANTH_MEMORY_MAX_ENTRIES', min: 50, max: 5000,
+      fallback: DEFAULT_MEMORY_MAX_ENTRIES, label: '選配記憶檔最多筆數'
+    })
+  };
+}
+
 /**
  * Validate raw config values -> { token, channelId, guildId }.
  * Pure and exported for tests. Throws plain-language errors.
@@ -104,7 +142,11 @@ export function validateConfig(values = {}) {
   const token = checkToken(cleanValue(safe.DISCORD_BOT_TOKEN));
   const channelId = checkChannelId(cleanValue(safe.VERANTH_ADMIN_CHANNEL_ID));
   const guildId = checkGuildId(cleanValue(safe.VERANTH_GUILD_ID));
-  return { token, channelId, guildId };
+  const memory = memoryOptions(safe, {
+    file: 'VERANTH_MEMORY_FILE', days: 'VERANTH_MEMORY_DAYS',
+    max: 'VERANTH_MEMORY_MAX_ENTRIES'
+  });
+  return { token, channelId, guildId, ...memory };
 }
 
 /**
@@ -122,7 +164,10 @@ export function validateBotConfig(config = {}) {
   const token = checkToken(cleanValue(safe.token));
   const channelId = checkChannelId(cleanValue(safe.channelId));
   const guildId = checkGuildId(cleanValue(safe.guildId));
-  return { token, channelId, guildId };
+  const memory = memoryOptions(safe, {
+    file: 'memoryFile', days: 'memoryDays', max: 'memoryMaxEntries'
+  });
+  return { token, channelId, guildId, ...memory };
 }
 
 /**
@@ -137,7 +182,7 @@ export function loadConfig(env = process.env, envPath = null) {
     try {
       const stat = statSync(path);
       if (!stat.isFile()) {
-        throw new Error('bot/.env 不是一個檔案：照 bot/SETUP.md 第 6 步建立 bot/.env 檔案再填三行設定。');
+        throw new Error('bot/.env 不是一個檔案：照 bot/SETUP.md 第 6 步建立 bot/.env 檔案再填三行必填設定。');
       }
       size = stat.size;
     } catch (err) {
@@ -145,12 +190,13 @@ export function loadConfig(env = process.env, envPath = null) {
       size = 0;
     }
     if (size > MAX_ENV_FILE_BYTES) {
-      throw new Error('bot/.env 檔案太長了，不像設定檔：它應該只有三行。檢查是不是貼錯檔案，照 bot/SETUP.md 第 6 步重填。');
+      throw new Error('bot/.env 檔案太長了，不像設定檔：它應該只有三行必填設定（加選配記憶檔最多六行）。檢查是不是貼錯檔案，照 bot/SETUP.md 第 6 步重填。');
     }
     fileValues = parseEnvText(readFileSync(path, 'utf8'));
   }
   const merged = { ...fileValues };
-  for (const key of ['DISCORD_BOT_TOKEN', 'VERANTH_ADMIN_CHANNEL_ID', 'VERANTH_GUILD_ID']) {
+  for (const key of ['DISCORD_BOT_TOKEN', 'VERANTH_ADMIN_CHANNEL_ID', 'VERANTH_GUILD_ID',
+    'VERANTH_MEMORY_FILE', 'VERANTH_MEMORY_DAYS', 'VERANTH_MEMORY_MAX_ENTRIES']) {
     if (cleanValue(env?.[key])) merged[key] = env[key]; // empty env = unset
   }
   return validateConfig(merged);

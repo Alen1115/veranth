@@ -93,7 +93,7 @@ test('open source decided: Apache-2.0 LICENSE, NOTICE attribution, package not o
   assert.match(notice, /Apache License, Version 2\.0/);
   const pkg = JSON.parse(read('package.json'));
   assert.equal(pkg.license, 'Apache-2.0');
-  assert.equal(pkg.version, '0.5.0');
+  assert.equal(pkg.version, '0.6.0');
   assert.equal(pkg.private, true, 'private:true prevents accidental npm publish');
 });
 
@@ -121,13 +121,21 @@ test('user-facing docs explain jargon and do not claim the bot does not exist', 
   // count does not change when guards are added)
   for (const doc of ['CONTRIBUTING.md', 'CONTRIBUTING.zh-TW.md',
     '.github/PULL_REQUEST_TEMPLATE.md']) {
-    assert.match(read(doc), /235/, `${doc}: current test count`);
+    assert.match(read(doc), /243/, `${doc}: current test count`);
     assert.doesNotMatch(read(doc), /\b209\b/, `${doc}: stale 209 test count`);
   }
   for (const doc of ['SECURITY.md', 'SECURITY.zh-TW.md']) {
-    assert.match(read(doc), /0\.5\.x/, `${doc}: supported version`);
-    assert.doesNotMatch(read(doc), /0\.4\.x/, `${doc}: stale supported version`);
+    assert.match(read(doc), /0\.6\.x/, `${doc}: supported version`);
+    assert.doesNotMatch(read(doc), /0\.5\.x/, `${doc}: stale supported version`);
   }
+  // Optional memory file: documented as off by default, both languages,
+  // and commented out in .env.example so nobody enables it by accident.
+  assert.match(read('bot/SETUP.md'), /VERANTH_MEMORY_FILE/);
+  assert.match(read('bot/SETUP.md'), /off by default/i);
+  assert.match(read('bot/SETUP.zh-TW.md'), /VERANTH_MEMORY_FILE/);
+  assert.match(read('bot/SETUP.zh-TW.md'), /預設關閉/);
+  assert.match(read('bot/.env.example'), /#VERANTH_MEMORY_FILE=/);
+  assert.doesNotMatch(read('bot/.env.example'), /^VERANTH_MEMORY_FILE=/m);
   const dockerfile = read('Dockerfile');
   for (const key of ['DISCORD_BOT_TOKEN', 'VERANTH_ADMIN_CHANNEL_ID', 'VERANTH_GUILD_ID']) {
     assert.match(dockerfile, new RegExp(key), `Dockerfile names ${key}`);

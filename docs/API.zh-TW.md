@@ -1,4 +1,4 @@
-# VERANTH API 參考（v0.5.0）
+# VERANTH API 參考（v0.6.0）
 
 > [文件總覽](INDEX.zh-TW.md) · [README（繁中）](../README.zh-TW.md) · [快速開始](QUICKSTART.zh-TW.md)
 
@@ -202,7 +202,7 @@ SHA-256 加鹽雜湊群組 id。salt（保護雜湊的秘密字串）至少 16 �
 
 - 輸入錯誤：`VeranthValidationError`，`errors[]` 逐欄位說明。
 - 設定錯誤（policy/mode/failMode 不合法）：`TypeError`。
-- 版本 `0.5.0`：1.0 之前無相容性承諾；API 可能調整、
+- 版本 `0.6.0`：1.0 之前無相容性承諾；API 可能調整、
   定義錯誤碼與棄用政策。
 
 ## 處置與顯示提醒

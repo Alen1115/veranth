@@ -2,7 +2,7 @@
 
 <img src="assets/logo.svg" alt="VERANTH — Account Trust Infrastructure (logo A: a person inside the network)" width="320">
 
-`Open source · Apache-2.0` `Recommend-only (shadow)` `Offline demo` `Free self-hosted (cloud may cost)` `235 tests passing` `Built with Muse`
+`Open source · Apache-2.0` `Recommend-only (shadow)` `Offline demo` `Free self-hosted (cloud may cost)` `243 tests passing` `Built with Muse`
 
 **When a mid-sized Discord community gets flooded by a raid or a fake-account
 farm, moderators should not have to review accounts one by one.**
@@ -11,7 +11,7 @@ reasons, and lets moderators review cluster *units* instead. A human always make
 the final call. It also recognizes authorized AI agents, so legitimate automation
 is not treated as a farm.
 
-> Status: **open source (Apache-2.0), free to self-host** (v0.5.0; running
+> Status: **open source (Apache-2.0), free to self-host** (v0.6.0; running
 > the bot on a cloud platform may cost money — see docs/CLOUD_DEPLOY.md).
 > Practice data is synthetic, the demo pages run offline, there is no hosted
 > service, no payment, and no contracts. See [LICENSE](LICENSE) and [NOTICE](NOTICE). 繁體中文版：[README.zh-TW.md](README.zh-TW.md)
@@ -79,7 +79,12 @@ never claim it catches every fake account
 For moderators: once the bot is connected, only people who join **after**
 that point appear on suggestion cards, under their real names from your own
 community. Existing members are never scanned and never appear, and the
-made-up names from the demo pages never appear either.
+made-up names from the demo pages never appear either. By default the
+bot writes nothing to disk and forgets joins on restart; an **optional
+memory file** (off by default, `VERANTH_MEMORY_FILE`) can keep minimal
+join traits on your own machine for 7 days so slow cross-day fake-account
+drips are scored as one cohort — raw names and the token are never
+stored. Details: [bot/SETUP.md](bot/SETUP.md) Step 6.
 
 | You are | Start with |
 |---|---|
@@ -112,7 +117,7 @@ Developers (Node.js 20+, zero external dependencies, no `npm install` needed):
 ```powershell
 # Windows PowerShell: Shift+right-click in the project folder -> "Open terminal here", or cd in
 node --version
-npm test            # 235 tests (235/235 passing as of 2026-12-28)
+npm test            # 243 tests (243/243 passing as of 2026-12-28)
 npm run benchmark   # re-run the synthetic benchmark (see BENCHMARK.md)
 npm run examples    # web signup / Discord join (mock) / agent authorization / signal pipeline
 ```

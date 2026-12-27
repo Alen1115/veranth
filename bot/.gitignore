@@ -1,2 +1,5 @@
 .env
 *.log
+
+# Optional bot memory file: private join records, never commit
+veranth-memory.json*

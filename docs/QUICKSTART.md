@@ -34,7 +34,7 @@ Shift+right-click and choose "Open terminal here", or open PowerShell and `cd` i
 
 ```powershell
 node --version      # should show v20 or later
-npm test            # expected: tests 235 / pass 235 / fail 0
+npm test            # expected: tests 243 / pass 243 / fail 0
 npm run examples    # expected output below and in ../examples/README.md
 ```
 
@@ -139,3 +139,7 @@ The bot is a background worker, not a website (it opens no port). For a real com
 Local terminal runs (SETUP step 7, `launch.html`) are for testing only: closing the window takes the bot offline.
 Cloud costs and free-tier limits (sleeping, quotas) are stated honestly in [CLOUD_DEPLOY.md](CLOUD_DEPLOY.md).
 Shadow only applies in the cloud too: suggestion cards only, no kicks, no bans.
+Optional: `VERANTH_MEMORY_FILE` (off by default) keeps minimal join traits
+for 7 days so restarts resume the cohort and slow cross-day drips score as
+one group; most cloud filesystems are wiped on restart, so it mainly helps
+on your own machine/VPS. See [../bot/SETUP.md](../bot/SETUP.md) Step 6.

@@ -3,7 +3,7 @@
 > [文件總覽](docs/INDEX.zh-TW.md) · [README（繁中）](README.zh-TW.md) · [English](ARCHITECTURE.md)
 
 > **歷史文件。** 這是 2026-12-26 的原始規劃紀錄。VERANTH 之後已公開為
-> 開源專案（Apache-2.0；目前版本 v0.5.0）。現況以 `README.zh-TW.md`、
+> 開源專案（Apache-2.0；目前版本 v0.6.0）。現況以 `README.zh-TW.md`、
 > `BENCHMARK.zh-TW.md`、`docs/API.zh-TW.md` 為準——下方欄位、範圍與狀態
 > 敘述可能落後實作，衝突時以那些文件與程式碼為準。下文曾構想的付費
 > 託管雲端**未採用**：不託管、不收款、不簽約，只有自架一種部署方式。

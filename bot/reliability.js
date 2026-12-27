@@ -253,7 +253,7 @@ export function pruneJoins(joins, nowMs, {
 } = {}) {
   if (!Array.isArray(joins)) return joins;
   const now = finiteOr(Number(nowMs), Date.now());
-  const window = clampInt(windowMs, 0, 7 * 86400000, JOIN_WINDOW_MS);
+  const window = clampInt(windowMs, 0, 30 * 86400000, JOIN_WINDOW_MS);
   const cap = clampInt(maxEntries, 0, 10000, MAX_RECENT_JOINS);
   const kept = joins.filter(entry =>
     entry && Number.isFinite(entry.joinedAtMs)
