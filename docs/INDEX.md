@@ -1,0 +1,58 @@
+# VERANTH 文件總覽
+
+> [README](../README.md) · [README.en.md](../README.en.md)
+> 狀態：開源（Apache-2.0，見 ../LICENSE）。繁中為準；英文目前只有 README 與快速開始。
+> 署名：本專案由 Muse 撰寫（Built with Muse）。
+
+## 30 秒入口（不知道從哪開始就看這裡）
+
+- **只想看懂它在幹嘛**：[../README.md](../README.md) 開頭 30 秒範例
+- **想自己跑跑看**：[QUICKSTART.md](QUICKSTART.md) 路線 A（不用裝）或 B（跑範例，看到「✅ 跑完了」就是成功）
+- **想裝 Discord bot 測試**：[../bot/SETUP.md](../bot/SETUP.md)（白話步驟；只建議、不踢人）
+- **擔心誤封／隱私／申訴**：[PRIVACY_SECURITY.md](PRIVACY_SECURITY.md) 開頭白話版
+
+## 依身分走
+
+### 社群管理員／試用者
+1. [../simulation/README.md](../simulation/README.md) — 先玩模擬器（離線、練習資料）
+2. [../bot/SETUP.md](../bot/SETUP.md) — 自架 Discord bot 白話步驟
+3. [CHALLENGE_MENU.md](CHALLENGE_MENU.md) — 「挑戰」到底做什麼：軟性處置選單
+4. [../simulation/README.md](../simulation/README.md) — 自己伺服器模擬說明
+5. [../bot/README.md](../bot/README.md) — Discord bot（自架、只建議不執行）
+6. [CLOUD_DEPLOY.md](CLOUD_DEPLOY.md) — 把 bot 放到雲端 24 小時跑（正式用推薦；本機終端機只適合測試）
+
+### 開發者
+1. [QUICKSTART.md](QUICKSTART.md) / [../QUICKSTART.en.md](../QUICKSTART.en.md) — 10 分鐘跑起來（含 Windows 指令與預期輸出）
+2. [../examples/README.md](../examples/README.md) — 四個範例的預期輸出與訊號來源
+3. [DEVELOPER.md](DEVELOPER.md) — 接入指南：訊號、批次、事件、Agent 憑證
+4. [API.md](API.md) — API 參考
+5. [PRIVACY_SECURITY.md](PRIVACY_SECURITY.md) — 隱私與安全底線
+6. [../ARCHITECTURE.md](../ARCHITECTURE.md) — 架構規劃
+
+### 評估可信度／做決策
+- [../BENCHMARK.md](../BENCHMARK.md) — 合成基準、比例換算（先看）、分片、消融
+
+### 維護與社群
+- [MAINTENANCE.md](MAINTENANCE.md) — 版本政策、維護節奏、停更政策、文件核心集
+- [../SECURITY.md](../SECURITY.md) — 安全通報政策
+- [../CONTRIBUTING.md](../CONTRIBUTING.md) — 貢獻指南
+- [../CODE_OF_CONDUCT.md](../CODE_OF_CONDUCT.md) — 行為準則
+- [../LICENSE](../LICENSE) / [../NOTICE](../NOTICE) — Apache-2.0 授權與署名（Muse）
+- [../CHANGELOG.md](../CHANGELOG.md) — 版本紀錄
+
+## 誠實限制速查（任何對外說法先對這四條）
+
+1. **合成 ≠ 真實**：合成指標不代表真實準確率，引用必附問題帳號比例。
+2. **1% 換算**：合成精確率 98.3%（52% 比例）→ 真實 1% 時約 34.7%；
+   每 1000 名正常新成員約 19 人被軟挑戰。詳見 `../BENCHMARK.md`「先講比例」。
+3. **知規則底線**：協同訊號壓到約 0.38 以下或拆成 ≤5 人小群仍可能放行；
+   公開後效果下降，宣傳不得超過這條。詳見 [../BENCHMARK.md](../BENCHMARK.md)。
+4. **Shadow only**：只建議、不執行、不自動封鎖；管理員永遠是最後決定者，
+   被標記者要有申訴路徑。挑戰是軟性處置，見 [CHALLENGE_MENU.md](CHALLENGE_MENU.md)。
+
+## 文件維護規則（防雙語與文件量爆炸）
+
+- **核心集**（每次改版必同步）：README.md、README.en.md、QUICKSTART（中英）、
+  BENCHMARK.md、docs/DEVELOPER.md、docs/API.md。其餘文件標日期，過時先標「可能過時」不硬撐。
+- 英文只維護 README.en.md 與 QUICKSTART.en.md；其他文件在英文版中連結並註明中文為準。
+- 新文件先問：能不能併進既有文件？能就不開新檔。詳見 [MAINTENANCE.md](MAINTENANCE.md)。

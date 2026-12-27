@@ -1,0 +1,563 @@
+// Input validation for the VERANTH developer prototype. No dependencies.
+//
+// AUDIT FIXES (2026-12-27):
+// - H1: self-filled authorizationStatus:'verified' / proofLevel
+//   'signed'|'platform-verified' are stripped to 'declared' /
+//   'self-declared'. Only an agent object branded by the internal
+//   credential verification path (see src/engine.js) keeps verified /
+//   out-of-scope status through normalization.
+// - M5: dataCompleteness is computed from actually-present fields; a
+//   self-reported value can only lower it.
+// - L3: integer counts, sane ranges, activeDays vs accountAgeDays,
+//   strict agent field types (revoked must be boolean, expiresAt must
+//   parse, principal/agent ids and scopes non-empty and bounded),
+//   length caps, unknown-field warnings for typo detection.
+// - L7 (hashIdentifier HMAC/normalization) lives in src/index.js, owned
+//   by the integrator; nothing to duplicate here.
+import {
+  VERIFICATION_SCORE, computeDataCompleteness,
+  __brandAgentAuthorization, __getAgentAuthorizationBrand
+} from './engine.js';
+
+export const SIGNAL_FIELDS = [
+  'accountAgeDays','activeDays','cadenceRegularity','contentSimilarity',
+  'sharedHashClusterSize','networkClustering','verificationLevel',
+  'behaviorEntropy','syncScore','reportsUpheld','appealsApproved',
+  'appealsRejected','dataCompleteness','behaviorChangeScore',
+  'scopeViolationScore','signalConflictScore','goalCoordinationScore',
+  'longWindowCoordination','dataFreshness','beneficiaryConcentration',
+  'templateFamilyScore','lifecycleSyncScore'
+];
+export const UNIT_FIELDS = [
+  'cadenceRegularity','contentSimilarity','networkClustering','behaviorEntropy',
+  'syncScore','dataCompleteness','behaviorChangeScore','scopeViolationScore',
+  'signalConflictScore','goalCoordinationScore','longWindowCoordination',
+  'dataFreshness','beneficiaryConcentration','templateFamilyScore','lifecycleSyncScore'
+];
+export const COUNT_FIELDS = [
+  'accountAgeDays','activeDays','sharedHashClusterSize',
+  'reportsUpheld','appealsApproved','appealsRejected'
+];
+export const EVENT_TYPES = [
+  'account.created','community.joined','content.posted','invite.sent',
+  'reward.claimed','report.filed','appeal.submitted','agent.action'
+];
+export const GROUP_FIELDS = ['hashGroup','contentGroup','syncGroup','goalGroup','longWindowGroup'];
+const UNIT_FIELD_SET = new Set(UNIT_FIELDS);
+const COUNT_FIELD_SET = new Set(COUNT_FIELDS);
+const SIGNAL_FIELD_SET = new Set(SIGNAL_FIELDS);
+
+// Sane upper bounds (L3/M9): reject absurd values instead of scoring them.
+const COUNT_LIMITS = {
+  accountAgeDays: 36525,      // ~100 years
+  activeDays: 36525,
+  sharedHashClusterSize: 1000000,
+  reportsUpheld: 100000,
+  appealsApproved: 100000,
+  appealsRejected: 100000
+};
+const MAX_ID_LENGTH = 128;
+const MAX_DISPLAY_NAME_LENGTH = 200;
+const MAX_GROUP_ID_LENGTH = 256;
+const MAX_SCOPES = 32;
+const MAX_SCOPE_LENGTH = 64;
+const ACCOUNT_FIELDS = [
+  'id','displayName','platform','declaredType','signals','agent','groups',
+  ...GROUP_FIELDS
+];
+const AGENT_FIELDS = [
+  'principalId','agentId','scopes','proofLevel','expiresInDays',
+  'expiresAt','revoked','authorizationStatus','untrustedClaim'
+];
+const GROUP_ALIASES = ['hash','content','sync','goal','longWindow'];
+const PROOF_LEVELS = ['self-declared','platform-verified','signed','cryptographically-signed'];
+const AUTHORIZATION_STATUSES = ['none','declared','verified','expired','revoked','out-of-scope'];
+
+/**
+ * Stable machine-readable error codes (IMPROVEMENTS #19). Integrators
+ * branch on `code`, never on the human-readable message. Every error
+ * item leaving the SDK carries one of these; the thrown error itself
+ * carries `code: 'VERANTH_VALIDATION_FAILED'` unless a more specific
+ * code is assigned by the caller.
+ */
+export const VERANTH_ERROR_CODES = Object.freeze([
+  'VERANTH_VALIDATION_FAILED', 'VERANTH_INVALID_OPTION',
+  'VERANTH_ASSESSMENT_FAILED', 'VERANTH_FEEDBACK_STORE_FULL',
+  'VERANTH_DUPLICATE_FEEDBACK',
+  'required', 'unknown_field', 'invalid_type', 'invalid_enum',
+  'invalid_value', 'out_of_range', 'too_large', 'duplicate'
+]);
+
+/** Infer the stable code for one {path, message} validation error. */
+export function errorCodeFor(path, message) {
+  const m = String(message ?? '');
+  if (/unknown .*(field|column|option)/.test(m)) return 'unknown_field';
+  if (/could not be read/.test(m)) return 'invalid_type';
+  if (/too many|at most|too long|too large|exceeds/.test(m)) return 'too_large';
+  if (/duplicate/.test(m)) return 'duplicate';
+  if (/^required/.test(m)) return 'required';
+  if (/must be one of|must be none\||must be web\||must be human\||must be self-declared\||must be 'shadow'|must be 'open'/.test(m)) return 'invalid_enum';
+  if (/at most|too long|too large|exceeds/.test(m)) return 'too_large';
+  if (/between|must not be negative|must not exceed|out of|within/.test(m)) return 'out_of_range';
+  if (/must be an? (object|array|string|boolean|finite number|integer|non-empty string)/.test(m)) return 'invalid_type';
+  return 'invalid_value';
+}
+
+/** Return copies of error items guaranteed to carry a stable `code`. */
+export function withErrorCodes(errors) {
+  if (!Array.isArray(errors)) return errors;
+  // Bound echoed paths/messages: an unknown-field name can be megabytes
+  // of attacker text and must not ride into logs/responses unbounded.
+  return errors.slice(0, 100).map(e => {
+    const path = String(e?.path ?? '').slice(0, 256);
+    const message = String(e?.message ?? '').slice(0, 500);
+    return { path, message,
+      code: typeof e?.code === 'string' ? e.code : errorCodeFor(path, message) };
+  });
+}
+
+export class VeranthValidationError extends Error {
+  constructor(errors) {
+    const coded = withErrorCodes(Array.isArray(errors) ? errors : []);
+    super('VERANTH validation failed: ' + coded.map(e => `${e.path}: ${e.message}`).join('; '));
+    this.name = 'VeranthValidationError';
+    this.code = 'VERANTH_VALIDATION_FAILED';
+    this.errors = coded;
+    // Plain-language guidance for integrators (and the humans reading
+    // their logs): what happened, and what to do next. Branch on
+    // `code` / errors[].code in code, never on message text.
+    this.hint = '輸入資料有問題，已拒絕評估（不會因此放行）。' +
+      '請看 errors 裡每一項的 path（哪個欄位）和 code（問題類型），修正後再送；' +
+      '訊號必須由你的伺服器計算，不要直接接受使用者填的值。' +
+      ' (Input was rejected and not assessed; fix each errors[].path and retry.)';
+  }
+}
+
+const isObject = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+// Control / bidi-override / zero-width characters have no place in ids:
+// they forge log lines, spoof admin UI, and split one identity into two
+// visually identical ones. Padding is rejected for the same reason
+// (' a' vs 'a' duplicate evasion); callers trim before submitting.
+export const UNSAFE_TEXT_RE =
+  /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060\ufeff]/;
+export const hasUnsafeTextChars = v =>
+  typeof v === 'string' && UNSAFE_TEXT_RE.test(v);
+const isNonEmptyString = (v, max) =>
+  typeof v === 'string' && v.length > 0 && v.length <= max &&
+  v.trim() === v && !UNSAFE_TEXT_RE.test(v);
+/** Identifier safe for logs, CSV export and downstream matching:
+ *  strict string plus no spreadsheet-formula leading character. */
+export const isSafeIdentifier = (v, max) =>
+  isNonEmptyString(v, max) && !'=+@|%-'.includes(v[0]);
+const ISO_TIMESTAMP_RE =
+  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,9})?)?(Z|[+-]\d{2}:?\d{2})$/;
+export const isIsoTimestampString = v =>
+  typeof v === 'string' && v.length <= 64 && ISO_TIMESTAMP_RE.test(v) &&
+  Number.isFinite(Date.parse(v));
+/** Read an object's own enumerable keys exactly once into a plain
+ *  snapshot (getter TOCTOU defense). Throws on hostile getters/proxies;
+ *  callers convert that into a validation error. */
+export function snapshotObject(obj, maxKeys = 64, knownFields = [],
+    { knownOnly = false } = {}) {
+  const keys = knownOnly ? [] : Object.keys(obj);
+  if (keys.length > maxKeys) return null;
+  // Known fields are read explicitly even when non-enumerable (class
+  // getters live on the prototype): enumerability must not decide
+  // whether e.g. a revocation flag exists.
+  for (const k of knownFields) {
+    if (!keys.includes(k) && k in obj) keys.push(k);
+  }
+  const out = {};
+  for (const k of keys) {
+    // Fast path assignment; only __proto__ needs defineProperty so it
+    // becomes an own data property instead of setting the prototype.
+    if (k === '__proto__') {
+      Object.defineProperty(out, k,
+        { value: obj[k], enumerable: true, writable: true, configurable: true });
+    } else {
+      out[k] = obj[k];
+    }
+  }
+  return out;
+}
+const NON_ASCII_RE = /[^\x00-\x7f]/;
+/** NFC-normalize, skipping the (already-NFC) pure-ASCII fast path. */
+export const normalizeNfc = v =>
+  (NON_ASCII_RE.test(v) ? v.normalize('NFC') : v);
+const unreadable = path => ({
+  ok: false,
+  errors: withErrorCodes([{ path,
+    message: 'input could not be read (getter/proxy threw)' }]),
+  warnings: [], value: null
+});
+
+/** Validate a signals object (or an account containing `.signals`). */
+export function validateAccountSignals(input) {
+  try {
+    const r = validateAccountSignalsInner(input);
+    return { ...r, errors: withErrorCodes(r.errors),
+      warnings: withErrorCodes(r.warnings) };
+  } catch { return unreadable('signals'); }
+}
+function validateAccountSignalsInner(input) {
+  const raw = isObject(input) && isObject(input.signals) ? input.signals : input;
+  const errors = [];
+  if (!isObject(raw)) {
+    return { ok: false, errors: [{ path: 'signals', message: 'must be an object' }], warnings: [], value: null };
+  }
+  const signals = snapshotObject(raw, 64, SIGNAL_FIELDS);
+  if (!signals) {
+    return { ok: false, errors: [{ path: 'signals', message: 'too many fields' }],
+      warnings: [], value: null };
+  }
+  const value = {};
+  for (const field of SIGNAL_FIELDS) {
+    if (signals[field] === undefined) continue;
+    const v = signals[field];
+    if (field === 'verificationLevel') {
+      if (typeof v !== 'string' ||
+          !Object.prototype.hasOwnProperty.call(VERIFICATION_SCORE, v)) {
+        errors.push({ path: `signals.${field}`, message: 'must be one of none|email|phone|oauth|community' });
+      } else value[field] = v;
+    } else if (typeof v !== 'number' || !Number.isFinite(v)) {
+      errors.push({ path: `signals.${field}`, message: 'must be a finite number' });
+    } else if (UNIT_FIELD_SET.has(field) && (v < 0 || v > 1)) {
+      errors.push({ path: `signals.${field}`,
+          message: `must be between 0 and 1 (got ${v}); signals are 0..1 scores computed by your server` });
+    } else if (COUNT_FIELD_SET.has(field)) {
+      if (!Number.isInteger(v)) {
+        errors.push({ path: `signals.${field}`, message: 'must be an integer count' });
+      } else if (v < 0) {
+        errors.push({ path: `signals.${field}`, message: 'must not be negative' });
+      } else if (field === 'sharedHashClusterSize' && v < 1) {
+        errors.push({ path: `signals.${field}`, message: 'must be at least 1' });
+      } else if (v > COUNT_LIMITS[field]) {
+        errors.push({ path: `signals.${field}`, message: `must be at most ${COUNT_LIMITS[field]}` });
+      } else {
+        value[field] = v + 0; // normalize -0
+      }
+    } else {
+      value[field] = v + 0;
+    }
+  }
+  for (const key of Object.keys(signals)) {
+    if (!SIGNAL_FIELD_SET.has(key)) {
+      errors.push({ path: `signals.${key}`, message: 'unknown signal field' });
+    }
+  }
+  // An account cannot have been active on more days than it has existed
+  // (+1 for the signup day itself: age 0, activeDays 1 is legitimate).
+  if (typeof value.accountAgeDays === 'number' && typeof value.activeDays === 'number'
+      && value.activeDays > value.accountAgeDays + 1) {
+    errors.push({ path: 'signals.activeDays',
+      message: 'must not exceed accountAgeDays + 1; check the account age/activity computation' });
+  }
+  // M5: completeness from actual fields; self-report can only lower it.
+  const computed = computeDataCompleteness(value);
+  value.dataCompleteness = typeof value.dataCompleteness === 'number'
+    ? Math.min(value.dataCompleteness, computed)
+    : computed;
+  return { ok: errors.length === 0, errors, warnings: [], value: errors.length === 0 ? value : null };
+}
+
+/** Validate and normalize one account input for assessment. */
+export function validateAccount(input) {
+  try {
+    const r = validateAccountInner(input);
+    return { ...r, errors: withErrorCodes(r.errors),
+      warnings: withErrorCodes(r.warnings) };
+  } catch { return unreadable('account'); }
+}
+function validateAccountInner(rawInput) {
+  const errors = [];
+  const warnings = [];
+  if (!isObject(rawInput)) {
+    return { ok: false, errors: [{ path: 'account', message: 'must be an object' }], warnings, value: null };
+  }
+  // Snapshot once: every field below is read from the snapshot, so a
+  // getter cannot validate as one account and assess as another. The
+  // agent object reference is kept for the brand lookup; its fields are
+  // snapshotted separately.
+  const input = snapshotObject(rawInput, 64, ACCOUNT_FIELDS);
+  if (!input) {
+    return { ok: false, errors: [{ path: 'account', message: 'too many fields' }],
+      warnings, value: null };
+  }
+  for (const key of Object.keys(input)) {
+    if (!ACCOUNT_FIELDS.includes(key)) {
+      warnings.push({ path: key, message: 'unknown account field (ignored; check for typos)' });
+    }
+  }
+  if (!isSafeIdentifier(input.id, MAX_ID_LENGTH)) {
+    errors.push({ path: 'id',
+      message: `required non-empty string (max ${MAX_ID_LENGTH} chars, no control/invisible characters or formula-leading character)` });
+  }
+  if (input.displayName !== undefined &&
+      (typeof input.displayName !== 'string' ||
+       input.displayName.length > MAX_DISPLAY_NAME_LENGTH ||
+       UNSAFE_TEXT_RE.test(input.displayName))) {
+    errors.push({ path: 'displayName',
+      message: `must be a string (max ${MAX_DISPLAY_NAME_LENGTH} chars, no control/invisible characters)` });
+  }
+  if (input.platform !== undefined && !['web','discord','forum','marketplace','other'].includes(input.platform)) {
+    errors.push({ path: 'platform', message: 'must be web|discord|forum|marketplace|other' });
+  }
+  if (input.declaredType !== undefined && !['human','agent','unknown'].includes(input.declaredType)) {
+    errors.push({ path: 'declaredType', message: 'must be human|agent|unknown' });
+  }
+  const sig = validateAccountSignals(input.signals ?? {});
+  errors.push(...sig.errors);
+
+  let agent = null;
+  if (input.agent !== undefined && input.agent !== null) {
+    if (!isObject(input.agent)) {
+      errors.push({ path: 'agent', message: 'must be an object or null' });
+    } else {
+      const agentRef = input.agent;
+      const a = snapshotObject(agentRef, 64, AGENT_FIELDS);
+      if (!a) {
+        errors.push({ path: 'agent', message: 'too many fields' });
+      } else {
+      for (const key of Object.keys(a)) {
+        if (!AGENT_FIELDS.includes(key)) {
+          warnings.push({ path: `agent.${key}`, message: 'unknown agent field (ignored; check for typos)' });
+        }
+      }
+      if (a.principalId !== undefined && !isSafeIdentifier(a.principalId, MAX_ID_LENGTH)) {
+        errors.push({ path: 'agent.principalId', message: `must be a non-empty string (max ${MAX_ID_LENGTH} chars)` });
+      }
+      if (a.agentId !== undefined && !isSafeIdentifier(a.agentId, MAX_ID_LENGTH)) {
+        errors.push({ path: 'agent.agentId', message: `must be a non-empty string (max ${MAX_ID_LENGTH} chars)` });
+      }
+      if (Array.isArray(a.scopes) && a.scopes.length <= MAX_SCOPES) {
+        a.scopes = Array.from(a.scopes); // snapshot elements once
+      }
+      if (a.scopes !== undefined &&
+          (!Array.isArray(a.scopes) || a.scopes.length > MAX_SCOPES ||
+           a.scopes.some(s => !isNonEmptyString(s, MAX_SCOPE_LENGTH)))) {
+        errors.push({ path: 'agent.scopes',
+          message: `must be an array of at most ${MAX_SCOPES} non-empty strings (max ${MAX_SCOPE_LENGTH} chars each)` });
+      }
+      if (a.proofLevel !== undefined && !PROOF_LEVELS.includes(a.proofLevel)) {
+        errors.push({ path: 'agent.proofLevel', message: 'must be self-declared|platform-verified|signed|cryptographically-signed' });
+      }
+      if (a.authorizationStatus !== undefined &&
+          !AUTHORIZATION_STATUSES.includes(a.authorizationStatus)) {
+        errors.push({ path: 'agent.authorizationStatus',
+          message: 'must be none|declared|verified|expired|revoked|out-of-scope' });
+      }
+      if (a.untrustedClaim !== undefined && typeof a.untrustedClaim !== 'boolean') {
+        errors.push({ path: 'agent.untrustedClaim', message: 'must be a boolean' });
+      }
+      if (a.revoked !== undefined && typeof a.revoked !== 'boolean') {
+        errors.push({ path: 'agent.revoked', message: 'must be a boolean' });
+      }
+      if (a.expiresInDays !== undefined &&
+          (typeof a.expiresInDays !== 'number' || !Number.isFinite(a.expiresInDays) ||
+           Math.abs(a.expiresInDays) > 3650)) {
+        errors.push({ path: 'agent.expiresInDays', message: 'must be a finite number within ±3650' });
+      }
+      if (a.expiresAt !== undefined && !isIsoTimestampString(a.expiresAt)) {
+        errors.push({ path: 'agent.expiresAt', message: 'must be a valid ISO-8601 timestamp string' });
+      }
+
+      // H1 trust boundary: only an internally branded agent object keeps
+      // verified / out-of-scope. Everything else is a claim: proofLevel
+      // is normalized to self-declared and a claimed 'verified' status
+      // is downgraded to 'declared' (flagged so the engine can explain).
+      const brand = __getAgentAuthorizationBrand(agentRef);
+      if (brand) {
+        agent = {
+          principalId: brand.principalId,
+          agentId: brand.agentId,
+          scopes: brand.scopes.slice(),
+          proofLevel: 'signed',
+          // Brand expiry is authoritative; raw expiresInDays/expiresAt
+          // from a possibly-mutated object must not extend it.
+          expiresAt: brand.expiresAt,
+          revoked: a.revoked === true,
+          authorizationStatus: brand.status
+        };
+        __brandAgentAuthorization(agent, brand);
+      } else {
+        agent = {
+          principalId: typeof a.principalId === 'string' ? a.principalId : 'unknown',
+          agentId: typeof a.agentId === 'string' ? a.agentId
+            : (typeof input.id === 'string' ? input.id : 'unknown'),
+          scopes: Array.isArray(a.scopes) ? [...new Set(a.scopes)] : [],
+          proofLevel: 'self-declared',
+          expiresInDays: typeof a.expiresInDays === 'number' ? a.expiresInDays : undefined,
+          expiresAt: typeof a.expiresAt === 'string' ? a.expiresAt : undefined,
+          revoked: a.revoked === true,
+          authorizationStatus: a.authorizationStatus === 'verified'
+            ? 'declared'
+            : (typeof a.authorizationStatus === 'string' ? a.authorizationStatus : undefined),
+          untrustedClaim: a.untrustedClaim === true ||
+            a.authorizationStatus === 'verified' ||
+            ['signed', 'platform-verified', 'cryptographically-signed'].includes(a.proofLevel)
+            ? true : undefined
+        };
+      }
+      }
+    }
+  }
+
+  if (input.groups !== undefined && !isObject(input.groups)) {
+    errors.push({ path: 'groups', message: 'must be an object when present' });
+  }
+  const groupsRaw = isObject(input.groups)
+    ? snapshotObject(input.groups, 64, [...GROUP_FIELDS, ...GROUP_ALIASES]) : {};
+  const groups = groupsRaw ?? {};
+  if (!groupsRaw) errors.push({ path: 'groups', message: 'too many fields' });
+  for (const key of Object.keys(groups)) {
+    if (!GROUP_FIELDS.includes(key) && !GROUP_ALIASES.includes(key)) {
+      warnings.push({ path: `groups.${key}`, message: 'unknown group field (ignored; check for typos)' });
+    }
+  }
+  const groupValue = {};
+  const groupAliases = { hashGroup: 'hash', contentGroup: 'content', syncGroup: 'sync', goalGroup: 'goal', longWindowGroup: 'longWindow' };
+  for (const field of GROUP_FIELDS) {
+    const candidates = [input[field], groups[field], groups[groupAliases[field]]]
+      .filter(v => v !== undefined && v !== null && v !== '');
+    const distinct = [...new Set(candidates.map(
+      v => (typeof v === 'string' ? normalizeNfc(v) : v)))];
+    if (distinct.length > 1) {
+      errors.push({ path: field,
+        message: 'conflicting group ids supplied via multiple aliases' });
+      groupValue[field] = null;
+      continue;
+    }
+    const v = candidates[0];
+    if (v !== undefined && typeof v !== 'string') {
+      errors.push({ path: field, message: 'must be a string group id or null' });
+    } else if (typeof v === 'string' && !isSafeIdentifier(v, MAX_GROUP_ID_LENGTH)) {
+      errors.push({ path: field,
+        message: `group id must be 1-${MAX_GROUP_ID_LENGTH} chars with no control/invisible characters or formula-leading character` });
+    } else {
+      groupValue[field] = typeof v === 'string' ? normalizeNfc(v) : null;
+    }
+  }
+
+  if (errors.length > 0) return { ok: false, errors, warnings, value: null };
+  return {
+    ok: true,
+    errors: [],
+    warnings,
+    value: {
+      id: input.id,
+      displayName: typeof input.displayName === 'string' ? input.displayName : input.id,
+      platform: input.platform ?? 'web',
+      declaredType: input.declaredType ?? (agent ? 'agent' : 'unknown'),
+      signals: sig.value,
+      agent,
+      ...groupValue
+    }
+  };
+}
+
+// Recognized event metadata and its expected type (audit M17/L3).
+const METADATA_STRING_FIELDS = [
+  'hashedNetworkId','templateId','targetId','beneficiaryId',
+  'syncGroupId','goalGroupId','longWindowGroupId'
+];
+const METADATA_BOOLEAN_FIELDS = ['inScope','reportUpheld','appealApproved'];
+const MAX_METADATA_KEYS = 32;
+const MAX_METADATA_STRING_LENGTH = 512;
+// 2100-01-01: rejects absurd timestamps (e.g. 1e20) as validation
+// errors instead of letting Date throw a RangeError downstream.
+const MAX_EVENT_TIMESTAMP_MS = 4102444800000;
+
+/** Validate one account event. */
+export function validateEvent(event) {
+  try {
+    const r = validateEventInner(event);
+    return { ...r, errors: withErrorCodes(r.errors),
+      warnings: withErrorCodes(r.warnings) };
+  } catch { return unreadable('event'); }
+}
+function validateEventInner(rawEvent) {
+  const errors = [];
+  const warnings = [];
+  if (!isObject(rawEvent)) {
+    return { ok: false, errors: [{ path: 'event', message: 'must be an object' }], warnings, value: null };
+  }
+  const event = snapshotObject(rawEvent, 64,
+    ['type', 'accountId', 'timestamp', 'metadata']);
+  if (!event) {
+    return { ok: false, errors: [{ path: 'event', message: 'too many fields' }],
+      warnings, value: null };
+  }
+  for (const key of Object.keys(event)) {
+    if (!['type', 'accountId', 'timestamp', 'metadata'].includes(key)) {
+      errors.push({ path: key, message: 'unknown event field' });
+    }
+  }
+  if (!EVENT_TYPES.includes(event.type)) {
+    errors.push({ path: 'type', message: `must be one of ${EVENT_TYPES.join('|')}` });
+  }
+  if (!isSafeIdentifier(event.accountId, MAX_ID_LENGTH)) {
+    errors.push({ path: 'accountId',
+      message: `required non-empty string (max ${MAX_ID_LENGTH} chars, no control/invisible characters or formula-leading character)` });
+  }
+  const ts = typeof event.timestamp === 'string'
+    ? (isIsoTimestampString(event.timestamp) ? Date.parse(event.timestamp) : NaN)
+    : (typeof event.timestamp === 'number' ? event.timestamp : NaN);
+  if (!Number.isFinite(ts) || ts < 0 || ts > MAX_EVENT_TIMESTAMP_MS) {
+    errors.push({ path: 'timestamp', message: 'required ISO-8601 string or epoch milliseconds within a sane range' });
+  }
+  let metadata = {};
+  if (event.metadata !== undefined && !isObject(event.metadata)) {
+    errors.push({ path: 'metadata', message: 'must be an object when present' });
+  } else if (isObject(event.metadata)) {
+    const md = snapshotObject(event.metadata, MAX_METADATA_KEYS,
+      [...METADATA_STRING_FIELDS, ...METADATA_BOOLEAN_FIELDS, 'verificationLevel']);
+    if (!md) {
+      errors.push({ path: 'metadata', message: `at most ${MAX_METADATA_KEYS} keys` });
+    } else {
+      metadata = md;
+      if (md.verificationLevel !== undefined &&
+          (typeof md.verificationLevel !== 'string' ||
+           !Object.prototype.hasOwnProperty.call(VERIFICATION_SCORE, md.verificationLevel))) {
+        errors.push({ path: 'metadata.verificationLevel',
+          message: 'must be one of none|email|phone|oauth|community' });
+      }
+      for (const field of METADATA_STRING_FIELDS) {
+        if (md[field] !== undefined && !isSafeIdentifier(md[field], MAX_GROUP_ID_LENGTH)) {
+          errors.push({ path: `metadata.${field}`,
+            message: `must be a non-empty string (max ${MAX_GROUP_ID_LENGTH} chars, no control/invisible characters or formula-leading character)` });
+        }
+      }
+      for (const field of METADATA_BOOLEAN_FIELDS) {
+        if (md[field] !== undefined && typeof md[field] !== 'boolean') {
+          errors.push({ path: `metadata.${field}`, message: 'must be a boolean' });
+        }
+      }
+      // Unknown metadata is tolerated at this layer (the SDK entry point
+      // whitelists it) but bounded to primitives so it cannot smuggle
+      // unbounded nested payloads through aggregation. The returned
+      // metadata is our snapshot copy, never the caller's object.
+      for (const [key, v] of Object.entries(md)) {
+        if (v !== null && !['string','number','boolean'].includes(typeof v)) {
+          errors.push({ path: `metadata.${key}`, message: 'must be a string, number, boolean, or null' });
+        } else if (typeof v === 'string' &&
+            (v.length > MAX_METADATA_STRING_LENGTH || UNSAFE_TEXT_RE.test(v))) {
+          errors.push({ path: `metadata.${key}`, message: `string too long (max ${MAX_METADATA_STRING_LENGTH} chars) or contains control/invisible characters` });
+        } else if (typeof v === 'number' && !Number.isFinite(v)) {
+          errors.push({ path: `metadata.${key}`, message: 'must be a finite number' });
+        }
+      }
+    }
+  }
+  if (errors.length > 0) return { ok: false, errors, warnings, value: null };
+  return {
+    ok: true,
+    errors: [],
+    warnings,
+    value: {
+      type: event.type,
+      accountId: event.accountId,
+      timestamp: new Date(ts).toISOString(),
+      metadata
+    }
+  };
+}

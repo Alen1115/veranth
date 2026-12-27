@@ -1,0 +1,310 @@
+// Minimal event -> signal pipeline (IMPROVEMENTS #4, smallest useful cut).
+//
+// The cold-start friction is "signals are yours to compute". This module
+// is the manual-export path a small community can actually run:
+//   export events (CSV or JSON) -> parse -> aggregate per account ->
+//   add the one cross-account signal a flat export can support honestly
+//   (shared hashed-network cluster size) -> account inputs for assessBatch.
+//
+// Honesty boundaries:
+// - Identifiers in the export must already be hashed/minimized by the
+//   platform (hashedNetworkId, templateId, targetId...). Never export raw
+//   IP/device/email into this tool.
+// - Signals a flat export cannot support (networkClustering, syncScore,
+//   longWindowCoordination, templateFamilyScore, lifecycleSyncScore,
+//   behaviorChangeScore, signalConflictScore) are OMITTED, which lowers
+//   dataCompleteness/confidence. They are not filled with benign defaults
+//   and not invented from weak proxies.
+// - This is a batch/manual tool, not a feature store or stream processor.
+import { aggregateEvents } from './events.js';
+import {
+  VeranthValidationError, errorCodeFor, EVENT_TYPES,
+  validateEvent, isSafeIdentifier, snapshotObject
+} from './validate.js';
+
+export const EVENT_CSV_COLUMNS = [
+  'type', 'accountId', 'timestamp', 'verificationLevel', 'hashedNetworkId',
+  'templateId', 'targetId', 'beneficiaryId', 'syncGroupId', 'goalGroupId',
+  'longWindowGroupId', 'inScope', 'reportUpheld', 'appealApproved'
+];
+const METADATA_COLUMNS = EVENT_CSV_COLUMNS.slice(3);
+const BOOLEAN_COLUMNS = new Set(['inScope', 'reportUpheld', 'appealApproved']);
+export const MAX_SIGNAL_PIPELINE_EVENTS = 50000;
+export const MAX_SIGNAL_PIPELINE_ACCOUNTS = 1000;
+export const MAX_SIGNAL_PIPELINE_TEXT_BYTES = 32 * 1024 * 1024;
+
+const err = (path, message) => ({ path, message, code: errorCodeFor(path, message) });
+
+/** Parse CSV text into rows of fields, honoring double-quoted fields
+ *  (embedded commas, newlines and "" escapes). Returns null on an
+ *  unterminated quoted field. */
+function parseCsvRows(text) {
+  const rows = [];
+  let row = [];
+  let field = '';
+  let inQuotes = false;
+  let fieldQuoted = false;
+  const endField = () => { row.push(field); field = ''; fieldQuoted = false; };
+  const endRow = () => { endField(); rows.push(row); row = []; };
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (text[i + 1] === '"') { field += '"'; i += 1; }
+        else inQuotes = false;
+      } else field += ch;
+    } else if (ch === '"' && field.length === 0 && !fieldQuoted) {
+      inQuotes = true; fieldQuoted = true;
+    } else if (ch === ',') {
+      endField();
+    } else if (ch === '\n') {
+      endRow();
+    } else if (ch === '\r') {
+      if (text[i + 1] === '\n') i += 1;
+      endRow();
+    } else field += ch;
+  }
+  if (inQuotes) return null;
+  if (field.length > 0 || row.length > 0) endRow();
+  return rows.filter(r => !(r.length === 1 && r[0].trim() === ''));
+}
+
+/**
+ * Parse an events CSV export. Header row required; columns are the
+ * EVENT_CSV_COLUMNS names (any order, unknown columns are an error so a
+ * raw-IP column cannot slip through unnoticed). Empty cells mean
+ * "not measured" and are omitted. Boolean columns accept true/false/1/0.
+ * Returns event objects ready for eventsToAccounts()/aggregateEvents().
+ */
+export function parseEventsCsv(text) {
+  if (typeof text !== 'string' || text.trim().length === 0) {
+    throw new VeranthValidationError([err('csv', 'must be a non-empty CSV string')]);
+  }
+  if (text.length > MAX_SIGNAL_PIPELINE_TEXT_BYTES) {
+    throw new VeranthValidationError([err('csv',
+      `must be at most ${MAX_SIGNAL_PIPELINE_TEXT_BYTES} characters; window the export first`)]);
+  }
+  const rows = parseCsvRows(text.replace(/^\uFEFF/, ''));
+  if (!rows) {
+    throw new VeranthValidationError([err('csv', 'unterminated quoted field')]);
+  }
+  if (rows.length < 2) {
+    throw new VeranthValidationError(
+      [err('csv', 'must contain a header row and at least one event row')]);
+  }
+  const header = rows[0].map(h => h.trim());
+  if (new Set(header).size !== header.length) {
+    // Duplicate columns would let the later value silently overwrite the
+    // earlier one (type smuggling); reject the export instead.
+    throw new VeranthValidationError(
+      [err('csv.header', 'duplicate column in header row')]);
+  }
+  const errors = [];
+  for (const col of header) {
+    if (!EVENT_CSV_COLUMNS.includes(col)) {
+      errors.push(err('csv.header',
+        `unknown column "${col}" (allowed: ${EVENT_CSV_COLUMNS.join(',')}); ` +
+        'export hashed/minimized identifiers only'));
+    }
+  }
+  for (const required of ['type', 'accountId', 'timestamp']) {
+    if (!header.includes(required)) {
+      errors.push(err('csv.header', `required column "${required}" is missing`));
+    }
+  }
+  if (errors.length > 0) throw new VeranthValidationError(errors);
+  if (rows.length - 1 > MAX_SIGNAL_PIPELINE_EVENTS) {
+    throw new VeranthValidationError([err('csv',
+      `must contain at most ${MAX_SIGNAL_PIPELINE_EVENTS} event rows; window the export first`)]);
+  }
+  const events = [];
+  for (let i = 1; i < rows.length; i++) {
+    const fields = rows[i];
+    if (fields.length !== header.length) {
+      throw new VeranthValidationError([err(`csv.row[${i}]`,
+        `must have exactly ${header.length} fields`)]);
+    }
+    const row = Object.fromEntries(header.map((col, j) => [col, fields[j].trim()]));
+    if (!EVENT_TYPES.includes(row.type)) {
+      throw new VeranthValidationError([err(`csv.row[${i}].type`,
+        `must be one of ${EVENT_TYPES.join('|')}`)]);
+    }
+    const metadata = {};
+    for (const col of METADATA_COLUMNS) {
+      const raw = row[col];
+      if (raw === undefined || raw === '') continue;
+      if (BOOLEAN_COLUMNS.has(col)) {
+        if (['true', '1'].includes(raw.toLowerCase())) metadata[col] = true;
+        else if (['false', '0'].includes(raw.toLowerCase())) metadata[col] = false;
+        else {
+          throw new VeranthValidationError([err(`csv.row[${i}].${col}`,
+            'must be true/false/1/0 or empty')]);
+        }
+      } else {
+        metadata[col] = raw;
+      }
+    }
+    if (!isSafeIdentifier(row.accountId, 128)) {
+      throw new VeranthValidationError([err(`csv.row[${i}].accountId`,
+        'must be a non-empty identifier with no control/invisible characters or formula-leading character')]);
+    }
+    // Timestamp/metadata shape is fully validated downstream by
+    // aggregateEvents/validateEvent (which rejects control characters
+    // in metadata ids); the parser only guarantees CSV structure,
+    // a safe accountId, and bounded cell sizes.
+    if (typeof row.timestamp !== 'string' || row.timestamp.length > 64 ||
+        !Number.isFinite(Date.parse(row.timestamp))) {
+      throw new VeranthValidationError([err(`csv.row[${i}].timestamp`,
+        'must be an ISO-8601 timestamp')]);
+    }
+    for (const [col, v] of Object.entries(metadata)) {
+      if (typeof v === 'string' && v.length > 256) {
+        throw new VeranthValidationError([err(`csv.row[${i}].${col}`,
+          'must be at most 256 characters')]);
+      }
+    }
+    events.push({
+      type: row.type, accountId: row.accountId, timestamp: row.timestamp, metadata
+    });
+  }
+  return events;
+}
+
+/** Parse an events JSON export: an array of event objects. */
+export function parseEventsJson(text) {
+  if (typeof text !== 'string' || text.length > MAX_SIGNAL_PIPELINE_TEXT_BYTES) {
+    throw new VeranthValidationError([err('json',
+      `must be a JSON string of at most ${MAX_SIGNAL_PIPELINE_TEXT_BYTES} characters`)]);
+  }
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    throw new VeranthValidationError([err('json', 'must be valid JSON')]);
+  }
+  if (!Array.isArray(data) || data.length === 0) {
+    throw new VeranthValidationError([err('json', 'must be a non-empty array of events')]);
+  }
+  if (data.length > MAX_SIGNAL_PIPELINE_EVENTS) {
+    throw new VeranthValidationError([err('json',
+      `must contain at most ${MAX_SIGNAL_PIPELINE_EVENTS} events; window the export first`)]);
+  }
+  // Validate + normalize every event here: returning raw parsed data let
+  // formula/control ids and unknown fields ride downstream unchecked.
+  return data.map((event, i) => {
+    const r = validateEvent(event);
+    if (!r.ok) {
+      throw new VeranthValidationError(
+        r.errors.map(e => ({ ...e, path: `json[${i}].${e.path}` })));
+    }
+    return r.value;
+  });
+}
+
+/**
+ * Turn a multi-account event export into assessBatch-ready account inputs.
+ * Per-account signals come from aggregateEvents(); the one cross-account
+ * enrichment is sharedHashClusterSize = how many distinct accounts in the
+ * export share the account's modal hashedNetworkId (1 when unique/absent
+ * evidence is omitted, not assumed). Group ids pass through from
+ * aggregateEvents so cluster detection can see template/goal/sync groups.
+ * options.now: ISO string for age/freshness; defaults to the latest event.
+ * Returns { accounts, report } where report lists per-account missing
+ * signals so the operator sees what the export could not measure.
+ */
+export function eventsToAccounts(events, rawOptions = {}) {
+  if (!rawOptions || typeof rawOptions !== 'object' || Array.isArray(rawOptions)) {
+    throw new VeranthValidationError([err('options', 'must be an object')]);
+  }
+  let options;
+  try { options = snapshotObject(rawOptions, 16); } catch {
+    throw new VeranthValidationError(
+      [err('options', 'input could not be read (getter/proxy threw)')]);
+  }
+  if (!options) {
+    throw new VeranthValidationError([err('options', 'too many fields')]);
+  }
+  for (const key of Object.keys(options)) {
+    if (key !== 'now') {
+      throw new VeranthValidationError(
+        [err(`options.${String(key).slice(0, 64)}`, 'unknown option')]);
+    }
+  }
+  if (!Array.isArray(events) || events.length === 0) {
+    throw new VeranthValidationError([err('events', 'must be a non-empty array')]);
+  }
+  if (events.length > MAX_SIGNAL_PIPELINE_EVENTS) {
+    throw new VeranthValidationError([err('events',
+      `must contain at most ${MAX_SIGNAL_PIPELINE_EVENTS} events; window the export first`)]);
+  }
+  let eventList;
+  try { eventList = Array.from(events); } catch {
+    throw new VeranthValidationError(
+      [err('events', 'input could not be read (getter/proxy threw)')]);
+  }
+  const byAccount = new Map();
+  eventList.forEach((event, i) => {
+    let accountId;
+    try { accountId = event?.accountId; } catch { accountId = undefined; }
+    if (!event || typeof event !== 'object' || !isSafeIdentifier(accountId, 128)) {
+      throw new VeranthValidationError(
+        [err(`events[${i}].accountId`, 'required non-empty string')]);
+    }
+    if (!byAccount.has(accountId)) byAccount.set(accountId, []);
+    byAccount.get(accountId).push(event);
+  });
+  if (byAccount.size > MAX_SIGNAL_PIPELINE_ACCOUNTS) {
+    throw new VeranthValidationError([err('events',
+      `must cover at most ${MAX_SIGNAL_PIPELINE_ACCOUNTS} accounts per run; split the export`)]);
+  }
+  const aggregated = new Map();
+  for (const [accountId, accountEvents] of byAccount) {
+    aggregated.set(accountId, aggregateEvents(accountEvents, options));
+  }
+  // Cross-account: distinct accounts per hashed network id.
+  const networkAccounts = new Map();
+  for (const [accountId, agg] of aggregated) {
+    const hashGroup = agg.groups.hashGroup;
+    if (!hashGroup) continue;
+    if (!networkAccounts.has(hashGroup)) networkAccounts.set(hashGroup, new Set());
+    networkAccounts.get(hashGroup).add(accountId);
+  }
+  const accounts = [];
+  const report = [];
+  for (const [accountId, agg] of aggregated) {
+    const signals = { ...agg.signals };
+    const missing = [...agg.missingSignals];
+    if (agg.groups.hashGroup) {
+      signals.sharedHashClusterSize = networkAccounts.get(agg.groups.hashGroup).size;
+      const idx = missing.indexOf('sharedHashClusterSize');
+      if (idx !== -1) missing.splice(idx, 1);
+    }
+    accounts.push({
+      id: accountId,
+      declaredType: 'unknown',
+      signals,
+      hashGroup: agg.groups.hashGroup,
+      contentGroup: agg.groups.contentGroup,
+      syncGroup: agg.groups.syncGroup,
+      goalGroup: agg.groups.goalGroup,
+      longWindowGroup: agg.groups.longWindowGroup
+    });
+    report.push({
+      accountId,
+      eventCount: agg.eventCount,
+      missingSignals: missing,
+      sharedHashClusterSize: signals.sharedHashClusterSize ?? null
+    });
+  }
+  accounts.sort((a, b) => a.id.localeCompare(b.id));
+  report.sort((a, b) => a.accountId.localeCompare(b.accountId));
+  return {
+    accounts,
+    report,
+    notes: [
+      'Signals a flat export cannot measure are omitted (see report.missingSignals); omission lowers completeness/confidence, it is not evidence of innocence.',
+      'sharedHashClusterSize counts distinct accounts sharing one hashedNetworkId in this export window only.',
+      'Run the result in shadow mode first and compare against human decisions (recordFeedback) before enforcing anything.'
+    ]
+  };
+}

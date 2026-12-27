@@ -1,0 +1,610 @@
+// VERANTH type definitions (Apache-2.0, written by Muse).
+// Mirrors src/index.js and schemas/*.schema.json. Limits below refer to
+// VERANTH_LIMITS in src/index.js.
+import type { KeyObject } from 'node:crypto';
+
+export type PolicyName = 'conservative' | 'balanced' | 'high-recall';
+export type ClientMode = 'shadow' | 'enforce';
+export type FailMode = 'open' | 'closed';
+export type Action = 'allow' | 'challenge' | 'review' | 'block';
+export type VerificationLevel = 'none' | 'email' | 'phone' | 'oauth' | 'community';
+export type Platform = 'web' | 'discord' | 'forum' | 'marketplace' | 'other';
+export type DeclaredType = 'human' | 'agent' | 'unknown';
+export type ProofLevel =
+  | 'self-declared' | 'platform-verified' | 'signed' | 'cryptographically-signed';
+
+/**
+ * Authorization status as reported on an Assessment (six values).
+ * 'invalid' is only a credential-verification outcome (see
+ * AgentVerificationStatus) and does not appear here. 'verified' is
+ * earned only by the internal credential-verification path; a
+ * self-filled claim is downgraded to 'declared'.
+ */
+export type AgentAuthorizationStatus =
+  | 'none' | 'declared' | 'verified' | 'expired' | 'revoked' | 'out-of-scope';
+/** Outcome of verifyAgentAuthorization for one credential + scope. */
+export type AgentVerificationStatus =
+  | AgentAuthorizationStatus | 'invalid';
+/**
+ * Status a platform server may inject via account.agent after its own
+ * verification. Never accept this from the account holder.
+ */
+export type AgentAuthorizationInputStatus = AgentAuthorizationStatus;
+
+export interface AccountSignals {
+  /** Integer count, 0..36525. */
+  accountAgeDays?: number;
+  /** Integer count, 0..36525. */
+  activeDays?: number;
+  cadenceRegularity?: number;
+  contentSimilarity?: number;
+  /** Integer count, 1..1000000. */
+  sharedHashClusterSize?: number;
+  networkClustering?: number;
+  verificationLevel?: VerificationLevel;
+  behaviorEntropy?: number;
+  syncScore?: number;
+  /** Integer count, 0..100000. */
+  reportsUpheld?: number;
+  /** Integer count, 0..100000. */
+  appealsApproved?: number;
+  /** Integer count, 0..100000. */
+  appealsRejected?: number;
+  dataCompleteness?: number;
+  behaviorChangeScore?: number;
+  scopeViolationScore?: number;
+  signalConflictScore?: number;
+  goalCoordinationScore?: number;
+  longWindowCoordination?: number;
+  dataFreshness?: number;
+  beneficiaryConcentration?: number;
+  templateFamilyScore?: number;
+  lifecycleSyncScore?: number;
+}
+
+export interface AgentInfo {
+  /** At most 128 characters. */
+  principalId?: string;
+  /** At most 128 characters. */
+  agentId?: string;
+  /** At most 32 scopes, each 1..64 characters. */
+  scopes?: string[];
+  proofLevel?: ProofLevel;
+  /** -3650..3650. */
+  expiresInDays?: number;
+  /** ISO-8601 timestamp, at most 64 characters. */
+  expiresAt?: string;
+  revoked?: boolean;
+  /** Server-computed only; never a client claim. */
+  authorizationStatus?: AgentAuthorizationInputStatus;
+  /** Set by normalization when a verified/signed claim lacked proof. */
+  untrustedClaim?: boolean;
+}
+
+export interface AccountGroups {
+  hash?: string | null;
+  content?: string | null;
+  sync?: string | null;
+  goal?: string | null;
+  longWindow?: string | null;
+  hashGroup?: string | null;
+  contentGroup?: string | null;
+  syncGroup?: string | null;
+  goalGroup?: string | null;
+  longWindowGroup?: string | null;
+}
+
+export interface AccountInput {
+  /** Required, 1..128 characters. */
+  id: string;
+  /** At most 200 characters. */
+  displayName?: string;
+  platform?: Platform;
+  declaredType?: DeclaredType;
+  signals?: AccountSignals;
+  agent?: AgentInfo | null;
+  /** Group ids are at most 256 characters; hash raw identifiers first. */
+  hashGroup?: string | null;
+  contentGroup?: string | null;
+  syncGroup?: string | null;
+  goalGroup?: string | null;
+  longWindowGroup?: string | null;
+  groups?: AccountGroups;
+}
+
+/** Account shape after validateAccount normalization. */
+export interface NormalizedAccount {
+  id: string;
+  displayName: string;
+  platform: Platform;
+  declaredType: DeclaredType;
+  signals: AccountSignals & { dataCompleteness: number };
+  agent: {
+    principalId: string;
+    agentId: string;
+    scopes: string[];
+    proofLevel: 'self-declared' | 'signed';
+    expiresInDays?: number;
+    expiresAt?: string;
+    revoked: boolean;
+    authorizationStatus?: AgentAuthorizationInputStatus;
+    /** Set when input claimed verified/signed without internal proof. */
+    untrustedClaim?: boolean;
+  } | null;
+  hashGroup: string | null;
+  contentGroup: string | null;
+  syncGroup: string | null;
+  goalGroup: string | null;
+  longWindowGroup: string | null;
+}
+
+export interface Reason {
+  code: string;
+  direction: 'risk' | 'trust' | 'neutral';
+  /** 0..1. */
+  strength: number;
+  text: string;
+}
+
+export interface AssessmentError {
+  /** Stable machine-readable code; branch on this, not message. */
+  code: string;
+  name: string;
+  message: string;
+  errors: ValidationErrorItem[] | null;
+}
+
+export interface Assessment {
+  /** Public API contract version ('1'); bump only on breaking change. */
+  apiVersion: string;
+  accountId: string;
+  /** Scores are 0..100, or null on a fallback (failed) assessment. */
+  trustScore: number | null;
+  riskScore: number | null;
+  automationRisk: number | null;
+  effectiveAutomation: number | null;
+  coordinationRisk: number | null;
+  identityAssurance: number | null;
+  abuseRisk: number | null;
+  takeoverRisk: number | null;
+  scopeViolationRisk: number | null;
+  signalConflict: number | null;
+  cumulativeEvidence: number | null;
+  clusterRisk: number | null;
+  beneficiaryConcentration: number | null;
+  templateFamily: number | null;
+  lifecycleSync: number | null;
+  /** Raw coordination/behavior signals echoed 0..100 (null on fallback). */
+  behaviorChange: number | null;
+  goalCoordination: number | null;
+  longWindowCoordination: number | null;
+  behaviorEntropy: number | null;
+  contentSimilarity: number | null;
+  sharedHashClusterSize: number | null;
+  accountAgeDays: number | null;
+  /** Candidate cluster size (0 when not clustered). */
+  clusterSize: number;
+  benignShared: boolean;
+  aiAssistedContext: boolean;
+  sparseBenign: boolean;
+  /** Established shared-exit resident; autoclear despite cluster/conflict noise. */
+  residentShared: boolean;
+  /** Sparse-data new user with no risk evidence on any axis; allow + observe. */
+  sparseClean: boolean;
+  /** Large cluster with five coordination signals jointly moderate; challenge. */
+  jointCoordination: boolean;
+  /** Established account with sudden behavior change; route to recovery review. */
+  takeoverRecovery: boolean;
+  /** Verified agent with elevated scope violation plus behavior anomaly. */
+  agentScopeAnomaly: boolean;
+  uncertaintyProfile: boolean;
+  riskBand: '低' | '中低' | '高' | '極高' | null;
+  reviewPriority: number;
+  agentAuthorization: AgentAuthorizationStatus;
+  /** Effective (computed) completeness 0..1, or null on fallback. */
+  dataCompleteness: number | null;
+  confidence: number;
+  strongEvidence: number;
+  reasons: Reason[];
+  clusterId: string | null;
+  policy: PolicyName;
+  mode: ClientMode;
+  recommendedAction: Action;
+  effectiveAction: Action;
+  shadow: boolean;
+  /** Present only on fallback assessments from the Safe variants. */
+  failMode?: FailMode;
+  /** Present only on fallback assessments from the Safe variants. */
+  error?: AssessmentError;
+}
+
+export interface ClusterSummary {
+  id: string;
+  size: number;
+  memberIds: string[];
+  evidence: string[];
+  clusterRisk: number;
+  benignShare: number;
+  suspiciousShare: number;
+  actionCounts: Record<Action, number>;
+  maxReviewPriority: number;
+}
+
+export interface ReviewQueueUnit {
+  unitType: 'cluster' | 'account';
+  clusterId: string | null;
+  accountIds: string[];
+  reviewPriority: number;
+  clusterRisk: number;
+  evidence: string[];
+}
+
+export interface BatchItemError {
+  /** Index into the input array, or null for a whole-batch problem. */
+  index: number | null;
+  accountId: string;
+  errors: ValidationErrorItem[];
+}
+
+export interface BatchSummary extends Record<Action, number> {
+  total: number;
+  clusterCount: number;
+  batchReviewUnits: number;
+  assessedCount: number;
+  errorCount: number;
+}
+
+export interface Thresholds {
+  blockCoordination: number;
+  blockAutomation: number;
+  reviewTrust: number;
+  challengeTrust: number;
+  minBlockConfidence: number;
+  reviewCoordination: number;
+}
+
+export interface ClientConfig {
+  policy: PolicyName;
+  mode: ClientMode;
+  failMode: FailMode;
+  version: string;
+  apiVersion: string;
+  thresholds: Readonly<Thresholds>;
+  customThresholds: boolean;
+}
+
+export interface BatchResult {
+  apiVersion: string;
+  assessments: Assessment[];
+  clusters: ClusterSummary[];
+  reviewQueue: ReviewQueueUnit[];
+  /** Empty for assessBatch; per-item failures for assessBatchSafe. */
+  errors: BatchItemError[];
+  summary: BatchSummary;
+  config: Readonly<ClientConfig>;
+}
+
+export interface ValidationErrorItem {
+  path: string;
+  message: string;
+  /** Stable code: required|unknown_field|invalid_type|invalid_enum|
+   *  invalid_value|out_of_range|too_large|duplicate. */
+  code: string;
+}
+export type ValidationResult<T> =
+  | { ok: true; errors: []; warnings: ValidationErrorItem[]; value: T }
+  | { ok: false; errors: ValidationErrorItem[]; warnings: ValidationErrorItem[]; value: null };
+
+export class VeranthValidationError extends Error {
+  constructor(errors: ValidationErrorItem[]);
+  /** 'VERANTH_VALIDATION_FAILED' unless a more specific code was assigned. */
+  code: string;
+  errors: ValidationErrorItem[];
+  /** Plain-language guidance on what to fix; branch on code, not text. */
+  hint: string;
+}
+
+export type EventType =
+  | 'account.created' | 'community.joined' | 'content.posted' | 'invite.sent'
+  | 'reward.claimed' | 'report.filed' | 'appeal.submitted' | 'agent.action';
+
+/**
+ * Whitelisted event metadata. Unknown keys are stripped by
+ * validateEvent; string values are at most 256 characters and must
+ * already be minimized/hashed (never raw IP/device/email).
+ */
+export interface EventMetadata {
+  verificationLevel?: VerificationLevel;
+  hashedNetworkId?: string;
+  templateId?: string;
+  targetId?: string;
+  beneficiaryId?: string;
+  syncGroupId?: string;
+  goalGroupId?: string;
+  longWindowGroupId?: string;
+  inScope?: boolean;
+  reportUpheld?: boolean;
+  appealApproved?: boolean;
+}
+
+export interface AccountEvent {
+  type: EventType;
+  /** 1..128 characters. */
+  accountId: string;
+  /** ISO-8601 string or epoch ms within 1970-01-01..2100-01-01. */
+  timestamp: string | number;
+  metadata?: EventMetadata;
+}
+
+export interface NormalizedEvent {
+  type: EventType;
+  accountId: string;
+  /** ISO-8601 timestamp. */
+  timestamp: string;
+  metadata: EventMetadata;
+}
+
+export interface AggregatedEvents {
+  accountId: string;
+  eventCount: number;
+  signals: AccountSignals;
+  missingSignals: string[];
+  groups: {
+    hashGroup: string | null;
+    contentGroup: string | null;
+    syncGroup: string | null;
+    goalGroup: string | null;
+    longWindowGroup: string | null;
+  };
+  notes: string[];
+}
+
+export interface AgentCredentialPayload {
+  credentialId: string;
+  principalId: string;
+  agentId: string;
+  scopes: string[];
+  issuedAt: string;
+  expiresAt: string;
+}
+
+export interface AgentCredential {
+  type: 'veranth.agent-authorization';
+  version: 1;
+  proofLevel: 'cryptographically-signed';
+  payload: AgentCredentialPayload;
+  signature: { alg: 'Ed25519'; value: string };
+}
+
+export interface AgentVerificationResult {
+  status: AgentVerificationStatus;
+  protected: boolean;
+  reasons: Array<{ code: string; text: string }>;
+  payload: AgentCredentialPayload | null;
+}
+
+export interface VerifyAgentOptions {
+  /** Required: authorization is never blanket protection. */
+  scope: string;
+  now?: string | number | Date;
+  revocations?: Array<string | { credentialId?: string; id?: string }>;
+  publicKey?: KeyObject;
+}
+
+export interface IssueAgentCredentialInput {
+  principalId: string;
+  agentId: string;
+  scopes: string[];
+  expiresAt: string | number | Date;
+  issuedAt?: string | number | Date;
+  credentialId?: string;
+}
+
+export interface AgentIssuer {
+  publicKey: KeyObject;
+  // The private key is held in a closure and is deliberately not exposed.
+  issue(input: IssueAgentCredentialInput): AgentCredential;
+  verify(
+    credential: AgentCredential | { proofLevel?: string; payload?: AgentCredentialPayload } | null,
+    options: Omit<VerifyAgentOptions, 'publicKey'>
+  ): AgentVerificationResult;
+}
+
+export type FeedbackSource = 'appeal' | 'manual-review' | 'label';
+export type HumanLabel =
+  | 'confirmed-abuse' | 'confirmed-legit' | 'authorized-agent'
+  | 'ambiguous' | 'unknown';
+export type AppealOutcome = 'approved' | 'rejected' | 'pending' | 'none';
+
+export interface FeedbackRecordInput {
+  apiVersion?: string;
+  id?: string;
+  accountId: string;
+  source?: FeedbackSource;
+  recommendedAction: Action;
+  humanLabel?: HumanLabel;
+  appealOutcome?: AppealOutcome;
+  clusterId?: string | null;
+  decidedAt?: string | number | null;
+}
+export interface FeedbackRecord {
+  apiVersion: string;
+  id: string | null;
+  accountId: string;
+  source: FeedbackSource;
+  recommendedAction: Action;
+  humanLabel: HumanLabel;
+  appealOutcome: AppealOutcome;
+  clusterId: string | null;
+  decidedAt: string | null;
+}
+export interface FeedbackSummary {
+  apiVersion: string;
+  total: number;
+  labeled: number;
+  ambiguous: number;
+  tp: number; fp: number; tn: number; fn: number;
+  observedPrecision: number | null;
+  observedRecall: number | null;
+  observedFalsePositiveRate: number | null;
+  appeals: {
+    approved: number; rejected: number; pending: number;
+    approvalRate: number | null;
+  };
+  byAction: Record<Action, number>;
+  byLabel: Record<HumanLabel, number>;
+  notes: string[];
+}
+export interface FeedbackStore {
+  record(input: FeedbackRecordInput): FeedbackRecord;
+  list(): FeedbackRecord[];
+  summarize(): FeedbackSummary;
+  toEvents(): AccountEvent[];
+  clear(): void;
+  readonly size: number;
+}
+
+export interface VeranthClient {
+  config: Readonly<ClientConfig>;
+  assessAccount(input: AccountInput): Assessment;
+  assessAccountSafe(input: AccountInput): Assessment;
+  /** At most VERANTH_LIMITS.maxBatchSize accounts; throws on any invalid item. */
+  assessBatch(inputs: AccountInput[]): BatchResult;
+  /**
+   * Never throws for per-item problems: invalid/duplicate items get
+   * fallback assessments plus entries in `errors`; valid items are
+   * assessed together, chunked at maxBatchSize.
+   */
+  assessBatchSafe(inputs: AccountInput[]): BatchResult;
+  assessCluster(inputs: AccountInput[]): BatchResult;
+  validateAccountSignals(input: AccountSignals | AccountInput): ValidationResult<AccountSignals>;
+  validateAccount(input: AccountInput): ValidationResult<NormalizedAccount>;
+  validateEvent(event: AccountEvent): ValidationResult<NormalizedEvent>;
+  verifyAgentAuthorization(
+    credential: AgentCredential | { proofLevel?: string; payload?: AgentCredentialPayload } | null,
+    options: VerifyAgentOptions
+  ): AgentVerificationResult;
+  explain(assessment: Assessment): string[];
+  /** Record one human decision for calibration (in-memory per client). */
+  recordFeedback(input: FeedbackRecordInput): FeedbackRecord;
+  listFeedback(): FeedbackRecord[];
+  /** Observed precision/recall + appeal rates; never auto-tunes. */
+  summarizeFeedback(): FeedbackSummary;
+  feedbackEvents(): AccountEvent[];
+  clearFeedback(): void;
+  applyAppealOutcome(
+    assessment: Assessment, appealOutcome: AppealOutcome
+  ): Assessment & { appealOutcome: AppealOutcome; finalAction: Action };
+}
+
+export interface VeranthLimits {
+  maxBatchSize: number;
+  maxBatchSafeSize: number;
+  maxEventsPerAggregate: number;
+  maxIdLength: number;
+  maxDisplayNameLength: number;
+  maxGroupIdLength: number;
+  maxAgentIdLength: number;
+  maxScopes: number;
+  maxScopeLength: number;
+  maxMetadataKeys: number;
+  maxMetadataStringLength: number;
+  maxHashInputLength: number;
+  maxAccountAgeDays: number;
+  maxActiveDays: number;
+  maxSharedHashClusterSize: number;
+  maxReportOrAppealCount: number;
+  maxTimestampMs: number;
+}
+
+export type SignalField =
+  | 'accountAgeDays' | 'activeDays' | 'cadenceRegularity' | 'contentSimilarity'
+  | 'sharedHashClusterSize' | 'networkClustering' | 'verificationLevel'
+  | 'behaviorEntropy' | 'syncScore' | 'reportsUpheld' | 'appealsApproved'
+  | 'appealsRejected' | 'dataCompleteness' | 'behaviorChangeScore'
+  | 'scopeViolationScore' | 'signalConflictScore' | 'goalCoordinationScore'
+  | 'longWindowCoordination' | 'dataFreshness' | 'beneficiaryConcentration'
+  | 'templateFamilyScore' | 'lifecycleSyncScore';
+export type UnitSignalField = Exclude<SignalField,
+  'accountAgeDays' | 'activeDays' | 'sharedHashClusterSize' | 'verificationLevel'
+  | 'reportsUpheld' | 'appealsApproved' | 'appealsRejected'>;
+export type CountSignalField =
+  | 'accountAgeDays' | 'activeDays' | 'sharedHashClusterSize'
+  | 'reportsUpheld' | 'appealsApproved' | 'appealsRejected';
+
+/**
+ * @example
+ * const client = createVeranthClient(); // shadow mode by default
+ * const { assessments, summary } = client.assessBatchSafe(accounts);
+ * // Record recommendedAction, enforce nothing, compare with human calls.
+ */
+export function createVeranthClient(options?: {
+  policy?: PolicyName; mode?: ClientMode; failMode?: FailMode;
+  /** Partial overrides over the policy preset. Blocking safety floors
+   *  (blockCoordination/blockAutomation/minBlockConfidence >= 50)
+   *  cannot be lowered. */
+  thresholds?: Partial<Thresholds>;
+}): VeranthClient;
+export function explain(assessment: Assessment): string[];
+export function hashIdentifier(
+  value: string,
+  options: { salt: string; purpose?: string }
+): string;
+export function validateAccountSignals(
+  input: AccountSignals | AccountInput
+): ValidationResult<AccountSignals>;
+export function validateAccount(input: AccountInput): ValidationResult<NormalizedAccount>;
+export function validateEvent(event: AccountEvent): ValidationResult<NormalizedEvent>;
+export function aggregateEvents(
+  events: AccountEvent[], options?: { now?: string | number | Date }
+): AggregatedEvents;
+export function issueAgentCredential(
+  input: IssueAgentCredentialInput, privateKey: KeyObject
+): AgentCredential;
+export function verifyAgentAuthorization(
+  credential: AgentCredential | { proofLevel?: string; payload?: AgentCredentialPayload } | null,
+  options: VerifyAgentOptions
+): AgentVerificationResult;
+export function createAgentIssuer(): AgentIssuer;
+export function agentFromVerification(
+  result: AgentVerificationResult, fallback?: AgentInfo
+): AgentInfo & { authorizationStatus: AgentAuthorizationInputStatus };
+export const VERANTH_VERSION: string;
+export const VERANTH_API_VERSION: string;
+export const VERANTH_ERROR_CODES: readonly string[];
+export const THRESHOLD_KEYS: readonly (keyof Thresholds)[];
+export const FEEDBACK_SOURCES: FeedbackSource[];
+export const HUMAN_LABELS: HumanLabel[];
+export const APPEAL_OUTCOMES: AppealOutcome[];
+export function validateFeedbackRecord(
+  input: FeedbackRecordInput
+): ValidationResult<FeedbackRecord>;
+export function applyAppealOutcome(
+  assessment: Assessment, appealOutcome: AppealOutcome
+): Assessment & { appealOutcome: AppealOutcome; finalAction: Action };
+export function summarizeFeedback(records: FeedbackRecordInput[]): FeedbackSummary;
+export function feedbackToEvents(records: FeedbackRecordInput[]): AccountEvent[];
+export function createFeedbackStore(options?: { maxRecords?: number }): FeedbackStore;
+export function parseEventsCsv(text: string): AccountEvent[];
+export function parseEventsJson(text: string): AccountEvent[];
+export function eventsToAccounts(
+  events: AccountEvent[], options?: { now?: string | number | Date }
+): {
+  accounts: AccountInput[];
+  report: Array<{
+    accountId: string; eventCount: number; missingSignals: string[];
+    sharedHashClusterSize: number | null;
+  }>;
+  notes: string[];
+};
+export const VERANTH_LIMITS: Readonly<VeranthLimits>;
+export const POLICY_NAMES: PolicyName[];
+export const SIGNAL_FIELDS: SignalField[];
+export const UNIT_FIELDS: UnitSignalField[];
+export const COUNT_FIELDS: CountSignalField[];
+export const EVENT_TYPES: EventType[];
+export const ACTION_LABEL: Record<Action, string>;
+/** Every reasons[].code an assessment can carry (stable; branch on these). */
+export const VERANTH_REASON_CODES: readonly string[];
+/** Every reasons[].code verifyAgentAuthorization can return. */
+export const AGENT_REASON_CODES: readonly string[];

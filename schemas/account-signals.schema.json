@@ -1,0 +1,125 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:veranth:schema:account-signals",
+  "title": "VERANTH Account Signals (internal prototype)",
+  "description": "Unit fields are 0..1; count fields are integers with ceilings mirrored in VERANTH_LIMITS (src/index.js). Missing fields lower confidence; they do not prove guilt. Signals must be computed by the integrating platform's server, never accepted from the account holder. Identifiers must be hashed before use as group ids.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "cadenceRegularity": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "contentSimilarity": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "networkClustering": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "behaviorEntropy": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "syncScore": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "dataCompleteness": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "behaviorChangeScore": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "scopeViolationScore": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "signalConflictScore": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "goalCoordinationScore": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "longWindowCoordination": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "dataFreshness": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "beneficiaryConcentration": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "templateFamilyScore": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "lifecycleSyncScore": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "accountAgeDays": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 36525
+    },
+    "activeDays": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 36525
+    },
+    "sharedHashClusterSize": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000000
+    },
+    "reportsUpheld": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100000
+    },
+    "appealsApproved": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100000
+    },
+    "appealsRejected": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100000
+    },
+    "verificationLevel": {
+      "type": "string",
+      "enum": [
+        "none",
+        "email",
+        "phone",
+        "oauth",
+        "community"
+      ]
+    }
+  }
+}

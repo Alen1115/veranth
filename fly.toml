@@ -1,0 +1,17 @@
+# Fly.io config for the VERANTH Discord bot. See docs/CLOUD_DEPLOY.md.
+# Before deploying: rename `app` to your own unique name, then set secrets:
+#   fly secrets set DISCORD_BOT_TOKEN="..." VERANTH_ADMIN_CHANNEL_ID="..."
+#   fly deploy
+#   fly scale count 1   # exactly one instance, or cards appear twice
+app = "veranth-bot-rename-me"
+primary_region = "nrt" # Tokyo, close to Taiwan; change if you prefer
+
+[build]
+  dockerfile = "Dockerfile"
+
+# No [http_service] on purpose: the bot is a background worker that only
+# connects out to Discord. It opens no port and serves no website.
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"

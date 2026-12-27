@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0a0a0a">
+<meta name="description" content="VERANTH Discord bot 啟動與重啟：本機測試兩行指令、雲端正式跑法、錯誤對照表。只建議模式，不踢人、不封鎖。">
+<title>VERANTH bot 啟動與重啟</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http%3A%2F%2Fwww.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='13' fill='%230a0a0a'/%3E%3Cpath d='M13 15 L32 51 L51 15' fill='none' stroke='%23f4f4f4' stroke-width='6' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='13' cy='15' r='5' fill='%23f4f4f4'/%3E%3Ccircle cx='51' cy='15' r='5' fill='%23f4f4f4'/%3E%3Ccircle cx='32' cy='51' r='5' fill='%23f4f4f4'/%3E%3Ccircle cx='32' cy='27' r='5.4' fill='%230a0a0a' stroke='%23f4f4f4' stroke-width='4'/%3E%3C/svg%3E">
+<style>
+  :root{
+    color-scheme:dark;
+    --bg:#0a0a0a; --panel:#121212; --panel-2:#171717;
+    --text:#f4f4f4; --muted:#a8a8a8; --faint:#949494;
+    --line:#262626; --line-strong:#333;
+    --ok:#9db89a; --warn:#d9b36c; --bad:#d97a7a;
+    --radius:16px; --radius-s:10px;
+    --font:-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft JhengHei","PingFang TC","Noto Sans TC",sans-serif;
+    --mono:ui-monospace,"SF Mono","Cascadia Mono",Consolas,"Courier New",monospace;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth;scrollbar-gutter:stable;background:#0a0a0a;-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent}
+  ::selection{background:#f4f4f4;color:#0a0a0a}
+  .skip{position:absolute;left:16px;top:-60px;z-index:100;background:#f4f4f4;color:#0a0a0a;font-weight:650;padding:13px 20px;border-radius:999px;text-decoration:none;transition:top .18s}
+  .skip:focus{top:12px}
+  :focus-visible{outline:2px solid #f4f4f4;outline-offset:3px}
+  .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  main:focus{outline:none}
+  body{
+    margin:0; background:var(--bg); color:var(--text);
+    font-family:var(--font);
+    line-height:1.75; -webkit-font-smoothing:antialiased; text-rendering:optimizeLegibility;
+  }
+  .wrap{max-width:880px; margin:0 auto; padding:56px 22px 90px}
+  .brand{display:flex; align-items:center; gap:14px; margin-bottom:34px; flex-wrap:wrap; row-gap:4px}
+  .brand svg{flex:none}
+  .brand .name{font-size:18px; letter-spacing:.24em; font-weight:700}
+  .brand nav{margin-left:auto;display:flex;gap:2px}
+  .brand nav a{color:var(--muted);text-decoration:none;font-size:13.5px;padding:8px 12px;border-radius:8px;min-height:44px;display:inline-flex;align-items:center;transition:color .18s,background .18s}
+  .brand nav a:hover{color:var(--text);background:var(--panel-2)}
+  .brand nav a:active{transform:scale(.98)}
+  .brand .sub{color:var(--faint); font-size:12px; letter-spacing:.16em;text-transform:uppercase;margin-top:1px}
+  h1{font-size:clamp(32px,6vw,52px); line-height:1.18; margin:0 0 14px; font-weight:700; letter-spacing:-.01em; text-wrap:balance}
+  .lead{color:var(--muted); font-size:18px; margin:0 0 36px; max-width:40em; text-wrap:pretty}
+  .lead strong{color:var(--text)}
+  .quick{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 28px}
+  .quick a{display:inline-flex;align-items:center;min-height:44px;padding:9px 16px;border:1px solid var(--line-strong);border-radius:999px;color:var(--text);text-decoration:none;font-size:14.5px;background:var(--panel);transition:background .18s,border-color .18s,transform .15s}
+  .quick a:hover{background:var(--panel-2);border-color:#4a4a4a}
+  .quick a:active{transform:scale(.98)}
+  .quick .quick-label{flex:1 1 100%;color:var(--faint);font-size:13.5px}
+  section{
+    background:var(--panel); border:1px solid var(--line);
+    border-radius:var(--radius); padding:28px 28px 24px; margin:0 0 18px;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.04);
+  }
+  section.hero{border-color:var(--line-strong); background:linear-gradient(180deg,var(--panel-2),var(--panel))}
+  h2{font-size:22px; letter-spacing:-.01em; line-height:1.35; margin:0 0 6px; display:flex; align-items:flex-start; gap:12px}
+  h2 .step{
+    flex:none; width:34px; height:34px; border-radius:50%;
+    border:1px solid var(--line-strong); display:grid; place-items:center;
+    font-size:15px; font-weight:700; color:var(--text); font-variant-numeric:tabular-nums;
+  }
+  h2 .dot{flex:none; width:11px; height:11px; border-radius:50%; background:var(--ok); margin-top:9px}
+  p{margin:8px 0; color:var(--muted)}
+  p strong, li strong{color:var(--text)}
+  ul,ol{margin:8px 0 8px 1.2em; padding:0; color:var(--muted)}
+  li{margin:6px 0}
+  .cmd{
+    display:flex; align-items:stretch; gap:0; margin:12px 0;
+    background:#000; border:1px solid var(--line-strong); border-radius:12px; overflow:hidden;
+  }
+  .cmd code{
+    flex:1; padding:15px 18px; overflow-x:auto; white-space:nowrap;
+    font-family:var(--mono); font-size:16px; color:#f4f4f4;
+  }
+  .cmd .lineno{
+    flex:none; display:grid; place-items:center; width:42px;
+    color:var(--faint); font-size:13px; border-right:1px solid var(--line);
+    font-family:var(--mono);
+  }
+  button.copy{
+    flex:none; border:0; border-left:1px solid var(--line);
+    background:#171717; color:var(--text); padding:0 20px; min-height:52px; min-width:80px;
+    font-size:15px; font-weight:700; cursor:pointer; font-family:inherit;
+    transition:background .15s ease, transform .15s ease;
+  }
+  button.copy:hover{background:#1c1c1c}
+  button.copy:active{transform:scale(.98)}
+  button.copy:focus-visible{outline:2px solid #fff; outline-offset:-2px}
+  button.copy.done{background:rgba(157,184,154,.16); color:#c4d8c1}
+  button.copy.failed{background:rgba(217,122,122,.14); color:#e8b4b4}
+  .cmd code:focus-visible{outline:2px solid #fff; outline-offset:-2px}
+  .note{
+    border-left:3px solid var(--line-strong); padding:4px 0 4px 16px;
+    margin:16px 0 4px; color:var(--muted); font-size:15px;
+  }
+  table{width:100%; border-collapse:collapse; margin:14px 0 4px; font-size:15.5px}
+  th,td{text-align:left; vertical-align:top; padding:13px 12px; border-top:1px solid var(--line)}
+  th{color:var(--faint); font-weight:600; font-size:13px; letter-spacing:.14em; border-top:0}
+  tbody tr{transition:background .15s ease}
+  tbody tr:hover{background:rgba(255,255,255,.025)}
+  td:first-child{color:var(--text); font-weight:600}
+  .table-wrap{overflow-x:auto; -webkit-overflow-scrolling:touch}
+  td{color:var(--muted);overflow-wrap:anywhere}
+  td code, p code, li code{
+    font-family:var(--mono); background:#000; border:1px solid var(--line);
+    border-radius:6px; padding:1px 7px; font-size:.92em; color:#f4f4f4;
+  }
+  .grid{display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-top:14px}
+  .mini{background:#0f0f0f; border:1px solid var(--line); border-radius:var(--radius-s); padding:18px; box-shadow:inset 0 1px 0 rgba(255,255,255,.04)}
+  .mini h3{margin:0 0 6px; font-size:16px}
+  .mini p{margin:0; font-size:15px}
+  .ok{color:var(--ok)} .warn{color:var(--warn)} .bad{color:var(--bad)}
+  footer{color:var(--faint); font-size:14px; text-align:center; margin-top:34px; line-height:1.9}
+  footer nav{display:flex; justify-content:center; gap:2px; margin-bottom:8px; flex-wrap:wrap}
+  footer nav a{color:var(--muted); text-decoration:none; font-size:13.5px; padding:8px 12px; border-radius:8px; min-height:44px; display:inline-flex; align-items:center; transition:color .18s,background .18s}
+  footer nav a:hover{color:var(--text); background:var(--panel-2)}
+  footer nav a:active{transform:scale(.98)}
+  @media (max-width:640px){
+    .wrap{padding:36px 14px 64px}
+    section{padding:22px 18px 18px}
+    .grid{grid-template-columns:1fr}
+    .brand .sub{display:none}
+    .lead{font-size:16.5px}
+    table{font-size:14.5px}
+    th,td{padding:11px 9px}
+    td:first-child{white-space:normal}
+    .cmd code{font-size:14px}
+    button.copy{padding:0 14px; min-width:68px}
+    .cmd .lineno{width:34px}
+  }
+  /* phone: error table becomes stacked rows, no squeezed columns at 320px */
+  @media (max-width:560px){
+    .wrap{padding:28px 14px 56px}
+    .brand{margin-bottom:26px}
+    table,tbody,tr,td{display:block}
+    thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+    tbody tr{padding:14px 2px; border-top:1px solid var(--line)}
+    tbody tr:first-child{border-top:0; padding-top:4px}
+    td{border-top:0; padding:2px 0}
+    td:first-child{font-size:16px; margin-bottom:3px}
+  }
+  @media (prefers-contrast:more){:root{--muted:#c8c8c8; --faint:#b5b5b5; --line:#3a3a3a; --line-strong:#4a4a4a}}
+  @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto} *{transition:none!important;animation:none!important}}
+
+/* 切頁不瞬移：跨頁淡入淡出，logo 平滑滑到新位置；不支援的瀏覽器用 body 淡入 */
+@view-transition{navigation:auto}
+::view-transition-old(root){animation:vt-out .16s ease both}
+::view-transition-new(root){animation:vt-in .24s ease both}
+::view-transition-old(site-brand),::view-transition-new(site-brand){animation-duration:.24s;animation-timing-function:ease}
+@keyframes vt-out{to{opacity:0}}
+@keyframes vt-in{from{opacity:0;transform:translateY(6px)}}
+.brand{view-transition-name:site-brand}
+body{animation:page-in .2s ease both}
+@keyframes page-in{from{opacity:0}to{opacity:1}}
+@media(prefers-reduced-motion:reduce){
+  ::view-transition-old(root),::view-transition-new(root),
+  ::view-transition-old(site-brand),::view-transition-new(site-brand){animation:none}
+  body{animation:none}
+}
+
+  /* ---------- 旗艦質感層 ---------- */
+  :root{--ease:cubic-bezier(.22,1,.36,1)}
+  ::-webkit-scrollbar{width:10px;height:10px}
+  ::-webkit-scrollbar-thumb{background:#2e2e2e;border-radius:6px;border:2px solid #0a0a0a}
+  ::-webkit-scrollbar-thumb:hover{background:#3d3d3d}
+  ::-webkit-scrollbar-track{background:transparent}
+  body{background:radial-gradient(880px 360px at 16% -80px,rgba(255,255,255,.06),transparent 62%),var(--bg)}
+  .brand{border-bottom:1px solid var(--line);padding-bottom:22px}
+  .eyebrow{color:var(--faint);font-size:12.5px;letter-spacing:.18em;margin:0 0 12px}
+  h1{letter-spacing:-.02em}
+  .lead{line-height:1.8}
+  .quick{background:linear-gradient(180deg,#151515,#101010);border:1px solid #2b2b2b;border-radius:var(--radius);padding:16px;box-shadow:inset 0 1px 0 rgba(255,255,255,.045),0 18px 38px -28px rgba(0,0,0,.85)}
+  .quick a{gap:8px;background:rgba(255,255,255,.025);transition:background .18s var(--ease),border-color .18s var(--ease),transform .15s var(--ease)}
+  .quick a:hover{transform:translateY(-1px)}
+  .quick a svg{flex:none;color:var(--muted)}
+  .quick .quick-label{letter-spacing:.04em;margin-bottom:2px}
+  section{background:linear-gradient(180deg,#151515,#101010);border-color:#2b2b2b;box-shadow:inset 0 1px 0 rgba(255,255,255,.045),0 18px 38px -28px rgba(0,0,0,.85);transition:border-color .2s var(--ease)}
+  section:hover{border-color:#363636}
+  section.hero{border-color:#3a3a3a;background:linear-gradient(180deg,#191919,#111111)}
+  h2{letter-spacing:-.01em;align-items:center}
+  h2 .step{background:rgba(255,255,255,.03);box-shadow:inset 0 1px 0 rgba(255,255,255,.05)}
+  h2 .step svg{display:block}
+  .cmd{background:linear-gradient(180deg,#0d0d0d,#050505);box-shadow:inset 0 1px 0 rgba(255,255,255,.04),inset 0 2px 10px rgba(0,0,0,.6)}
+  .cmd .lineno{background:rgba(255,255,255,.02)}
+  button.copy{transition:background .18s var(--ease),color .18s var(--ease),transform .15s var(--ease)}
+  .note{background:rgba(255,255,255,.02);border-radius:0 var(--radius-s) var(--radius-s) 0;padding:12px 16px}
+  tbody tr:hover{background:linear-gradient(90deg,rgba(255,255,255,.03),rgba(255,255,255,.008))}
+  .mini{background:linear-gradient(180deg,#141414,#0f0f0f);border-color:#2b2b2b;transition:border-color .2s var(--ease),transform .2s var(--ease)}
+  .mini:hover{border-color:#3d3d3d;transform:translateY(-2px)}
+  .mini h3{display:flex;align-items:center;gap:9px}
+  .mini h3 svg{flex:none;color:var(--muted)}
+  footer{border-top:1px solid var(--line);padding-top:26px;background:radial-gradient(640px 200px at 50% 0,rgba(255,255,255,.04),transparent 62%)}
+  footer .footer-logo{display:flex;justify-content:center;margin-bottom:10px}
+  @keyframes rise-in{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+  .brand{animation:rise-in .5s var(--ease) both}
+  .eyebrow{animation:rise-in .5s var(--ease) .04s both}
+  h1{animation:rise-in .55s var(--ease) .08s both}
+  .lead{animation:rise-in .55s var(--ease) .14s both}
+  .quick{animation:rise-in .55s var(--ease) .2s both}
+  main section{animation:rise-in .55s var(--ease) both}
+  main section:nth-of-type(1){animation-delay:.26s}main section:nth-of-type(2){animation-delay:.32s}
+  main section:nth-of-type(3){animation-delay:.38s}main section:nth-of-type(4){animation-delay:.44s}
+  main section:nth-of-type(5){animation-delay:.5s}main section:nth-of-type(6){animation-delay:.56s}
+  @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+  @media (forced-colors:active){section,.quick,.mini,.cmd{border:1px solid ButtonText}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <a class="skip" href="#main">跳到主要內容</a>
+  <div class="brand">
+    <svg width="32" height="32" viewBox="0 0 64 64" fill="none" aria-hidden="true"><path d="M10 12 L32 54 L54 12" stroke="#f4f4f4" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M22.5 43 Q32 35 41.5 43" stroke="#f4f4f4" stroke-width="3.6" stroke-linecap="round"/><circle cx="10" cy="12" r="4.6" fill="#f4f4f4"/><circle cx="54" cy="12" r="4.6" fill="#f4f4f4"/><circle cx="32" cy="54" r="4.6" fill="#f4f4f4"/><circle cx="32" cy="26" r="5.2" fill="#0a0a0a" stroke="#f4f4f4" stroke-width="3.6"/></svg>
+    <div>
+      <div class="name">VERANTH</div>
+      <div class="sub">Discord Bot · 只建議模式</div>
+    </div>
+    <nav aria-label="其他頁面"><a href="home.html">回首頁</a><a href="index.html">看儀表板</a></nav>
+  </div>
+
+  <main id="main" tabindex="-1">
+  <p class="eyebrow">開源 Apache-2.0 · 只建議模式 · 離線說明頁</p>
+  <h1>Bot 啟動與重啟</h1>
+  <p class="lead">這頁只講一件事：<strong>bot 怎麼開、關掉之後怎麼再開</strong>。
+  它是<strong>只建議模式</strong>（shadow only）：只會在有人加入伺服器時貼一張建議卡，
+  <strong>不會踢人、不會封鎖、不會改任何人的身分組，也不會看大家的訊息內容</strong>，最後永遠由你決定。
+  有人覺得被誤會時，先看卡片上的理由、聽他說明（申訴），再由你決定，不要只看分數。</p>
+  <nav class="quick" aria-label="先選你的情況">
+    <span class="quick-label">30 秒上手——先選你現在的情況，點了就跳過去：</span>
+    <a href="#s-online"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/></svg>bot 還在線上</a>
+    <a href="#s-restart"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>關機後要重啟</a>
+    <a href="#s-errors"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4L21 20H3z"/><path d="M12 10v4"/><path d="M12 17.2v.3"/></svg>看到錯誤訊息</a>
+    <a href="#s-key"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15.5" r="4.5"/><path d="M11.3 12.2L20 3.5"/><path d="M16 7.5l3 3"/></svg>鑰匙給別人看過</a>
+    <a href="#s-mock"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3h4"/><path d="M11 3v5.2L5.8 17a2.2 2.2 0 0 0 2 3.2h8.4a2.2 2.2 0 0 0 2-3.2L13 8.2V3"/><path d="M8 14h8"/></svg>先跑假測試</a>
+  </nav>
+
+  <section class="hero" aria-labelledby="s-online">
+    <h2 id="s-online"><span class="step" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/></svg></span>如果 bot 已經上線：什麼都不用做</h2>
+    <p>只要那個黑色終端機視窗還開著、電腦沒關機，bot 就會一直工作。
+    有人加入時，建議卡會自己出現在管理員頻道。</p>
+    <ul>
+      <li>終端機視窗<strong>不要關</strong>（可以最小化，沒關係）。</li>
+      <li>電腦<strong>不要關機、不要睡眠</strong>；睡眠或斷網後它會自己重連，但睡著期間有人加入就看不到。</li>
+      <li>看到「連線中斷，自動重連中」<strong>不用管</strong>，它會自己接回來。</li>
+      <li>想確認它活著：看 Discord 裡 bot 是不是綠點，或終端機最後一行有沒有
+        <code>✅ VERANTH bot 上線</code>。</li>
+    </ul>
+  </section>
+
+  <section aria-labelledby="s-cloud">
+    <h2 id="s-cloud"><span class="step" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18.5h10a4 4 0 0 0 .8-7.9A5.5 5.5 0 0 0 7.3 8.8 4.5 4.5 0 0 0 7 18.5z"/></svg></span>正式用：把 bot 放到雲端（推薦）</h2>
+    <p>這一頁的終端機跑法<strong>只適合測試</strong>：電腦關機或視窗關掉，bot 就下線。</p>
+    <p><strong>正式給社群用，推薦把 bot 放到雲端 24 小時跑</strong>，不用開著電腦、
+    不用開終端機，大批假帳號半夜湧入（raid）它也在。做法看專案裡的
+    <code>docs\CLOUD_DEPLOY.md</code>：Railway、Render、Fly.io、免費雲端主機、自己的雲端伺服器
+    都有白話步驟，鑰匙填在平台的設定欄位（就是放鑰匙的設定格，工程師叫它環境變數），不進程式碼、不要貼進聊天。</p>
+    <ul>
+      <li>雲端版一樣<strong>只貼建議卡，不踢人、不封鎖</strong>，最後由管理員決定。</li>
+      <li>搬上雲端後，把本機終端機這份<strong>關掉</strong>：兩份一起跑，建議卡會出現兩次。</li>
+      <li>老實說：免費方案多半會睡或有額度，省事的方案每月要付一點錢，
+        細節和成本都寫在那份教學裡。</li>
+    </ul>
+  </section>
+
+  <section aria-labelledby="s-restart">
+    <h2 id="s-restart"><span class="step" aria-hidden="true">1</span>關機或關掉視窗後：這樣重啟（本機測試）</h2>
+    <p>先開終端機：按鍵盤 <strong>Win + R</strong>，輸入 <code>cmd</code>，按 Enter。
+    會跳出一個黑色視窗。</p>
+    <p>然後把下面<strong>兩行逐行</strong>貼上：貼第一行、按 Enter；再貼第二行、按 Enter。
+    按右邊的「複製」就能整行複製，不用自己打。</p>
+
+    <div class="cmd">
+      <span class="lineno">1</span>
+      <code id="cmd1" tabindex="0" aria-label="第一行指令（太長時可左右捲動查看）">cd /d "%USERPROFILE%\Desktop\VERANTH"</code>
+      <button class="copy" type="button" data-copy="cmd1" aria-label="複製第一行指令">複製</button>
+    </div>
+    <div class="cmd">
+      <span class="lineno">2</span>
+      <code id="cmd2" tabindex="0" aria-label="第二行指令（太長時可左右捲動查看）">node bot\index.js</code>
+      <button class="copy" type="button" data-copy="cmd2" aria-label="複製第二行指令">複製</button>
+    </div>
+
+    <p>看到 <code>✅ VERANTH bot 上線</code> 就成功了，視窗放著不要關。</p>
+    <div class="note"><strong>成功確認（30 秒）：</strong>① 終端機最後有「✅ VERANTH bot 上線」；
+    ② Discord 裡 bot 頭像旁是綠點；③ 有人加入時，管理員頻道會出現建議卡。
+    三個都有，就完成了，不用再按任何東西。還沒有人加入時沒有卡片，是正常的。</div>
+    <div class="note">
+      第一行是「走進專案資料夾」。上面寫的是桌面上的 <strong>VERANTH</strong> 資料夾。
+      如果你的專案資料夾不在桌面、或名字不同，把引號裡的路徑換成你的資料夾路徑：
+      在資料夾上按住 <strong>Shift + 右鍵</strong> →「複製為路徑」，再貼進引號裡。
+    </div>
+    <div class="note">
+      想關掉 bot：在終端機按 <strong>Ctrl + C</strong>，或直接關視窗。下次照上面兩行再開就好。
+    </div>
+  </section>
+
+  <section aria-labelledby="s-errors">
+    <h2 id="s-errors"><span class="step" aria-hidden="true">2</span>看到錯誤訊息：對照這張表</h2>
+    <p><strong>先別慌。</strong>錯誤大多是資料夾位置、開關或鑰匙沒填好，
+    不會弄壞你的伺服器，也不會封任何人。照左邊對照，<strong>一次只改一件事</strong>，改完再重跑上面兩行。</p>
+    <div class="table-wrap"><table>
+      <caption class="sr-only">錯誤訊息對照表：左邊是你看到的，右邊是意思與怎麼辦</caption>
+      <thead><tr><th scope="col">你看到的</th><th scope="col">意思與怎麼辦</th></tr></thead>
+      <tbody>
+        <tr>
+          <td>「node」無法辨識</td>
+          <td>電腦還沒裝 Node.js（讓 bot 跑起來的免費程式），或裝完還沒重開終端機。裝好 Node.js（22 版以上）後，
+          <strong>把終端機關掉重開</strong>，再跑上面兩行。</td>
+        </tr>
+        <tr>
+          <td>找不到檔案（找不到模組）</td>
+          <td>多半是<strong>資料夾位置錯</strong>：第一行的路徑沒有走到專案資料夾。
+          確認那個資料夾裡面看得到 <code>bot</code> 資料夾，再重跑兩行。</td>
+        </tr>
+        <tr>
+          <td>鑰匙錯誤</td>
+          <td>bot 鑰匙不對或已被重置。照 <code>bot\SETUP.md</code> 第 2 步重新複製整串鑰匙，
+          貼進設定檔 <code>bot\.env</code>，不要多空格。<strong>鑰匙不要傳給任何人，也不要截圖。</strong></td>
+        </tr>
+        <tr>
+          <td>「看成員加入」開關沒開</td>
+          <td>Discord 後台那個開關英文叫 <code>SERVER MEMBERS INTENT</code>，沒開 bot 就看不到誰加入。
+          照 <code>bot\SETUP.md</code> 第 3 步在 Discord 開發者後台（Developer Portal）
+          打開它並存檔，再重啟 bot。其他開關不要開，尤其不要開訊息內容那個——bot 不需要看大家聊什麼。</td>
+        </tr>
+        <tr>
+          <td>頻道編號格式不對</td>
+          <td>填的不是一串數字。頻道編號就是 Discord 給每個頻道的一串數字：在管理員頻道上按右鍵「複製頻道 ID」，貼進
+          設定檔 <code>bot\.env</code> 的 <code>VERANTH_ADMIN_CHANNEL_ID</code> 那一行。</td>
+        </tr>
+        <tr>
+          <td>卡片貼不出去（403／404）</td>
+          <td>不用怕，這只是貼卡失敗，沒有人被處理。403 是 bot 在那個頻道沒權限發訊息；404 是頻道編號填錯或頻道被刪。
+          檢查頻道權限（bot 需要看頻道＋發訊息＋「嵌入連結」Embed Links，建議卡是嵌入卡片，少了會貼不出去）與編號。</td>
+        </tr>
+        <tr>
+          <td>bot 上線但沒貼卡</td>
+          <td>先確認加入的是你自己的私人伺服器、頻道編號對、bot 在那個頻道能發訊息且有「嵌入連結」（Embed Links）權限。沒有新成員加入時本來就不會貼卡，這是正常的。
+          也可以先跑下面的假測試確認程式本身正常。</td>
+        </tr>
+        <tr>
+          <td>連線中斷，自動重連中</td>
+          <td><span class="ok">正常，不用管。</span>網路抖動時它會等一下自動重連、接回之前的連線。</td>
+        </tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <section aria-labelledby="s-key">
+    <h2 id="s-key"><span class="step" aria-hidden="true">!</span>鑰匙如果給別人看過：先換一把新的</h2>
+    <p>bot 鑰匙就像你家的鑰匙。<strong>只要它曾經出現在聊天、截圖或任何別人看得到的地方，
+    就當作已經外洩，換一把新的最安全</strong>，舊的換掉就自動作廢。
+    這把鑰匙只能冒充 bot 發訊息、沒有踢人權限，所以不用慌，但還是要換。</p>
+    <ol>
+      <li>打開 Discord 開發者後台（Developer Portal），進你的 VERANTH 應用程式，點左邊「機器人」。</li>
+      <li>按「重設權杖」（就是換一把新鑰匙），新鑰匙出現後<strong>自己複製</strong>。</li>
+      <li>把新鑰匙貼回你電腦的設定檔，取代舊的那串，存檔。</li>
+      <li>照上面第 1 步的兩行重啟 bot，看到上線就完成了。</li>
+    </ol>
+    <p><strong>不要截圖鑰匙、不要把鑰匙傳給任何人（包括 Muse）。</strong>
+    貼的時候檢查三件事：開頭是設定名稱加等號、等號後面一長串沒有空格、沒有多餘換行。</p>
+  </section>
+
+  <section aria-labelledby="s-mock">
+    <h2 id="s-mock"><span class="step" aria-hidden="true">3</span>先不想連真 Discord：跑假測試</h2>
+    <p>不用鑰匙、不用網路，在專案資料夾的終端機跑這行，
+    會用假資料示範三種情境：朋友加入、朋友群加入、大批假帳號湧入。</p>
+    <div class="cmd">
+      <span class="lineno">›</span>
+      <code id="cmd3" tabindex="0" aria-label="假測試指令（太長時可左右捲動查看）">node bot\mock-test.js</code>
+      <button class="copy" type="button" data-copy="cmd3" aria-label="複製假測試指令">複製</button>
+    </div>
+    <p>跑完看到三種情境的建議卡，就代表程式本身正常 ✓。這是假資料，不會連到真 Discord，也不會聯絡任何人。</p>
+    <div class="grid">
+      <div class="mini">
+        <h3><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></svg>它看得到什麼</h3>
+        <p>加入時的公開資料：帳號用了多久、加入節奏、名字、頭像、顯示名稱、有沒有通過入群篩選。</p>
+      </div>
+      <div class="mini">
+        <h3><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/><path d="M4 4l16 16"/></svg>它看不到什麼</h3>
+        <p>訊息內容、IP 位址、裝置、最後誰得利。看不到的就不假裝，所以卡片上的把握有上限，不會說自己 100% 確定。</p>
+      </div>
+    </div>
+  </section>
+
+  <p id="copy-status" class="sr-only" aria-live="polite"></p>
+  </main>
+  <footer>
+    <div class="footer-logo"><svg width="26" height="26" viewBox="0 0 64 64" fill="none" aria-hidden="true"><path d="M10 12 L32 54 L54 12" stroke="#f4f4f4" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M22.5 43 Q32 35 41.5 43" stroke="#f4f4f4" stroke-width="3.6" stroke-linecap="round"/><circle cx="10" cy="12" r="4.6" fill="#f4f4f4"/><circle cx="54" cy="12" r="4.6" fill="#f4f4f4"/><circle cx="32" cy="54" r="4.6" fill="#f4f4f4"/><circle cx="32" cy="26" r="5.2" fill="#0a0a0a" stroke="#f4f4f4" stroke-width="3.6"/></svg></div>
+    <nav aria-label="頁尾入口"><a href="home.html">回首頁</a><a href="index.html">看儀表板</a><a href="simulation/index.html">玩模擬器</a></nav>
+    VERANTH 開源版 · 只建議不執行 · 鑰匙只留在你電腦的 bot\.env，不要傳給任何人<br>
+    只給建議，不踢人、不封鎖；有人覺得被誤會，先看理由、聽他申訴，再由你決定。<br>
+    本專案由 Muse 撰寫（Built with Muse）。這一頁是離線檔案，不連網路，存在桌面雙擊就能開。
+  </footer>
+</div>
+
+<script>
+  // One-click copy with a fallback for older browsers / file:// pages.
+  var status = document.getElementById('copy-status');
+  function announce(msg) {
+    status.textContent = '';
+    setTimeout(function () { status.textContent = msg; }, 30);
+  }
+  document.querySelectorAll('button[data-copy]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var codeEl = document.getElementById(btn.getAttribute('data-copy'));
+      var text = codeEl.textContent.trim();
+      if (!btn.dataset.label) btn.dataset.label = btn.textContent;
+      clearTimeout(btn._resetTimer);
+      function reset(ms) {
+        btn._resetTimer = setTimeout(function () {
+          btn.textContent = btn.dataset.label;
+          btn.classList.remove('done', 'failed');
+        }, ms);
+      }
+      function done() {
+        btn.textContent = '已複製';
+        btn.classList.remove('failed');
+        btn.classList.add('done');
+        announce('已複製：' + text);
+        reset(1600);
+      }
+      function fallback() {
+        var ta = document.createElement('textarea');
+        ta.value = text;
+        ta.readOnly = true;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        ta.style.fontSize = '16px';
+        document.body.appendChild(ta);
+        ta.select();
+        ta.setSelectionRange(0, text.length);
+        try { if (document.execCommand('copy')) done(); else failed(); } catch (e) { failed(); }
+        document.body.removeChild(ta);
+      }
+      function failed() {
+        btn.textContent = '複製失敗';
+        btn.classList.remove('done');
+        btn.classList.add('failed');
+        announce('複製失敗。指令文字已幫你選好，按 Ctrl+C 或長按就能複製。');
+        var sel = window.getSelection();
+        if (sel) { sel.removeAllRanges(); sel.selectAllChildren(codeEl); }
+        reset(3200);
+      }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done, fallback);
+      } else {
+        fallback();
+      }
+    });
+  });
+</script>
+</body>
+</html>

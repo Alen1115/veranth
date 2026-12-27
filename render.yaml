@@ -1,0 +1,25 @@
+# Render blueprint for the VERANTH Discord bot. See docs/CLOUD_DEPLOY.md.
+# IMPORTANT: this is a Background Worker (paid), not a Web Service.
+# Render's free web tier sleeps when idle and requires a port; the bot
+# opens no port and must stay connected to Discord 24/7.
+services:
+  - type: worker
+    name: veranth-bot
+    runtime: node
+    plan: starter
+    # Zero dependencies: nothing to build or install.
+    buildCommand: echo "zero dependencies, nothing to build"
+    startCommand: node bot/index.js
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      # sync: false = Render prompts for the value; secrets never enter the repo.
+      - key: DISCORD_BOT_TOKEN
+        sync: false
+      - key: VERANTH_ADMIN_CHANNEL_ID
+        sync: false
+      # Optional (bot treats empty as "watch every guild the bot is in").
+      # Not sync: false, so Blueprint creation does not force a prompt for it;
+      # set a guild id here or in the dashboard to restrict the bot.
+      - key: VERANTH_GUILD_ID
+        value: ""

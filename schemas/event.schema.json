@@ -1,0 +1,116 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:veranth:schema:event",
+  "title": "VERANTH Account Event (internal prototype)",
+  "description": "Metadata is a whitelist (keys aggregateEvents reads); validateEvent in src/index.js strips unknown metadata keys and rejects wrong-typed known keys. Timestamps must fall within 1970-01-01..2100-01-01. Minimized, already-hashed metadata only; never raw IP/device/email.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "type",
+    "accountId",
+    "timestamp"
+  ],
+  "properties": {
+    "type": {
+      "type": "string",
+      "enum": [
+        "account.created",
+        "community.joined",
+        "content.posted",
+        "invite.sent",
+        "reward.claimed",
+        "report.filed",
+        "appeal.submitted",
+        "agent.action"
+      ]
+    },
+    "accountId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^(?![=+@|%-])[^\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2060\\ufeff]+$"
+    },
+    "timestamp": {
+      "anyOf": [
+        {
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 64
+        },
+        {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 4102444800000
+        }
+      ]
+    },
+    "metadata": {
+      "type": "object",
+      "additionalProperties": false,
+      "maxProperties": 32,
+      "properties": {
+        "verificationLevel": {
+          "type": "string",
+          "enum": [
+            "none",
+            "email",
+            "phone",
+            "oauth",
+            "community"
+          ]
+        },
+        "hashedNetworkId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "^(?![=+@|%-])[^\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2060\\ufeff]+$"
+        },
+        "templateId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "^(?![=+@|%-])[^\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2060\\ufeff]+$"
+        },
+        "targetId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "^(?![=+@|%-])[^\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2060\\ufeff]+$"
+        },
+        "beneficiaryId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "^(?![=+@|%-])[^\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2060\\ufeff]+$"
+        },
+        "syncGroupId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "^(?![=+@|%-])[^\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2060\\ufeff]+$"
+        },
+        "goalGroupId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "^(?![=+@|%-])[^\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2060\\ufeff]+$"
+        },
+        "longWindowGroupId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "^(?![=+@|%-])[^\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2060\\ufeff]+$"
+        },
+        "inScope": {
+          "type": "boolean"
+        },
+        "reportUpheld": {
+          "type": "boolean"
+        },
+        "appealApproved": {
+          "type": "boolean"
+        }
+      }
+    }
+  }
+}

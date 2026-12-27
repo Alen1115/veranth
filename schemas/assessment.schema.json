@@ -1,0 +1,486 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:veranth:schema:assessment",
+  "title": "VERANTH Assessment Output (internal prototype)",
+  "description": "Exact output shape of assessAccount/assessAccountSafe/assessBatch(Safe) in src/index.js. Scores are null and riskBand is null on fallback assessments, which additionally carry failMode and error. Shadow mode: effectiveAction is always 'allow'.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "apiVersion",
+    "accountId",
+    "trustScore",
+    "riskScore",
+    "automationRisk",
+    "effectiveAutomation",
+    "coordinationRisk",
+    "identityAssurance",
+    "abuseRisk",
+    "takeoverRisk",
+    "scopeViolationRisk",
+    "signalConflict",
+    "cumulativeEvidence",
+    "clusterRisk",
+    "beneficiaryConcentration",
+    "templateFamily",
+    "lifecycleSync",
+    "benignShared",
+    "aiAssistedContext",
+    "sparseBenign",
+    "uncertaintyProfile",
+    "shadow",
+    "riskBand",
+    "reviewPriority",
+    "agentAuthorization",
+    "dataCompleteness",
+    "confidence",
+    "strongEvidence",
+    "reasons",
+    "clusterId",
+    "policy",
+    "mode",
+    "recommendedAction",
+    "effectiveAction",
+    "behaviorChange",
+    "goalCoordination",
+    "longWindowCoordination",
+    "behaviorEntropy",
+    "contentSimilarity",
+    "sharedHashClusterSize",
+    "accountAgeDays",
+    "clusterSize",
+    "residentShared",
+    "sparseClean",
+    "jointCoordination",
+    "takeoverRecovery",
+    "agentScopeAnomaly"
+  ],
+  "properties": {
+    "apiVersion": {
+      "type": "string",
+      "enum": [
+        "1"
+      ],
+      "description": "Public API contract version; bump only on breaking output change."
+    },
+    "accountId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "trustScore": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 100
+    },
+    "riskScore": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 100
+    },
+    "automationRisk": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 100
+    },
+    "effectiveAutomation": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 100
+    },
+    "coordinationRisk": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 100
+    },
+    "identityAssurance": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 100
+    },
+    "abuseRisk": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 100
+    },
+    "takeoverRisk": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 100
+    },
+    "scopeViolationRisk": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 100
+    },
+    "signalConflict": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 100
+    },
+    "cumulativeEvidence": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 100
+    },
+    "clusterRisk": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 100
+    },
+    "beneficiaryConcentration": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 100
+    },
+    "templateFamily": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 100
+    },
+    "lifecycleSync": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 100
+    },
+    "benignShared": {
+      "type": "boolean"
+    },
+    "aiAssistedContext": {
+      "type": "boolean"
+    },
+    "sparseBenign": {
+      "type": "boolean"
+    },
+    "uncertaintyProfile": {
+      "type": "boolean"
+    },
+    "shadow": {
+      "type": "boolean"
+    },
+    "riskBand": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "enum": [
+        "低",
+        "中低",
+        "高",
+        "極高",
+        null
+      ]
+    },
+    "reviewPriority": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 100
+    },
+    "agentAuthorization": {
+      "type": "string",
+      "enum": [
+        "none",
+        "declared",
+        "verified",
+        "expired",
+        "revoked",
+        "out-of-scope"
+      ],
+      "description": "Assessment vocabulary (6 values). 'verified' is earned only via internal credential verification; self-filled claims are downgraded to 'declared'. 'invalid' is a verification outcome and does not appear on assessments."
+    },
+    "dataCompleteness": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 1,
+      "description": "Effective completeness computed from actual signal fields; null on fallback assessments."
+    },
+    "confidence": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 100
+    },
+    "strongEvidence": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1000
+    },
+    "reasons": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 100,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "direction",
+          "strength",
+          "text"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "risk",
+              "trust",
+              "neutral"
+            ]
+          },
+          "strength": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        }
+      }
+    },
+    "clusterId": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 256
+    },
+    "policy": {
+      "type": "string",
+      "enum": [
+        "conservative",
+        "balanced",
+        "high-recall"
+      ]
+    },
+    "mode": {
+      "type": "string",
+      "enum": [
+        "shadow",
+        "enforce"
+      ]
+    },
+    "recommendedAction": {
+      "type": "string",
+      "enum": [
+        "allow",
+        "challenge",
+        "review",
+        "block"
+      ]
+    },
+    "effectiveAction": {
+      "type": "string",
+      "enum": [
+        "allow",
+        "challenge",
+        "review",
+        "block"
+      ]
+    },
+    "failMode": {
+      "type": "string",
+      "enum": [
+        "open",
+        "closed"
+      ],
+      "description": "Present only on fallback assessments from the Safe variants."
+    },
+    "error": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Present only on fallback assessments from the Safe variants.",
+      "required": [
+        "code",
+        "name",
+        "message",
+        "errors"
+      ],
+      "properties": {
+        "code": {
+          "type": "string",
+          "enum": [
+            "VERANTH_VALIDATION_FAILED",
+            "VERANTH_ASSESSMENT_FAILED"
+          ],
+          "description": "Stable machine-readable error code; branch on this, not message."
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "message": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "errors": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "maxItems": 50,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "path",
+              "message",
+              "code"
+            ],
+            "properties": {
+              "path": {
+                "type": "string",
+                "maxLength": 256
+              },
+              "message": {
+                "type": "string",
+                "maxLength": 500
+              },
+              "code": {
+                "type": "string",
+                "enum": [
+                  "required",
+                  "unknown_field",
+                  "invalid_type",
+                  "invalid_enum",
+                  "invalid_value",
+                  "out_of_range",
+                  "too_large",
+                  "duplicate"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "behaviorChange": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 100
+    },
+    "goalCoordination": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 100
+    },
+    "longWindowCoordination": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 100
+    },
+    "behaviorEntropy": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 100
+    },
+    "contentSimilarity": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 100
+    },
+    "sharedHashClusterSize": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 1,
+      "maximum": 1000000
+    },
+    "accountAgeDays": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 36525
+    },
+    "clusterSize": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100000
+    },
+    "residentShared": {
+      "type": "boolean"
+    },
+    "sparseClean": {
+      "type": "boolean"
+    },
+    "jointCoordination": {
+      "type": "boolean"
+    },
+    "takeoverRecovery": {
+      "type": "boolean"
+    },
+    "agentScopeAnomaly": {
+      "type": "boolean"
+    }
+  }
+}

@@ -1,0 +1,863 @@
+// VERANTH developer integration prototype — public API.
+//
+// Internal prototype only. Not published, no hosted API, synthetic
+// calibration (see BENCHMARK.md). Core is deterministic and makes no
+// network calls. Shadow mode is the intended starting point: record the
+// recommendation, enforce nothing, compare against human decisions.
+//
+// Trust boundary: account signals and agent authorization status must be
+// computed by the integrating platform's server. Never accept them from
+// the account holder / registrant (see AUDIT.md H1). This module adds
+// input-size/shape limits around the core validators; it does not make
+// client-supplied claims trustworthy.
+import { createHmac } from 'node:crypto';
+import {
+  assessAll, POLICY_PRESETS, ACTION_LABEL, DEFAULT_THRESHOLDS,
+  VERANTH_API_VERSION
+} from './engine.js';
+import {
+  validateAccount as validateAccountCore,
+  validateAccountSignals as validateAccountSignalsCore,
+  validateEvent as validateEventCore,
+  VeranthValidationError, VERANTH_ERROR_CODES, errorCodeFor, withErrorCodes,
+  SIGNAL_FIELDS, UNIT_FIELDS, COUNT_FIELDS, EVENT_TYPES,
+  hasUnsafeTextChars, snapshotObject, normalizeNfc
+} from './validate.js';
+import {
+  validateFeedbackRecord, applyAppealOutcome, summarizeFeedback,
+  feedbackToEvents, createFeedbackStore,
+  FEEDBACK_SOURCES, HUMAN_LABELS, APPEAL_OUTCOMES
+} from './feedback.js';
+import { parseEventsCsv, parseEventsJson, eventsToAccounts } from './signals.js';
+import { verifyAgentAuthorization, issueAgentCredential, createAgentIssuer, agentFromVerification } from './agent.js';
+import { aggregateValidatedEvents } from './events.js';
+
+export {
+  VeranthValidationError, VERANTH_ERROR_CODES, VERANTH_API_VERSION,
+  verifyAgentAuthorization, issueAgentCredential, createAgentIssuer, agentFromVerification,
+  ACTION_LABEL, SIGNAL_FIELDS, UNIT_FIELDS, COUNT_FIELDS, EVENT_TYPES,
+  validateFeedbackRecord, applyAppealOutcome, summarizeFeedback,
+  feedbackToEvents, createFeedbackStore,
+  FEEDBACK_SOURCES, HUMAN_LABELS, APPEAL_OUTCOMES,
+  parseEventsCsv, parseEventsJson, eventsToAccounts
+};
+
+export const VERANTH_VERSION = '0.4.0';
+
+/** Every `reasons[].code` an assessment can carry. Branch on these
+ *  stable codes in your UI/logs; `reasons[].text` is human wording and
+ *  may be rephrased. Direction/strength are on each reason object. */
+export const VERANTH_REASON_CODES = Object.freeze([
+  'cadence-regular', 'low-entropy', 'content-similar', 'shared-hash',
+  'shared-network-protected', 'sync-activity', 'network-cluster',
+  'cumulative-weak-evidence', 'goal-coordination', 'cumulative-evidence-v03',
+  'beneficiary-concentration', 'template-family', 'shared-network-autoclear',
+  'sparse-benign', 'shared-network-resident', 'sparse-clean-allow',
+  'joint-coordination-evidence', 'cluster-member', 'reports-upheld',
+  'behavior-change', 'takeover-recovery-review', 'agent-scope-anomaly',
+  'scope-violation', 'signal-conflict', 'agent-verified',
+  'agent-verified-but-abused', 'agent-out-of-scope', 'agent-claim-untrusted',
+  'ai-assisted-context', 'agent-declared-only', 'agent-expired',
+  'agent-revoked', 'long-history', 'strong-verification', 'new-account',
+  'insufficient-data', 'low-data', 'stale-signals', 'no-anomaly',
+  'agent-unverified-action', 'appeal-approved', 'assessment-failed'
+]);
+/** Every `reasons[].code` verifyAgentAuthorization can return. */
+export const AGENT_REASON_CODES = Object.freeze([
+  'agent-none', 'agent-declared-only', 'agent-verified', 'agent-expired',
+  'agent-revoked', 'agent-out-of-scope', 'agent-credential-malformed',
+  'agent-signature-invalid', 'agent-issuer-key-missing',
+  'agent-not-yet-valid', 'agent-scope-required', 'agent-now-invalid',
+  'agent-options-malformed', 'agent-revocations-malformed'
+]);
+export const POLICY_NAMES = ['conservative', 'balanced', 'high-recall'];
+
+/**
+ * Hard input limits enforced by this SDK entry point and mirrored in
+ * schemas/*.schema.json. They bound memory/CPU for hostile or buggy
+ * callers; they are not trust thresholds. assessBatch rejects batches
+ * above maxBatchSize (public batch cap; engine is linear but capped for safety); assessBatchSafe
+ * chunks instead, at the cost of not seeing clusters across chunks.
+ */
+export const VERANTH_LIMITS = Object.freeze({
+  maxBatchSize: 1000,
+  // assessBatchSafe chunks internally but the total is still capped so
+  // a hostile caller cannot force unbounded allocation.
+  maxBatchSafeSize: 100000,
+  maxEventsPerAggregate: 10000,
+  maxIdLength: 128,
+  maxDisplayNameLength: 200,
+  maxGroupIdLength: 256,
+  maxAgentIdLength: 128,
+  maxScopes: 32,
+  maxScopeLength: 64,
+  maxMetadataKeys: 32,
+  maxMetadataStringLength: 256,
+  maxHashInputLength: 1024,
+  maxAccountAgeDays: 36525,
+  maxActiveDays: 36525,
+  maxSharedHashClusterSize: 1000000,
+  maxReportOrAppealCount: 100000,
+  // Event timestamps: epoch ms within [1970-01-01, 2100-01-01).
+  maxTimestampMs: 4102444800000
+});
+
+// Only metadata keys aggregateEvents actually reads. Anything else is
+// stripped by validateEvent below so raw identifiers / free text cannot
+// ride along into storage or logs through this API.
+const EVENT_METADATA_KEYS = new Set([
+  'verificationLevel', 'hashedNetworkId', 'templateId', 'targetId', 'beneficiaryId',
+  'syncGroupId', 'goalGroupId', 'longWindowGroupId',
+  'inScope', 'reportUpheld', 'appealApproved'
+]);
+
+const isObject = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+const err = (path, message) => ({ path, message, code: errorCodeFor(path, message) });
+
+function mergeValidation(coreResult, extraErrors) {
+  const errors = withErrorCodes(coreResult.errors);
+  const seen = new Set(errors.map(e => `${e.path}\0${e.message}`));
+  for (const e of withErrorCodes(extraErrors)) {
+    if (!seen.has(`${e.path}\0${e.message}`)) errors.push(e);
+  }
+  if (errors.length === 0) return coreResult;
+  return { ok: false, errors, warnings: coreResult.warnings ?? [], value: null };
+}
+
+/** Validate a signals object (or an account containing `.signals`). */
+export function validateAccountSignals(input) {
+  return validateAccountSignalsCore(input);
+}
+
+/** Validate and normalize one account input, with SDK size limits.
+ *  Unknown account/agent/group fields are errors at this layer (the core
+ *  validator reports them as warnings): a typo'd field name must not
+ *  silently drop a signal or a revocation flag. */
+export function validateAccount(input) {
+  const core = validateAccountCore(input);
+  if (core.warnings.length === 0) return core;
+  const promoted = core.warnings.map(w => ({
+    path: w.path,
+    message: w.message.replace(' (ignored; check for typos)', '')
+  }));
+  return mergeValidation({ ...core, warnings: [] }, promoted);
+}
+
+function timestampMs(value) {
+  if (typeof value === 'number') return value;
+  if (typeof value === 'string' && value.length <= 64) return Date.parse(value);
+  return NaN;
+}
+
+function timestampInRange(ms) {
+  return Number.isFinite(ms) && ms >= 0 && ms <= VERANTH_LIMITS.maxTimestampMs;
+}
+
+/**
+ * Validate one account event, with metadata whitelist checks. Unknown
+ * metadata keys are stripped from the returned value; unknown top-level
+ * fields and wrong-typed known keys are errors. The event and its
+ * metadata are snapshotted exactly once (getter TOCTOU defense) and
+ * hostile objects return a validation error instead of throwing.
+ */
+export function validateEvent(event) {
+  const unreadable = { ok: false,
+    errors: [err('event', 'input could not be read (getter/proxy threw)')],
+    warnings: [], value: null };
+  if (!isObject(event)) {
+    return { ok: false, errors: [err('event', 'must be an object')], warnings: [], value: null };
+  }
+  let snap;
+  try { snap = snapshotObject(event, 64,
+      ['type', 'accountId', 'timestamp', 'metadata']); } catch { return unreadable; }
+  if (!snap) {
+    return { ok: false, errors: [err('event', 'too many fields')],
+      warnings: [], value: null };
+  }
+  let metadata = {};
+  if (snap.metadata !== undefined) {
+    if (!isObject(snap.metadata)) {
+      return { ok: false,
+        errors: [err('metadata', 'must be an object when present')],
+        warnings: [], value: null };
+    }
+    let md;
+    try { md = snapshotObject(snap.metadata, VERANTH_LIMITS.maxMetadataKeys,
+        [...EVENT_METADATA_KEYS]); }
+    catch { return unreadable; }
+    if (!md) {
+      return { ok: false,
+        errors: [err('metadata',
+          `must contain at most ${VERANTH_LIMITS.maxMetadataKeys} keys`)],
+        warnings: [], value: null };
+    }
+    for (const key of Object.keys(md)) {
+      if (EVENT_METADATA_KEYS.has(key)) metadata[key] = md[key];
+      // unknown metadata keys are stripped, never stored
+    }
+  }
+  const core = validateEventCore({
+    type: snap.type, accountId: snap.accountId,
+    timestamp: snap.timestamp, metadata,
+    // Preserve unknown top-level keys so the core validator rejects them
+    // instead of silently dropping a typo'd field.
+    ...Object.fromEntries(Object.entries(snap)
+      .filter(([k]) => !['type', 'accountId', 'timestamp', 'metadata'].includes(k)))
+  });
+  return { ...core, errors: withErrorCodes(core.errors),
+    warnings: withErrorCodes(core.warnings) };
+}
+
+/** Snapshot an options object and reject unknown keys: a typo'd option
+ *  (failmode, revocation, noww) must fail loudly, never silently fall
+ *  back to the permissive default. */
+function strictOptions(options, allowed, label) {
+  if (!isObject(options)) throw optionError(`${label} options must be an object`);
+  let snap;
+  try { snap = snapshotObject(options, 16, allowed); } catch {
+    throw optionError(`${label} options could not be read`);
+  }
+  if (!snap) throw optionError(`${label} options have too many fields`);
+  for (const key of Object.keys(snap)) {
+    if (!allowed.includes(key)) {
+      throw optionError(
+        `unknown ${label} option "${String(key).slice(0, 64)}" ` +
+        `(allowed: ${allowed.join('|')})`);
+    }
+  }
+  return snap;
+}
+function optionError(message) {
+  const e = new TypeError(message);
+  e.code = 'VERANTH_INVALID_OPTION';
+  e.hint = '選項設定有問題（常見原因是拼字錯誤）。請對照訊息裡列出的可用選項修正；' +
+    '為了安全，拼錯的選項不會被默默忽略。' +
+    ' (Fix the option name/value; unknown options are never silently ignored.)';
+  return e;
+}
+
+/**
+ * Aggregate one account's events into prototype signals + group ids.
+ * Events are pre-validated with the whitelisting validateEvent above
+ * (the core aggregator's own validation would pass metadata through),
+ * and the event count is capped so internal spread/max operations and
+ * sorting stay bounded (M9).
+ */
+export function aggregateEvents(events, rawOptions = {}) {
+  if (!Array.isArray(events) || events.length === 0) {
+    throw new VeranthValidationError([err('events', 'must be a non-empty array')]);
+  }
+  if (events.length > VERANTH_LIMITS.maxEventsPerAggregate) {
+    throw new VeranthValidationError([err('events',
+      `must contain at most ${VERANTH_LIMITS.maxEventsPerAggregate} events per aggregate call`)]);
+  }
+  let options;
+  try { options = strictOptions(rawOptions, ['now'], 'aggregateEvents'); }
+  catch (e) {
+    throw new VeranthValidationError([err('options', e.message)]);
+  }
+  const nowMs = options.now instanceof Date ? options.now.getTime()
+    : timestampMs(options.now);
+  if (options.now !== undefined && !timestampInRange(nowMs)) {
+    throw new VeranthValidationError([err('now',
+      'must be an ISO-8601 timestamp within 1970-01-01..2100-01-01')]);
+  }
+  let eventList;
+  try { eventList = Array.from(events); } catch {
+    throw new VeranthValidationError(
+      [err('events', 'input could not be read (getter/proxy threw)')]);
+  }
+  const sanitized = eventList.map((event, i) => {
+    const r = validateEvent(event);
+    if (!r.ok) {
+      throw new VeranthValidationError(r.errors.map(e => ({ ...e, path: `events[${i}].${e.path}` })));
+    }
+    return r.value;
+  });
+  return aggregateValidatedEvents(sanitized,
+    options.now === undefined ? null : nowMs);
+}
+
+function thresholdsFor(policy) {
+  const key = policy === 'high-recall' ? 'highRecall' : policy;
+  const preset = Object.prototype.hasOwnProperty.call(POLICY_PRESETS, key)
+    ? POLICY_PRESETS[key] : null;
+  if (!preset) {
+    throw optionError(`policy must be one of ${POLICY_NAMES.join('|')}`);
+  }
+  return { ...preset.thresholds };
+}
+
+/**
+ * Custom threshold overrides (IMPROVEMENTS #19): partial object merged
+ * over the chosen policy preset, validated once at client creation so a
+ * typo fails loudly instead of silently changing dispositions.
+ * Safety floors are not negotiable: blocking always requires meaningful
+ * coordination/automation evidence and at least 50 confidence — low
+ * confidence never blocks, no matter how the client is configured.
+ * Everything else (challenge/review sensitivity) is the integrator's
+ * call, ideally tuned from shadow-mode feedback, not guesswork.
+ */
+export const THRESHOLD_KEYS = Object.freeze(Object.keys(DEFAULT_THRESHOLDS));
+const THRESHOLD_FLOORS = { blockCoordination: 50, blockAutomation: 50, minBlockConfidence: 50 };
+
+function resolveThresholds(policy, overrides) {
+  const thresholds = thresholdsFor(policy);
+  if (overrides === undefined) return { thresholds, custom: false };
+  if (!isObject(overrides)) {
+    throw optionError('thresholds must be an object of partial threshold overrides');
+  }
+  let entries;
+  try { entries = Object.entries(snapshotObject(overrides, 16, THRESHOLD_KEYS) ?? {}); }
+  catch { throw optionError('thresholds could not be read'); }
+  for (const [key, value] of entries) {
+    if (!THRESHOLD_KEYS.includes(key)) {
+      throw optionError(
+        `unknown threshold "${String(key).slice(0, 64)}" (allowed: ${THRESHOLD_KEYS.join('|')})`);
+    }
+    if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 100) {
+      throw optionError(`thresholds.${key} must be a finite number between 0 and 100`);
+    }
+    const floor = THRESHOLD_FLOORS[key];
+    if (floor !== undefined && value < floor) {
+      throw optionError(
+        `thresholds.${key} must be at least ${floor}: low-confidence / weak-evidence ` +
+        'blocking is not configurable (challenge or review instead)');
+    }
+    thresholds[key] = value;
+  }
+  if (thresholds.reviewTrust >= thresholds.challengeTrust) {
+    throw optionError(
+      'thresholds.reviewTrust must be below thresholds.challengeTrust ' +
+      '(review is the stronger disposition and needs the lower trust cutoff)');
+  }
+  return { thresholds, custom: entries.length > 0 };
+}
+
+/**
+ * @example
+ * const hashGroup = hashIdentifier(rawIp, { salt: process.env.VERANTH_SALT, purpose: 'ip' });
+ * client.assessAccount({ id, signals, hashGroup });
+ *
+ * Hash an identifier (IP, device id, email...) before it ever reaches
+ * VERANTH signals/groups. Use a per-tenant secret salt of at least 32
+ * random bytes from your secret manager, rotate it, and never send the
+ * raw value or the salt. HMAC-SHA256 with the salt as key; the value is
+ * trimmed and lower-cased so trivial formatting differences do not
+ * split one identifier into two groups. Prototype helper only: output
+ * is deterministic per salt, so treat it as pseudonymous, not anonymous.
+ */
+export function hashIdentifier(value, rawOptions = {}) {
+  const options = strictOptions(rawOptions, ['salt', 'purpose'], 'hashIdentifier');
+  const { salt, purpose } = options;
+  if (typeof value !== 'string' || value.trim().length === 0 ||
+      value.length > VERANTH_LIMITS.maxHashInputLength ||
+      hasUnsafeTextChars(value)) {
+    throw new TypeError(
+      `hashIdentifier requires a non-empty string value of at most ${VERANTH_LIMITS.maxHashInputLength} characters with no control/invisible characters`);
+  }
+  if (typeof salt !== 'string' || salt.length < 16 || salt.length > 1024 ||
+      new Set(salt).size < 8) {
+    throw new TypeError(
+      'hashIdentifier requires a per-tenant secret salt of 16-1024 varied characters ' +
+      '(use 32+ random bytes; keep it secret)');
+  }
+  if (purpose !== undefined &&
+      (typeof purpose !== 'string' || purpose.length === 0 ||
+       purpose.length > 64 || purpose.trim() !== purpose ||
+       hasUnsafeTextChars(purpose))) {
+    throw new TypeError(
+      'hashIdentifier purpose must be a non-empty string of at most 64 characters');
+  }
+  // NFC-normalize so composed/decomposed spellings of one identifier do
+  // not split into two groups. Lower-casing is deliberate for email/IP
+  // style identifiers; do not use this for case-sensitive device ids
+  // without accepting that case variants collide. `purpose` domain-
+  // separates hashes so an IP hash can never equal a device hash.
+  const normalized = normalizeNfc(value.trim()).toLowerCase();
+  const input = purpose === undefined ? normalized : `${purpose}\0${normalized}`;
+  return 'h_' + createHmac('sha256', salt).update(input).digest('hex').slice(0, 32);
+}
+
+function decorate(assessment, { mode, policy }, account) {
+  let recommendedAction = assessment.recommendedAction;
+  let reasons = assessment.reasons;
+  if ((account?.signals?.sharedHashClusterSize ?? 1) < 4) {
+    reasons = reasons.filter(r => r.code !== 'shared-network-autoclear');
+  }
+  // SDK policy guard: an unverified/expired/revoked agent performing
+  // automated actions never auto-allows, even if other signals look benign.
+  // It is challenged, not blocked — authorization failure is not proof of abuse.
+  if (recommendedAction === 'allow' &&
+      ['declared', 'expired', 'revoked', 'out-of-scope'].includes(assessment.agentAuthorization) &&
+      assessment.automationRisk >= 55) {
+    recommendedAction = 'challenge';
+    reasons = [...reasons, {
+      code: 'agent-unverified-action', direction: 'neutral', strength: 0.7,
+      text: 'AI 代理授權未證明／已失效卻在自動做事，先多驗證，不直接阻擋。'
+    }];
+  }
+  return {
+    ...assessment,
+    reasons,
+    policy,
+    mode,
+    recommendedAction,
+    // Shadow mode never enforces: the platform lets the account proceed
+    // and only records what VERANTH would have done.
+    effectiveAction: mode === 'shadow' ? 'allow' : recommendedAction,
+    shadow: mode === 'shadow'
+  };
+}
+
+// Fallback ids must always be safe strings (M16): never echo a raw
+// non-string, unbounded, or control-character-bearing id into results
+// or logs.
+const UNSAFE_ID_RE =
+  /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g;
+function safeAccountId(value) {
+  if (typeof value === 'string' && value.length > 0) {
+    return value.slice(0, VERANTH_LIMITS.maxIdLength).replace(UNSAFE_ID_RE, ' ');
+  }
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  return 'unknown';
+}
+/** Extract an id for fallback reporting without letting a hostile
+ *  getter throw inside the error path itself. */
+function rawIdOf(input) {
+  try { return isObject(input) ? input.id : undefined; }
+  catch { return undefined; }
+}
+
+function fallbackAssessment(accountId, error, { mode, policy, failMode }) {
+  // On internal/validation failure we never block: fail-open lets the user
+  // proceed, fail-closed routes to human review. Both are explicit.
+  // Registration / reward flows should use failMode:'closed' (or reject
+  // validation errors outright, as the web-signup example does) so bad
+  // input cannot fail-open into account creation (M16).
+  let errName; let errMessage; let errErrors; let errCode;
+  try {
+    errName = error?.name; errMessage = error?.message;
+    errErrors = error?.errors; errCode = error?.code;
+  } catch { /* hostile error object */ }
+  const isValidation = errName === 'VeranthValidationError' || Array.isArray(errErrors);
+  const recommendedAction = (failMode === 'closed' || isValidation) ? 'review' : 'allow';
+  const clean = (v, max) => String(v ?? '').slice(0, max).replace(UNSAFE_ID_RE, ' ');
+  const name = typeof errName === 'string' ? clean(errName, 128) : 'Error';
+  const message = typeof errMessage === 'string'
+    ? clean(errMessage, 500) : 'assessment failed';
+  let errors = null;
+  if (Array.isArray(errErrors)) {
+    try {
+      errors = errErrors.slice(0, 50).map(e => ({
+        path: clean(e?.path, 256),
+        message: clean(e?.message, 500),
+        code: typeof e?.code === 'string' ? e.code : errorCodeFor(e?.path, e?.message)
+      }));
+    } catch { errors = null; }
+  }
+  return {
+    apiVersion: VERANTH_API_VERSION,
+    accountId: safeAccountId(accountId),
+    trustScore: null, riskScore: null, automationRisk: null,
+    effectiveAutomation: null, coordinationRisk: null, identityAssurance: null,
+    abuseRisk: null, takeoverRisk: null, scopeViolationRisk: null,
+    signalConflict: null, cumulativeEvidence: null, clusterRisk: null,
+    beneficiaryConcentration: null, templateFamily: null, lifecycleSync: null,
+    behaviorChange: null, goalCoordination: null, longWindowCoordination: null,
+    behaviorEntropy: null, contentSimilarity: null,
+    sharedHashClusterSize: null, accountAgeDays: null, clusterSize: 0,
+    benignShared: false, aiAssistedContext: false, sparseBenign: false,
+    residentShared: false, sparseClean: false, jointCoordination: false,
+    takeoverRecovery: false, agentScopeAnomaly: false,
+    uncertaintyProfile: false, riskBand: null, confidence: 0,
+    agentAuthorization: 'none', dataCompleteness: null, clusterId: null,
+    reviewPriority: recommendedAction === 'review' ? 50 : 0, strongEvidence: 0,
+    policy, mode, recommendedAction,
+    effectiveAction: mode === 'shadow' ? 'allow' : recommendedAction,
+    shadow: mode === 'shadow',
+    failMode,
+    error: {
+      code: typeof errCode === 'string' ? errCode
+        : (isValidation ? 'VERANTH_VALIDATION_FAILED' : 'VERANTH_ASSESSMENT_FAILED'),
+      name, message, errors
+    },
+    reasons: [{
+      code: 'assessment-failed', direction: 'neutral', strength: 1,
+      text: recommendedAction === 'review'
+        ? '評估失敗或輸入不合法：送人工審核，不自動阻擋，也不因壞輸入放行。'
+        : '評估失敗：先放行並記錄錯誤，不因系統故障懲罰用戶。'
+    }]
+  };
+}
+
+function countActions(list) {
+  const counts = { allow: 0, challenge: 0, review: 0, block: 0 };
+  for (const a of list) {
+    if (Object.prototype.hasOwnProperty.call(counts, a.recommendedAction)) {
+      counts[a.recommendedAction] += 1;
+    }
+  }
+  return counts;
+}
+
+/**
+ * Create a local VERANTH client.
+ *
+ * @example
+ * const client = createVeranthClient(); // shadow mode by default
+ * const result = client.assessBatchSafe(accountsFromYourServer);
+ * for (const a of result.assessments) {
+ *   log(a.accountId, a.recommendedAction, a.reasons.map(r => r.code));
+ *   // shadow: a.effectiveAction is always 'allow'; enforce nothing yet
+ * }
+ * // Human-readable lines for an admin page / audit log:
+ * console.log(client.explain(result.assessments[0]).join('\n'));
+ *
+ * options: { policy='balanced', mode='shadow', failMode='open', thresholds }
+ * thresholds: partial overrides over the policy preset (see
+ * resolveThresholds); safety floors for blocking cannot be lowered.
+ * Shadow is the default and the intended starting point. failMode only
+ * governs assessAccountSafe/assessBatchSafe fallbacks; use 'closed' for
+ * registration/reward flows.
+ */
+export function createVeranthClient(rawOptions = {}) {
+  const options = strictOptions(rawOptions,
+    ['policy', 'mode', 'failMode', 'thresholds'], 'createVeranthClient');
+  const policy = options.policy ?? 'balanced';
+  const mode = options.mode ?? 'shadow';
+  const failMode = options.failMode ?? 'open';
+  if (!POLICY_NAMES.includes(policy)) {
+    throw optionError(`policy must be one of ${POLICY_NAMES.join('|')}`);
+  }
+  if (!['shadow', 'enforce'].includes(mode)) throw optionError("mode must be 'shadow' or 'enforce'");
+  if (!['open', 'closed'].includes(failMode)) throw optionError("failMode must be 'open' or 'closed'");
+  const { thresholds, custom } = resolveThresholds(policy, options.thresholds);
+  const feedbackStore = createFeedbackStore();
+  const config = Object.freeze({
+    policy, mode, failMode, version: VERANTH_VERSION,
+    apiVersion: VERANTH_API_VERSION,
+    thresholds: Object.freeze({ ...thresholds }),
+    customThresholds: custom
+  });
+
+  function assessValidatedBatch(accounts) {
+    const { graph, assessments } = assessAll(accounts, thresholds);
+    const decorated = accounts.map(a => decorate(assessments.get(a.id), config, a));
+    const membersByCluster = new Map();
+    for (const a of decorated) {
+      if (!a.clusterId) continue;
+      if (!membersByCluster.has(a.clusterId)) membersByCluster.set(a.clusterId, []);
+      membersByCluster.get(a.clusterId).push(a);
+    }
+    const clusters = graph.clusters.map(c => {
+      const members = membersByCluster.get(c.id) ?? [];
+      // Loop instead of Math.max(...spread): a huge cluster must not
+      // overflow the call stack (M9).
+      let maxReviewPriority = 0;
+      for (const m of members) {
+        if (typeof m.reviewPriority === 'number' && m.reviewPriority > maxReviewPriority) {
+          maxReviewPriority = m.reviewPriority;
+        }
+      }
+      return {
+        id: c.id,
+        size: c.size,
+        memberIds: c.memberIds.slice(),
+        evidence: c.evidence.slice(),
+        clusterRisk: c.clusterRisk,
+        benignShare: c.benignShare,
+        suspiciousShare: c.suspiciousShare,
+        actionCounts: countActions(members),
+        maxReviewPriority
+      };
+    }).sort((a, b) => b.clusterRisk - a.clusterRisk);
+
+    const clusterById = new Map(clusters.map(c => [c.id, c]));
+    const queue = [];
+    const queuedClusters = new Set();
+    for (const a of decorated) {
+      if (a.recommendedAction !== 'review' && a.recommendedAction !== 'block') continue;
+      if (a.clusterId) {
+        if (queuedClusters.has(a.clusterId)) continue;
+        queuedClusters.add(a.clusterId);
+        const cluster = clusterById.get(a.clusterId);
+        queue.push({
+          unitType: 'cluster', clusterId: a.clusterId,
+          accountIds: cluster.memberIds,
+          reviewPriority: cluster.maxReviewPriority,
+          clusterRisk: cluster.clusterRisk,
+          evidence: cluster.evidence
+        });
+      } else {
+        queue.push({
+          unitType: 'account', clusterId: null, accountIds: [a.accountId],
+          reviewPriority: a.reviewPriority, clusterRisk: a.clusterRisk ?? 0,
+          evidence: a.reasons.filter(r => r.direction === 'risk').map(r => r.code)
+        });
+      }
+    }
+    queue.sort((a, b) => b.reviewPriority - a.reviewPriority);
+    return { assessments: decorated, clusters, reviewQueue: queue };
+  }
+
+  function batchResult(assessments, clusters, reviewQueue, errors) {
+    return {
+      apiVersion: VERANTH_API_VERSION,
+      assessments,
+      clusters,
+      reviewQueue,
+      errors,
+      summary: {
+        total: assessments.length,
+        ...countActions(assessments),
+        clusterCount: clusters.length,
+        batchReviewUnits: reviewQueue.length,
+        assessedCount: assessments.length - errors.length,
+        errorCount: errors.length
+      },
+      config
+    };
+  }
+
+  function assessBatch(inputs) {
+    if (!Array.isArray(inputs)) {
+      throw new VeranthValidationError([err('accounts', 'must be an array')]);
+    }
+    if (inputs.length > VERANTH_LIMITS.maxBatchSize) {
+      throw new VeranthValidationError([err('accounts',
+        `must contain at most ${VERANTH_LIMITS.maxBatchSize} accounts per batch ` +
+        '(public batch cap; engine is linear but capped for safety); split the batch or use assessBatchSafe, ' +
+        'noting clusters spanning chunks will not be seen')]);
+    }
+    let inputList;
+    try { inputList = Array.from(inputs); } catch {
+      throw new VeranthValidationError(
+        [err('accounts', 'input could not be read (getter/proxy threw)')]);
+    }
+    const accounts = inputList.map((input, i) => {
+      const r = validateAccount(input);
+      if (!r.ok) {
+        throw new VeranthValidationError(
+          r.errors.map(e => ({ ...e, path: `accounts[${i}].${e.path}` })));
+      }
+      return r.value;
+    });
+    const seen = new Set();
+    for (const a of accounts) {
+      if (seen.has(normalizeNfc(a.id))) {
+        throw new VeranthValidationError(
+          [err('accounts', `duplicate account id "${safeAccountId(a.id)}"`)]);
+      }
+      seen.add(normalizeNfc(a.id));
+    }
+    const { assessments, clusters, reviewQueue } = assessValidatedBatch(accounts);
+    return batchResult(assessments, clusters, reviewQueue, []);
+  }
+
+  /**
+   * Batch variant that never throws for per-item problems (M16): valid
+   * accounts are still assessed together (cluster-aware, chunked at
+   * maxBatchSize), invalid/duplicate items get a fallback assessment at
+   * their original index plus an entry in `errors`. Fallbacks follow
+   * failMode and never block. Clusters spanning chunk boundaries are
+   * not detected; cluster ids are namespaced per chunk when chunking.
+   */
+  function assessBatchSafe(inputs) {
+    if (!Array.isArray(inputs)) {
+      const error = new VeranthValidationError([err('accounts', 'must be an array')]);
+      return batchResult([], [], [],
+        [{ index: null, accountId: 'unknown', errors: error.errors }]);
+    }
+    if (inputs.length > VERANTH_LIMITS.maxBatchSafeSize) {
+      const error = new VeranthValidationError([err('accounts',
+        `must contain at most ${VERANTH_LIMITS.maxBatchSafeSize} accounts per assessBatchSafe call; split the input`)]);
+      return batchResult([], [], [],
+        [{ index: null, accountId: 'unknown', errors: error.errors }]);
+    }
+    let inputList;
+    try { inputList = Array.from(inputs); } catch {
+      const error = new VeranthValidationError(
+        [err('accounts', 'input could not be read (getter/proxy threw)')]);
+      return batchResult([], [], [],
+        [{ index: null, accountId: 'unknown', errors: error.errors }]);
+    }
+    const assessments = new Array(inputList.length);
+    const errors = [];
+    const valid = [];
+    const seen = new Set();
+    inputList.forEach((input, index) => {
+      let r;
+      try { r = validateAccount(input); } catch {
+        r = { ok: false, warnings: [], value: null,
+          errors: [err('account', 'input could not be read (getter/proxy threw)')] };
+      }
+      if (!r.ok) {
+        const error = new VeranthValidationError(
+          r.errors.map(e => ({ ...e, path: `accounts[${index}].${e.path}` })));
+        assessments[index] = fallbackAssessment(rawIdOf(input), error, config);
+        errors.push({ index, accountId: assessments[index].accountId, errors: error.errors });
+        return;
+      }
+      if (seen.has(normalizeNfc(r.value.id))) {
+        const error = new VeranthValidationError(
+          [err(`accounts[${index}].id`, `duplicate account id "${safeAccountId(r.value.id)}"`)]);
+        assessments[index] = fallbackAssessment(r.value.id, error, config);
+        errors.push({ index, accountId: assessments[index].accountId, errors: error.errors });
+        return;
+      }
+      seen.add(normalizeNfc(r.value.id));
+      valid.push({ index, account: r.value });
+    });
+
+    const clusters = [];
+    const reviewQueue = [];
+    const chunkCount = Math.ceil(valid.length / VERANTH_LIMITS.maxBatchSize);
+    for (let start = 0, chunk = 0; start < valid.length;
+         start += VERANTH_LIMITS.maxBatchSize, chunk += 1) {
+      const slice = valid.slice(start, start + VERANTH_LIMITS.maxBatchSize);
+      try {
+        const part = assessValidatedBatch(slice.map(v => v.account));
+        const prefix = chunkCount > 1 ? `chunk${chunk + 1}:` : '';
+        const rename = id => (id ? prefix + id : id);
+        part.assessments.forEach((assessment, i) => {
+          assessments[slice[i].index] = prefix
+            ? { ...assessment, clusterId: rename(assessment.clusterId) }
+            : assessment;
+        });
+        for (const cluster of part.clusters) {
+          clusters.push(prefix ? { ...cluster, id: rename(cluster.id) } : cluster);
+        }
+        for (const unit of part.reviewQueue) {
+          reviewQueue.push(prefix ? { ...unit, clusterId: rename(unit.clusterId) } : unit);
+        }
+      } catch (error) {
+        slice.forEach(({ index, account }) => {
+          assessments[index] = fallbackAssessment(account.id, error, config);
+          errors.push({
+            index, accountId: assessments[index].accountId,
+            errors: (() => { try { return Array.isArray(error?.errors) ? error.errors : [err('accounts', 'assessment failed')]; } catch { return [err('accounts', 'assessment failed')]; } })()
+          });
+        });
+      }
+    }
+    assessments.forEach(assessment => {
+      if (assessment?.error && assessment.recommendedAction === 'review') {
+        reviewQueue.push({
+          unitType: 'account', clusterId: null, accountIds: [assessment.accountId],
+          reviewPriority: assessment.reviewPriority, clusterRisk: 0,
+          evidence: ['assessment-failed']
+        });
+      }
+    });
+    clusters.sort((a, b) => b.clusterRisk - a.clusterRisk);
+    reviewQueue.sort((a, b) => b.reviewPriority - a.reviewPriority);
+    errors.sort((a, b) => (a.index ?? -1) - (b.index ?? -1));
+    return batchResult(assessments, clusters, reviewQueue, errors);
+  }
+
+  return {
+    config,
+    /** Assess one account. Throws VeranthValidationError on invalid input. */
+    assessAccount(input) {
+      return assessBatch([input]).assessments[0];
+    },
+    /**
+     * Assess one account, applying failMode instead of throwing.
+     * Validation errors never fail-open: they route to review even with
+     * failMode 'open'. failMode only covers internal assessment failures.
+     */
+    assessAccountSafe(input) {
+      try {
+        return assessBatch([input]).assessments[0];
+      } catch (error) {
+        return fallbackAssessment(rawIdOf(input), error, config);
+      }
+    },
+    assessBatch,
+    assessBatchSafe,
+    /** Alias emphasizing cluster/batch review semantics. */
+    assessCluster: assessBatch,
+    validateAccountSignals,
+    validateAccount,
+    validateEvent,
+    verifyAgentAuthorization,
+    explain,
+    /**
+     * Record one human decision (appeal outcome / manual label) for
+     * calibration. In-memory per client; export with listFeedback() and
+     * persist in your own store. Throws VeranthValidationError (with
+     * stable error codes) on invalid or duplicate records.
+     */
+    recordFeedback(input) { return feedbackStore.record(input); },
+    listFeedback() { return feedbackStore.list(); },
+    /** Observed precision/recall + appeal rates from recorded feedback.
+     *  Reporting only: never changes thresholds automatically. */
+    summarizeFeedback() { return feedbackStore.summarize(); },
+    /** Decided appeals as aggregateEvents()-compatible events. */
+    feedbackEvents() { return feedbackStore.toEvents(); },
+    clearFeedback() { feedbackStore.clear(); },
+    /** Resolve an assessment against an appeal outcome (approved ->
+     *  allow; anything else keeps the original recommendation). */
+    applyAppealOutcome
+  };
+}
+
+function sanitizeForLog(value, maxLength) {
+  return String(value).slice(0, maxLength).replace(UNSAFE_ID_RE, ' ');
+}
+
+/**
+ * Human-readable explanation lines for admin UI / audit logs.
+ * Defensive against malformed assessments (M16): unknown actions,
+ * non-array reasons, and non-finite scores are rendered safely, and
+ * control characters are stripped so a crafted reason cannot forge
+ * log lines. When showing these in a web page, insert them with
+ * textContent, never innerHTML (L6).
+ */
+export function explain(rawAssessment) {
+  if (!isObject(rawAssessment)) {
+    throw new TypeError('explain requires an assessment object');
+  }
+  let assessment;
+  try {
+    assessment = snapshotObject(rawAssessment, 128,
+      ['recommendedAction', 'shadow', 'trustScore', 'automationRisk',
+       'coordinationRisk', 'identityAssurance', 'confidence', 'reasons'],
+      { knownOnly: true });
+  } catch {
+    throw new TypeError('explain requires an assessment object');
+  }
+  if (!assessment) throw new TypeError('explain requires an assessment object');
+  const lines = [];
+  const action = Object.prototype.hasOwnProperty.call(ACTION_LABEL, assessment.recommendedAction)
+    ? assessment.recommendedAction : null;
+  lines.push(`建議結果：${action ? ACTION_LABEL[action] : '未知（評估資料不完整）'}` +
+    (assessment.shadow === true ? '（只建議模式：只記錄，不執行）' : ''));
+  const scoreFields = ['trustScore', 'automationRisk', 'coordinationRisk', 'identityAssurance', 'confidence'];
+  if (scoreFields.every(f => typeof assessment[f] === 'number' && Number.isFinite(assessment[f]))) {
+    lines.push(`信任 ${assessment.trustScore}｜像機器人程度（越高越危險） ${assessment.automationRisk}` +
+      `｜一起行動風險（越高越危險） ${assessment.coordinationRisk}｜身分可信程度 ${assessment.identityAssurance}` +
+      `｜判斷把握 ${assessment.confidence}`);
+  }
+  let reasonList = [];
+  try {
+    reasonList = Array.isArray(assessment.reasons)
+      ? Array.from(assessment.reasons.slice(0, 50)) : [];
+  } catch { reasonList = []; }
+  for (const rawReason of reasonList) {
+    if (!isObject(rawReason)) continue;
+    let reason;
+    try {
+      reason = snapshotObject(rawReason, 16, ['direction', 'text', 'code'],
+        { knownOnly: true });
+    } catch { continue; }
+    if (!reason) continue;
+    const mark = reason.direction === 'risk' ? '風險'
+      : (reason.direction === 'trust' ? '信任' : '中性');
+    const text = typeof reason.text === 'string' ? sanitizeForLog(reason.text, 1000) : '';
+    const code = typeof reason.code === 'string' ? sanitizeForLog(reason.code, 128) : 'unknown';
+    lines.push(`[${mark}] ${text} (${code})`);
+  }
+  return lines;
+}

@@ -1,0 +1,412 @@
+// Agent authorization credential prototype (Ed25519 via Node built-ins).
+//
+// PROTOTYPE KEY MANAGEMENT: keys are generated/held by the caller in memory.
+// There is no issuer registry, key rotation, HSM, transparency log, or hosted
+// revocation service. Do not treat this as production identity infrastructure.
+// Credentials are bearer tokens: within their lifetime they can be replayed,
+// and revocation is only as fresh as the list the caller supplies.
+//
+// AUDIT FIXES (2026-12-27):
+// - H1/H2: verification results and the agent objects derived from them
+//   are branded by object identity (src/engine.js); forged
+//   {status:'verified'} objects earn nothing, and out-of-scope keeps its
+//   own status so the engine can refuse to allow it.
+// - M3: malformed options fail closed ('invalid'), never open: bad
+//   revocations type, unparseable `now`, and a missing scope all refuse
+//   protection instead of silently skipping the check.
+// - M4: strict credential field checks (non-empty ids/scopes, string
+//   credentialId, issuedAt not in the future, expiresAt after issuedAt,
+//   max 366-day lifetime), domain-separated signing input, and the
+//   issuer private key is held in a closure, not exposed on the object.
+//   NOTE: domain separation changes the signed bytes, so credentials
+//   issued by older builds no longer verify; re-issue them.
+import { generateKeyPairSync, sign as cryptoSign, verify as cryptoVerify, randomUUID } from 'node:crypto';
+import {
+  __brandAgentAuthorization, __brandVerificationResult, __getVerificationBrand
+} from './engine.js';
+import {
+  isSafeIdentifier, isIsoTimestampString, snapshotObject
+} from './validate.js';
+
+const CREDENTIAL_TYPE = 'veranth.agent-authorization';
+const CREDENTIAL_VERSION = 1;
+// Domain separation: signatures are only valid for this exact purpose.
+const SIGNING_DOMAIN = 'veranth.agent-authorization.v1\n';
+const MAX_CREDENTIAL_LIFETIME_MS = 366 * 86400000;
+const CLOCK_SKEW_MS = 5 * 60000;
+const MAX_ID_LENGTH = 128;
+const MAX_SCOPES = 32;
+const MAX_SCOPE_LENGTH = 64;
+
+function canonical(value) {
+  if (value === null || typeof value !== 'object') return JSON.stringify(value);
+  if (Array.isArray(value)) return '[' + value.map(canonical).join(',') + ']';
+  return '{' + Object.keys(value).sort()
+    .map(k => JSON.stringify(k) + ':' + canonical(value[k])).join(',') + '}';
+}
+function signingBytes(payload) {
+  return Buffer.from(SIGNING_DOMAIN + canonical(payload));
+}
+const isNonEmptyString = (v, max) => isSafeIdentifier(v, max);
+function validScopes(scopes) {
+  return Array.isArray(scopes) && scopes.length >= 1 && scopes.length <= MAX_SCOPES
+    && scopes.every(s => isNonEmptyString(s, MAX_SCOPE_LENGTH));
+}
+function parseTime(v) {
+  if (v instanceof Date) return v.getTime();
+  if (typeof v === 'number') return v;
+  if (typeof v === 'string') return Date.parse(v);
+  return NaN;
+}
+
+export function createAgentIssuer() {
+  const { publicKey, privateKey } = generateKeyPairSync('ed25519');
+  // M4: privateKey stays in this closure; it is not a property of the
+  // returned object, so logging/serializing the issuer cannot leak it.
+  return {
+    publicKey,
+    issue(input) { return issueAgentCredential(input, privateKey); },
+    verify(credential, options = {}) {
+      return verifyAgentAuthorization(credential, { ...options, publicKey });
+    }
+  };
+}
+
+/**
+ * Issue a signed agent-authorization credential.
+ * input: { principalId, agentId, scopes, expiresAt, issuedAt?, credentialId? }
+ * Throws TypeError on any malformed field (fail closed at issuance).
+ */
+export function issueAgentCredential(rawInput, privateKey) {
+  if (!privateKey) {
+    throw new TypeError('issueAgentCredential requires an Ed25519 private key');
+  }
+  if (!rawInput || typeof rawInput !== 'object' || Array.isArray(rawInput)) {
+    throw new TypeError('issueAgentCredential requires an input object');
+  }
+  let input;
+  try { input = snapshotObject(rawInput, 64,
+      ['principalId', 'agentId', 'scopes', 'expiresAt', 'issuedAt', 'credentialId']); } catch {
+    throw new TypeError('issueAgentCredential input could not be read');
+  }
+  if (!input) throw new TypeError('issueAgentCredential input has too many fields');
+  for (const key of Object.keys(input)) {
+    if (!['principalId', 'agentId', 'scopes', 'expiresAt', 'issuedAt',
+      'credentialId'].includes(key)) {
+      throw new TypeError(
+        `issueAgentCredential unknown field "${String(key).slice(0, 64)}"`);
+    }
+  }
+  if (Array.isArray(input.scopes) && input.scopes.length <= MAX_SCOPES) {
+    input.scopes = Array.from(input.scopes);
+  }
+  if (!isNonEmptyString(input.principalId, MAX_ID_LENGTH) ||
+      !isNonEmptyString(input.agentId, MAX_ID_LENGTH)) {
+    throw new TypeError('issueAgentCredential requires non-empty principalId and agentId strings');
+  }
+  if (!validScopes(input.scopes)) {
+    throw new TypeError(
+      `issueAgentCredential requires 1-${MAX_SCOPES} non-empty scope strings`);
+  }
+  if (input.credentialId !== undefined && !isNonEmptyString(input.credentialId, MAX_ID_LENGTH)) {
+    throw new TypeError('issueAgentCredential credentialId must be a non-empty string');
+  }
+  if ((typeof input.issuedAt === 'string' && !isIsoTimestampString(input.issuedAt)) ||
+      (typeof input.expiresAt === 'string' && !isIsoTimestampString(input.expiresAt))) {
+    throw new TypeError('issueAgentCredential timestamps must be ISO-8601 strings');
+  }
+  const issuedAtMs = input.issuedAt === undefined ? Date.now() : parseTime(input.issuedAt);
+  const expiresAtMs = parseTime(input.expiresAt);
+  if (!Number.isFinite(issuedAtMs)) {
+    throw new TypeError('issueAgentCredential requires a valid issuedAt timestamp');
+  }
+  if (!Number.isFinite(expiresAtMs)) {
+    throw new TypeError('issueAgentCredential requires a valid expiresAt ISO timestamp');
+  }
+  if (issuedAtMs > Date.now() + CLOCK_SKEW_MS) {
+    throw new TypeError('issueAgentCredential issuedAt must not be in the future');
+  }
+  if (expiresAtMs <= issuedAtMs) {
+    throw new TypeError('issueAgentCredential expiresAt must be after issuedAt');
+  }
+  if (expiresAtMs - issuedAtMs > MAX_CREDENTIAL_LIFETIME_MS) {
+    throw new TypeError('issueAgentCredential lifetime must not exceed 366 days');
+  }
+  const payload = {
+    credentialId: input.credentialId ?? randomUUID(),
+    principalId: input.principalId,
+    agentId: input.agentId,
+    scopes: [...new Set(input.scopes)],
+    issuedAt: new Date(issuedAtMs).toISOString(),
+    expiresAt: new Date(expiresAtMs).toISOString()
+  };
+  let signature;
+  try {
+    signature = cryptoSign(null, signingBytes(payload), privateKey).toString('base64url');
+  } catch {
+    throw new TypeError('issueAgentCredential requires a valid Ed25519 private key');
+  }
+  return {
+    type: CREDENTIAL_TYPE,
+    version: CREDENTIAL_VERSION,
+    proofLevel: 'cryptographically-signed',
+    payload,
+    signature: { alg: 'Ed25519', value: signature }
+  };
+}
+
+const MAX_REVOCATIONS = 100000;
+/** Snapshot + shape-check the revocations option once. Returns a Set of
+ *  revoked ids, or null when malformed (caller must fail closed rather
+ *  than treat it as "nothing revoked"). */
+function snapshotRevocations(revocations) {
+  if (revocations === undefined) return new Set();
+  if (!Array.isArray(revocations) || revocations.length > MAX_REVOCATIONS) {
+    return null;
+  }
+  const out = new Set();
+  for (const r of Array.from(revocations)) {
+    if (typeof r === 'string') {
+      if (!r) return null;
+      out.add(r);
+    } else if (r && typeof r === 'object' && !Array.isArray(r)) {
+      const snap = snapshotObject(r, 8);
+      if (!snap) return null;
+      const id = snap.credentialId ?? snap.id;
+      if (typeof id !== 'string' || id.length === 0) return null;
+      out.add(id);
+    } else {
+      return null;
+    }
+  }
+  return out;
+}
+
+/**
+ * Verify a credential for one requested scope. `scope` is REQUIRED:
+ * without it there is no action to authorize, so the result is invalid
+ * rather than protected-for-everything.
+ * Returns { status, protected, reasons, payload } where status is one of
+ * verified | declared | expired | revoked | out-of-scope | invalid | none.
+ * Only `verified` (in scope, unexpired, unrevoked, valid signature) is
+ * protected. Malformed options/credentials fail closed as 'invalid'.
+ * Options, credential, payload and signature are snapshotted exactly
+ * once and unknown fields are rejected, so getter-backed objects cannot
+ * present signed scopes to the signature check and wider scopes to the
+ * scope check (TOCTOU), and deep/circular extra fields cannot reach the
+ * canonicalizer.
+ */
+export function verifyAgentAuthorization(credential, options = {}) {
+  const reasons = [];
+  const done = (status, payload = null) => {
+    const result = { status, protected: status === 'verified', reasons, payload };
+    if ((status === 'verified' || status === 'out-of-scope') && payload) {
+      __brandVerificationResult(result, { status, ...payload });
+    }
+    return result;
+  };
+  const invalid = (code, text, payload = null) => {
+    reasons.push({ code, text });
+    return done('invalid', payload);
+  };
+  try {
+    return verifyInner(credential, options, reasons, done, invalid);
+  } catch {
+    // Hostile getter/proxy anywhere in the inputs: fail closed.
+    return invalid('agent-credential-malformed',
+      'Credential or options could not be read.');
+  }
+}
+
+function verifyInner(credential, rawOptions, reasons, done, invalid) {
+  if (!rawOptions || typeof rawOptions !== 'object' || Array.isArray(rawOptions)) {
+    return invalid('agent-options-malformed', 'Verification options must be an object.');
+  }
+  const options = snapshotObject(rawOptions, 16,
+    ['scope', 'now', 'revocations', 'publicKey']);
+  if (!options) {
+    return invalid('agent-options-malformed', 'Verification options have too many fields.');
+  }
+  for (const key of Object.keys(options)) {
+    if (!['scope', 'now', 'revocations', 'publicKey'].includes(key)) {
+      // A typo like `revocation:` must not silently skip revocation.
+      return invalid('agent-options-malformed',
+        `Unknown verification option "${String(key).slice(0, 64)}".`);
+    }
+  }
+  if (!isNonEmptyString(options.scope, MAX_SCOPE_LENGTH)) {
+    return invalid('agent-scope-required',
+      'A requested scope is required; authorization is never blanket protection.');
+  }
+  const now = options.now === undefined ? Date.now() : parseTime(options.now);
+  if (!Number.isFinite(now) || now < 0) {
+    return invalid('agent-now-invalid', 'Verification time (now) is not a valid timestamp.');
+  }
+  const revokedIds = snapshotRevocations(options.revocations);
+  if (revokedIds === null) {
+    return invalid('agent-revocations-malformed',
+      'revocations must be an array of credential ids or {credentialId} objects.');
+  }
+
+  if (!credential) {
+    reasons.push({ code: 'agent-none', text: 'No agent authorization credential presented.' });
+    return done('none');
+  }
+  if (typeof credential !== 'object' || Array.isArray(credential)) {
+    return invalid('agent-credential-malformed', 'Credential must be an object.');
+  }
+  const cred = snapshotObject(credential, 16,
+    ['type', 'version', 'proofLevel', 'payload', 'signature']);
+  if (!cred) return invalid('agent-credential-malformed', 'Credential has too many fields.');
+  // Declared-only claims never earn protection.
+  if (cred.proofLevel === 'self-declared' || !cred.signature || !cred.payload) {
+    reasons.push({ code: 'agent-declared-only', text: '僅宣稱經授權、未提出可驗證證明，不享有授權保護。' });
+    const p = (cred.payload && typeof cred.payload === 'object' &&
+      !Array.isArray(cred.payload)) ? snapshotObject(cred.payload, 16) : null;
+    return done('declared', p);
+  }
+  for (const key of Object.keys(cred)) {
+    if (!['type', 'version', 'proofLevel', 'payload', 'signature'].includes(key)) {
+      return invalid('agent-credential-malformed', 'Credential has unknown fields.');
+    }
+  }
+  if (typeof cred.payload !== 'object' || Array.isArray(cred.payload) ||
+      typeof cred.signature !== 'object' || Array.isArray(cred.signature)) {
+    return invalid('agent-credential-malformed', 'Credential structure is malformed.');
+  }
+  const payload = snapshotObject(cred.payload, 16,
+    ['credentialId', 'principalId', 'agentId', 'scopes', 'issuedAt', 'expiresAt']);
+  const signature = snapshotObject(cred.signature, 8, ['alg', 'value']);
+  if (!payload || !signature) {
+    return invalid('agent-credential-malformed', 'Credential structure is malformed.');
+  }
+  for (const key of Object.keys(payload)) {
+    if (!['credentialId', 'principalId', 'agentId', 'scopes', 'issuedAt',
+      'expiresAt'].includes(key)) {
+      return invalid('agent-credential-malformed', 'Credential payload has unknown fields.');
+    }
+  }
+  for (const key of Object.keys(signature)) {
+    if (!['alg', 'value'].includes(key)) {
+      return invalid('agent-credential-malformed', 'Credential signature has unknown fields.');
+    }
+  }
+  if (Array.isArray(payload.scopes) && payload.scopes.length <= MAX_SCOPES) {
+    payload.scopes = Array.from(payload.scopes);
+  }
+  const sigBytes = typeof signature.value === 'string' &&
+    /^[A-Za-z0-9_-]{86}$/.test(signature.value)
+    ? Buffer.from(signature.value, 'base64url') : null;
+  if (cred.type !== CREDENTIAL_TYPE || cred.version !== CREDENTIAL_VERSION ||
+      cred.proofLevel !== 'cryptographically-signed' ||
+      !isNonEmptyString(payload.credentialId, MAX_ID_LENGTH) ||
+      !isNonEmptyString(payload.principalId, MAX_ID_LENGTH) ||
+      !isNonEmptyString(payload.agentId, MAX_ID_LENGTH) ||
+      !validScopes(payload.scopes) ||
+      !isIsoTimestampString(payload.issuedAt) ||
+      !isIsoTimestampString(payload.expiresAt) ||
+      signature.alg !== 'Ed25519' ||
+      !sigBytes || sigBytes.length !== 64 ||
+      sigBytes.toString('base64url') !== signature.value) {
+    return invalid('agent-credential-malformed', 'Credential structure is malformed.', payload);
+  }
+  const issuedAtMs = Date.parse(payload.issuedAt);
+  const expiresAtMs = Date.parse(payload.expiresAt);
+  if (!Number.isFinite(issuedAtMs) || !Number.isFinite(expiresAtMs) ||
+      expiresAtMs <= issuedAtMs ||
+      expiresAtMs - issuedAtMs > MAX_CREDENTIAL_LIFETIME_MS) {
+    return invalid('agent-credential-malformed',
+      'Credential issuedAt/expiresAt are invalid or exceed the maximum lifetime.', payload);
+  }
+  if (!options.publicKey) {
+    return invalid('agent-issuer-key-missing',
+      'No issuer public key supplied; signature cannot be verified.', payload);
+  }
+  let signatureOk = false;
+  try {
+    signatureOk = cryptoVerify(
+      null, signingBytes(payload), options.publicKey, sigBytes);
+  } catch { signatureOk = false; }
+  if (!signatureOk) {
+    return invalid('agent-signature-invalid', 'Credential signature does not verify.', payload);
+  }
+  if (issuedAtMs > now + CLOCK_SKEW_MS) {
+    return invalid('agent-not-yet-valid', 'Credential issuedAt is in the future.', payload);
+  }
+  if (revokedIds.has(payload.credentialId)) {
+    reasons.push({ code: 'agent-revoked', text: 'AI 代理授權已被撤銷，失去授權保護。' });
+    return done('revoked', payload);
+  }
+  if (expiresAtMs <= now) {
+    reasons.push({ code: 'agent-expired', text: 'AI 代理授權已過期，失去授權保護。' });
+    return done('expired', payload);
+  }
+  if (!payload.scopes.includes(options.scope)) {
+    reasons.push({
+      code: 'agent-out-of-scope',
+      text: `Requested scope "${options.scope}" is outside authorized scopes [${payload.scopes.join(', ')}]; authorization does not protect this action.`
+    });
+    return done('out-of-scope', payload);
+  }
+  reasons.push({
+    code: 'agent-verified',
+    text: `AI 代理授權已證明（授權者 ${payload.principalId}，範圍 ${payload.scopes.join('/')}）。`
+  });
+  return done('verified', payload);
+}
+
+/** Convert a verification result into the account.agent shape the engine
+ *  reads. Only a result actually produced by verifyAgentAuthorization
+ *  (branded by identity, with a frozen payload snapshot) can yield a
+ *  verified / out-of-scope agent; a forged or cloned result object is
+ *  downgraded to declared. Pass the result object itself, unmodified. */
+export function agentFromVerification(result, fallback = {}) {
+  let fb = {};
+  try {
+    fb = (fallback && typeof fallback === 'object' && !Array.isArray(fallback))
+      ? (snapshotObject(fallback, 16) ?? {}) : {};
+  } catch { fb = {}; }
+  const brand = __getVerificationBrand(result);
+  if (brand) {
+    const agent = {
+      principalId: brand.principalId,
+      agentId: brand.agentId,
+      scopes: brand.scopes.slice(),
+      proofLevel: 'signed',
+      expiresAt: brand.expiresAt,
+      revoked: false,
+      authorizationStatus: brand.status
+    };
+    return __brandAgentAuthorization(agent, brand);
+  }
+  let payload = {};
+  let claimed;
+  try {
+    const rawPayload = result?.payload;
+    payload = (rawPayload && typeof rawPayload === 'object' &&
+      !Array.isArray(rawPayload)) ? (snapshotObject(rawPayload, 16) ?? {}) : {};
+    if (Array.isArray(payload.scopes) && payload.scopes.length <= MAX_SCOPES) {
+      payload.scopes = Array.from(payload.scopes);
+    }
+    claimed = result?.status;
+  } catch { payload = {}; claimed = undefined; }
+  // Safe-direction statuses pass through; a claimed 'verified' without
+  // the internal brand is just a declaration.
+  const status = ['none','declared','expired','revoked','out-of-scope'].includes(claimed)
+    ? claimed : 'declared';
+  return {
+    principalId: isNonEmptyString(payload.principalId, MAX_ID_LENGTH) ? payload.principalId
+      : (isNonEmptyString(fb.principalId, MAX_ID_LENGTH) ? fb.principalId : 'unknown'),
+    agentId: isNonEmptyString(payload.agentId, MAX_ID_LENGTH) ? payload.agentId
+      : (isNonEmptyString(fb.agentId, MAX_ID_LENGTH) ? fb.agentId : 'unknown'),
+    scopes: validScopes(payload.scopes) ? payload.scopes.slice()
+      : (Array.isArray(fb.scopes)
+        ? fb.scopes.filter(s => isNonEmptyString(s, MAX_SCOPE_LENGTH)).slice(0, MAX_SCOPES)
+        : []),
+    proofLevel: 'self-declared',
+    expiresAt: typeof payload.expiresAt === 'string' &&
+      Number.isFinite(Date.parse(payload.expiresAt)) ? payload.expiresAt : undefined,
+    revoked: status === 'revoked',
+    authorizationStatus: status
+  };
+}

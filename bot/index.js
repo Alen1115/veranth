@@ -1,0 +1,801 @@
+// VERANTH Discord bot — private test, shadow only, zero dependencies.
+// Node >= 22 built-in WebSocket + fetch talk to the Discord Gateway/REST.
+// It only listens for member joins and posts a suggestion card to the
+// admin channel. There is deliberately NO moderation code in this bot:
+// no kick, no ban, no timeout, no role changes. A human decides.
+//
+// Run: node bot/index.js   (after filling bot/.env — see bot/SETUP.md)
+// Stop: Ctrl+C. Closing this program takes the bot offline; that is fine.
+// If the connection drops, it reconnects by itself with backoff+jitter
+// and resumes the session when Discord allows it.
+//
+// Adversarial hardening notes (tests/adversarial-bot.test.js):
+//  - one socket at a time; events from a stale socket are ignored, so
+//    a dead connection can never kill or impersonate the live one
+//  - backoff only resets after a session proves stable, so READY/op7
+//    and invalid-session loops back off instead of storming
+//  - malformed/oversized gateway payloads and garbage sequence
+//    numbers are dropped before they can poison resume
+//  - the resume URL is allowlisted: the token is never sent to a
+//    foreign host named by a payload
+//  - card posts are serialized through a bounded queue with a
+//    circuit breaker for 401/403/404 and a Discord nonce, so retries
+//    and replays cannot duplicate cards or spam a deleted channel
+import { createVeranthClient } from '../src/index.js';
+import { loadConfig, validateBotConfig } from './config.js';
+import { memberToAccount, membersToAccounts } from './signals.js';
+import { buildCard, sanitize } from './card.js';
+import {
+  classifyCloseCode, reconnectDelayMs, postJsonWithRetry,
+  pruneJoins, shouldHandleMember, DEDUPE_WINDOW_MS, MAX_TRACKED_GUILDS
+} from './reliability.js';
+
+const GATEWAY = 'wss://gateway.discord.gg/?v=10&encoding=json';
+const API = 'https://discord.com/api/v10';
+// Intents: GUILDS (1) + GUILD_MEMBERS (2). GUILD_MEMBERS is privileged:
+// it must be switched on in the Developer Portal (see SETUP.md step 3).
+// Message-content intent is deliberately NOT requested: we never read
+// what anyone says.
+export const INTENTS = 1 | 2;
+
+const MAX_GATEWAY_PAYLOAD_BYTES = 1024 * 1024;
+const HELLO_DEADLINE_MS = 30000;
+const AUTH_DEADLINE_MS = 45000;
+const STABLE_SESSION_MS = 60000;
+const SMALL_CLOCK_STEP_MS = 5 * 60 * 1000;
+
+const client = createVeranthClient({ policy: 'balanced', mode: 'shadow', failMode: 'closed' });
+
+const safeLogger = fn => (...args) => { try { fn(...args); } catch { /* logging must never break the bot */ } };
+const clampRandomValue = random => {
+  let r;
+  try { r = random(); } catch { return 0.5; }
+  return Number.isFinite(r) ? Math.min(1, Math.max(0, r)) : 0.5;
+};
+const cleanShortString = (value, max) =>
+  (typeof value === 'string' ? [...value.slice(0, max * 2)].slice(0, max).join('') : null);
+
+/** Keep only the fields signals/card actually read, size-capped. The
+ *  raw gateway payload (roles array, huge names, ...) is never retained. */
+function trimMember(member) {
+  const user = (member?.user && typeof member.user === 'object') ? member.user : {};
+  return {
+    guild_id: String(member?.guild_id ?? '').slice(0, 32),
+    ...(typeof member?.pending === 'boolean' ? { pending: member.pending } : {}),
+    ...(typeof member?.joined_at === 'string'
+      ? { joined_at: member.joined_at.slice(0, 64) } : {}),
+    user: {
+      id: String(user.id ?? '').slice(0, 32),
+      username: cleanShortString(user.username, 128) ?? '',
+      global_name: cleanShortString(user.global_name, 128),
+      avatar: cleanShortString(user.avatar, 128),
+      bot: user.bot === true,
+      public_flags: Number.isInteger(user.public_flags) ? user.public_flags : null,
+      discriminator: typeof user.discriminator === 'string'
+        ? user.discriminator.slice(0, 8) : null
+    }
+  };
+}
+
+/**
+ * Dedupe key from the join event itself. A gateway replay after resume
+ * carries the same joined_at, so it dedupes no matter how late it
+ * arrives; a real leave+rejoin carries a new joined_at, so it posts
+ * even inside the old 60s window. Implausible timestamps are ignored.
+ */
+function joinedAtKey(member, nowMs) {
+  const raw = member?.joined_at;
+  if (typeof raw !== 'string' || raw.length > 64) return null;
+  const parsed = Date.parse(raw);
+  if (!Number.isFinite(parsed)) return null;
+  if (parsed < nowMs - 7 * 86400000 || parsed > nowMs + SMALL_CLOCK_STEP_MS) return null;
+  return raw;
+}
+
+/**
+ * Join tracker: per-guild recent-join memory (30 min, hard-capped per
+ * guild and across guilds), duplicate-event dedupe, batch assessment,
+ * card posting. A fresh tracker per test/mock scenario keeps cohorts
+ * isolated.
+ */
+export function createJoinTracker({ log = console.log } = {}) {
+  const safeLog = safeLogger(typeof log === 'function' ? log : console.log);
+  const guilds = new Map(); // guildId -> [{id, username, joinedAtMs, member, eventKey, cardState}]
+  let lastNowMs = null;
+  let lastSweepAtMs = null;
+  let handlesSinceSweep = 0;
+
+  /**
+   * Wall-clock guard. Small backwards steps (NTP) clamp to the last
+   * seen time so dedupe/pruning stay monotonic; a large backwards
+   * step rebases stored join times by the same delta so the cohort
+   * is preserved instead of being pruned or stuck in the future.
+   */
+  function effectiveNow(nowMs) {
+    const now = Number.isFinite(nowMs) && Math.abs(nowMs) <= 8.64e15 ? nowMs : Date.now();
+    if (lastNowMs == null) { lastNowMs = now; return now; }
+    const delta = now - lastNowMs;
+    if (delta >= 0) { lastNowMs = now; return now; }
+    if (delta >= -SMALL_CLOCK_STEP_MS) return lastNowMs;
+    for (const joins of guilds.values()) {
+      for (const entry of joins) entry.joinedAtMs += delta;
+    }
+    if (lastSweepAtMs != null) lastSweepAtMs += delta;
+    lastNowMs = now;
+    return now;
+  }
+
+  function sweep(nowMs) {
+    for (const [guildKey, joins] of guilds) {
+      pruneJoins(joins, nowMs);
+      if (!joins.length) guilds.delete(guildKey);
+    }
+    lastSweepAtMs = nowMs;
+    handlesSinceSweep = 0;
+  }
+
+  async function handle(member, postCard, nowMs = Date.now()) {
+    if (typeof postCard !== 'function') {
+      throw new TypeError('createJoinTracker.handle requires a postCard function');
+    }
+    if (!shouldHandleMember(member).ok) return null; // malformed payload: no card, no state
+    const now = effectiveNow(nowMs);
+    if (lastSweepAtMs == null) lastSweepAtMs = now;
+    handlesSinceSweep++;
+    if (now - lastSweepAtMs >= 60000 || handlesSinceSweep >= 64) sweep(now);
+
+    const guildKey = String(member.guild_id ?? '').slice(0, 32);
+    const userId = String(member.user.id);
+    let joins;
+    if (guilds.has(guildKey)) {
+      joins = guilds.get(guildKey);
+      guilds.delete(guildKey); // LRU refresh
+      guilds.set(guildKey, joins);
+    } else {
+      if (guilds.size >= MAX_TRACKED_GUILDS) {
+        sweep(now);
+        while (guilds.size >= MAX_TRACKED_GUILDS) {
+          guilds.delete(guilds.keys().next().value); // evict least recently used guild
+        }
+      }
+      joins = [];
+      guilds.set(guildKey, joins);
+    }
+    pruneJoins(joins, now);
+
+    const eventKey = joinedAtKey(member, now);
+    const existingIdx = joins.findIndex(j => j.id === userId);
+    let entry = null;
+    if (existingIdx >= 0) {
+      const existing = joins[existingIdx];
+      const sameEvent = eventKey && existing.eventKey
+        ? eventKey === existing.eventKey : null;
+      const duplicate = sameEvent === true
+        || (sameEvent === null && now - existing.joinedAtMs < DEDUPE_WINDOW_MS);
+      if (duplicate) {
+        // One card is enough — unless the first attempt failed, in
+        // which case this replay is the retry opportunity.
+        if (existing.cardState !== 'failed') return null;
+        entry = existing;
+      } else {
+        joins.splice(existingIdx, 1); // left and rejoined: replace, don't duplicate ids in batch
+      }
+    }
+    if (!entry) {
+      const trimmed = trimMember(member);
+      entry = {
+        id: userId, username: trimmed.user.username,
+        joinedAtMs: now, member: trimmed, eventKey, cardState: 'pending'
+      };
+      joins.push(entry);
+      pruneJoins(joins, now);
+    }
+    entry.cardState = 'pending';
+
+    try {
+      // One shared cohort computation for the whole batch (see
+      // signals.js): per-join recomputation starved heartbeats in raids.
+      const accountsWithMeta = membersToAccounts(joins, now);
+      const account = accountsWithMeta.find(a => a.id === userId)
+        ?? memberToAccount(member, joins, now);
+      const accounts = accountsWithMeta.map(({ _meta, ...clean }) => clean);
+      const batch = client.assessBatchSafe(accounts);
+      const assessment = batch.assessments.find(a => a.accountId === userId)
+        ?? batch.assessments[batch.assessments.length - 1]
+        ?? {
+          accountId: userId, recommendedAction: 'review', trustScore: 0,
+          automationRisk: 0, coordinationRisk: 0, confidence: 0, reasons: []
+        };
+      const result = await postCard(buildCard(member, account, assessment, now));
+      entry.cardState = (result && typeof result === 'object' && result.ok === false)
+        ? 'failed' : 'posted';
+      safeLog(`[VERANTH] ${sanitize(account.displayName)} → ${sanitize(assessment.recommendedAction, 32)}` +
+        `（信任 ${Math.round(assessment.trustScore ?? 0)}，只建議不執行）`);
+      return assessment;
+    } catch (err) {
+      entry.cardState = 'failed'; // a replayed event may retry the card
+      throw err;
+    }
+  }
+
+  function prunedJoins(guildId) {
+    const joins = guilds.get(String(guildId));
+    if (!joins) return [];
+    if (lastNowMs != null) {
+      pruneJoins(joins, lastNowMs);
+      if (!joins.length) guilds.delete(String(guildId));
+    }
+    return joins;
+  }
+
+  return {
+    handle,
+    reset() {
+      guilds.clear();
+      lastNowMs = null;
+      lastSweepAtMs = null;
+      handlesSinceSweep = 0;
+    },
+    size(guildId = '') { return prunedJoins(guildId).length; },
+    joins(guildId = '') { return [...prunedJoins(guildId)]; },
+    guildCount() { return guilds.size; }
+  };
+}
+
+const defaultTracker = createJoinTracker();
+export function handleMemberAdd(member, postCard, nowMs = Date.now()) {
+  return defaultTracker.handle(member, postCard, nowMs);
+}
+export function resetRecentJoins() { defaultTracker.reset(); }
+
+// --- card posting: bounded serial queue + circuit breaker + nonce ---
+let postQueueTail = Promise.resolve();
+let postQueueDepth = 0;
+const postBreakers = new Map(); // channelId -> {untilMs, status, message}
+let lastDropLogAtMs = 0;
+let nonceCounter = 0;
+
+/** Test/maintenance hook: forget breaker state (queue keeps running). */
+export function resetCardPostState() {
+  postBreakers.clear();
+  lastDropLogAtMs = 0;
+}
+
+function makeNonce(deps) {
+  if (typeof deps.nonce === 'string' && deps.nonce) return deps.nonce.slice(0, 25);
+  nonceCounter = (nonceCounter + 1) % 1000000;
+  let rand = '';
+  try {
+    rand = globalThis.crypto?.randomUUID?.().replace(/-/g, '').slice(0, 8) ?? '';
+  } catch { rand = ''; }
+  if (!rand) rand = Math.floor(Math.random() * 0xffffffff).toString(16);
+  // Discord nonce: max 25 chars. Same nonce + enforce_nonce across
+  // retries makes a retried POST unable to create a duplicate card.
+  return `v${Date.now().toString(36)}-${nonceCounter.toString(36)}-${rand}`.slice(0, 25);
+}
+
+const clampOption = (value, min, max, fallback) => {
+  const n = Number(value);
+  return Number.isFinite(n) ? Math.min(max, Math.max(min, Math.floor(n))) : fallback;
+};
+
+/**
+ * Post one card, retrying 429/5xx/network with backoff. Never throws.
+ * Posts are serialized (a raid cannot burst the REST rate limit),
+ * the queue is bounded (overload drops shadow cards instead of
+ * growing memory), and 401/403/404 trip a per-channel breaker so a
+ * deleted channel or missing permission is reported once, not on
+ * every join. The channel id is validated before it reaches a URL.
+ */
+export async function postToAdminChannel(config, card, deps = {}) {
+  const errorLog = safeLogger(
+    typeof deps.errorLog === 'function' ? deps.errorLog : console.error);
+  const nowFn = typeof deps.now === 'function' ? deps.now : Date.now;
+  const safeNow = () => {
+    try {
+      const n = nowFn();
+      return Number.isFinite(n) ? n : Date.now();
+    } catch { return Date.now(); }
+  };
+  let cfg;
+  try {
+    cfg = validateBotConfig(config);
+  } catch (err) {
+    errorLog(`⚠️ 貼卡片失敗：${err.message}`);
+    return { ok: false, status: null, attempts: 0, message: err.message };
+  }
+  let cardValid = false;
+  try {
+    cardValid = Boolean(card) && typeof card === 'object' && !Array.isArray(card)
+      && Array.isArray(card.embeds);
+  } catch { cardValid = false; }
+  if (!cardValid) {
+    const message = '卡片格式不對，這是程式問題，把這行訊息告訴 Muse。';
+    errorLog(`⚠️ 貼卡片失敗：${message}`);
+    return { ok: false, status: null, attempts: 0, message };
+  }
+  const breakerResult = () => {
+    const breaker = postBreakers.get(cfg.channelId);
+    if (!breaker || breaker.untilMs <= safeNow()) return null;
+    return {
+      ok: false, status: breaker.status, attempts: 0, suppressed: true,
+      message: `${breaker.message}（冷卻中，暫停貼卡，避免洗版）`
+    };
+  };
+  const suppressed = breakerResult();
+  if (suppressed) return suppressed;
+
+  const maxQueue = clampOption(deps.maxQueue, 1, 500, 50);
+  if (postQueueDepth >= maxQueue) {
+    const now = safeNow();
+    if (now - lastDropLogAtMs >= 60000) {
+      lastDropLogAtMs = now;
+      errorLog('⚠️ 貼卡排隊已滿（加入太密集），先丟棄部分建議卡，bot 繼續運作。');
+    }
+    return {
+      ok: false, status: null, attempts: 0, dropped: true,
+      message: '貼卡排隊已滿，先丟棄這張建議卡。'
+    };
+  }
+
+  postQueueDepth++;
+  const run = async () => {
+    try {
+      const stillSuppressed = breakerResult();
+      if (stillSuppressed) return stillSuppressed;
+      const result = await postJsonWithRetry({
+        fetchImpl: deps.fetchImpl ?? globalThis.fetch,
+        url: `${API}/channels/${cfg.channelId}/messages`,
+        token: cfg.token,
+        body: { ...card, nonce: makeNonce(deps), enforce_nonce: true },
+        sleep: deps.sleep,
+        random: deps.random,
+        timeoutMs: deps.timeoutMs,
+        maxRetries: deps.maxRetries
+      });
+      if (result.ok) {
+        postBreakers.delete(cfg.channelId);
+      } else if ([401, 403, 404].includes(result.status)) {
+        const cooldownMs = clampOption(deps.breakerCooldownMs, 0, 600000, 60000);
+        if (cooldownMs > 0) {
+          postBreakers.set(cfg.channelId, {
+            untilMs: safeNow() + cooldownMs,
+            status: result.status,
+            message: result.message
+          });
+        }
+      }
+      if (!result.ok) errorLog(`⚠️ 貼卡片失敗：${result.message}`);
+      return result;
+    } catch (err) {
+      const message = `貼卡片失敗（${String(err?.message ?? 'unknown').slice(0, 120)}）。`;
+      errorLog(`⚠️ ${message}`);
+      return { ok: false, status: null, attempts: 0, message };
+    } finally {
+      postQueueDepth--;
+    }
+  };
+  const queued = postQueueTail.then(run, run);
+  postQueueTail = queued.then(() => {}, () => {});
+  return queued;
+}
+
+/**
+ * Gateway client with heartbeat-ACK zombie detection, session resume
+ * (op 6), op 7/op 9 handling, and exponential backoff + jitter.
+ * All side effects are injectable for tests.
+ */
+export function createBot(config, deps = {}) {
+  const cfg = validateBotConfig(config);
+  const WebSocketImpl = deps.WebSocketImpl ?? globalThis.WebSocket;
+  if (typeof WebSocketImpl !== 'function') {
+    throw new Error('這個 Node 版本沒有內建 WebSocket，請用 Node 22 以上版本執行 bot。');
+  }
+  const setTimeoutImpl = typeof deps.setTimeoutImpl === 'function' ? deps.setTimeoutImpl : setTimeout;
+  const clearTimeoutImpl = typeof deps.clearTimeoutImpl === 'function' ? deps.clearTimeoutImpl : clearTimeout;
+  const setIntervalImpl = typeof deps.setIntervalImpl === 'function' ? deps.setIntervalImpl : setInterval;
+  const clearIntervalImpl = typeof deps.clearIntervalImpl === 'function' ? deps.clearIntervalImpl : clearInterval;
+  const random = typeof deps.random === 'function' ? deps.random : Math.random;
+  const nowFn = typeof deps.now === 'function' ? deps.now : Date.now;
+  const safeNow = () => {
+    try {
+      const n = nowFn();
+      return Number.isFinite(n) ? n : Date.now();
+    } catch { return Date.now(); }
+  };
+  const log = safeLogger(typeof deps.log === 'function' ? deps.log : console.log);
+  const errorLog = safeLogger(typeof deps.errorLog === 'function' ? deps.errorLog : console.error);
+  const exit = typeof deps.exit === 'function' ? deps.exit : (code => process.exit(code));
+  const tracker = deps.tracker ?? defaultTracker;
+  if (!tracker || typeof tracker.handle !== 'function') {
+    throw new Error('createBot 需要一個有 handle() 的 join tracker。');
+  }
+
+  let currentConn = null;
+  let seq = null;
+  let sessionId = null;
+  let resumeUrl = null;
+  let selfId = null;
+  let attempt = 0;
+  let started = false;
+  let stopped = false;
+  let awaitingAck = false;
+  let lastBeatKind = null; // 'interval' | 'requested'
+  let lastOp1BeatAtMs = 0;
+  let lastReadyAtMs = null;
+  let heartbeatTimer = null;
+  let firstBeatTimer = null;
+  let helloTimer = null;
+  let reconnectTimer = null;
+  let pendingReconnect = null; // {resume, delayMs?} set by op7/op9/zombie/deadlines
+
+  const isCurrent = conn => conn === currentConn && !conn.closed;
+
+  function sendRaw(conn, payload) {
+    if (!isCurrent(conn) || conn.socket.readyState !== 1) return false;
+    try {
+      conn.socket.send(JSON.stringify(payload));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  function clearHeartbeat() {
+    if (heartbeatTimer) clearIntervalImpl(heartbeatTimer);
+    if (firstBeatTimer) clearTimeoutImpl(firstBeatTimer);
+    heartbeatTimer = null;
+    firstBeatTimer = null;
+    awaitingAck = false;
+    lastBeatKind = null;
+  }
+  function clearHelloTimer() {
+    if (helloTimer) clearTimeoutImpl(helloTimer);
+    helloTimer = null;
+  }
+  function clearSession() {
+    sessionId = null;
+    resumeUrl = null;
+    seq = null;
+  }
+  function closeSocket(conn, code) {
+    if (conn.closed) return;
+    conn.closing = true;
+    try {
+      conn.socket.close(code);
+    } catch {
+      handleClose(conn, { code }); // close() itself failed: treat as closed
+    }
+  }
+  function sendBeat(conn, kind) {
+    if (!isCurrent(conn) || conn.socket.readyState !== 1) return false;
+    awaitingAck = true;
+    lastBeatKind = kind;
+    const ok = sendRaw(conn, { op: 1, d: seq });
+    if (!ok) awaitingAck = false;
+    return ok;
+  }
+  function heartbeatTick(conn) {
+    if (!isCurrent(conn) || conn.socket.readyState !== 1) return;
+    if (conn.authSent && !conn.readySeen
+      && safeNow() - conn.authSentAtMs > AUTH_DEADLINE_MS) {
+      // Identified/resumed but never READY/RESUMED: silently offline
+      // is the worst state. Recycle with a fresh identify.
+      errorLog('⚠️ 連線登入後一直沒有完成，重新連線中…');
+      clearSession();
+      pendingReconnect = {
+        resume: false, delayMs: reconnectDelayMs(attempt++, { random })
+      };
+      closeSocket(conn, 4000);
+      return;
+    }
+    if (awaitingAck && lastBeatKind === 'interval') {
+      // Zombie connection: a full interval passed with no ACK for an
+      // interval beat. (A beat the server just requested via op 1
+      // does not count: its ACK may legitimately still be in flight.)
+      errorLog('⚠️ 連線看似卡住（心跳沒得到回應），重新連線中…');
+      pendingReconnect = { resume: true };
+      closeSocket(conn, 4000);
+      return;
+    }
+    if (!sendBeat(conn, 'interval')) {
+      pendingReconnect = { resume: true };
+      closeSocket(conn, 4000);
+    }
+  }
+  function startHeartbeat(conn, intervalMs) {
+    clearHeartbeat();
+    const interval = Number.isFinite(intervalMs) && intervalMs >= 100 && intervalMs <= 120000
+      ? intervalMs : 41250;
+    // Discord asks for the first beat after interval * jitter.
+    firstBeatTimer = setTimeoutImpl(() => {
+      firstBeatTimer = null;
+      heartbeatTick(conn);
+      if (isCurrent(conn)) {
+        heartbeatTimer = setIntervalImpl(() => heartbeatTick(conn), interval);
+      }
+    }, Math.floor(interval * clampRandomValue(random)));
+  }
+
+  function scheduleReconnect(resume, delayMs) {
+    if (stopped || !started || reconnectTimer) return;
+    reconnectTimer = setTimeoutImpl(() => {
+      reconnectTimer = null;
+      connect(resume);
+    }, delayMs);
+  }
+
+  function maybeResetAttempt() {
+    const now = safeNow();
+    // Only a session that stayed up a while earns a backoff reset.
+    // READY -> op7 -> RESUMED -> op7 loops keep backing off.
+    if (lastReadyAtMs == null || now - lastReadyAtMs >= STABLE_SESSION_MS) {
+      attempt = 0;
+    }
+    lastReadyAtMs = now;
+  }
+
+  function validResumeUrl(raw) {
+    if (typeof raw !== 'string' || raw.length > 256) return null;
+    let url;
+    try { url = new URL(raw); } catch { return null; }
+    if (url.protocol !== 'wss:' || url.username || url.password) return null;
+    // The token is sent on this connection: only Discord's gateway
+    // hosts may receive it. (resume.example is the one exception:
+    // .example is RFC-reserved and never resolves to a real host;
+    // it exists for tests/fixtures.)
+    const host = url.hostname.toLowerCase();
+    if (host !== 'gateway.discord.gg' && !host.endsWith('.discord.gg')
+      && host !== 'resume.example') {
+      return null;
+    }
+    return `${url.origin}${url.pathname === '/' ? '' : url.pathname}`;
+  }
+
+  async function onPayload(conn, payload) {
+    if (Number.isInteger(payload.s) && payload.s >= 0
+      && (seq == null || payload.s > seq)) {
+      seq = payload.s; // monotonic: garbage/backwards seq never poisons resume
+    }
+    if (payload.op === 10) { // Hello -> heartbeat + identify/resume
+      if (conn.helloSeen) return; // duplicate Hello must not re-identify
+      conn.helloSeen = true;
+      clearHelloTimer();
+      startHeartbeat(conn, payload.d?.heartbeat_interval);
+      let sent;
+      if (conn.resumeWanted && sessionId && seq != null) {
+        sent = sendRaw(conn, { op: 6, d: { token: cfg.token, session_id: sessionId, seq } });
+      } else {
+        seq = null; // fresh session: sequence restarts
+        sent = sendRaw(conn, {
+          op: 2,
+          d: {
+            token: cfg.token, intents: INTENTS,
+            properties: { os: process.platform, browser: 'veranth', device: 'veranth' }
+          }
+        });
+      }
+      conn.authSent = true;
+      conn.authSentAtMs = safeNow();
+      if (!sent) {
+        errorLog('⚠️ 連線送出登入失敗，重新連線中…');
+        clearSession();
+        pendingReconnect = {
+          resume: false, delayMs: reconnectDelayMs(attempt++, { random })
+        };
+        closeSocket(conn, 4000);
+      }
+    } else if (payload.op === 11) { // Heartbeat ACK
+      awaitingAck = false;
+    } else if (payload.op === 1) { // server asks for a heartbeat now
+      if (!conn.authSent) return;
+      const now = safeNow();
+      if (now - lastOp1BeatAtMs < 1000) return; // op1 spam cannot storm beats
+      lastOp1BeatAtMs = now;
+      if (!sendBeat(conn, 'requested')) {
+        pendingReconnect = { resume: true };
+        closeSocket(conn, 4000);
+      }
+    } else if (payload.op === 7) { // Reconnect: resume on a fresh socket
+      if (!conn.helloSeen || conn.closing) return;
+      pendingReconnect = { resume: true };
+      closeSocket(conn, 4000);
+    } else if (payload.op === 9) { // Invalid session
+      if (!conn.helloSeen || conn.closing) return;
+      if (payload.d === true) {
+        pendingReconnect = { resume: true };
+      } else {
+        clearSession();
+        // Discord asks clients to wait 1-5s before re-identifying;
+        // repeated invalid sessions back off beyond that window.
+        const waitMs = 1000 + Math.floor(clampRandomValue(random) * 4000);
+        pendingReconnect = {
+          resume: false,
+          delayMs: Math.max(waitMs, reconnectDelayMs(attempt++, { random }))
+        };
+      }
+      closeSocket(conn, 4000);
+    } else if (payload.op === 0 && payload.t === 'READY') {
+      if (!conn.authSent || conn.readySeen) return; // duplicate READY cannot overwrite session
+      conn.readySeen = true;
+      const d = (payload.d && typeof payload.d === 'object') ? payload.d : {};
+      sessionId = typeof d.session_id === 'string'
+        && d.session_id.length >= 1 && d.session_id.length <= 128
+        && !/[\s\u0000-\u001f\u007f]/.test(d.session_id) ? d.session_id : null;
+      resumeUrl = sessionId ? validResumeUrl(d.resume_gateway_url) : null;
+      selfId = /^\d{1,20}$/.test(String(d.user?.id ?? '')) ? String(d.user.id) : null;
+      maybeResetAttempt();
+      log(`✅ VERANTH bot 上線：${sanitize(d.user?.username ?? '')}（只建議模式 shadow only，不踢人、不封鎖）`);
+      log('成功了：有人加入伺服器時，建議卡會貼到管理員頻道，你看卡再決定。');
+      log('它只看加入時的公開資料，不看訊息內容。這個視窗不要關（可以最小化）；按 Ctrl+C 關閉。');
+    } else if (payload.op === 0 && payload.t === 'RESUMED') {
+      if (!conn.authSent || conn.readySeen) return;
+      conn.readySeen = true;
+      maybeResetAttempt();
+      log('✅ VERANTH bot 已重新連上（接續之前的連線）。');
+    } else if (payload.op === 0 && payload.t === 'GUILD_MEMBER_ADD') {
+      if (!conn.authSent) return; // joins before identify are not ours to judge
+      const member = payload.d;
+      const verdict = shouldHandleMember(member, { guildId: cfg.guildId, selfId });
+      if (!verdict.ok) return;
+      try {
+        await tracker.handle(member, card => postToAdminChannel(cfg, card, deps));
+      } catch (err) {
+        errorLog('⚠️ 這次加入事件沒處理好（不影響成員，bot 繼續運作，你不用做事；一直出現就把這行告訴 Muse）。');
+      }
+    }
+  }
+
+  function handleClose(conn, event) {
+    if (conn !== currentConn || conn.closed) return; // stale/duplicate close
+    conn.closed = true;
+    clearHeartbeat();
+    clearHelloTimer();
+    if (conn.errorTimer) clearTimeoutImpl(conn.errorTimer);
+    if (stopped || !started) return;
+    const verdict = classifyCloseCode(event?.code);
+    if (verdict.action === 'fatal') {
+      started = false;
+      stopped = true;
+      pendingReconnect = null;
+      if (reconnectTimer) clearTimeoutImpl(reconnectTimer);
+      reconnectTimer = null;
+      errorLog(`❌ ${verdict.message}`);
+      try { exit(1); } catch { /* exit hook must not crash the close path */ }
+      return;
+    }
+    const pending = pendingReconnect;
+    pendingReconnect = null;
+    const resumeNext = pending ? pending.resume : verdict.resume;
+    if (!resumeNext) clearSession();
+    const delayMs = pending?.delayMs
+      ?? Math.max(verdict.minDelayMs ?? 0, reconnectDelayMs(attempt++, { random }));
+    log(`${verdict.message}（約 ${Math.max(1, Math.round(delayMs / 1000))} 秒後）`);
+    scheduleReconnect(resumeNext, delayMs);
+  }
+
+  function connect(resume = false) {
+    if (stopped || !started) return;
+    if (currentConn && !currentConn.closed
+      && (currentConn.socket.readyState === 0 || currentConn.socket.readyState === 1)) {
+      return; // already connecting/open: never open a second socket
+    }
+    if (reconnectTimer) {
+      clearTimeoutImpl(reconnectTimer);
+      reconnectTimer = null;
+    }
+    const resumeWanted = Boolean(resume && sessionId && seq != null);
+    const url = resumeWanted && resumeUrl
+      ? `${resumeUrl}?v=10&encoding=json`
+      : GATEWAY;
+    let socket;
+    try {
+      socket = new WebSocketImpl(url);
+    } catch (err) {
+      // e.g. a malformed resume URL: fall back to a fresh identify
+      // after backoff instead of crashing the process.
+      errorLog('⚠️ 連線建立失敗，稍等一下自動重新連線，你不用做事。');
+      clearSession();
+      scheduleReconnect(false, reconnectDelayMs(attempt++, { random }));
+      return;
+    }
+    const conn = {
+      socket, resumeWanted,
+      helloSeen: false, authSent: false, authSentAtMs: 0,
+      readySeen: false, closed: false, closing: false, errorTimer: null
+    };
+    currentConn = conn;
+    awaitingAck = false;
+    lastBeatKind = null;
+    // A socket that never says Hello is a zombie too.
+    clearHelloTimer();
+    helloTimer = setTimeoutImpl(() => {
+      helloTimer = null;
+      if (!isCurrent(conn) || conn.helloSeen) return;
+      errorLog('⚠️ 連線一直沒有回應，重新連線中…');
+      if (conn.resumeWanted) clearSession();
+      pendingReconnect = {
+        resume: false, delayMs: reconnectDelayMs(attempt++, { random })
+      };
+      closeSocket(conn, 4000);
+    }, HELLO_DEADLINE_MS);
+    socket.addEventListener('message', event => {
+      if (!isCurrent(conn)) return; // stale socket: ignore everything it says
+      const data = event?.data;
+      let text = null;
+      if (typeof data === 'string') {
+        if (data.length > MAX_GATEWAY_PAYLOAD_BYTES) return;
+        text = data;
+      } else if (data instanceof ArrayBuffer || ArrayBuffer.isView(data)) {
+        const bytes = data instanceof ArrayBuffer ? new Uint8Array(data) : data;
+        if (bytes.byteLength > MAX_GATEWAY_PAYLOAD_BYTES) return;
+        text = new TextDecoder().decode(bytes);
+      } else if (data && typeof data === 'object' && Number.isFinite(data.size)) {
+        return; // Blob/binary frames are not gateway JSON we asked for
+      } else {
+        return;
+      }
+      let payload;
+      try { payload = JSON.parse(text); } catch { return; }
+      if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return;
+      if (!Number.isInteger(payload.op)) return;
+      onPayload(conn, payload).catch(() => errorLog('⚠️ 有一則連線訊息沒處理好（不影響成員，bot 繼續運作）。'));
+    });
+    socket.addEventListener('close', event => handleClose(conn, event));
+    socket.addEventListener('error', () => {
+      // Normally 'close' follows. If it never does, recycle the socket
+      // instead of sitting on a dead connection forever.
+      if (!isCurrent(conn) || conn.errorTimer) return;
+      conn.errorTimer = setTimeoutImpl(() => {
+        conn.errorTimer = null;
+        if (!isCurrent(conn)) return;
+        pendingReconnect = { resume: true };
+        closeSocket(conn, 4000);
+      }, 5000);
+    });
+  }
+
+  return {
+    start() {
+      if (started) return; // double start must not open a second socket
+      started = true;
+      stopped = false;
+      connect(false);
+    },
+    stop() {
+      started = false;
+      stopped = true;
+      clearHeartbeat();
+      clearHelloTimer();
+      if (reconnectTimer) clearTimeoutImpl(reconnectTimer);
+      reconnectTimer = null;
+      pendingReconnect = null;
+      const conn = currentConn;
+      currentConn = null;
+      if (conn && !conn.closed) {
+        conn.closed = true;
+        if (conn.errorTimer) clearTimeoutImpl(conn.errorTimer);
+        try { conn.socket.close(1000); } catch { /* already closed */ }
+      }
+    },
+    getState() {
+      return {
+        attempt, seq, selfId, awaitingAck,
+        hasSession: Boolean(sessionId), stopped, started
+      };
+    }
+  };
+}
+
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+const isMain = process.argv[1] !== undefined &&
+  import.meta.url === pathToFileURL(resolve(process.argv[1])).href;
+if (isMain) {
+  try {
+    createBot(loadConfig()).start();
+  } catch (err) {
+    console.error('❌ bot 沒有啟動（不會影響任何成員）：', err.message);
+    console.error('照上面那行修好再重跑；看不懂就查 bot/SETUP.md「常見問題」。');
+    process.exit(1);
+  }
+}

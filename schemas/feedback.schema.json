@@ -1,0 +1,93 @@
+{
+  "$id": "urn:veranth:schema:feedback",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "One human decision flowing back for calibration (recordFeedback). Ids and enums only: no free-text notes or personal data. At least one human signal is required: humanLabel other than unknown, or an approved/rejected appealOutcome.",
+  "properties": {
+    "accountId": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+    },
+    "apiVersion": {
+      "enum": [
+        "1"
+      ],
+      "type": "string"
+    },
+    "appealOutcome": {
+      "enum": [
+        "approved",
+        "rejected",
+        "pending",
+        "none"
+      ],
+      "type": "string"
+    },
+    "clusterId": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "decidedAt": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string",
+          "maxLength": 64
+        },
+        {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 4102444800000
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "ISO-8601 string or epoch ms; must not be in the future."
+    },
+    "humanLabel": {
+      "enum": [
+        "confirmed-abuse",
+        "confirmed-legit",
+        "authorized-agent",
+        "ambiguous",
+        "unknown"
+      ],
+      "type": "string"
+    },
+    "id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string",
+      "description": "Caller id; omit for store-assigned id. Null is not accepted."
+    },
+    "recommendedAction": {
+      "enum": [
+        "allow",
+        "challenge",
+        "review",
+        "block"
+      ],
+      "type": "string"
+    },
+    "source": {
+      "enum": [
+        "appeal",
+        "manual-review",
+        "label"
+      ],
+      "type": "string"
+    }
+  },
+  "required": [
+    "accountId",
+    "recommendedAction"
+  ],
+  "title": "VERANTH Appeal / Human-Label Feedback Record (internal prototype)",
+  "type": "object"
+}

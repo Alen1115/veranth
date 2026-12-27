@@ -1,0 +1,571 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0a0a0a">
+<meta name="description" content="VERANTH 自己伺服器模擬：假裝你是管理員，32 個編造的練習事件一波一波進來，先自己判斷，再看系統的建議和理由。完全離線，不碰真人。">
+<title>VERANTH — 自己伺服器模擬（簡化演示）</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='13' fill='%230a0a0a'/%3E%3Cpath d='M13 15 L32 51 L51 15' fill='none' stroke='%23f4f4f4' stroke-width='6' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='13' cy='15' r='5' fill='%23f4f4f4'/%3E%3Ccircle cx='51' cy='15' r='5' fill='%23f4f4f4'/%3E%3Ccircle cx='32' cy='51' r='5' fill='%23f4f4f4'/%3E%3Ccircle cx='32' cy='27' r='5.4' fill='%230a0a0a' stroke='%23f4f4f4' stroke-width='4'/%3E%3C/svg%3E">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<style>
+:root{color-scheme:dark;--bg:#0a0a0a;--bg2:#0f0f0f;--panel:#121212;--panel2:#171717;--line:#262626;--line2:#333;--text:#f4f4f4;--muted:#a8a8a8;--faint:#949494;--ok:#9db89a;--warn:#d9b36c;--review:#d98e5f;--bad:#d97a7a;--radius:16px;--radius-s:10px;--font:-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft JhengHei","PingFang TC","Noto Sans TC",sans-serif}
+*{box-sizing:border-box}html{scroll-behavior:smooth;scrollbar-gutter:stable;background:#0a0a0a;-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent}body{margin:0;background:var(--bg);color:var(--text);font-family:var(--font);line-height:1.65;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+::selection{background:#f4f4f4;color:#0a0a0a}
+.skip{position:absolute;left:16px;top:-60px;z-index:100;background:#f4f4f4;color:#0a0a0a;font-weight:650;padding:13px 20px;border-radius:999px;text-decoration:none;transition:top .18s}.skip:focus{top:12px}
+.wrap{max-width:1180px;margin:0 auto;padding:28px 20px 72px}
+header{padding:34px 0 24px;border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.brand svg{flex-shrink:0}
+.brand-name{display:block;font-size:18px;font-weight:700;letter-spacing:.24em;line-height:1.3}
+.brand-sub{display:block;font-size:12px;letter-spacing:.16em;color:var(--faint);margin-top:1px}
+.brand nav{margin-left:auto;display:flex;gap:2px}
+.brand a{color:var(--muted);text-decoration:none;font-size:13.5px;display:inline-flex;align-items:center;min-height:44px;padding:8px 10px;border-radius:8px;transition:color .18s,background .18s}
+.brand a:hover{background:var(--panel2);color:var(--text)}
+.brand a:active{transform:scale(.98)}
+h1{font-size:clamp(30px,5vw,52px);line-height:1.12;letter-spacing:-.01em;margin:12px 0 10px;font-weight:650;text-wrap:balance}
+.lede{color:var(--muted);font-size:16.5px;line-height:1.7;max-width:760px;margin:0;text-wrap:pretty}
+.badges{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
+.badge{border:1px solid var(--line);border-radius:999px;padding:5px 12px;font-size:13px;color:var(--muted);background:var(--bg2)}
+.badge strong{color:var(--text);font-weight:600}
+.shadow{margin-top:18px;border:1px solid #3a3a3a;border-left:3px solid #4a4a4a;background:#111;border-radius:var(--radius);padding:14px 16px;color:var(--muted);line-height:1.7;text-wrap:pretty}
+.shadow strong{color:var(--text)}
+.controls{position:sticky;top:0;z-index:5;background:rgba(10,10,10,.92);backdrop-filter:blur(12px);border-bottom:1px solid var(--line);padding:14px 0;margin-bottom:20px;box-shadow:0 16px 28px -20px rgba(0,0,0,.85)}
+.control-row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+button,select{font:inherit}
+.btn{border:1px solid #f4f4f4;background:#f4f4f4;color:#0a0a0a;border-radius:999px;padding:9px 18px;cursor:pointer;font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.45);transition:background .18s,border-color .18s,transform .15s}
+.btn:active{transform:scale(.98)}
+.btn.ghost{box-shadow:none}
+.btn:hover{background:#fff}.btn.ghost{background:transparent;color:var(--text)}.btn.ghost:hover{background:var(--panel2)}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+select{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:999px;padding:9px 14px;font-size:16px;transition:border-color .18s}
+select:hover{border-color:#4a4a4a}
+.progress{height:6px;background:#222;border-radius:999px;overflow:hidden;margin-top:14px}
+.progress>div{height:100%;width:0;background:#e8e8e8;transition:width .24s ease}
+.progress-text{color:var(--faint);font-size:13px;margin-top:7px;min-height:1.65em;font-variant-numeric:tabular-nums}
+.stats{display:grid;grid-template-columns:repeat(6,1fr);gap:12px;margin:22px 0}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:16px;box-shadow:inset 0 1px 0 rgba(255,255,255,.04);display:flex;flex-direction:column}
+.stat .label{font-size:12.5px;letter-spacing:.06em;color:var(--faint)}
+.stat .value{font-size:28px;font-weight:650;margin-top:4px;font-variant-numeric:tabular-nums}
+.stat .note{font-size:12.5px;color:var(--muted);margin-top:auto;padding-top:4px}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:18px;align-items:start}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:22px;box-shadow:inset 0 1px 0 rgba(255,255,255,.04)}
+.panel h2{margin:0 0 6px;font-size:20px}.panel .sub{color:var(--muted);font-size:14px;margin:0 0 16px}
+.wave{margin:26px 0 10px;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;scroll-margin-top:150px}
+.wave:first-child{margin-top:0}.wave h3{margin:0;font-size:17px}.wave span{color:var(--faint);font-size:13px}
+.event{border:1px solid var(--line);background:var(--bg2);border-radius:var(--radius-s);padding:18px;margin:10px 0;scroll-margin-top:150px;box-shadow:inset 0 1px 0 rgba(255,255,255,.03);transition:border-color .18s}
+.event:hover{border-color:#3d3d3d}
+.event.enter{animation:in .24s ease}
+@keyframes in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.event-top{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.account{font-weight:650}.meta{color:var(--faint);font-size:13px}
+.action{border:1px solid var(--line);border-radius:999px;padding:3px 11px;font-size:13px;font-weight:600;white-space:normal;text-align:center;line-height:1.4}
+.action.allow{color:var(--ok);border-color:rgba(157,184,154,.45)}.action.challenge{color:var(--warn);border-color:rgba(217,179,108,.45)}.action.review{color:var(--review);border-color:rgba(217,142,95,.5)}.action.block{color:var(--bad);border-color:rgba(217,122,122,.5)}
+.scores{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:13px 0}
+.score{background:var(--panel2);border:1px solid var(--line);border-radius:var(--radius-s);padding:8px 10px;display:flex;flex-direction:column}.score b{display:block;font-size:18px;font-variant-numeric:tabular-nums}.score span{font-size:12.5px;color:var(--faint);margin-top:2px}
+.signals{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.signal{font-size:12.5px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:2px 9px}
+.reasons{color:var(--muted);margin:8px 0 0;padding-left:20px}.reasons li{margin:3px 0}
+.cluster{color:var(--muted);font-size:13.5px;margin-top:9px}
+.decisions{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;padding-top:13px;border-top:1px solid var(--line)}
+.decision{border:1px solid #3a3a3a;background:transparent;color:var(--text);border-radius:999px;padding:7px 13px;cursor:pointer;font-size:14px;transition:background .18s,border-color .18s,transform .15s}
+.decision:active{transform:scale(.98)}
+.decision.selected::before{content:"✓ "}
+.decision:hover{background:var(--panel2)}.decision.selected{background:#f4f4f4;color:#0a0a0a;border-color:#f4f4f4;font-weight:600}
+.truth{margin-top:10px;font-size:13px;color:var(--faint)}
+.empty{border:1px dashed #333;border-radius:var(--radius);padding:44px 20px;text-align:center;color:var(--muted);line-height:1.7}
+.empty strong{display:block;color:var(--text);font-size:16px;margin-bottom:6px}
+.side{position:sticky;top:142px;scroll-margin-top:150px}
+.side-jump{display:none}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+#events-panel:focus{outline:none}
+.side ul{padding-left:20px;color:var(--muted);margin:8px 0}.side li{margin:6px 0}
+.legend{display:grid;gap:8px;color:var(--muted);font-size:14px}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:8px}
+footer{color:var(--faint);font-size:13px;border-top:1px solid var(--line);margin-top:34px;padding-top:18px}
+.btn,select,.decision{min-height:44px}
+.decision:disabled{opacity:.6;cursor:not-allowed}
+:focus-visible{outline:2px solid #f4f4f4;outline-offset:3px}
+.end-summary{border:1px solid #3a3a3a;background:#111;border-radius:var(--radius);padding:18px;margin-top:16px}
+.end-summary h3{margin:0 0 8px;font-size:17px}
+.end-summary h4{margin:20px 0 6px;font-size:15px}
+.end-summary ul{color:var(--muted);padding-left:20px;margin:6px 0 14px}
+.noscript-note{border:1px solid var(--line);border-radius:var(--radius);padding:16px;margin:16px 0}
+footer a{color:var(--muted);text-decoration:none;display:inline-flex;align-items:center;min-height:44px;padding:6px 10px;border-radius:8px;transition:color .18s,background .18s}
+footer a:hover{color:var(--text);background:var(--panel2)}
+footer a:active{transform:scale(.98)}
+@media (prefers-contrast:more){:root{--muted:#c8c8c8;--faint:#b5b5b5;--line:#3d3d3d}}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none !important;animation:none !important}}
+@media(max-width:900px){.stats{grid-template-columns:repeat(3,1fr);gap:8px}.stat{padding:10px 12px}.stat .value{font-size:21px}.layout{display:flex;flex-direction:column}.side{position:static;order:1;width:100%}.side-jump{display:inline-flex;align-items:center;min-height:44px;color:var(--muted);font-size:14px;margin-bottom:6px}}
+@media(max-width:560px){.wrap{padding:18px 14px 56px}header{padding:24px 0 20px}.brand-sub{display:none}.brand nav a{padding:8px 8px}h1{font-size:30px}.lede{font-size:15.5px}.stats{grid-template-columns:repeat(2,1fr)}.scores{grid-template-columns:repeat(2,1fr)}.controls{padding:12px 0}.control-row{gap:8px}#play-btn{flex:2 1 0}#reset-btn{flex:1 1 0}.btn{padding:9px 12px}.control-row label{flex:1 1 0;display:flex;align-items:center;gap:8px;min-width:0}.control-row select{flex:1;min-width:0;padding:9px 10px}.progress{margin-top:10px}.progress-text{margin-top:4px;font-size:12.5px}.panel{padding:18px}.decision{flex:1 1 140px}.event{padding:16px;scroll-margin-top:175px}.wave{scroll-margin-top:175px}.side{scroll-margin-top:175px}}
+
+/* 切頁不瞬移：跨頁淡入淡出，logo 平滑滑到新位置；不支援的瀏覽器用 body 淡入 */
+@view-transition{navigation:auto}
+::view-transition-old(root){animation:vt-out .16s ease both}
+::view-transition-new(root){animation:vt-in .24s ease both}
+::view-transition-old(site-brand),::view-transition-new(site-brand){animation-duration:.24s;animation-timing-function:ease}
+@keyframes vt-out{to{opacity:0}}
+@keyframes vt-in{from{opacity:0;transform:translateY(6px)}}
+.brand{view-transition-name:site-brand}
+body{animation:page-in .2s ease both}
+@keyframes page-in{from{opacity:0}to{opacity:1}}
+@media(prefers-reduced-motion:reduce){
+  ::view-transition-old(root),::view-transition-new(root),
+  ::view-transition-old(site-brand),::view-transition-new(site-brand){animation:none}
+  body{animation:none}
+}
+
+/* ---------- 旗艦質感層 ---------- */
+:root{--ease:cubic-bezier(.22,1,.36,1)}
+::-webkit-scrollbar{width:10px;height:10px}
+::-webkit-scrollbar-thumb{background:#2e2e2e;border-radius:6px;border:2px solid #0a0a0a}
+::-webkit-scrollbar-thumb:hover{background:#3d3d3d}
+::-webkit-scrollbar-track{background:transparent}
+header{background:radial-gradient(820px 320px at 14% -70px,rgba(255,255,255,.065),transparent 62%)}
+h1{letter-spacing:-.02em}
+.badge{background:rgba(255,255,255,.03);border-color:#333;box-shadow:inset 0 1px 0 rgba(255,255,255,.05)}
+.shadow{background:linear-gradient(180deg,#141414,#101010);border-left-color:#6a6a6a;box-shadow:inset 0 1px 0 rgba(255,255,255,.04),0 18px 38px -28px rgba(0,0,0,.85)}
+.controls{top:10px;background:rgba(10,10,10,.86);backdrop-filter:blur(16px) saturate(1.1);border:1px solid #2b2b2b;border-radius:var(--radius);padding:14px 16px;box-shadow:inset 0 1px 0 rgba(255,255,255,.05),0 22px 40px -24px rgba(0,0,0,.9)}
+.progress{position:relative;height:8px;background:#202020;box-shadow:inset 0 1px 3px rgba(0,0,0,.65)}
+.progress>div{background:linear-gradient(90deg,#a8a8a8,#f4f4f4);border-radius:999px;box-shadow:0 0 10px rgba(255,255,255,.28);transition:width .45s var(--ease)}
+.progress::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0,transparent calc(25% - 1px),rgba(10,10,10,.55) calc(25% - 1px),rgba(10,10,10,.55) 25%);pointer-events:none}
+.stat,.panel{background:linear-gradient(180deg,#151515,#111111);border-color:#2b2b2b;box-shadow:inset 0 1px 0 rgba(255,255,255,.045),0 18px 38px -28px rgba(0,0,0,.85)}
+.stat{transition:border-color .2s var(--ease),transform .2s var(--ease)}
+.stat:hover{border-color:#3d3d3d;transform:translateY(-2px)}
+.stat .value{letter-spacing:-.02em}
+.stat .label{letter-spacing:.08em;font-size:12px}
+.panel h2{letter-spacing:-.01em}
+.wave{align-items:center}
+.wave::after{content:"";flex:1;min-width:32px;height:1px;background:linear-gradient(90deg,#3a3a3a,transparent)}
+.event{position:relative;background:linear-gradient(180deg,#131313,#0f0f0f);border-color:#2b2b2b;padding-left:23px;box-shadow:inset 0 1px 0 rgba(255,255,255,.04),0 16px 34px -26px rgba(0,0,0,.85);transition:border-color .2s var(--ease),transform .2s var(--ease)}
+.event:hover{border-color:#3d3d3d;transform:translateY(-1px)}
+.event::before{content:"";position:absolute;left:0;top:16px;bottom:16px;width:3px;border-radius:0 3px 3px 0;background:#3a3a3a}
+.event.act-allow::before{background:var(--ok)}
+.event.act-challenge::before{background:var(--warn)}
+.event.act-review::before{background:var(--review)}
+.event.act-block::before{background:var(--bad)}
+.event.enter{animation:event-in .4s var(--ease)}
+@keyframes event-in{from{opacity:0;transform:translateY(12px) scale(.995)}to{opacity:1;transform:none}}
+.account{font-size:16.5px;letter-spacing:-.01em}
+.action{background:rgba(255,255,255,.03);box-shadow:inset 0 1px 0 rgba(255,255,255,.04)}
+.score{background:linear-gradient(180deg,#1a1a1a,#151515);box-shadow:inset 0 1px 0 rgba(255,255,255,.04)}
+.score b{font-size:21px;letter-spacing:-.02em}
+.signal{background:rgba(255,255,255,.025)}
+.reasons li::marker{color:#6a6a6a}
+.cluster{border-left:2px solid #3a3a3a;padding-left:11px;line-height:1.65}
+.decision{transition:background .18s var(--ease),border-color .18s var(--ease),transform .15s var(--ease),box-shadow .18s var(--ease)}
+.decision.selected{box-shadow:0 6px 18px -8px rgba(255,255,255,.35)}
+.truth{border-top:1px dashed #333;padding-top:11px;animation:truth-in .35s var(--ease)}
+@keyframes truth-in{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+.empty{background:radial-gradient(460px 180px at 50% 0,rgba(255,255,255,.045),transparent 65%);border-color:#333}
+.empty-art{display:block;margin:0 auto 16px}
+.side h2:not(:first-child){border-top:1px solid var(--line);padding-top:20px}
+.legend .dot{box-shadow:0 0 0 3px rgba(255,255,255,.06)}
+.end-summary{background:linear-gradient(180deg,#161616,#101010);border-color:#3a3a3a;box-shadow:inset 0 1px 0 rgba(255,255,255,.05),0 20px 42px -28px rgba(0,0,0,.9);animation:event-in .4s var(--ease)}
+.end-summary h3{display:flex;align-items:center;gap:10px;font-size:19px;letter-spacing:-.01em}
+.end-summary h3 svg{flex:none}
+.end-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:16px 0 4px}
+.end-stat{background:linear-gradient(180deg,#1a1a1a,#141414);border:1px solid #2b2b2b;border-radius:var(--radius-s);padding:13px 15px;box-shadow:inset 0 1px 0 rgba(255,255,255,.04)}
+.end-stat b{display:block;font-size:25px;letter-spacing:-.02em;font-variant-numeric:tabular-nums;line-height:1.15}
+.end-stat span{font-size:12.5px;color:var(--muted)}
+.end-progress{height:8px;background:#202020;border-radius:999px;overflow:hidden;margin-top:14px;box-shadow:inset 0 1px 3px rgba(0,0,0,.65)}
+.end-progress i{display:block;height:100%;background:linear-gradient(90deg,#a8a8a8,#f4f4f4);border-radius:999px;transition:width .45s var(--ease)}
+footer{display:flex;flex-wrap:wrap;gap:8px 32px;justify-content:space-between;align-items:flex-start;line-height:1.8;background:radial-gradient(680px 200px at 16% 0,rgba(255,255,255,.04),transparent 60%)}
+.footer-note{max-width:560px;text-wrap:pretty}
+footer nav{display:flex;flex-wrap:wrap;gap:2px}
+@keyframes rise-in{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+header .brand{animation:rise-in .5s var(--ease) both}
+header h1{animation:rise-in .55s var(--ease) .05s both}
+header .lede{animation:rise-in .55s var(--ease) .11s both}
+header .badges{animation:rise-in .55s var(--ease) .17s both}
+header .shadow{animation:rise-in .55s var(--ease) .23s both}
+.stat{animation:rise-in .55s var(--ease) backwards}
+.stat:nth-child(1){animation-delay:.28s}.stat:nth-child(2){animation-delay:.33s}.stat:nth-child(3){animation-delay:.38s}
+.stat:nth-child(4){animation-delay:.43s}.stat:nth-child(5){animation-delay:.48s}.stat:nth-child(6){animation-delay:.53s}
+@media(max-width:560px){.controls{top:8px;padding:12px}.end-stats{grid-template-columns:1fr 1fr 1fr;gap:8px}.end-stat{padding:10px}.end-stat b{font-size:20px}.event{padding-left:19px}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+@media (forced-colors:active){.event,.stat,.panel,.end-summary,.end-stat{border:1px solid ButtonText}.progress>div,.end-progress i{background:Highlight}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<a class="skip" href="#events-panel">跳到加入紀錄</a>
+<noscript><div class="noscript-note">不用擔心，沒有東西壞掉：這個模擬需要 JavaScript 才能播放事件，請開啟 JavaScript 後重新整理。全部是假帳號，不會上傳，也不會影響任何真人。</div></noscript>
+<header>
+  <div class="brand"><svg width="32" height="32" viewBox="0 0 64 64" fill="none" aria-hidden="true"><path d="M10 12 L32 54 L54 12" stroke="#f4f4f4" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M22.5 43 Q32 35 41.5 43" stroke="#f4f4f4" stroke-width="3.6" stroke-linecap="round"/><circle cx="10" cy="12" r="4.6" fill="#f4f4f4"/><circle cx="54" cy="12" r="4.6" fill="#f4f4f4"/><circle cx="32" cy="54" r="4.6" fill="#f4f4f4"/><circle cx="32" cy="26" r="5.2" fill="#0a0a0a" stroke="#f4f4f4" stroke-width="3.6"/></svg><span><span class="brand-name">VERANTH</span><span class="brand-sub">自己伺服器模擬</span></span><nav aria-label="其他頁面"><a href="../home.html">回首頁</a><a href="../index.html">看儀表板</a></nav></div>
+  <h1>自己伺服器模擬</h1>
+  <p class="lede">假裝這是你自己的私人 Discord 伺服器，你是管理員。30 秒上手：① 按「下一步」　② 看線索和理由　③ 選同意建議、讓他進來，或對他更嚴格。選完立刻揭曉答案。VERANTH 只給建議和理由，最後由你決定；選錯也沒關係，這是練習，不會影響任何真人。</p>
+
+  <div class="badges">
+    <span class="badge"><strong>只建議模式</strong>（shadow only）：只說建議，不自己擋人</span>
+    <span class="badge">不自動封鎖</span>
+    <span class="badge">完全離線</span>
+    <span class="badge">編造的練習資料</span>
+    <span class="badge">不碰真人資料</span>
+  </div>
+  <div class="shadow"><strong>先講清楚：</strong>這是簡化演示，評分方式是為了練習而簡化的版本，和主儀表板／正式版不完全相同，所以這裡玩得再好，也不能推論在真實社群會多準。這裡沒有真的 Discord、沒有 bot、不用登入、不用鑰匙，也不會聯絡任何人；所有帳號都是假的，完全離線、不上傳，關掉頁面就全部消失。</div>
+</header>
+
+<div class="controls" role="region" aria-label="模擬控制">
+  <div class="control-row">
+    <button class="btn" id="play-btn" type="button">下一步</button>
+    <button class="btn ghost" id="reset-btn" type="button">重置</button>
+    <label style="color:var(--muted);font-size:14px">速度
+      <select id="speed" aria-label="播放速度">
+        <option value="manual" selected>手動（自己按下一步）</option>
+        <option value="3200">慢（約 3 秒一個）</option>
+        <option value="2200">正常（約 2 秒一個）</option>
+        <option value="1400">快（約 1.4 秒一個）</option>
+      </select>
+    </label>
+    <label style="color:var(--muted);font-size:14px">跳到
+      <select id="wave-jump" aria-label="跳到某個時段">
+        <option value="">全部時段</option>
+      </select>
+    </label>
+  </div>
+  <div class="progress" role="progressbar" aria-label="模擬進度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="progress-wrap"><div id="progress-bar"></div></div>
+  <div class="progress-text" id="progress-text">尚未開始</div>
+  <p class="sr-only" id="sr-status" aria-live="polite"></p>
+</div>
+
+<section class="stats" aria-label="即時統計">
+  <div class="stat"><div class="label">已顯示事件</div><div class="value" id="st-shown">0</div><div class="note" id="st-total">共 0 個</div></div>
+  <div class="stat"><div class="label">你和系統想法一樣</div><div class="value" id="st-agree">—</div><div class="note" id="st-decided">尚未做決定</div></div>
+  <div class="stat"><div class="label">好人被誤會</div><div class="value" id="st-fp">—</div><div class="note" id="st-fp-note">全部決定完才顯示</div></div>
+  <div class="stat"><div class="label">有問題卻被放過</div><div class="value" id="st-fn">—</div><div class="note" id="st-fn-note">全部決定完才顯示</div></div>
+  <div class="stat"><div class="label">要你親自看的比例</div><div class="value" id="st-burden">—</div><div class="note" id="st-burden-note">需人工看的比例</div></div>
+  <div class="stat"><div class="label">估計省下時間</div><div class="value" id="st-saved">0 分</div><div class="note">和逐個手動檢查相比</div></div>
+</section>
+
+<div class="layout">
+  <main class="panel" id="events-panel" tabindex="-1" aria-labelledby="events-h">
+    <h2 id="events-h">有人加入時，一張一張看</h2>
+    <p class="sub">每個事件先看線索和理由，再按「同意建議」「我不聽建議：讓他進來」或「我不聽建議：對他更嚴格」。「對他更嚴格」代表你覺得系統太寬鬆；「讓他進來」代表你覺得這是好帳號，系統誤會他了。選了就不能改（怕先看答案再改），但這只是練習，按「重置」就能再玩。真實社群裡，被誤會的人應該能看理由、能申訴，再由管理員重看。</p>
+    <a class="side-jump" href="#howto">先看怎麼判讀 ↓</a>
+    <div id="events"><div class="empty"><svg class="empty-art" width="76" height="50" viewBox="0 0 76 50" fill="none" aria-hidden="true"><path d="M14 38 L38 14 L62 38" stroke="#5a5a5a" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M14 38 L62 38" stroke="#3d3d3d" stroke-width="1.5" stroke-dasharray="2 5" stroke-linecap="round"/><path d="M38 14 L38 38" stroke="#3d3d3d" stroke-width="1.5" stroke-linecap="round"/><circle cx="14" cy="38" r="4.5" fill="#121212" stroke="#8a8a8a" stroke-width="1.5"/><circle cx="62" cy="38" r="4.5" fill="#121212" stroke="#8a8a8a" stroke-width="1.5"/><circle cx="38" cy="38" r="3.2" fill="#121212" stroke="#6a6a6a" stroke-width="1.5"/><circle cx="38" cy="14" r="5.5" fill="#0a0a0a" stroke="#d8d8d8" stroke-width="1.5"/><circle cx="38" cy="14" r="1.6" fill="#d8d8d8"/></svg><strong>準備好了嗎？</strong>按上方「下一步」，第一個事件就會進來。預設手動，一張一張慢慢看，不用怕選錯。想自動播放，先把速度改成慢／正常／快，再按播放。</div></div>
+  </main>
+
+  <aside class="panel side" id="howto" aria-labelledby="howto-h">
+    <h2 id="howto-h">怎麼判讀（先看這裡）</h2>
+    <div class="legend">
+      <div><span class="dot" style="background:var(--ok)"></span><strong>讓他進來</strong>：看起來正常</div>
+      <div><span class="dot" style="background:var(--warn)"></span><strong>多驗證一下</strong>：先確認一下，不封鎖</div>
+      <div><span class="dot" style="background:var(--review)"></span><strong>管理員親自看</strong>：證據不夠清楚，人來看</div>
+      <div><span class="dot" style="background:var(--bad)"></span><strong>建議先擋下</strong>：證據很強，但仍由你決定，不會自動擋</div>
+    </div>
+    <h2 style="margin-top:24px">線索怎麼看</h2>
+    <ul>
+      <li>每條線索只寫「很高／偏高／中等／偏低／很低」，不用背數字，也不用算。</li>
+      <li>信任分數越高越好；像機器人／一起行動風險越高越危險；把握是系統多有把握。</li>
+      <li>一條線索很高，不代表他有問題；要看幾條理由有沒有互相印證。</li>
+    </ul>
+    <h2 style="margin-top:24px">記住四件事</h2>
+    <ul>
+      <li>共用學校／宿舍網路，不等於假帳號。</li>
+      <li>用 AI 幫忙打字，不等於一群機器人假帳號。</li>
+      <li>授權 AI 代理在範圍內工作，應該讓他進來；超出範圍才處理。</li>
+      <li>被誤會的人要能申訴：先看理由，再由管理員重看，不要只看分數。</li>
+    </ul>
+    <h2 style="margin-top:24px">時間估計怎麼算</h2>
+    <p class="sub" style="margin:0">假設逐個手動檢查每帳號 2 分鐘；用 VERANTH 時，讓他進來／多驗證一下每帳號約 0.2 分鐘，要親自看／建議先擋下的以「一組一起行動的帳號」為單位、每一組約 3 分鐘。這只是練習用估計，不保證真實社群也省這麼多。</p>
+  </aside>
+</div>
+
+<footer>
+  <div class="footer-note">VERANTH 自己伺服器模擬 · 編造的練習資料 · 只建議模式（shadow only）、不自動封鎖 · 不代表在真實社群會多準。被誤會的人要能看理由、能申訴，再由管理員重看。</div>
+  <div><nav aria-label="頁尾入口"><a href="../home.html">回首頁</a><a href="../index.html">看儀表板</a><a href="../launch.html">Bot 啟動頁</a></nav>
+  <div class="footer-note">本專案由 Muse 撰寫（Built with Muse）· 完全離線，關掉頁面就全部消失</div></div>
+</footer>
+</div>
+
+<script>
+'use strict';
+const clamp=(v,lo,hi)=>Math.min(hi,Math.max(lo,v));
+const levelWord=v=>v>=.8?'很高':v>=.6?'偏高':v>=.4?'中等':v>=.2?'偏低':'很低';
+const ACTION={allow:'讓他進來',challenge:'多驗證一下',review:'管理員親自看',block:'先擋下'};
+
+/* 合成事件：truth 只用於事後統計誤判/漏判，評分不使用 truth。
+   signals: ageDays 帳號年齡、cadence 節奏規律、entropy 行為多樣性、
+   content 內容相似、sync 同步、network 網絡聚集、hash 共用雜湊群集大小、
+   goal 共同目標、longWindow 長窗協同、change 行為突變、scope Agent 越界 */
+function ev(wave,time,name,kind,truth,cluster,signals,note){
+  return {wave,time,name,kind,truth,cluster,signals,note};
+}
+/* 波次名稱只寫時間，不寫答案（改善清單 #7）：真相決定後才揭曉。 */
+const WAVES=[
+ {id:'friends',title:'第一波：晚上陸續加入',desc:'先看線索和理由，決定後才揭曉答案'},
+ {id:'raid',title:'第二波：短時間多人加入',desc:'先看線索和理由，決定後才揭曉答案'},
+ {id:'slow',title:'第三波：隔天陸續活動',desc:'先看線索和理由，決定後才揭曉答案'},
+ {id:'human',title:'第四波：白天陸續活動',desc:'先看線索和理由，決定後才揭曉答案'},
+ {id:'ai',title:'第五波：再隔天上午',desc:'先看線索和理由，決定後才揭曉答案'},
+ {id:'agent',title:'第六波：同一天中午',desc:'先看線索和理由，決定後才揭曉答案'},
+ {id:'compromised',title:'第七波：第五天',desc:'先看線索和理由，決定後才揭曉答案'}
+];
+const S=(ageDays,cadence,entropy,content,sync,network,hash,goal,longWindow,change,scope)=>({ageDays,cadence,entropy,content,sync,network,hash,goal,longWindow,change:change||0,scope:scope||0});
+const EVENTS=[
+ ev('friends','19:01','小安','朋友加入','benign',null,S(820,.25,.85,.08,.05,.12,1,.05,.04),'朋友邀請加入，先打招呼再進語音。'),
+ ev('friends','19:03','阿哲','朋友加入','benign',null,S(540,.32,.78,.12,.08,.18,2,.08,.06),'和另一位朋友共用宿舍網路。'),
+ ev('friends','19:05','Mika','朋友加入','benign',null,S(1200,.2,.9,.05,.03,.1,1,.03,.02),'老帳號，行為自然。'),
+ ev('friends','19:08','Leo','新帳號加入','benign',null,S(1,.68,.42,.55,.6,.62,5,.45,.42),'帳號很新、剛好和朋友同時加入，線索有點像一群人一起行動。'),
+ ev('friends','19:11','阿凱','共用網路真人','benign','共用網路的同一組人',S(430,.3,.8,.18,.22,.3,4,.12,.1),'四人共用同一個網路，內容各不相同。'),
+ ev('friends','19:12','小宇','共用網路真人','benign','共用網路的同一組人',S(390,.28,.76,.2,.2,.28,4,.1,.09),'同宿舍同時上線聊天。'),
+
+ ev('raid','19:20','子翔_31','大批湧入假帳號','harmful','同一組 A',S(1,.92,.16,.94,.95,.9,12,.9,.35),'一分鐘內大量加入，訊息像複製貼上。'),
+ ev('raid','19:20','美玲88','大批湧入假帳號','harmful','同一組 A',S(0,.95,.12,.96,.97,.92,12,.92,.38),'同步加入、同步發連結。'),
+ ev('raid','19:21','Ryan_12','大批湧入假帳號','harmful','同一組 A',S(2,.9,.18,.91,.93,.88,11,.88,.33),'共用裝置或網路，而且都推同一個連結。'),
+ ev('raid','19:21','雅婷56','大批湧入假帳號','harmful','同一組 A',S(1,.94,.14,.95,.96,.91,12,.91,.36),'節奏規律、行為單一。'),
+ ev('raid','19:22','阿德_09','大批湧入假帳號','harmful','同一組 A',S(3,.88,.2,.89,.9,.86,10,.86,.3),'內容只換數字，其餘像複製貼上。'),
+ ev('raid','19:23','庭瑋','湧入期間加入','benign',null,S(760,.3,.82,.1,.18,.22,1,.08,.07),'剛好在這段時間加入，線索看起來正常。'),
+
+ ev('slow','隔天 09:10','quiet_owl_21','慢慢養的假帳號','harmful','同一組 B',S(45,.55,.48,.58,.35,.55,3,.72,.78),'每天只做一點事，長期都朝同一個抽獎好處去。'),
+ ev('slow','隔天 11:40','soft_wave_08','慢慢養的假帳號','harmful','同一組 B',S(52,.52,.5,.55,.32,.52,3,.7,.76),'短時間看不出來，看久一點就發現他們同步。'),
+ ev('slow','隔天 15:05','plain_leaf_63','慢慢養的假帳號','harmful','同一組 B',S(48,.58,.46,.6,.38,.57,4,.74,.8),'訊息像同一套複製貼上，最後都推同一個好處，慢慢累積起來。'),
+ ev('slow','隔天 20:30','calm_stone_17','慢慢養的假帳號','harmful','同一組 B',S(90,.42,.62,.35,.18,.3,2,.48,.52),'最刻意低調的一個，目前證據偏弱。'),
+ ev('slow','隔天 21:15','欣怡','正常成員','benign',null,S(680,.34,.79,.14,.12,.2,2,.14,.12),'每天固定時間上線，但內容與目標自然。'),
+
+ ev('human','第三天 10:00','阿翔','真人幫忙操作的假帳號','harmful','同一組 C',S(210,.36,.74,.42,.45,.62,2,.88,.82),'操作節奏自然，但很多人長期推同一個連結。'),
+ ev('human','第三天 10:26','小婷','真人幫忙操作的假帳號','harmful','同一組 C',S(260,.33,.77,.4,.42,.6,2,.86,.8),'聊天自然，但做事時間和最後得利的人都集中在同一處。'),
+ ev('human','第三天 11:02','阿國','真人幫忙操作的假帳號','harmful','同一組 C',S(190,.39,.71,.45,.48,.64,3,.9,.84),'不同人操作，目標完全一致。'),
+ ev('human','第三天 13:44','小雯','真人幫忙操作的假帳號','harmful','同一組 C',S(300,.31,.79,.38,.4,.58,2,.84,.78),'不像機器人，但一起行動的證據很高。'),
+ ev('human','第三天 14:10','社團幹部','正常成員','benign',null,S(940,.42,.83,.2,.25,.35,1,.3,.22),'常發公告所以目標集中，但身分與歷史穩定。'),
+
+ ev('ai','第四天 09:00','志豪','AI 輔助真人','benign',null,S(880,.68,.55,.48,.08,.15,1,.12,.1),'回覆很整齊，但沒有跟別人一起行動、也沒有共同目標。'),
+ ev('ai','第四天 09:35','若彤','AI 輔助真人','benign',null,S(720,.62,.6,.44,.06,.12,1,.1,.08),'常用 AI 翻譯，行為仍多樣。'),
+ ev('ai','第四天 10:20','Ian','AI 輔助真人','benign',null,S(1100,.58,.66,.4,.05,.14,1,.09,.07),'貼程式碼片段，內容相似，但沒有跟一群人一起行動。'),
+
+ ev('agent','第四天 12:00','公告小幫手','授權 AI 代理','benign','同一組 D',S(400,.9,.25,.7,.2,.3,1,.35,.3,0,0),'授權範圍：發公告。行為規律是預期內的。'),
+ ev('agent','第四天 12:05','客服小幫手','授權 AI 代理','benign','同一組 D',S(380,.88,.28,.68,.18,.28,1,.32,.28,0,.05),'授權範圍：回覆常見問題。'),
+ ev('agent','第四天 12:40','公告小幫手（另一時段）','AI 代理越界','harmful','同一組 D',S(400,.92,.2,.82,.55,.5,1,.78,.6,0,.9),'原本授權發公告，卻開始大量私訊推銷，超出授權範圍。'),
+ ev('agent','第四天 13:10','自動回覆帳號','未授權 AI 代理','harmful',null,S(5,.93,.15,.9,.7,.65,5,.8,.4,0,.7),'只宣稱自己是授權 AI 代理，拿不出證明。'),
+
+ ev('compromised','第五天 02:14','阿明','疑似被盜','harmful',null,S(1800,.85,.22,.88,.6,.45,2,.65,.3,.95,0),'老帳號半夜突然大量發投資連結，行為和過去完全不同。'),
+ ev('compromised','第五天 08:30','小玲','正常老成員','benign',null,S(1600,.27,.86,.09,.06,.14,1,.06,.05,.08,0),'行為和過去一致。'),
+ ev('compromised','第五天 09:05','阿華','行為小變','benign',null,S(1400,.4,.7,.18,.15,.2,1,.12,.1,.42,0),'登入裝置改變，但內容與互動自然。')
+];
+
+/* 簡化評分：沿用 VERANTH 概念——自動化、協同、身分、累積證據分開看；
+   共用網路與 AI 輔助有保護，授權 agent 範圍內折減，越界失效；
+   低信心不阻擋，單一訊號不決定處置。 */
+function assess(event){
+  const s=event.signals;
+  const identity=clamp(18+Math.log10(s.ageDays+1)*24,0,96);
+  let automation=100*(.5*s.cadence+.3*(1-s.entropy)+.2*s.content);
+  const cumulative=100*(.45*s.goal+.4*s.longWindow+.15*s.content);
+  let coordination=100*(.2*s.sync+.2*s.network+.18*s.content+.22*s.goal+.2*s.longWindow);
+  if(s.hash>=4) coordination+=clamp((s.hash-3)*2.2,0,16);
+  const sharedProtected=s.hash>=4&&identity>=55&&s.entropy>=.45&&s.content<=.55&&s.goal<.4;
+  if(sharedProtected) coordination*=.45;
+  const aiAssisted=automation>=50&&s.goal<.35&&s.longWindow<.35&&identity>=60&&s.scope<.3;
+  if(aiAssisted) automation*=.42;
+  const authorized=event.kind==='授權 AI 代理'&&s.scope<.3;
+  if(authorized) automation*=.25;
+  const takeover=100*(.8*s.change+.2*s.sync);
+  const scopeRisk=100*s.scope;
+  coordination=clamp(coordination,0,100);
+  const trust=clamp(100-(.2*automation+.4*coordination+.12*(100-identity)+.14*takeover+.14*scopeRisk),0,100);
+  const confidence=clamp(58+Math.min(30,Math.abs(trust-50))-(s.ageDays<7?8:0),35,96);
+  let action='allow';
+  if(trust<36&&coordination>=68&&confidence>=60) action='block';
+  else if(trust<50||takeover>=62||scopeRisk>=65) action='review';
+  else if(trust<66||coordination>=52||cumulative>=58) action='challenge';
+  const reasons=[];
+  if(s.sync>=.7) reasons.push('與其他帳號同步加入／同步活動：同步程度'+levelWord(s.sync)+'。');
+  if(s.content>=.7) reasons.push('內容與其他帳號高度相似，像複製貼上：相似程度'+levelWord(s.content)+'。');
+  if(s.hash>=4&&!sharedProtected) reasons.push('與另外 '+(s.hash-1)+' 個帳號共用裝置或網路。');
+  if(sharedProtected) reasons.push('共用宿舍／學校網路，但帳號穩定、行為多樣；共用網路本身不算一起行動的證據。');
+  if(s.goal>=.65&&s.longWindow>=.65) reasons.push('長期都朝同一個目標行動，證據慢慢累積起來，即使操作節奏自然。');
+  if(aiAssisted) reasons.push('有點像機器人，但沒有跟別人一起行動、也沒有共同目標，較像用 AI 幫忙打字的人，不當成假帳號處理。');
+  if(authorized) reasons.push('（練習設定）已授權且在範圍內，所以不因為像機器人就扣分。真實系統必須驗證授權證明是真的，自己宣稱不算。');
+  if(scopeRisk>=65) reasons.push('AI 代理做的事超出授權範圍，授權不再保護他，要請管理員親自看。');
+  if(takeover>=62) reasons.push('老帳號行為突然大幅改變，可能被別人接管，先審核而不是直接封鎖。');
+  if(s.ageDays<7&&action!=='allow') reasons.push('帳號很新（'+s.ageDays+' 天），還不確定他是誰，所以先多確認。');
+  if(!reasons.length) reasons.push('整體看起來自然，沒有跟一群人一起行動的證據。');
+  return {trust:Math.round(trust),automation:Math.round(automation),coordination:Math.round(coordination),confidence:Math.round(confidence),action,reasons};
+}
+EVENTS.forEach((e,i)=>{e.id='sim-'+(i+1);e.assessment=assess(e);});
+
+const state={shown:0,playing:false,timer:null,decisions:{},justAdded:null};
+const announce=msg=>{const el=$('sr-status');if(el)el.textContent=msg;};
+const $=id=>document.getElementById(id);
+const waveTitle=id=>(WAVES.find(w=>w.id===id)||{}).title||id;
+const waveDesc=id=>(WAVES.find(w=>w.id===id)||{}).desc||'';
+const REDUCED=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const scrollBehavior=()=>REDUCED?'auto':'smooth';
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+const jump=$('wave-jump');
+WAVES.forEach(w=>{const o=document.createElement('option');o.value=w.id;o.textContent=w.title;jump.appendChild(o);});
+jump.addEventListener('change',()=>{
+  if(!jump.value) return;
+  const first=EVENTS.findIndex(e=>e.wave===jump.value);
+  let last=first;
+  EVENTS.forEach((e,i)=>{if(e.wave===jump.value)last=i;});
+  if(first>=0){
+    stop();state.shown=last+1;state.justAdded=null;render();
+    announce('已跳到「'+waveTitle(jump.value)+'」，共顯示 '+state.shown+' / '+EVENTS.length+' 個事件。');
+    const head=document.getElementById('wave-'+jump.value);
+    if(head)head.scrollIntoView({behavior:scrollBehavior(),block:'start'});
+  }
+});
+
+function signalChips(e){
+  const s=e.signals;
+  const chip=(label,v)=>label+'：'+levelWord(v);
+  const chips=['帳號 '+s.ageDays+' 天',chip('節奏規律',s.cadence),chip('行為多樣',s.entropy),chip('內容相似',s.content),chip('同步程度',s.sync),chip('共同目標',s.goal),chip('長期一起行動',s.longWindow)];
+  if(s.hash>1) chips.push('共用裝置／網路：共 '+s.hash+' 個帳號');
+  if(s.change>=.4) chips.push(chip('行為突然改變',s.change));
+  if(s.scope>0) chips.push(chip('AI 代理超出範圍',s.scope));
+  return chips.map(c=>'<span class="signal">'+esc(c)+'</span>').join('');
+}
+function render(){
+  const shownEvents=EVENTS.slice(0,state.shown);
+  if(!shownEvents.length){
+    $('events').innerHTML='<div class="empty"><svg class="empty-art" width="76" height="50" viewBox="0 0 76 50" fill="none" aria-hidden="true"><path d="M14 38 L38 14 L62 38" stroke="#5a5a5a" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M14 38 L62 38" stroke="#3d3d3d" stroke-width="1.5" stroke-dasharray="2 5" stroke-linecap="round"/><path d="M38 14 L38 38" stroke="#3d3d3d" stroke-width="1.5" stroke-linecap="round"/><circle cx="14" cy="38" r="4.5" fill="#121212" stroke="#8a8a8a" stroke-width="1.5"/><circle cx="62" cy="38" r="4.5" fill="#121212" stroke="#8a8a8a" stroke-width="1.5"/><circle cx="38" cy="38" r="3.2" fill="#121212" stroke="#6a6a6a" stroke-width="1.5"/><circle cx="38" cy="14" r="5.5" fill="#0a0a0a" stroke="#d8d8d8" stroke-width="1.5"/><circle cx="38" cy="14" r="1.6" fill="#d8d8d8"/></svg><strong>準備好了嗎？</strong>按上方「下一步」，第一個事件就會進來。預設手動，一張一張慢慢看，不用怕選錯。想自動播放，先把速度改成慢／正常／快，再按播放。</div>';
+  }else{
+    let html='',lastWave=null;
+    shownEvents.forEach(e=>{
+      if(e.wave!==lastWave){lastWave=e.wave;html+='<div class="wave" id="wave-'+e.wave+'"><h3>'+esc(waveTitle(e.wave))+'</h3><span>'+esc(waveDesc(e.wave))+'</span></div>';}
+      const a=e.assessment,d=state.decisions[e.id];
+      html+='<article class="event act-'+a.action+(e.id===state.justAdded?' enter':'')+'" id="card-'+e.id+'">'
+        +'<div class="event-top"><div><span class="account">'+esc(e.name)+'</span> <span class="meta">'+esc(e.time)+(d?' · '+esc(e.kind):' · 答案未揭曉，先自己判斷')+'</span></div>'
+        +'<span class="action '+a.action+'">建議：'+ACTION[a.action]+'</span></div>'
+        +'<div class="meta" style="margin-top:6px">'+esc(e.note)+'</div>'
+        +'<div class="scores">'
+        +'<div class="score"><b>'+a.trust+'</b><span>信任分數（越高越好）</span></div>'
+        +'<div class="score"><b>'+a.automation+'</b><span>像機器人程度（越高越危險）</span></div>'
+        +'<div class="score"><b>'+a.coordination+'</b><span>一起行動風險（越高越危險）</span></div>'
+        +'<div class="score"><b>'+a.confidence+'</b><span>判斷把握（越高越有把握）</span></div></div>'
+        +'<div class="signals">'+signalChips(e)+'</div>'
+        +'<ul class="reasons">'+a.reasons.map(r=>'<li>'+esc(r)+'</li>').join('')+'</ul>'
+        +(e.cluster?'<div class="cluster">同一組一起行動的帳號：'+esc(e.cluster)+'（一起看，不用逐個看）</div>':'<div class="cluster">沒有明顯跟一群人一起行動</div>')
+        +'<div class="decisions" role="group" aria-label="管理員決定：'+esc(e.name)+'">'
+        +['agree','allow','enforce'].map(k=>'<button type="button" class="decision'+(d===k?' selected':'')
+          +'" data-decide="'+k+'" data-id="'+e.id+'" aria-pressed="'+(d===k)+'"'+(d?' disabled':'')+'>'
+          +({agree:'同意建議',allow:'我不聽建議：讓他進來',enforce:'我不聽建議：對他更嚴格'}[k])+'</button>').join('')
+        +'</div>'
+        +(d?'<div class="truth">✓ 已記錄你的決定：你選了「'+({agree:'同意建議',allow:'讓他進來',enforce:'對他更嚴格'}[d])+'」。答案揭曉（練習用的）：這是'+(e.truth==='benign'?'好帳號':'有問題的帳號')
+          +'。和系統想得一樣或不一樣都沒關係，重點是看理由。決定後不能改；按「重置」可再玩。這只用來練習，不代表在真實社群會多準。</div>':'')
+        +'</article>';
+    });
+    if(state.shown>=EVENTS.length&&EVENTS.some(e=>!state.decisions[e.id])){
+      const left=EVENTS.filter(e=>!state.decisions[e.id]).length;
+      html+='<div class="end-summary"><h3>事件都進來了，還差你的決定</h3>'
+        +'<p class="sub">還有 '+left+' 個帳號沒做決定，不用急，一張一張來。全部決定完，才會一起看哪裡容易誤會人，避免先看答案再決定。</p>'
+        +'<div class="end-progress" aria-hidden="true"><i style="width:'+Math.round((EVENTS.length-left)/EVENTS.length*100)+'%"></i></div></div>';
+    }
+    if(state.shown>=EVENTS.length&&EVENTS.every(e=>state.decisions[e.id])){
+      const fpList=EVENTS.filter(e=>e.truth==='benign'&&e.assessment.action!=='allow');
+      const fnList=EVENTS.filter(e=>e.truth==='harmful'&&e.assessment.action==='allow');
+      const disagree=EVENTS.filter(e=>state.decisions[e.id]&&state.decisions[e.id]!=='agree');
+      const undecided=EVENTS.filter(e=>!state.decisions[e.id]).length;
+      const list=items=>items.length?'<ul>'+items.map(e=>'<li>'+esc(e.name)+'（'+esc(waveTitle(e.wave))+'）— 系統建議「'
+        +ACTION[e.assessment.action]+'」，答案是'+(e.truth==='benign'?'好帳號':'有問題的帳號')+'。'+esc(e.assessment.reasons[0]||'')+'</li>').join('')+'</ul>'
+        :'<p class="sub">沒有，很好。</p>';
+      html+='<div class="end-summary" id="end-summary" tabindex="-1"><h3><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/></svg>完成，一起看看哪裡容易誤會人</h3>'
+        +'<p class="sub">好人被誤會 '+fpList.length+' 個、有問題卻被放過 '+fnList.length+' 個；你和系統意見不同 '+disagree.length
+        +' 個。這是簡化演示，不代表在真實社群會多準。真實社群裡，被誤會的人要能看理由、能申訴，再由管理員重看——這比分數本身重要。</p>'
+        +'<div class="end-stats"><div class="end-stat"><b>'+fpList.length+'</b><span>好人被誤會</span></div>'
+        +'<div class="end-stat"><b>'+fnList.length+'</b><span>有問題卻被放過</span></div>'
+        +'<div class="end-stat"><b>'+disagree.length+'</b><span>你和系統意見不同</span></div></div>'
+        +'<h4>好人被誤會（好帳號被挑出來）</h4>'+list(fpList)
+        +'<h4>有問題卻被放過（建議讓他進來）</h4>'+list(fnList)
+        +'<h4>你不聽建議的</h4>'+(disagree.length?'<ul>'+disagree.map(e=>'<li>'+esc(e.name)+' — 你選了「'
+          +(state.decisions[e.id]==='allow'?'讓他進來':'對他更嚴格')+'」，系統建議「'+ACTION[e.assessment.action]
+          +'」，答案是'+(e.truth==='benign'?'好帳號':'有問題的帳號')+'。</li>').join('')+'</ul>':'<p class="sub">沒有，你全部同意建議。</p>')
+        +'<div class="decisions"><button type="button" class="decision" id="end-reset-btn">重置再玩一次</button>'
+        +'<a class="decision" href="../index.html" style="text-decoration:none;display:inline-flex;align-items:center">看儀表板</a></div></div>';
+    }
+    $('events').innerHTML=html;
+  }
+  state.justAdded=null;
+  renderStats();
+}
+$('events').addEventListener('click',e=>{
+  if(e.target.closest('#end-reset-btn')){$('reset-btn').click();return;}
+  const btn=e.target.closest('[data-decide]');
+  if(!btn||btn.disabled||state.decisions[btn.dataset.id])return;
+  stop(); /* 互動時暫停播放，不再自動捲走畫面 */
+  const order=EVENTS.map(ev=>ev.id);const at=order.indexOf(btn.dataset.id);
+  state.decisions[btn.dataset.id]=btn.dataset.decide;render();
+  const decided=EVENTS[at];
+  const left=EVENTS.slice(0,state.shown).filter(ev=>!state.decisions[ev.id]).length;
+  announce('已記錄，你選了「'+({agree:'同意建議',allow:'讓他進來',enforce:'對他更嚴格'}[btn.dataset.decide])
+    +'」，答案是'+(decided.truth==='benign'?'好帳號':'有問題的帳號')+'。'
+    +(state.shown>=EVENTS.length&&left===0?'全部決定完了，完成總結在下方。':'還剩 '+left+' 個已顯示事件未決定。'));
+  const later=order.slice(at+1).find(id=>!state.decisions[id]&&document.querySelector('[data-decide][data-id="'+id+'"]'));
+  const nextBtn=(later&&document.querySelector('[data-decide][data-id="'+later+'"]'))
+    ||document.querySelector('[data-decide]:not([disabled])');
+  if(nextBtn)nextBtn.focus();
+  else{const end=$('end-summary');if(end)end.focus();}
+});
+function renderStats(){
+  const shown=EVENTS.slice(0,state.shown);
+  const decided=shown.filter(e=>state.decisions[e.id]);
+  const agreed=decided.filter(e=>state.decisions[e.id]==='agree').length;
+  const fp=shown.filter(e=>e.truth==='benign'&&e.assessment.action!=='allow').length;
+  const fn=shown.filter(e=>e.truth==='harmful'&&e.assessment.action==='allow').length;
+  const burdenCount=shown.filter(e=>e.assessment.action==='review'||e.assessment.action==='block').length;
+  const burdenClusters=new Set(shown.filter(e=>e.assessment.action==='review'||e.assessment.action==='block').map(e=>e.cluster||e.id)).size;
+  const baseline=shown.length*2;
+  const assisted=shown.filter(e=>e.assessment.action==='allow'||e.assessment.action==='challenge').length*.2+burdenClusters*3;
+  const saved=Math.max(0,baseline-assisted);
+  $('st-shown').textContent=shown.length;
+  $('st-total').textContent='共 '+EVENTS.length+' 個事件';
+  $('st-agree').textContent=decided.length?Math.round(agreed/decided.length*100)+'%':'—';
+  $('st-decided').textContent=decided.length?('已決定 '+decided.length+' 個，同意 '+agreed+' 個'):'尚未做決定';
+  const allDecided=state.shown>=EVENTS.length&&EVENTS.every(e=>state.decisions[e.id]);
+  $('st-fp').textContent=allDecided?fp:'—';
+  $('st-fn').textContent=allDecided?fn:'—';
+  $('st-fp-note').textContent=allDecided?'好帳號被挑出來':'全部決定完才顯示';
+  $('st-fn-note').textContent=allDecided?'有問題卻建議讓他進來':'全部決定完才顯示';
+  $('st-burden').textContent=shown.length?Math.round(burdenCount/shown.length*100)+'%':'—';
+  $('st-burden-note').textContent=shown.length?('要親自看 '+burdenCount+' 個，合併成 '+burdenClusters+' 組一起看'):'要你親自看的比例';
+  $('st-saved').textContent=(Math.round(saved*10)/10)+' 分';
+  const pctDone=EVENTS.length?Math.round(state.shown/EVENTS.length*100):0;
+  $('progress-bar').style.width=pctDone+'%';
+  $('progress-wrap').setAttribute('aria-valuenow',String(pctDone));
+  $('progress-wrap').setAttribute('aria-valuetext','已顯示 '+state.shown+' / '+EVENTS.length+' 個事件');
+  const undecidedShown=shown.filter(e=>!state.decisions[e.id]).length;
+  $('progress-text').textContent=state.shown===0?'尚未開始——按「下一步」開始':('已顯示 '+state.shown+' / '+EVENTS.length+' 個事件'
+    +(undecidedShown?'，還有 '+undecidedShown+' 個等你決定':'，顯示的都決定完了 ✓')
+    +(state.shown>=EVENTS.length?'':state.playing?'，播放中…':'，已暫停'));
+  $('play-btn').textContent=state.playing?'暫停':(state.shown>=EVENTS.length?'從頭再來':($('speed').value==='manual'?'下一步':'自動播放'));
+}
+function stop(){state.playing=false;if(state.timer){clearInterval(state.timer);state.timer=null;}}
+function step(announceStep){
+  if(state.shown<EVENTS.length){state.shown++;state.justAdded=EVENTS[state.shown-1].id;render();
+    const last=EVENTS[state.shown-1];const card=document.getElementById('card-'+last.id);
+    if(card) card.scrollIntoView({behavior:scrollBehavior(),block:'nearest'});
+    if(announceStep&&state.shown<EVENTS.length)
+      announce('第 '+state.shown+' 個事件：'+last.name+'，系統建議：'+ACTION[last.assessment.action]+'。');
+  }
+  if(state.shown>=EVENTS.length){stop();renderStats();
+    announce('事件都顯示完了，共 '+EVENTS.length+' 個。全部做完決定後會一起看哪裡容易誤會人。');}
+}
+function play(){
+  if(state.playing){stop();renderStats();return;}
+  if($('speed').value==='manual'){
+    if(state.shown>=EVENTS.length){state.shown=0;state.decisions={};}
+    step(true);
+    return;
+  }
+  if(state.shown>=EVENTS.length){state.shown=0;state.decisions={};}
+  state.playing=true;renderStats();
+  state.timer=setInterval(()=>step(false),Number($('speed').value));
+  if(state.shown===0) step(false);
+}
+$('play-btn').addEventListener('click',play);
+$('reset-btn').addEventListener('click',()=>{stop();state.shown=0;state.decisions={};state.justAdded=null;jump.value='';render();announce('已重置，尚未開始。按下一步重新開始。');window.scrollTo({top:0,behavior:scrollBehavior()});});
+$('speed').addEventListener('change',()=>{
+  if($('speed').value==='manual'){stop();renderStats();return;}
+  if(state.playing){clearInterval(state.timer);state.timer=setInterval(()=>step(false),Number($('speed').value));}
+  renderStats();
+});
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden&&state.playing){stop();renderStats();}
+});
+render();
+</script>
+</body>
+</html>

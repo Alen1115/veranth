@@ -1,0 +1,224 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:veranth:schema:account",
+  "title": "VERANTH Account Input (internal prototype)",
+  "description": "Strict input contract enforced by validateAccount in src/index.js, including length/count limits (VERANTH_LIMITS) and rejection of unknown fields. agent.authorizationStatus/proofLevel are server-computed only; a client claim must never be trusted (AUDIT H1).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^(?![=+@|%-])[^\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2060\\ufeff]+$"
+    },
+    "displayName": {
+      "type": "string",
+      "maxLength": 200
+    },
+    "platform": {
+      "type": "string",
+      "enum": [
+        "web",
+        "discord",
+        "forum",
+        "marketplace",
+        "other"
+      ]
+    },
+    "declaredType": {
+      "type": "string",
+      "enum": [
+        "human",
+        "agent",
+        "unknown"
+      ]
+    },
+    "signals": {
+      "$ref": "urn:veranth:schema:account-signals"
+    },
+    "agent": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "principalId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^(?![=+@|%-])[^\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2060\\ufeff]+$"
+        },
+        "agentId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^(?![=+@|%-])[^\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2060\\ufeff]+$"
+        },
+        "scopes": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "uniqueItems": true
+        },
+        "proofLevel": {
+          "type": "string",
+          "enum": [
+            "self-declared",
+            "platform-verified",
+            "signed",
+            "cryptographically-signed"
+          ]
+        },
+        "expiresInDays": {
+          "type": "number",
+          "minimum": -3650,
+          "maximum": 3650
+        },
+        "expiresAt": {
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 64
+        },
+        "revoked": {
+          "type": "boolean"
+        },
+        "authorizationStatus": {
+          "type": "string",
+          "enum": [
+            "none",
+            "declared",
+            "verified",
+            "expired",
+            "revoked",
+            "out-of-scope"
+          ],
+          "description": "Server-computed after credential verification only. 'invalid' is a verification outcome and is not accepted here."
+        },
+        "untrustedClaim": {
+          "type": "boolean",
+          "description": "Set by normalization when input claimed verified/signed without internal proof."
+        }
+      }
+    },
+    "hashGroup": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 256
+    },
+    "contentGroup": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 256
+    },
+    "syncGroup": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 256
+    },
+    "goalGroup": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 256
+    },
+    "longWindowGroup": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 256
+    },
+    "groups": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "hash": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 256
+        },
+        "content": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 256
+        },
+        "sync": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 256
+        },
+        "goal": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 256
+        },
+        "longWindow": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 256
+        },
+        "hashGroup": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 256
+        },
+        "contentGroup": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 256
+        },
+        "syncGroup": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 256
+        },
+        "goalGroup": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 256
+        },
+        "longWindowGroup": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 256
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,355 @@
+// Appeal / human-label feedback loop (IMPROVEMENTS #18).
+//
+// Trial data is useless for calibration unless human decisions flow back
+// in a structured form. This module is that intake: validate + normalize
+// one feedback record, summarize a set of records into observed
+// precision/recall and appeal rates, and convert appeal outcomes back
+// into `appeal.submitted` events for aggregateEvents().
+//
+// Boundaries (deliberate):
+// - Records carry ids and enums only — no free-text notes, no raw
+//   identifiers beyond the platform's own accountId. Unknown fields are
+//   rejected so personal data cannot ride along by accident.
+// - Summaries NEVER change thresholds automatically. They report what
+//   humans decided and suggest a human look; applying a change stays a
+//   reviewed, explicit act (shadow first).
+// - An approved appeal resolves that account to allow; a rejected appeal
+//   keeps the original recommendation. Appeal handling never escalates
+//   an account beyond its original recommendation (never to block).
+import { VERANTH_API_VERSION } from './engine.js';
+import {
+  VeranthValidationError, errorCodeFor, isSafeIdentifier,
+  isIsoTimestampString, snapshotObject, normalizeNfc
+} from './validate.js';
+
+export const FEEDBACK_SOURCES = ['appeal', 'manual-review', 'label'];
+export const HUMAN_LABELS = [
+  'confirmed-abuse', 'confirmed-legit', 'authorized-agent', 'ambiguous', 'unknown'
+];
+export const APPEAL_OUTCOMES = ['approved', 'rejected', 'pending', 'none'];
+const ACTIONS = ['allow', 'challenge', 'review', 'block'];
+const RECORD_FIELDS = new Set([
+  'apiVersion', 'id', 'accountId', 'source', 'recommendedAction',
+  'humanLabel', 'appealOutcome', 'clusterId', 'decidedAt'
+]);
+export const MAX_FEEDBACK_RECORDS = 10000;
+export const MAX_FEEDBACK_SUMMARY_RECORDS = 100000;
+
+const isObject = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+const err = (path, message) => ({ path, message, code: errorCodeFor(path, message) });
+
+/**
+ * Validate + normalize one feedback record.
+ * Required: accountId, recommendedAction (what VERANTH recommended).
+ * At least one human signal is required: humanLabel (not 'unknown') or
+ * appealOutcome approved/rejected — an empty record teaches nothing.
+ */
+export function validateFeedbackRecord(rawInput) {
+  try {
+    return validateFeedbackRecordInner(rawInput);
+  } catch {
+    return { ok: false, warnings: [], value: null,
+      errors: [err('feedback', 'input could not be read (getter/proxy threw)')] };
+  }
+}
+function validateFeedbackRecordInner(rawInput) {
+  const errors = [];
+  if (!isObject(rawInput)) {
+    return { ok: false, errors: [err('feedback', 'must be an object')], warnings: [], value: null };
+  }
+  const input = snapshotObject(rawInput, 64, [...RECORD_FIELDS]);
+  if (!input) {
+    return { ok: false, errors: [err('feedback', 'too many fields')],
+      warnings: [], value: null };
+  }
+  for (const key of Object.keys(input)) {
+    if (!RECORD_FIELDS.has(key)) {
+      errors.push(err(key, 'unknown feedback field (free text / personal data is not stored)'));
+    }
+  }
+  if (input.apiVersion !== undefined && input.apiVersion !== VERANTH_API_VERSION) {
+    // Never String() an untrusted value into the message: a hostile
+    // toString could throw or forge log content.
+    errors.push(err('apiVersion',
+      `must be "${VERANTH_API_VERSION}" when present`));
+  }
+  if (!isSafeIdentifier(input.accountId, 128)) {
+    errors.push(err('accountId',
+      'required non-empty string (max 128 chars, no control/invisible characters or formula-leading character)'));
+  }
+  if (input.id !== undefined && !isSafeIdentifier(input.id, 128)) {
+    errors.push(err('id',
+      'must be a non-empty string (max 128 chars, no control/invisible characters or formula-leading character)'));
+  }
+  const source = input.source ?? 'label';
+  if (!FEEDBACK_SOURCES.includes(source)) {
+    errors.push(err('source', `must be one of ${FEEDBACK_SOURCES.join('|')}`));
+  }
+  if (!ACTIONS.includes(input.recommendedAction)) {
+    errors.push(err('recommendedAction', `must be one of ${ACTIONS.join('|')}`));
+  }
+  const humanLabel = input.humanLabel ?? 'unknown';
+  if (!HUMAN_LABELS.includes(humanLabel)) {
+    errors.push(err('humanLabel', `must be one of ${HUMAN_LABELS.join('|')}`));
+  }
+  const appealOutcome = input.appealOutcome ?? 'none';
+  if (!APPEAL_OUTCOMES.includes(appealOutcome)) {
+    errors.push(err('appealOutcome', `must be one of ${APPEAL_OUTCOMES.join('|')}`));
+  }
+  if (humanLabel === 'unknown' && !['approved', 'rejected'].includes(appealOutcome)) {
+    errors.push(err('humanLabel',
+      'a record needs a human signal: humanLabel or an approved/rejected appealOutcome'));
+  }
+  if (input.clusterId !== undefined && input.clusterId !== null &&
+      !isSafeIdentifier(input.clusterId, 256)) {
+    errors.push(err('clusterId',
+      'must be a non-empty string (max 256 chars, no control/invisible characters) or null'));
+  }
+  let decidedAt = null;
+  if (input.decidedAt !== undefined && input.decidedAt !== null) {
+    const ms = typeof input.decidedAt === 'number' ? input.decidedAt
+      : (isIsoTimestampString(input.decidedAt) ? Date.parse(input.decidedAt) : NaN);
+    if (!Number.isFinite(ms) || ms < 0 || ms > 4102444800000) {
+      errors.push(err('decidedAt', 'must be an ISO-8601 timestamp within 1970-01-01..2100-01-01'));
+    } else if (ms > Date.now() + 48 * 3600000) {
+      // 48h allowance: timezone/date-line confusion on a human decision
+      // timestamp is plausible; weeks in the future is not.
+      errors.push(err('decidedAt', 'must not be in the future'));
+    } else {
+      decidedAt = new Date(ms).toISOString();
+    }
+  }
+  if (errors.length > 0) return { ok: false, errors, warnings: [], value: null };
+  return {
+    ok: true, errors: [], warnings: [],
+    value: {
+      apiVersion: VERANTH_API_VERSION,
+      id: input.id ?? null,
+      accountId: input.accountId,
+      source,
+      recommendedAction: input.recommendedAction,
+      humanLabel,
+      appealOutcome,
+      clusterId: input.clusterId ?? null,
+      decidedAt
+    }
+  };
+}
+
+/**
+ * Resolve an assessment against an appeal outcome. Approved -> allow
+ * (the human overruled us); rejected/pending/none -> original
+ * recommendation unchanged. Never escalates, never blocks on appeal.
+ */
+export function applyAppealOutcome(rawAssessment, appealOutcome) {
+  let assessment = rawAssessment;
+  try {
+    if (isObject(rawAssessment)) {
+      const snap = snapshotObject(rawAssessment, 128,
+        ['recommendedAction', 'reasons']);
+      if (snap) assessment = snap;
+    }
+  } catch { assessment = null; }
+  if (!isObject(assessment) || !ACTIONS.includes(assessment.recommendedAction)) {
+    throw new VeranthValidationError(
+      [err('assessment.recommendedAction', `must be one of ${ACTIONS.join('|')}`)]);
+  }
+  if (!APPEAL_OUTCOMES.includes(appealOutcome)) {
+    throw new VeranthValidationError(
+      [err('appealOutcome', `must be one of ${APPEAL_OUTCOMES.join('|')}`)]);
+  }
+  const approved = appealOutcome === 'approved';
+  return {
+    ...assessment,
+    appealOutcome,
+    finalAction: approved ? 'allow' : assessment.recommendedAction,
+    reasons: approved
+      ? [...(Array.isArray(assessment.reasons) ? assessment.reasons : []), {
+          code: 'appeal-approved', direction: 'trust', strength: 1,
+          text: '申訴成立：人工複核推翻原建議，改為放行；原建議與理由保留供校準。'
+        }]
+      : assessment.reasons
+  };
+}
+
+const ratio = (n, d) => (d > 0 ? Math.round((n / d) * 10000) / 10000 : null);
+
+/**
+ * Summarize feedback records into calibration evidence. Flagged means
+ * recommendedAction !== 'allow'. confirmed-abuse is the positive class;
+ * confirmed-legit / authorized-agent are negative; ambiguous / unknown
+ * are counted but excluded from precision/recall. Appeal-only records
+ * (no label) still count toward appeal rates. Pure function; invalid
+ * records throw so bad data cannot silently skew calibration.
+ */
+function normalizeFeedbackRecords(records) {
+  if (!Array.isArray(records)) {
+    throw new VeranthValidationError([err('records', 'must be an array')]);
+  }
+  if (records.length > MAX_FEEDBACK_SUMMARY_RECORDS) {
+    throw new VeranthValidationError([err('records',
+      `must contain at most ${MAX_FEEDBACK_SUMMARY_RECORDS} records`)]);
+  }
+  let list;
+  try { list = Array.from(records); } catch {
+    throw new VeranthValidationError(
+      [err('records', 'input could not be read (getter/proxy threw)')]);
+  }
+  const seenIds = new Set();
+  return list.map((record, i) => {
+    const r = validateFeedbackRecord(record);
+    if (!r.ok) {
+      throw new VeranthValidationError(
+        r.errors.map(e => ({ ...e, path: `records[${i}].${e.path}` })));
+    }
+    if (r.value.id !== null) {
+      const key = normalizeNfc(r.value.id);
+      if (seenIds.has(key)) {
+        throw new VeranthValidationError(
+          [err(`records[${i}].id`, 'duplicate feedback id')]);
+      }
+      seenIds.add(key);
+    }
+    return r.value;
+  });
+}
+
+export function summarizeFeedback(records) {
+  const normalized = normalizeFeedbackRecords(records);
+  let tp = 0, fp = 0, tn = 0, fn = 0, ambiguous = 0;
+  let appealApproved = 0, appealRejected = 0, appealPending = 0;
+  const byAction = { allow: 0, challenge: 0, review: 0, block: 0 };
+  const byLabel = Object.fromEntries(HUMAN_LABELS.map(l => [l, 0]));
+  for (const r of normalized) {
+    byAction[r.recommendedAction] += 1;
+    byLabel[r.humanLabel] += 1;
+    if (r.appealOutcome === 'approved') appealApproved += 1;
+    else if (r.appealOutcome === 'rejected') appealRejected += 1;
+    else if (r.appealOutcome === 'pending') appealPending += 1;
+    const flagged = r.recommendedAction !== 'allow';
+    if (r.humanLabel === 'confirmed-abuse') { if (flagged) tp += 1; else fn += 1; }
+    else if (r.humanLabel === 'confirmed-legit' || r.humanLabel === 'authorized-agent') {
+      if (flagged) fp += 1; else tn += 1;
+    } else if (r.humanLabel === 'ambiguous') ambiguous += 1;
+  }
+  const labeled = tp + fp + tn + fn;
+  const notes = [];
+  if (labeled < 30) {
+    notes.push('已標籤樣本少於 30 筆：數字只供參考，不要據此調整門檻。');
+  }
+  if (fp > 0 && labeled >= 30) {
+    notes.push(`有 ${fp} 筆真人被標記（FP）：先看理由分布再考慮放寬門檻，調整後先 shadow 觀察。`);
+  }
+  if (fn > 0 && labeled >= 30) {
+    notes.push(`有 ${fn} 筆確認濫用被放行（FN）：檢查是否缺跨帳號訊號，不要只靠降門檻硬抓。`);
+  }
+  notes.push('本摘要不會自動改門檻；任何調整都應人工審核後以 shadow 模式驗證。');
+  return {
+    apiVersion: VERANTH_API_VERSION,
+    total: normalized.length,
+    labeled,
+    ambiguous,
+    tp, fp, tn, fn,
+    observedPrecision: ratio(tp, tp + fp),
+    observedRecall: ratio(tp, tp + fn),
+    observedFalsePositiveRate: ratio(fp, fp + tn),
+    appeals: {
+      approved: appealApproved,
+      rejected: appealRejected,
+      pending: appealPending,
+      approvalRate: ratio(appealApproved, appealApproved + appealRejected)
+    },
+    byAction,
+    byLabel,
+    notes
+  };
+}
+
+/**
+ * Convert decided appeals back into aggregateEvents()-compatible events,
+ * so appeal history feeds the appealsApproved/appealsRejected signals on
+ * the next assessment round. Pending/none appeals produce no event.
+ */
+export function feedbackToEvents(records) {
+  const normalized = normalizeFeedbackRecords(records);
+  const events = [];
+  normalized.forEach((value, i) => {
+    if (value.appealOutcome !== 'approved' && value.appealOutcome !== 'rejected') return;
+    if (!value.decidedAt) {
+      throw new VeranthValidationError([err(`records[${i}].decidedAt`,
+        'required to convert a decided appeal into an event')]);
+    }
+    events.push({
+      type: 'appeal.submitted',
+      accountId: value.accountId,
+      timestamp: value.decidedAt,
+      metadata: { appealApproved: value.appealOutcome === 'approved' }
+    });
+  });
+  return events;
+}
+
+/**
+ * Small in-memory feedback store for a pilot/shadow trial. Persistence is
+ * the platform's job (export via list()); the cap keeps a runaway caller
+ * from growing memory without bound. Duplicate caller ids are rejected
+ * so one human decision cannot be counted twice.
+ */
+export function createFeedbackStore(rawOptions = {}) {
+  if (!isObject(rawOptions)) {
+    throw new VeranthValidationError([err('options', 'must be an object')]);
+  }
+  let options;
+  try { options = snapshotObject(rawOptions, 16); } catch {
+    throw new VeranthValidationError(
+      [err('options', 'input could not be read (getter/proxy threw)')]);
+  }
+  if (!options) {
+    throw new VeranthValidationError([err('options', 'too many fields')]);
+  }
+  for (const key of Object.keys(options)) {
+    if (key !== 'maxRecords') {
+      throw new VeranthValidationError(
+        [err(`options.${String(key).slice(0, 64)}`, 'unknown option')]);
+    }
+  }
+  const { maxRecords = MAX_FEEDBACK_RECORDS } = options;
+  if (!Number.isInteger(maxRecords) || maxRecords < 1 || maxRecords > MAX_FEEDBACK_RECORDS) {
+    throw new VeranthValidationError([err('maxRecords',
+      `must be an integer between 1 and ${MAX_FEEDBACK_RECORDS}`)]);
+  }
+  const records = [];
+  const ids = new Set();
+  let seq = 0;
+  return {
+    record(input) {
+      const r = validateFeedbackRecord(input);
+      if (!r.ok) throw new VeranthValidationError(r.errors);
+      if (records.length >= maxRecords) {
+        const e = new VeranthValidationError([err('records',
+          `feedback store is full (${maxRecords}); export and clear before recording more`)]);
+        e.code = 'VERANTH_FEEDBACK_STORE_FULL';
+        throw e;
+      }
+      const value = { ...r.value };
+      if (value.id === null) {
+        seq += 1;
+        value.id = `fb-${seq}`;
+      }
+      if (ids.has(normalizeNfc(value.id))) {
+        const e = new VeranthValidationError(
+          [err('id', 'duplicate feedback id')]);
+        e.code = 'VERANTH_DUPLICATE_FEEDBACK';
+        throw e;
+      }
+      ids.add(normalizeNfc(value.id));
+      records.push(value);
+      return { ...value };
+    },
+    list() { return records.map(r => ({ ...r })); },
+    summarize() { return summarizeFeedback(records); },
+    toEvents() { return feedbackToEvents(records); },
+    clear() { records.length = 0; ids.clear(); },
+    get size() { return records.length; }
+  };
+}

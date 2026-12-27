@@ -1,0 +1,545 @@
+// VERANTH Discord bot — signal computation from public join data only.
+//
+// What we can honestly measure from a GUILD_MEMBER_ADD event + the recent
+// join stream (all public, no message content, no IP, no private data):
+//   - account age from the snowflake id
+//   - join rates in 1 / 10 / 30 minute windows + inter-join regularity
+//   - cohort shares: accounts created within 1d/7d of each other, new
+//     accounts (<=1d/7d/30d), no-avatar, no global_name, pending
+//     (membership screening unfinished), bot flag, public_flags,
+//     legacy discriminator, digit-tail / keyword / template names
+//   - name template family (same base + digit pattern), length, entropy
+//
+// What we CANNOT measure here and therefore OMIT instead of inventing
+// (the engine lowers confidence for missing fields — that is honest):
+//   beneficiaryConcentration (who profits), sharedHashClusterSize
+//   (device/IP), reportsUpheld, appeals, activeDays, behaviorChange,
+//   scopeViolation. hashGroup stays null for the same reason.
+//   Note: the engine may still *derive* a beneficiary-like concentration
+//   from a shared goalGroup; that is the engine's inference from the
+//   observable "same guild, same burst window" target, not a measured
+//   beneficiary signal from us. Cards/docs say so plainly.
+//
+// Proxy fields (defined here, documented, not hidden):
+//   - behaviorEntropy  = profile-diversity proxy (avatar / global_name /
+//     public_flags / name entropy). We do not observe behaviour.
+//   - verificationLevel 'oauth' = "a Discord account exists". It is NOT
+//     identity verification; card wording says so.
+//   - cadenceRegularity = join-stream regularity, not activity cadence.
+//   - networkClustering / goalCoordination = join-cohort clustering
+//     toward this guild in this window, not a social graph.
+
+const DISCORD_EPOCH = 1420070400000n;
+const DAY_MS = 86400000;
+
+export const clamp01 = v => Math.min(1, Math.max(0, Number.isFinite(v) ? v : 0));
+const round3 = v => Math.round(v * 1000) / 1000;
+
+/**
+ * Account creation time (ms) from a Discord snowflake id.
+ * Strict on purpose: BigInt() alone happily parses '0x10', a 100k-digit
+ * string is a CPU/memory attack, a too-short id decodes to a fake
+ * "ancient" account, and a future-dated id must read as unknown age,
+ * never as a brand-new account.
+ */
+export function snowflakeCreatedMs(id) {
+  const text = typeof id === 'bigint' ? String(id)
+    : typeof id === 'string' ? id.trim() : '';
+  if (!/^\d{15,20}$/.test(text)) return null;
+  const createdMs = Number((BigInt(text) >> 22n) + DISCORD_EPOCH);
+  if (!Number.isFinite(createdMs) || createdMs > Date.now() + 5 * 60 * 1000) return null;
+  return createdMs;
+}
+
+/** Shannon entropy (bits/char) of a string; 0 for empty/single-char runs. */
+export function shannonEntropy(text) {
+  const s = String(text ?? '').slice(0, 4096);
+  if (s.length < 2) return 0;
+  const counts = new Map();
+  for (const ch of s) counts.set(ch, (counts.get(ch) ?? 0) + 1);
+  let h = 0;
+  for (const c of counts.values()) {
+    const p = c / s.length;
+    h -= p * Math.log2(p);
+  }
+  return h;
+}
+
+const KEYWORD_RE = /(freegift|free[_.-]?nitro|nitro|airdrop|giveaway|giftcard|crypto|bonus|steam[_.-]?gift)/i;
+const WEAK_KEYWORD_RE = /(free|gift|win|prize|reward)/i;
+
+/**
+ * Name-only features. templateKey collapses digit runs so
+ * freegift1001 / freegift1002 share one template; base strips the tail.
+ */
+export function usernameFeatures(username) {
+  // Bounded, code-point-safe slice: a huge name is not free CPU, and a
+  // split surrogate pair must not leak into template/group ids.
+  const rawName = typeof username === 'string' ? username : '';
+  const name = [...rawName.slice(0, 256)].slice(0, 64).join('');
+  const lower = name.toLowerCase();
+  const digitTail = (lower.match(/\d+$/) ?? [''])[0].length;
+  const digitCount = (lower.match(/\d/g) ?? []).length;
+  const base = lower.replace(/[\d._-]+$/, '');
+  const templateKey = lower.replace(/\d+/g, '#').slice(0, 48);
+  const entropy = shannonEntropy(lower);
+  const hasKeyword = KEYWORD_RE.test(lower);
+  const hasWeakKeyword = !hasKeyword && WEAK_KEYWORD_RE.test(lower);
+
+  let risk = 0;
+  if (digitTail >= 4) risk += 0.35;
+  else if (digitTail === 3) risk += 0.2;
+  else if (digitTail >= 1) risk += 0.08;
+  if (hasKeyword) risk += digitTail > 0 ? 0.4 : 0.25;
+  else if (hasWeakKeyword && digitTail >= 3) risk += 0.2;
+  if (/^user\d+$/.test(lower)) risk += 0.35;
+  if (/^[a-z]+\d+$/.test(lower) && name.length <= 12 && digitTail >= 3) risk += 0.1;
+  if (name.length > 0 && (name.length <= 3 || name.length >= 24)) risk += 0.1;
+  if (name.length >= 6 && entropy < 1.8) risk += 0.15;
+  if (/(.)\1{3,}/.test(lower)) risk += 0.1;
+  if (name.length >= 6 && digitCount / name.length > 0.5) risk += 0.2;
+
+  return {
+    length: name.length,
+    digitTail,
+    digitRatio: name.length ? digitCount / name.length : 0,
+    base,
+    templateKey,
+    entropy: round3(entropy),
+    hasKeyword,
+    patternRisk: clamp01(risk)
+  };
+}
+
+/**
+ * Normalize one join entry. Accepts {member, joinedAtMs} (bot runtime),
+ * a raw member payload, or a flat record {id, username, joinedAtMs, ...}
+ * (tests / older callers). Unknown fields stay null — never guessed.
+ */
+const asObject = value =>
+  (value && typeof value === 'object' && !Array.isArray(value) ? value : {});
+const cleanString = (value, max) =>
+  (typeof value === 'string' ? [...value.slice(0, max * 2)].slice(0, max).join('') : null);
+const cleanId = value =>
+  (typeof value === 'string' || typeof value === 'number' || typeof value === 'bigint'
+    ? String(value).slice(0, 32) : '');
+
+export function toJoinRecord(entry, fallbackJoinedAtMs = Date.now()) {
+  const safeEntry = asObject(entry);
+  const member = asObject(safeEntry.member ?? safeEntry);
+  const user = asObject(member.user ?? safeEntry.user ?? safeEntry);
+  const id = cleanId(user.id ?? safeEntry.id);
+  const fallback = Number.isFinite(fallbackJoinedAtMs) ? fallbackJoinedAtMs : Date.now();
+  const joinedAtMs = Number.isFinite(safeEntry.joinedAtMs) ? safeEntry.joinedAtMs
+    : Number.isFinite(member.joinedAtMs) ? member.joinedAtMs
+    : fallback;
+  // Strict types: a malformed payload must not invent traits.
+  // bot:'false' is not a bot, avatar:{} is not an avatar,
+  // global_name:{} is not a display name, flags:64.9 is not flags.
+  const username = cleanString(user.username ?? safeEntry.username, 128) ?? '';
+  const globalName = cleanString(
+    user.global_name ?? safeEntry.globalName ?? safeEntry.global_name, 128);
+  const avatar = user.avatar ?? safeEntry.avatar ?? null;
+  const rawFlags = user.public_flags ?? safeEntry.publicFlags;
+  const publicFlags = Number.isInteger(rawFlags) && rawFlags >= 0 && rawFlags <= 0x7fffffff
+    ? rawFlags : null;
+  const rawDiscriminator = user.discriminator ?? safeEntry.discriminator ?? null;
+  const discriminator = typeof rawDiscriminator === 'string'
+    ? rawDiscriminator.slice(0, 8)
+    : Number.isInteger(rawDiscriminator) ? String(rawDiscriminator) : null;
+  const pending = typeof member.pending === 'boolean' ? member.pending
+    : typeof safeEntry.pending === 'boolean' ? safeEntry.pending : null;
+  return {
+    id,
+    guildId: cleanId(member.guild_id ?? safeEntry.guildId ?? safeEntry.guild_id),
+    username,
+    globalName: globalName || null,
+    hasAvatar: typeof avatar === 'string' && avatar.length > 0,
+    isBot: user.bot === true || safeEntry.isBot === true || safeEntry.bot === true,
+    publicFlags,
+    discriminator,
+    pending,
+    joinedAtMs,
+    createdMs: snowflakeCreatedMs(id),
+    name: usernameFeatures(username)
+  };
+}
+
+/** Largest share of records whose createdMs fall inside any windowMs span. */
+function maxCreatedShare(records, windowMs, nowMs) {
+  const times = records.map(r => r.createdMs)
+    .filter(t => t != null && Number.isFinite(t) && t <= nowMs + 5 * 60 * 1000)
+    .sort((a, b) => a - b);
+  if (!times.length || !records.length) return 0;
+  let best = 1;
+  let left = 0;
+  for (let right = 0; right < times.length; right++) {
+    while (times[right] - times[left] > windowMs) left++;
+    best = Math.max(best, right - left + 1);
+  }
+  return best / records.length;
+}
+
+function share(records, pred) {
+  return records.length ? records.filter(pred).length / records.length : 0;
+}
+/** Share over records where the field is actually known; null if none known. */
+function knownShare(records, known, pred) {
+  const pool = records.filter(known);
+  return pool.length ? pool.filter(pred).length / pool.length : null;
+}
+
+/**
+ * Cohort statistics over one window of join records. Pure and exported
+ * for tests. `suspicion` summarizes cohort *traits* (new / same-age /
+ * no-avatar / template names...) and deliberately excludes mere burst
+ * size, so a group of old friends joining together stays low.
+ */
+export function cohortStats(inputRecords, nowMs = Date.now()) {
+  const now = Number.isFinite(nowMs) ? nowMs : Date.now();
+  // Tolerate malformed records instead of crashing the join handler.
+  const records = (Array.isArray(inputRecords) ? inputRecords : [])
+    .filter(r => r && typeof r === 'object' && r.name && typeof r.name === 'object')
+    .map(r => ({
+      ...r,
+      name: {
+        templateKey: typeof r.name.templateKey === 'string' ? r.name.templateKey : '',
+        base: typeof r.name.base === 'string' ? r.name.base : '',
+        length: Number.isFinite(r.name.length) ? r.name.length : 0,
+        digitTail: Number.isFinite(r.name.digitTail) ? r.name.digitTail : 0,
+        hasKeyword: r.name.hasKeyword === true,
+        patternRisk: Number.isFinite(r.name.patternRisk) ? r.name.patternRisk : 0
+      }
+    }));
+  const n = records.length;
+  // A future creation time is unknown age, not a newborn account.
+  const ageMs = r => (r.createdMs == null || r.createdMs > now + 5 * 60 * 1000
+    ? null : Math.max(0, now - r.createdMs));
+  const templateCounts = new Map();
+  const baseCounts = new Map();
+  const lengthCounts = new Map();
+  for (const r of records) {
+    templateCounts.set(r.name.templateKey, (templateCounts.get(r.name.templateKey) ?? 0) + 1);
+    if (r.name.base.length >= 3) baseCounts.set(r.name.base, (baseCounts.get(r.name.base) ?? 0) + 1);
+    lengthCounts.set(r.name.length, (lengthCounts.get(r.name.length) ?? 0) + 1);
+  }
+  // Iterative max: spreading a huge map into Math.max can overflow the stack.
+  const maxOf = map => {
+    let best = 0;
+    for (const v of map.values()) if (v > best) best = v;
+    return best;
+  };
+  const templateGroupSize = maxOf(templateCounts);
+  const templateShare = n ? templateGroupSize / n : 0;
+  // A template shared by only 1-2 people is weak evidence; scale it down.
+  const templateShareAdj = templateGroupSize >= 3 ? templateShare : templateShare * 0.4;
+
+  const joined = records.map(r => r.joinedAtMs)
+    .filter(t => Number.isFinite(t)).sort((a, b) => a - b);
+  const spanMs = joined.length >= 2 ? joined[joined.length - 1] - joined[0] : 0;
+  let regularity = 0;
+  if (joined.length >= 3) {
+    const intervals = [];
+    for (let i = 1; i < joined.length; i++) intervals.push(Math.max(0, joined[i] - joined[i - 1]));
+    const mean = intervals.reduce((a, b) => a + b, 0) / intervals.length;
+    if (mean <= 1000) regularity = 1; // near-simultaneous
+    else {
+      const sd = Math.sqrt(intervals.reduce((a, b) => a + (b - mean) ** 2, 0) / intervals.length);
+      regularity = clamp01(1 - sd / mean);
+    }
+  } else if (joined.length === 2) {
+    regularity = spanMs <= 60000 ? 0.7 : 0.3;
+  }
+
+  const stats = {
+    n,
+    spanMs,
+    regularity: round3(regularity),
+    new1dShare: round3(share(records, r => ageMs(r) != null && ageMs(r) <= DAY_MS)),
+    new7dShare: round3(share(records, r => ageMs(r) != null && ageMs(r) <= 7 * DAY_MS)),
+    new30dShare: round3(share(records, r => ageMs(r) != null && ageMs(r) <= 30 * DAY_MS)),
+    sameDayCreatedShare: round3(maxCreatedShare(records, DAY_MS, now)),
+    sameWeekCreatedShare: round3(maxCreatedShare(records, 7 * DAY_MS, now)),
+    noAvatarShare: round3(share(records, r => !r.hasAvatar)),
+    noGlobalNameShare: round3(share(records, r => !r.globalName)),
+    pendingShare: knownShare(records, r => r.pending != null, r => r.pending === true),
+    botShare: round3(share(records, r => r.isBot)),
+    zeroFlagsShare: knownShare(records, r => r.publicFlags != null, r => r.publicFlags === 0),
+    legacyDiscriminatorShare: knownShare(
+      records, r => r.discriminator != null, r => r.discriminator !== '0'),
+    digitTailShare: round3(share(records, r => r.name.digitTail >= 3)),
+    keywordShare: round3(share(records, r => r.name.hasKeyword)),
+    templateGroupSize,
+    templateShare: round3(templateShare),
+    baseShare: round3(n ? maxOf(baseCounts) / n : 0),
+    lengthModeShare: round3(n ? maxOf(lengthCounts) / n : 0),
+    avgPatternRisk: round3(n ? records.reduce((a, r) => a + r.name.patternRisk, 0) / n : 0)
+  };
+  // Cohort traits need a cohort: with 1-2 joins, shares like
+  // "same-day created = 100%" are trivially true, so scale suspicion
+  // down until at least 4 joins are visible.
+  const sizeFactor = clamp01((n - 1) / 3);
+  stats.suspicion = round3(sizeFactor * clamp01(
+    0.26 * stats.new7dShare
+    + 0.14 * stats.sameDayCreatedShare
+    + 0.14 * stats.noAvatarShare
+    + 0.16 * templateShareAdj
+    + 0.10 * stats.digitTailShare
+    + 0.08 * stats.noGlobalNameShare
+    + 0.06 * stats.keywordShare
+    + 0.06 * (stats.pendingShare ?? 0)
+  ));
+  return stats;
+}
+
+// Strong public_flags (staff/partner/early supporter/verified dev/
+// certified mod/active developer) say more about identity than weak
+// ones (HypeSquad houses etc.), which anyone can pick in a click.
+const STRONG_FLAGS = (1 << 0) | (1 << 1) | (1 << 9) | (1 << 17) | (1 << 18) | (1 << 22);
+export function flagStrength(publicFlags) {
+  if (!Number.isInteger(publicFlags) || publicFlags <= 0) return 0;
+  return (publicFlags & STRONG_FLAGS) ? 1 : 0.3;
+}
+
+function profileEntropyProxy(record) {
+  let v = 0.25;
+  if (record.hasAvatar) v += 0.25;
+  if (record.globalName) v += record.globalName !== record.username ? 0.2 : 0.15;
+  v += 0.15 * flagStrength(record.publicFlags);
+  v += Math.min(0.15, (record.name.entropy / 4) * 0.15);
+  return clamp01(Math.min(0.92, v));
+}
+
+// Cohort processing is capped: the tracker already keeps at most 300
+// joins per guild, and signal saturation happens far below this cap.
+// The cap bounds CPU/memory when a caller hands in a huge list.
+const MAX_COHORT_RECORDS = 999; // + self = at most 1000 cohort records
+const MAX_FUTURE_JOIN_SKEW_MS = 60 * 1000;
+
+/**
+ * Shared cohort context: window slices, cohort stats, template/base
+ * counts and anchors, computed ONCE for a whole batch.
+ *
+ * This matters under raid: the old per-member path recomputed the
+ * full cohort for every join, so handling the 300th join cost
+ * ~330ms of blocked event loop and 300 joins took ~37s — long enough
+ * to starve gateway heartbeats exactly when the bot is needed most.
+ * Formulas are unchanged; only the recomputation is shared.
+ */
+function buildCohortContext(records, nowMs) {
+  // Future-dated joins (beyond clock skew) have not happened yet and
+  // must not inflate burst/cohort signals; stale joins fall out of
+  // the 30-minute window. Small future skew is clamped to now.
+  const all = records
+    .filter(r => r.joinedAtMs - nowMs <= MAX_FUTURE_JOIN_SKEW_MS
+      && nowMs - r.joinedAtMs <= 30 * 60 * 1000)
+    .map(r => (r.joinedAtMs > nowMs ? { ...r, joinedAtMs: nowMs } : r));
+  const inWindow = ms => all.filter(r => nowMs - r.joinedAtMs <= ms);
+  const w1 = inWindow(60 * 1000);
+  const w10 = inWindow(10 * 60 * 1000);
+  const w30 = all;
+  const templateCounts10 = new Map();
+  const baseCounts10 = new Map();
+  let anchor10 = nowMs;
+  let anchor30 = nowMs;
+  for (const r of w10) {
+    templateCounts10.set(r.name.templateKey, (templateCounts10.get(r.name.templateKey) ?? 0) + 1);
+    if (r.name.base.length >= 3) {
+      baseCounts10.set(r.name.base, (baseCounts10.get(r.name.base) ?? 0) + 1);
+    }
+    if (r.joinedAtMs < anchor10) anchor10 = r.joinedAtMs;
+  }
+  for (const r of w30) {
+    if (r.joinedAtMs < anchor30) anchor30 = r.joinedAtMs;
+  }
+  return {
+    w1, w10, w30,
+    s10: cohortStats(w10, nowMs),
+    s30: cohortStats(w30, nowMs),
+    templateCounts10, baseCounts10, anchor10, anchor30
+  };
+}
+
+function accountFromRecord(self, ctx, nowMs) {
+  const { w1, w10, w30, s10, s30 } = ctx;
+
+  const accountAgeDays = self.createdMs
+    ? Math.max(0, Math.floor((nowMs - self.createdMs) / DAY_MS)) : 0;
+
+  // Multi-window join rates. 6/min, 7/10min or ~10/30min saturate sync.
+  const rate1 = clamp01((w1.length - 1) / 5);
+  const rate10 = clamp01((w10.length - 1) / 6);
+  const rate30 = clamp01((w30.length - 1) / 9);
+  const syncScore = Math.max(rate1, rate10, rate30 * 0.9);
+  const cadenceRegularity = clamp01(syncScore * (0.35 + 0.65 * s10.regularity));
+
+  // Name similarity to this cohort (template family incl. self).
+  const sameTemplate = ctx.templateCounts10.get(self.name.templateKey) ?? 0;
+  const sameBase = self.name.base.length >= 3
+    ? (ctx.baseCounts10.get(self.name.base) ?? 0) : 0;
+  const similar = Math.max(sameTemplate, sameBase) - 1; // others like me
+  const templateShareSelf = w10.length ? sameTemplate / w10.length : 0;
+  const contentSimilarity = clamp01(Math.max(
+    sameTemplate >= 3 ? templateShareSelf : templateShareSelf * (sameTemplate / 3),
+    self.name.patternRisk * 0.55,
+    s10.avgPatternRisk * s10.suspicion
+  ));
+  const templateFamilyScore = clamp01(sameTemplate >= 3
+    ? templateShareSelf * (0.5 + 0.5 * clamp01((sameTemplate - 2) / 4))
+    : self.name.patternRisk * 0.3);
+
+  const networkClustering = clamp01(syncScore * (0.35 + 0.65 * s10.suspicion));
+  // Shared observable target: this guild, this burst window. Only counts
+  // when the cohort traits are actually suspicious — friends joining
+  // together do not become a "goal group" on burst alone.
+  const goalCoordinationScore = clamp01(
+    syncScore * clamp01(s10.suspicion * 1.15) * (w10.length >= 4 ? 1 : w10.length / 4));
+  const longWindowCoordination = clamp01(
+    clamp01((w30.length - 1) / 6) * clamp01(s30.suspicion * 1.15)
+    * (w30.length >= 5 ? 1 : w30.length / 5)
+    * (s30.spanMs >= 10 * 60 * 1000 ? 1 : 0.88));
+  const lifecycleSyncScore = clamp01(
+    syncScore
+    * clamp01(0.65 * s10.sameDayCreatedShare + 0.35 * s10.sameWeekCreatedShare)
+    * clamp01(s10.new30dShare * 1.2)
+    * (w10.length >= 4 ? 1 : w10.length / 4));
+
+  const behaviorEntropy = profileEntropyProxy(self);
+
+  // Signal conflict, computed from measured signals only: a strong old
+  // identity inside a suspicious cohort (or a scammy name on an old
+  // account) is contradictory — lower confidence, route to humans,
+  // never hard-block. A weak new identity in a suspicious cohort is
+  // consistent, so confidence can honestly be higher there.
+  const ageScore = clamp01(Math.log10(accountAgeDays + 1) / 3);
+  const identityStrength = clamp01(
+    0.45 * ageScore + (self.hasAvatar ? 0.2 : 0)
+    + (self.globalName ? 0.15 : 0) + 0.2 * flagStrength(self.publicFlags));
+  const signalConflictScore = clamp01(
+    identityStrength * goalCoordinationScore * 0.85
+    + (self.name.patternRisk >= 0.6 && accountAgeDays >= 365 ? 0.25 : 0)
+    + (self.isBot && !(self.publicFlags & (1 << 16)) ? 0.1 : 0));
+
+  const signals = {
+    accountAgeDays,
+    cadenceRegularity: round3(cadenceRegularity),
+    contentSimilarity: round3(contentSimilarity),
+    networkClustering: round3(networkClustering),
+    verificationLevel: 'oauth', // Discord account exists; not identity proof
+    behaviorEntropy: round3(behaviorEntropy),
+    syncScore: round3(syncScore),
+    dataFreshness: 1, // measured at join time
+    signalConflictScore: round3(signalConflictScore),
+    goalCoordinationScore: round3(goalCoordinationScore),
+    longWindowCoordination: round3(longWindowCoordination),
+    templateFamilyScore: round3(templateFamilyScore),
+    lifecycleSyncScore: round3(lifecycleSyncScore)
+    // Omitted on purpose (cannot measure from join data):
+    // activeDays, sharedHashClusterSize, reportsUpheld, appeals*,
+    // behaviorChangeScore, scopeViolationScore, beneficiaryConcentration.
+    // dataCompleteness also omitted: the engine computes it from the
+    // fields actually present (~0.62 ceiling for join-only data).
+  };
+
+  // Group ids must be identical for every member of the same batch, so
+  // they are anchored on cohort-level facts (window anchor / template),
+  // never on self-only traits.
+  const guildTag = self.guildId || 'guild';
+  const { anchor10, anchor30 } = ctx;
+  const contentGroup = sameTemplate >= 3
+    ? `name-template:${self.name.templateKey}`.slice(0, 120) : null;
+  const goalGroup = w10.length >= 4 && s10.suspicion >= 0.55 && goalCoordinationScore >= 0.5
+    ? `join-goal:${guildTag}:${Math.floor(anchor10 / 60000)}` : null;
+  const longWindowGroup = w30.length >= 5 && s30.suspicion >= 0.55 && longWindowCoordination >= 0.45
+    ? `join-long:${guildTag}:${Math.floor(anchor30 / 60000)}` : null;
+
+  return {
+    id: self.id || 'unknown',
+    displayName: cleanString(self.globalName || self.username || 'unknown', 200) || 'unknown',
+    platform: 'discord',
+    declaredType: self.isBot ? 'agent' : 'human',
+    agent: null, // a Discord bot flag is NOT VERANTH authorization
+    hashGroup: null, // no device/IP data in Discord join events
+    contentGroup,
+    syncGroup: w10.length >= 3 ? `join-burst:${guildTag}:${Math.floor(anchor10 / 60000)}` : null,
+    goalGroup,
+    longWindowGroup,
+    signals,
+    _meta: {
+      accountAgeDays,
+      burst: w10.length, // backwards-compatible name: joins in last 10 min
+      joins1m: w1.length,
+      joins10m: w10.length,
+      joins30m: w30.length,
+      similar: Math.max(0, similar),
+      hasAvatar: self.hasAvatar,
+      isBot: self.isBot,
+      pending: self.pending,
+      hasGlobalName: Boolean(self.globalName),
+      patternRisk: round3(self.name.patternRisk),
+      cohort: {
+        suspicion: s10.suspicion,
+        new1dShare: s10.new1dShare,
+        new7dShare: s10.new7dShare,
+        noAvatarShare: s10.noAvatarShare,
+        noGlobalNameShare: s10.noGlobalNameShare,
+        pendingShare: s10.pendingShare,
+        botShare: s10.botShare,
+        templateShare: s10.templateShare,
+        sameDayCreatedShare: s10.sameDayCreatedShare,
+        digitTailShare: s10.digitTailShare,
+        keywordShare: s10.keywordShare
+      },
+      // Honest limits, surfaced on the card / docs.
+      unmeasured: ['message-content', 'ip-or-device', 'beneficiary', 'reports', 'active-days']
+    }
+  };
+}
+
+function recordsFromEntries(entries, nowMs) {
+  const byId = new Map();
+  const bounded = (Array.isArray(entries) ? entries : []).slice(-MAX_COHORT_RECORDS);
+  for (const entry of bounded) {
+    const rec = toJoinRecord(entry, nowMs);
+    if (rec.id) byId.set(rec.id, rec); // latest entry per account wins
+  }
+  return byId;
+}
+
+/**
+ * Build a VERANTH account from a GUILD_MEMBER_ADD payload.
+ * recentJoins: join entries within ~30 minutes (incl. self if present;
+ * self is added virtually when absent). Entries may carry the full
+ * member payload ({member, joinedAtMs}) so cohort traits are visible.
+ */
+export function memberToAccount(member, recentJoins = [], nowMs = Date.now()) {
+  const now = Number.isFinite(nowMs) ? nowMs : Date.now();
+  const self = toJoinRecord({ member, joinedAtMs: now }, now);
+  const byId = recordsFromEntries(recentJoins, now);
+  if (self.id && !byId.has(self.id)) byId.set(self.id, self);
+  let records = [...byId.values()];
+  // Self is always in its own cohort, even if its stored entry is
+  // stale or future-dated relative to now.
+  const ctx = buildCohortContext(records, now);
+  if (self.id && !ctx.w30.some(r => r.id === self.id)) {
+    records = [...records.filter(r => r.id !== self.id), self];
+    return accountFromRecord(self, buildCohortContext(records, now), now);
+  }
+  return accountFromRecord(self, ctx, now);
+}
+
+/**
+ * Batch version for the join tracker: one shared cohort computation
+ * for every recent join, instead of one full recomputation per join.
+ * Entries are tracker joins ({member, joinedAtMs}); accounts come
+ * back in entry order (deduped by account id, latest entry wins).
+ */
+export function membersToAccounts(entries, nowMs = Date.now()) {
+  const now = Number.isFinite(nowMs) ? nowMs : Date.now();
+  const records = [...recordsFromEntries(entries, now).values()];
+  const ctx = buildCohortContext(records, now);
+  const inCohort = new Set(ctx.w30.map(r => r.id));
+  return records
+    .filter(r => inCohort.has(r.id))
+    .map(r => accountFromRecord(r, ctx, now));
+}
