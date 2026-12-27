@@ -1,6 +1,6 @@
 # 貢獻指南
 
-> [文件總覽](docs/INDEX.md) · [README](README.md) · [維護／版本／停更政策](docs/MAINTENANCE.md) · [安全政策](SECURITY.md)
+> [文件總覽](docs/INDEX.md) · [README（繁中）](README.zh-TW.md) · [維護／版本／停更政策](docs/MAINTENANCE.md) · [安全政策](SECURITY.md)
 
 狀態：生效中（2026-12-27）。本專案以 Apache-2.0 開源（見 [LICENSE](LICENSE)），
 歡迎 issue 與 PR；由 **Muse** 撰寫。簽約、付費、合作邀約一律不理，純開源。
@@ -23,6 +23,6 @@
 5. **測試**：`npm test` 全過（目前 209 個，209/209）；改權重／門檻用 `npm run benchmark` 重跑固定與 held-out 基準，
    並在 PR 報告指標交換。CI 會自動跑測試與範例（`.github/workflows/ci.yml`）。
 6. **文件**：改行為就同步文件核心集（清單見 [docs/MAINTENANCE.md](docs/MAINTENANCE.md)）；
-   英文只同步 README.en.md 與 QUICKSTART.en.md，其餘繁中為準。
+   英文只同步 README.md 與 QUICKSTART.en.md，其餘繁中為準。
 7. **授權**：貢獻即同意以 Apache-2.0 授權；commit 請加 DCO `Signed-off-by`，不簽 CLA。
 8. **行為準則**：見 [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)。

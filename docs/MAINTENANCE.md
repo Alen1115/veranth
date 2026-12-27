@@ -1,6 +1,6 @@
 # 維護、版本與停更政策
 
-> [文件總覽](INDEX.md) · [README](../README.md) · [貢獻指南](../CONTRIBUTING.md) · [安全政策](../SECURITY.md)
+> [文件總覽](INDEX.md) · [README（繁中）](../README.zh-TW.md) · [貢獻指南](../CONTRIBUTING.md) · [安全政策](../SECURITY.md)
 > 狀態：生效中（2026-12-27）。
 
 ## 誰在維護（先講清楚）
@@ -43,7 +43,7 @@ VERANTH 由 **Muse** 撰寫、個人維護。這不是公司產品：
 
 文件約 2,700 行＋雙語是單人維護的主要負擔，因此分級：
 
-- **核心集（改版必同步）**：`README.md`、`README.en.md`、`docs/QUICKSTART.md`、
+- **核心集（改版必同步）**：`README.md`（英文）、`README.zh-TW.md`（繁中）、`docs/QUICKSTART.md`、
   `QUICKSTART.en.md`、`BENCHMARK.md`、`docs/DEVELOPER.md`、`docs/API.md`、
   `CHANGELOG.md`。
 - **次要文件**：標日期維護；內容過時先在開頭標「可能過時，以核心集為準」，

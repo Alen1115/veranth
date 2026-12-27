@@ -1,6 +1,6 @@
 # VERANTH 快速開始（10 分鐘）
 
-> [文件總覽](INDEX.md) · [README](../README.md) · English: [QUICKSTART.en.md](../QUICKSTART.en.md)
+> [文件總覽](INDEX.md) · [README（繁中）](../README.zh-TW.md) · English: [QUICKSTART.en.md](../QUICKSTART.en.md)
 > 狀態：開源（Apache-2.0）、合成練習資料。預設 shadow mode：只建議、不執行。
 > 署名：本專案由 Muse 撰寫（Built with Muse）。
 >

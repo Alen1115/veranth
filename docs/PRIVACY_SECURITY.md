@@ -1,6 +1,6 @@
 # VERANTH 隱私與安全（內部原型）
 
-> [文件總覽](INDEX.md) · [README](../README.md) · [快速開始](QUICKSTART.md)
+> [文件總覽](INDEX.md) · [README（繁中）](../README.zh-TW.md) · [快速開始](QUICKSTART.md)
 
 VERANTH 是風險建議系統，不是事實宣判。分數用錯方式收集資料，
 會比假帳號本身更傷害用戶信任。以下為原型階段的最低要求；

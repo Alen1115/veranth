@@ -1,6 +1,6 @@
 # VERANTH Quickstart (10 minutes)
 
-> [README.en.md](README.en.md) · 繁體中文：[docs/QUICKSTART.md](docs/QUICKSTART.md)
+> [README.md](README.md) · 繁體中文：[docs/QUICKSTART.md](docs/QUICKSTART.md)
 > Status: open source (Apache-2.0), synthetic practice data.
 > Default is shadow mode: recommend only, enforce nothing.
 > Note: engine reason strings currently print in Traditional Chinese.

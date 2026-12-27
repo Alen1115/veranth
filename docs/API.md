@@ -1,6 +1,6 @@
 # VERANTH API 參考（v0.4.0）
 
-> [文件總覽](INDEX.md) · [README](../README.md) · [快速開始](QUICKSTART.md)
+> [文件總覽](INDEX.md) · [README（繁中）](../README.zh-TW.md) · [快速開始](QUICKSTART.md)
 
 未發布、無託管 API（沒有雲端服務可呼叫）。以下為本機 SDK（接進自己程式的工具包）原型介面；版本未穩定，
 公開前可能改名或改欄位。型別定義見 `../src/index.d.ts`，

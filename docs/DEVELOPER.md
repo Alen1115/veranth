@@ -1,6 +1,6 @@
 # VERANTH 開發者接入（內部原型）
 
-> [文件總覽](INDEX.md) · [README](../README.md) · [快速開始](QUICKSTART.md)
+> [文件總覽](INDEX.md) · [README（繁中）](../README.zh-TW.md) · [快速開始](QUICKSTART.md)
 
 > 內部測試原型：未發布到 npm、沒有託管 API、合成資料校準。
 > 目標是證明「外部開發者 10 分鐘能在本機接上並得到可解釋分數」，

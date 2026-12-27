@@ -16,7 +16,7 @@ const matchIf = (text, re, msg) => { if (text !== null) assert.match(text, re, m
 const noMatchIf = (text, re, msg) => { if (text !== null) assert.doesNotMatch(text, re, msg); };
 const PAGES = ['home.html', 'launch.html', 'simulation/index.html', 'internal/pilot-viewer.html', 'assets/logo-preview.html']
   .filter((p) => existsSync(join(root, p)));
-const DOCS = ['README.md', 'README.en.md', 'QUICKSTART.en.md', 'bot/README.md', 'bot/SETUP.md',
+const DOCS = ['README.md', 'README.zh-TW.md', 'QUICKSTART.en.md', 'bot/README.md', 'bot/SETUP.md',
   ...readdirSync(join(root, 'docs')).filter((f) => f.endsWith('.md')).map((f) => `docs/${f}`)];
 
 function luminance(hex) {
@@ -126,7 +126,7 @@ test('headline numbers in docs match BENCHMARK.md and the real test count', () =
   for (const name of readdirSync(join(root, 'tests'))) {
     if (name.endsWith('.test.js')) count += (read(join('tests', name)).match(/^\s*test\(/gm) || []).length;
   }
-  for (const doc of ['README.md', 'README.en.md', 'docs/QUICKSTART.md', 'QUICKSTART.en.md']) {
+  for (const doc of ['README.md', 'README.zh-TW.md', 'docs/QUICKSTART.md', 'QUICKSTART.en.md']) {
     const text = read(doc);
     assert.ok(text.includes(String(count)), `${doc} must state the current test count (${count})`);
     assert.doesNotMatch(text, /\b80 (tests|個測試)|\b80\/80|tests 80/, `${doc} still states the stale 80-test count`);
@@ -135,8 +135,8 @@ test('headline numbers in docs match BENCHMARK.md and the real test count', () =
   for (const [file, text] of all) {
     assert.doesNotMatch(text, /91\.9%|9\.6%|94\.5%|95\.6%/, `${file} resurrects a superseded benchmark number`);
   }
-  assert.match(read('README.en.md'), /FPR \|[^|]*1\.9%/, 'README.en glossary FPR example must be the current 1.9%');
-  assert.doesNotMatch(read('README.en.md'), /9\.5%/, 'README.en still quotes the old 9.5% FPR');
+  assert.match(read('README.md'), /FPR \|[^|]*1\.9%/, 'README glossary FPR example must be the current 1.9%');
+  assert.doesNotMatch(read('README.md'), /9\.5%/, 'README still quotes the old 9.5% FPR');
   const api = read('docs/API.md');
   assert.match(api, /conservative.*98\.8%.*99\.4%.*12\.5%/, 'API conservative preset numbers must match BENCHMARK.md');
   assert.match(api, /high-recall.*97\.2%.*100\.0%.*13\.9%/, 'API high-recall preset numbers must match BENCHMARK.md');
@@ -165,9 +165,9 @@ test('docs do not claim unmeasured things that have since been measured', () => 
   assert.doesNotMatch(read('docs/PRIVACY_SECURITY.md'), /知規則攻擊者，目前未測/);
   noMatchIf(readOpt('internal/OPEN_SOURCE_BOUNDARY.md'), /只測「不知道規則」/);
   assert.match(read('docs/DEVELOPER.md'), /四個範例/, 'DEVELOPER: there are four examples, not three');
-  assert.doesNotMatch(read('README.md'), /pilot-viewer\.html` 是內部 widget 片段/,
+  assert.doesNotMatch(read('README.zh-TW.md'), /pilot-viewer\.html` 是內部 widget 片段/,
     'README: pilot-viewer is a standalone page now, not a widget fragment');
-  assert.doesNotMatch(read('README.en.md'), /internal widget fragment/);
+  assert.doesNotMatch(read('README.md'), /internal widget fragment/);
 });
 
 test('innerHTML sinks escape interpolated account data', () => {

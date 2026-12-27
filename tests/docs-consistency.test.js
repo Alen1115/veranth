@@ -75,7 +75,7 @@ test('README test count matches the actual number of tests', () => {
     if (!name.endsWith('.test.js')) continue;
     count += (read(join('tests', name)).match(/^\s*test\(/gm) || []).length;
   }
-  const readme = read('README.md');
+  const readme = read('README.zh-TW.md');
   assert.ok(
     readme.includes(`${count} 個測試`) && readme.includes(`${count}/${count}`),
     `README must state the current test count (${count}); update it when adding tests`,
@@ -97,7 +97,7 @@ test('open source decided: Apache-2.0 LICENSE, NOTICE attribution, package not o
 });
 
 test('public docs carry the decided license and no private-process wording', () => {
-  for (const doc of ['README.md', 'README.en.md', 'SECURITY.md', 'CONTRIBUTING.md',
+  for (const doc of ['README.md', 'README.zh-TW.md', 'SECURITY.md', 'CONTRIBUTING.md',
     'CODE_OF_CONDUCT.md', 'docs/FAQ.md', 'docs/MAINTENANCE.md']) {
     const text = read(doc);
     assert.doesNotMatch(text, /LICENSE-DRAFT|待拍板|大人|國中/, `${doc}: undecided/private wording`);
@@ -106,11 +106,11 @@ test('public docs carry the decided license and no private-process wording', () 
 });
 
 test('user-facing docs explain jargon and do not claim the bot does not exist', () => {
-  const readme = read('README.md');
+  const readme = read('README.zh-TW.md');
   assert.match(readme, /Shadow mode \| 只給建議/);
   assert.match(readme, /改判（override）/);
   assert.match(read('bot/README.md'), /只建議/);
   assert.doesNotMatch(read('home.html'), /覆寫|fail-open/);
   // bot/ exists as a private self-hosted prototype; docs must not deny it.
-  assert.doesNotMatch(read('README.md'), /無真實 Discord bot|還沒有真正接入 Discord/);
+  assert.doesNotMatch(read('README.zh-TW.md'), /無真實 Discord bot|還沒有真正接入 Discord/);
 });

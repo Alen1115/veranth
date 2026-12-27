@@ -1,6 +1,6 @@
 # VERANTH 內部測試版架構規劃
 
-> [文件總覽](docs/INDEX.md) · [README](README.md)
+> [文件總覽](docs/INDEX.md) · [README（繁中）](README.zh-TW.md)
 
 日期：2026-12-26（原始規劃）；本頁狀態更新：2026-12-27
 狀態：使用者已於 2026-12-26 23:55 確認照本架構開始實作內部測試版。

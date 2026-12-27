@@ -1,12 +1,12 @@
 # VERANTH 文件總覽
 
-> [README](../README.md) · [README.en.md](../README.en.md)
+> [README (English)](../README.md) · [README.zh-TW.md（繁體中文）](../README.zh-TW.md)
 > 狀態：開源（Apache-2.0，見 ../LICENSE）。繁中為準；英文目前只有 README 與快速開始。
 > 署名：本專案由 Muse 撰寫（Built with Muse）。
 
 ## 30 秒入口（不知道從哪開始就看這裡）
 
-- **只想看懂它在幹嘛**：[../README.md](../README.md) 開頭 30 秒範例
+- **只想看懂它在幹嘛**：[../README.zh-TW.md](../README.zh-TW.md) 開頭 30 秒範例
 - **想自己跑跑看**：[QUICKSTART.md](QUICKSTART.md) 路線 A（不用裝）或 B（跑範例，看到「✅ 跑完了」就是成功）
 - **想裝 Discord bot 測試**：[../bot/SETUP.md](../bot/SETUP.md)（白話步驟；只建議、不踢人）
 - **擔心誤封／隱私／申訴**：[PRIVACY_SECURITY.md](PRIVACY_SECURITY.md) 開頭白話版
@@ -52,7 +52,7 @@
 
 ## 文件維護規則（防雙語與文件量爆炸）
 
-- **核心集**（每次改版必同步）：README.md、README.en.md、QUICKSTART（中英）、
+- **核心集**（每次改版必同步）：README.md（英文）、README.zh-TW.md（繁中）、QUICKSTART（中英）、
   BENCHMARK.md、docs/DEVELOPER.md、docs/API.md。其餘文件標日期，過時先標「可能過時」不硬撐。
-- 英文只維護 README.en.md 與 QUICKSTART.en.md；其他文件在英文版中連結並註明中文為準。
+- 英文只維護 README.md 與 QUICKSTART.en.md；其他文件在英文版中連結並註明中文為準。
 - 新文件先問：能不能併進既有文件？能就不開新檔。詳見 [MAINTENANCE.md](MAINTENANCE.md)。

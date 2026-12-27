@@ -1,6 +1,6 @@
 # 常見問題 FAQ（白話版）
 
-> [文件總覽](INDEX.md) · [README](../README.md) · [品牌資產](../assets/README.md)
+> [文件總覽](INDEX.md) · [README（繁中）](../README.zh-TW.md) · [品牌資產](../assets/README.md)
 
 先講狀態：VERANTH 是**開源（Apache-2.0）、零成本自架**。
 預設是只建議模式（shadow mode）：只給建議和理由，不執行任何處置，

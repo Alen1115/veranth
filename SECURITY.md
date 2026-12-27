@@ -1,6 +1,6 @@
 # 安全政策
 
-> [文件總覽](docs/INDEX.md) · [README](README.md) · [維護政策](docs/MAINTENANCE.md) · [隱私與安全](docs/PRIVACY_SECURITY.md)
+> [文件總覽](docs/INDEX.md) · [README（繁中）](README.zh-TW.md) · [維護政策](docs/MAINTENANCE.md) · [隱私與安全](docs/PRIVACY_SECURITY.md)
 
 狀態：生效中（2026-12-27）。本專案開源（Apache-2.0）、無託管服務、
 不保管任何用戶資料；資料都在採用者自己家裡。由 **Muse** 撰寫。

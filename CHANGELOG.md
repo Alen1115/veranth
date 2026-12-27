@@ -1,6 +1,6 @@
 # 版本紀錄（CHANGELOG）
 
-> [文件總覽](docs/INDEX.md) · [README](README.md) · [常見問題](docs/FAQ.md)
+> [文件總覽](docs/INDEX.md) · [README（繁中）](README.zh-TW.md) · [常見問題](docs/FAQ.md)
 
 VERANTH 以 **Apache-2.0** 開源（見 [LICENSE](LICENSE)、[NOTICE](NOTICE)）；
 首個公開版為 v0.4.0。最新在最上面。由 **Muse** 撰寫（Built with Muse）。

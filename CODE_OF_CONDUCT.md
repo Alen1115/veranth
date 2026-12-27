@@ -1,6 +1,6 @@
 # 行為準則
 
-> [文件總覽](docs/INDEX.md) · [README](README.md) · [貢獻指南](CONTRIBUTING.md) · [安全政策](SECURITY.md)
+> [文件總覽](docs/INDEX.md) · [README（繁中）](README.zh-TW.md) · [貢獻指南](CONTRIBUTING.md) · [安全政策](SECURITY.md)
 
 狀態：生效中（2026-12-27）。適用於本 repo 的 issue、PR 與討論。
 

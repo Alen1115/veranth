@@ -1,6 +1,6 @@
 # VERANTH v0.3 合成對抗基準 Benchmark
 
-> [文件總覽](docs/INDEX.md) · [README](README.md)
+> [文件總覽](docs/INDEX.md) · [README（繁中）](README.zh-TW.md)
 
 日期：2026-12-27  
 狀態：開源版（Apache-2.0）合成基準。  

@@ -1,6 +1,6 @@
 # 「挑戰」（challenge）到底要做什麼：處置選單
 
-> [文件總覽](INDEX.md) · [README](../README.md) · [快速開始](QUICKSTART.md)
+> [文件總覽](INDEX.md) · [README（繁中）](../README.zh-TW.md) · [快速開始](QUICKSTART.md)
 
 狀態：產品定義（2026-12-27）。VERANTH 只給建議處置；
 實際動作由平台／社群管理員執行。試用期間 shadow only，只記錄「若執行會選哪一項」，不真的執行。

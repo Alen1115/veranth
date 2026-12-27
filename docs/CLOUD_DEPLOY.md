@@ -1,6 +1,6 @@
 # 把 VERANTH bot 放到雲端跑（24 小時，不用開終端機）
 
-> [文件總覽](INDEX.md) · [README](../README.md) · [bot 設定指南](../bot/SETUP.md)
+> [文件總覽](INDEX.md) · [README（繁中）](../README.zh-TW.md) · [bot 設定指南](../bot/SETUP.md)
 > 狀態：開源（Apache-2.0）。預設 shadow mode：只建議、不執行。
 > 價格與免費額度是 2026-12 整理的大概數字，**以各平台官網為準**，隨時可能變。
 
