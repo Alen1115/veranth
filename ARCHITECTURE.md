@@ -1,14 +1,15 @@
-# VERANTH Internal-Test Architecture Plan
+# VERANTH Architecture Plan (historical)
 
 > [Documentation index](docs/INDEX.md) · [README (English)](README.md) · [Traditional Chinese](ARCHITECTURE.zh-TW.md)
 
-Date: 2026-12-26 (original plan); status on this page updated: 2026-12-27
-Status: the user confirmed on 2026-12-26 23:55 to start building the internal-test version following this architecture.
-**Current state is governed by the other documents**: v0.3 engine and synthetic benchmark in `BENCHMARK.md`, developer SDK in
-`docs/DEVELOPER.md` / `docs/API.md`,
-challenge definition in `docs/CHALLENGE_MENU.md`, license in `LICENSE`.
-This file is the planning record from that time; fields and scope may lag the implementation. On conflict, the implementation and the documents above govern.
-Principle: internal testing first; without the user's confirmation of completion and consent, do not upload, push to GitHub, or publish.
+> **Historical document.** This is the original planning record from
+> 2026-12-26. VERANTH has since been published as open source (Apache-2.0;
+> current release v0.5.0). For the current state, `README.md`,
+> `BENCHMARK.md`, and `docs/API.md` govern — fields, scope, and status
+> statements below may lag the implementation, and on conflict those
+> documents and the code win. Ideas floated below such as a paid hosted
+> cloud offering were **not adopted**: there is no hosted service, no
+> payments, and no contracts; self-hosting is the only deployment model.
 
 ## 0. Conclusions from deep reflection
 

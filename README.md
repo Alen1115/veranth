@@ -2,7 +2,7 @@
 
 <img src="assets/logo.svg" alt="VERANTH — Account Trust Infrastructure (logo A: a person inside the network)" width="320">
 
-`Open source · Apache-2.0` `Recommend-only (shadow)` `Fully offline` `Zero-cost self-hosted` `235 tests passing` `Built with Muse`
+`Open source · Apache-2.0` `Recommend-only (shadow)` `Offline demo` `Free self-hosted (cloud may cost)` `235 tests passing` `Built with Muse`
 
 **When a mid-sized Discord community gets flooded by a raid or a fake-account
 farm, moderators should not have to review accounts one by one.**
@@ -11,8 +11,9 @@ reasons, and lets moderators review cluster *units* instead. A human always make
 the final call. It also recognizes authorized AI agents, so legitimate automation
 is not treated as a farm.
 
-> Status: **open source (Apache-2.0), zero-cost self-hosted** (v0.5.0).
-> Practice data is synthetic, everything runs offline, there is no hosted
+> Status: **open source (Apache-2.0), free to self-host** (v0.5.0; running
+> the bot on a cloud platform may cost money — see docs/CLOUD_DEPLOY.md).
+> Practice data is synthetic, the demo pages run offline, there is no hosted
 > service, no payment, and no contracts. See [LICENSE](LICENSE) and [NOTICE](NOTICE). 繁體中文版：[README.zh-TW.md](README.zh-TW.md)
 > Attribution: VERANTH was written by **Muse** (Built with Muse).
 
@@ -90,6 +91,10 @@ Documentation is in English, with Traditional Chinese versions alongside
 `home.html` carries an English summary at the top.
 
 ## Open it (no install, no network)
+
+Get the code first (or download the ZIP from the same page):
+`git clone https://github.com/Alen1115/veranth.git`, then enter the `veranth` folder.
+Repository: https://github.com/Alen1115/veranth
 
 1. Open `home.html` (landing) or `index.html` (dashboard) in any modern browser. Both work fully offline.
 2. First time: play `simulation/index.html` (~10 minutes;
@@ -187,10 +192,11 @@ immediately. See [docs/FAQ.md](docs/FAQ.md).
   high-recall), threshold sliders with live recomputation.
 - **Appeals and moderator overrides** (reason required), all in an audit log.
 - **Import/export**: score pasted JSON signals locally; export JSON/CSV reports.
-- **SDK prototype**: zero-dependency engine in `src/`, `schemas/`, `examples/`
+- **SDK**: zero-dependency engine in `src/`, `schemas/`, `examples/`
   (not on npm, no hosted API).
-- **Discord bot (private test)**: `bot/` is a self-hosted, recommend-only bot
-  prototype (never kicks/bans; see `bot/README.md`). Local terminal
+- **Discord bot (self-hosted)**: `bot/` is a self-hosted, recommend-only bot
+  (never kicks/bans; see `bot/README.md`). It has not yet been validated
+  long-term in a large real community — start in shadow mode and watch. Local terminal
   runs are for testing; for real use deploy it to the cloud 24/7
   ([docs/CLOUD_DEPLOY.md](docs/CLOUD_DEPLOY.md); example configs
   `Dockerfile` / `Procfile` / `render.yaml` / `fly.toml` are in the repo root).
@@ -239,7 +245,8 @@ AI agents, appeals, cloud, open-source status): [docs/FAQ.md](docs/FAQ.md). The 
   imply about 34.7% precision (see the base-rate warning above).
 - **Does it cost money / need installs?** Viewing is free (open the HTML
   files). Examples need Node.js 20+ (the bot needs 22+), zero external
-  dependencies, no `npm install`.
+  dependencies, no `npm install`. Self-hosting is free on your own machine;
+  a cloud platform for the bot may charge beyond its free tier.
 - **Must my computer stay on for the bot?** Local terminal runs are for
   testing; for real use deploy it to the cloud 24/7
   ([docs/CLOUD_DEPLOY.md](docs/CLOUD_DEPLOY.md)).

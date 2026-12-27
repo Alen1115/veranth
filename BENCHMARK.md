@@ -248,5 +248,5 @@ so performance will necessarily drop. The floor of that drop is measured by `tes
   five coordination signals (shared goal, long window, beneficiary, template, lifecycle) to ~0.38 still passes entirely;
   from ~0.40, joint evidence challenges everyone (soft action, no blocking); splitting into cells of ≤5 still passes at ~0.45,
   while cells of ≥6 are all challenged at ~0.45. The pre-fix floor was ~0.45 passing entirely.
-- Mitigation relies on platform-side signal richness and shadow-feedback calibration, not threshold secrecy. The open-source boundary still needs a decision before publication;
-  license: see `LICENSE` (Apache-2.0).
+- Mitigation relies on platform-side signal richness and shadow-feedback calibration, not threshold secrecy.
+  License: see `LICENSE` (Apache-2.0) and `NOTICE`.

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { validateConfig } from '../bot/config.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (rel) => readFileSync(join(root, rel), 'utf8');
@@ -114,4 +115,106 @@ test('user-facing docs explain jargon and do not claim the bot does not exist', 
   assert.doesNotMatch(read('home.html'), /覆寫|fail-open/);
   // bot/ exists as a private self-hosted prototype; docs must not deny it.
   assert.doesNotMatch(read('README.zh-TW.md'), /無真實 Discord bot|還沒有真正接入 Discord/);
+
+  // --- drift guards added after the fresh-install acceptance pass ---
+  // (assertions live inside this existing test so the headline test
+  // count does not change when guards are added)
+  for (const doc of ['CONTRIBUTING.md', 'CONTRIBUTING.zh-TW.md',
+    '.github/PULL_REQUEST_TEMPLATE.md']) {
+    assert.match(read(doc), /235/, `${doc}: current test count`);
+    assert.doesNotMatch(read(doc), /\b209\b/, `${doc}: stale 209 test count`);
+  }
+  for (const doc of ['SECURITY.md', 'SECURITY.zh-TW.md']) {
+    assert.match(read(doc), /0\.5\.x/, `${doc}: supported version`);
+    assert.doesNotMatch(read(doc), /0\.4\.x/, `${doc}: stale supported version`);
+  }
+  const dockerfile = read('Dockerfile');
+  for (const key of ['DISCORD_BOT_TOKEN', 'VERANTH_ADMIN_CHANNEL_ID', 'VERANTH_GUILD_ID']) {
+    assert.match(dockerfile, new RegExp(key), `Dockerfile names ${key}`);
+  }
+  assert.match(dockerfile, /all three are required/);
+  assert.doesNotMatch(dockerfile, /optional/i);
+  const fly = read('fly.toml');
+  assert.match(fly, /fly apps create/);
+  assert.match(fly, /VERANTH_GUILD_ID/);
+  // Step 5 must add the bot itself to the private channel, both languages.
+  assert.match(read('bot/SETUP.md'), /Add the bot itself to that channel/);
+  assert.match(read('bot/SETUP.zh-TW.md'), /把 bot 本身也加進這個頻道/);
+  // Join-only cap: no doc may promise block from joining alone.
+  for (const doc of ['bot/README.md', 'bot/README.zh-TW.md', 'bot/SETUP.md',
+    'bot/SETUP.zh-TW.md', 'bot/mock-test.js']) {
+    assert.doesNotMatch(read(doc),
+      /review\/block|review \/ block|審核／阻擋建議|can reach a block|建議可以到阻擋/,
+      `${doc}: join-only block claim`);
+  }
+  assert.match(read('bot/README.md'), /cap at review/);
+  assert.match(read('bot/README.zh-TW.md'), /最高到 review/);
+  // Quickstart links, Route C output shape, Route D required variables.
+  assert.match(read('QUICKSTART.en.md'), /docs\/QUICKSTART\.zh-TW\.md/);
+  assert.doesNotMatch(read('QUICKSTART.en.md'), /\(Chinese\)|all Chinese/);
+  for (const doc of ['docs/QUICKSTART.md', 'docs/QUICKSTART.zh-TW.md']) {
+    assert.doesNotMatch(read(doc), /allow allow/, `${doc}: two lines, not one`);
+  }
+  for (const doc of ['QUICKSTART.en.md', 'docs/QUICKSTART.md', 'docs/QUICKSTART.zh-TW.md']) {
+    for (const key of ['DISCORD_BOT_TOKEN', 'VERANTH_ADMIN_CHANNEL_ID', 'VERANTH_GUILD_ID']) {
+      assert.match(read(doc), new RegExp(key), `${doc} Route D names ${key}`);
+    }
+  }
+  assert.match(read('README.zh-TW.md'), /英文版：\[README\.md\]\(README\.md\)/);
+  // Language policy: English canonical, Traditional Chinese alongside.
+  for (const doc of ['docs/INDEX.zh-TW.md', 'docs/MAINTENANCE.zh-TW.md']) {
+    assert.match(read(doc), /英文為準/, `${doc}: language policy`);
+    assert.doesNotMatch(read(doc), /繁中為準|英文只維護|英文目前只有/, `${doc}: stale language policy`);
+  }
+  for (const doc of ['docs/MAINTENANCE.md', 'docs/MAINTENANCE.zh-TW.md']) {
+    assert.doesNotMatch(read(doc), /2,700/, `${doc}: stale line count`);
+  }
+  assert.doesNotMatch(read('docs/FAQ.zh-TW.md'), /現在連公開都還沒/);
+  assert.doesNotMatch(read('BENCHMARK.md'), /decision before publication/);
+  assert.doesNotMatch(read('BENCHMARK.zh-TW.md'), /公開前仍需決定/);
+  assert.match(read('launch.html'), /VERANTH_GUILD_ID/);
+  assert.match(read('launch.html'), /建議卡已暫停/);
+  // Historical / outdated framing must not resurface.
+  assert.match(read('ARCHITECTURE.md'), /Historical document/);
+  assert.match(read('ARCHITECTURE.md'), /not adopted/);
+  assert.match(read('ARCHITECTURE.zh-TW.md'), /歷史文件/);
+  for (const doc of ['docs/DEVELOPER.md', 'docs/DEVELOPER.zh-TW.md',
+    'docs/PRIVACY_SECURITY.md', 'docs/PRIVACY_SECURITY.zh-TW.md']) {
+    assert.doesNotMatch(read(doc), /internal prototype|內部原型|Internal-test prototype|內部測試原型/i,
+      `${doc}: outdated prototype framing`);
+  }
+  assert.match(read('docs/API.md'), /pre-1\.0/);
+  assert.match(read('docs/API.zh-TW.md'), /pre-1\.0/);
+  for (const doc of ['README.md', 'README.zh-TW.md', 'QUICKSTART.en.md',
+    'docs/QUICKSTART.md', 'docs/QUICKSTART.zh-TW.md',
+    'docs/DEVELOPER.md', 'docs/DEVELOPER.zh-TW.md']) {
+    assert.match(read(doc), /git clone https:\/\/github\.com\/Alen1115\/veranth/,
+      `${doc}: clone instructions`);
+  }
+  assert.doesNotMatch(read('docs/DEVELOPER.md'), /unzipping|\.zip/);
+  assert.doesNotMatch(read('bot/SETUP.md'), /Tell Muse/);
+  assert.doesNotMatch(read('bot/SETUP.zh-TW.md'), /告訴 Muse/);
+  assert.match(read('bot/SETUP.md'), /github\.com\/Alen1115\/veranth\/issues/);
+  assert.doesNotMatch(read('README.md'), /Fully offline|Zero-cost|private test\)/);
+  assert.match(read('README.md'), /Offline demo/);
+  assert.match(read('README.md'), /cloud may cost/);
+  assert.match(read('docs/FAQ.md'), /cloud platform, that\s+platform may charge/);
+  assert.match(read('home.html'), /雲端平台 24 小時跑，超出該平台免費方案可能要付費/);
+  for (const doc of ['assets/README.md', 'assets/README.zh-TW.md']) {
+    assert.match(read(doc), /showcase\.zh-TW\.svg/, `${doc}: showcase list`);
+    assert.match(read(doc), /NOTICE/, `${doc}: trademark note`);
+    assert.doesNotMatch(read(doc), /wait for the licensing|要等授權與商標決定/, `${doc}: stale licensing`);
+  }
+  // English placeholders are "not filled in", and config errors are
+  // bilingual and name cloud environment variables, not only bot/.env.
+  const base = { VERANTH_ADMIN_CHANNEL_ID: '123456789012345678', VERANTH_GUILD_ID: '123456789012345679' };
+  assert.throws(
+    () => validateConfig({ ...base, DISCORD_BOT_TOKEN: 'paste-the-token-from-step-2' }),
+    /還沒填鑰匙.*EN:.*cloud platform/s);
+  assert.throws(
+    () => validateConfig({ DISCORD_BOT_TOKEN: 'x'.repeat(50),
+      VERANTH_ADMIN_CHANNEL_ID: 'paste-the-channel-ID-from-step-5',
+      VERANTH_GUILD_ID: 'paste-the-server-ID-from-step-5-required' }),
+    /還沒填管理員頻道 ID.*EN:/s);
+  assert.match(read('bot/SETUP.md'), /Language note/);
 });

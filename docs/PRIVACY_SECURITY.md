@@ -1,10 +1,10 @@
-# VERANTH Privacy and Security (internal prototype)
+# VERANTH Privacy and Security
 
 > [Documentation index](INDEX.md) · [README (English)](../README.md) · [Quickstart](QUICKSTART.md) · [Traditional Chinese](PRIVACY_SECURITY.zh-TW.md)
 
 VERANTH is a risk-recommendation system, not a verdict of fact. Collecting data
 the wrong way to produce a score will damage user trust more than fake accounts
-themselves. The following is the minimum bar for the prototype stage; before a
+themselves. The following is the minimum bar for any deployment; before a
 real trial, review again against the target market's laws and platform terms.
 
 ## Plain-language version first (for admins and members)
@@ -102,13 +102,12 @@ An appeal process must at minimum do the following (write it before the trial; d
 - **Data-breach liability**: collect less, hash identifiers, retain briefly —
   the first line of defense for legal and trust risk.
 
-## Not yet done (before public release / trial)
+## Remaining gaps (before a production trial)
 
 - Real labeled calibration and per-slice false-positive rates (currently synthetic benchmark only)
 - Production key management, revocation service, and issuer trust model
 - Multi-tenant isolation, permissions, encryption, audit retention policy
 - Platform API terms and regional privacy-law review
-- Security policy, vulnerability reporting, and incident response process
 
 ## Pseudonymization, AI assistance, and known-rules attackers
 

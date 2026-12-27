@@ -62,11 +62,11 @@ export function classifyCloseCode(rawCode) {
   }
   if (code === 4013) {
     return { action: 'fatal', resume: false,
-      message: 'bot 要求的權限開關不合法（4013）。這是程式問題，不是你的設定；把這行訊息告訴 Muse。' };
+      message: 'bot 要求的權限開關不合法（4013）。這是程式問題，不是你的設定；請到 GitHub 開 issue 回報這行（不要貼鑰匙）。' };
   }
   if (FATAL_CLOSE_CODES.has(code)) {
     return { action: 'fatal', resume: false,
-      message: `Discord 拒絕連線（代碼 ${code}），重連也不會成功。把這行訊息告訴 Muse。` };
+      message: `Discord 拒絕連線（代碼 ${code}），重連也不會成功。請到 GitHub 開 issue 回報這行（不要貼鑰匙）。` };
   }
   if (code === 4007) { // invalid sequence: session cannot resume
     return { action: 'reconnect', resume: false,
@@ -118,7 +118,7 @@ export function retryAfterMs({ status, bodyRetryAfterSec, headerRetryAfter, atte
 /** Plain-language explanation for a failed card post. */
 export function httpErrorZh(status) {
   const n = Number(status);
-  if (n === 400) return '卡片格式被 Discord 拒絕（400）：這是程式問題，把這行訊息告訴 Muse。';
+  if (n === 400) return '卡片格式被 Discord 拒絕（400）：這是程式問題，請到 GitHub 開 issue 回報這行（不要貼鑰匙）。';
   if (n === 401) return '鑰匙錯誤（401）：回 SETUP.md 第 2 步重新複製 bot token。';
   if (n === 403) return 'bot 在管理員頻道沒有完整的發訊息權限（403）：它需要「看頻道＋發訊息＋嵌入連結（Embed Links）」三個，私人頻道最容易漏掉嵌入連結。補好後下一張卡就會貼出來，不用重啟。';
   if (n === 404) return '找不到管理員頻道（404）：頻道 ID 可能填錯，或頻道已被刪除。回 SETUP.md 第 5 步重新複製頻道 ID。';
@@ -161,13 +161,13 @@ export async function postJsonWithRetry({
     return { ok: false, status: null, attempts: 0, message: '貼卡片失敗：連線設定不完整。' };
   }
   if (typeof token !== 'string' || !token || /[\s\u0000-\u001f\u007f]/.test(token)) {
-    return { ok: false, status: null, attempts: 0, message: '鑰匙格式不對：回 bot/.env 檢查 DISCORD_BOT_TOKEN。' };
+    return { ok: false, status: null, attempts: 0, message: '鑰匙格式不對：回 bot/.env（本機）或雲端平台的環境變數檢查 DISCORD_BOT_TOKEN。(EN: token format is wrong — check DISCORD_BOT_TOKEN in bot/.env locally, or in your cloud platform environment variables.)' };
   }
   let serialized;
   try {
     serialized = JSON.stringify(body);
   } catch {
-    return { ok: false, status: null, attempts: 0, message: '卡片內容無法序列化，這是程式問題，把這行訊息告訴 Muse。' };
+    return { ok: false, status: null, attempts: 0, message: '卡片內容無法序列化，這是程式問題，請到 GitHub 開 issue 回報這行（不要貼鑰匙）。' };
   }
   let lastStatus = null;
   for (let attempt = 0; attempt <= retries; attempt++) {

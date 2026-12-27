@@ -1,6 +1,6 @@
 # VERANTH Quickstart (10 minutes)
 
-> [README.md](README.md) · 繁體中文：[docs/QUICKSTART.md](docs/QUICKSTART.md)
+> [README.md](README.md) · 繁體中文：[docs/QUICKSTART.zh-TW.md](docs/QUICKSTART.zh-TW.md)
 > Status: open source (Apache-2.0), synthetic practice data.
 > Default is shadow mode: recommend only, enforce nothing.
 > Note: engine reason strings currently print in Traditional Chinese.
@@ -13,6 +13,9 @@
 > A farm that reads the rules and dilutes coordination signals to ~0.38 or
 > below, or splits into groups of 5 or fewer, can still pass (known-rules
 > floor). Always start in shadow mode; do not enforce bans directly.
+
+Get the code first: `git clone https://github.com/Alen1115/veranth.git` (repository: https://github.com/Alen1115/veranth),
+then enter the `veranth` folder. (Already have the folder? Skip this.)
 
 ## Route A: no install, just look (2 minutes)
 
@@ -57,7 +60,7 @@ HTTP 201 -> 建立帳號 (create-account) (recommended block / effective allow) 
 "Recommended block / effective allow" is not a bug — that is shadow mode.
 Each example ends with a "✅ 跑完了" (done) line plus a next step; seeing it means success.
 Full expected output and what each example demonstrates:
-[examples/README.md](examples/README.md) (Chinese).
+[examples/README.md](examples/README.md).
 
 ### Troubleshooting
 
@@ -109,7 +112,7 @@ typos in signal field names.
 How each signal is computed, batch scoring, event aggregation, and agent
 credentials: [docs/DEVELOPER.md](docs/DEVELOPER.md); full API:
 [docs/API.md](docs/API.md); privacy floor:
-[docs/PRIVACY_SECURITY.md](docs/PRIVACY_SECURITY.md) (all Chinese for now).
+[docs/PRIVACY_SECURITY.md](docs/PRIVACY_SECURITY.md).
 **Be aware**: core coordination signals currently must mostly be derived by the
 integrator from their own events; a signal-pipeline prototype exists
 (`examples/signal-pipeline/`, `eventsToAccounts`) but is unvalidated on real data.
@@ -120,17 +123,22 @@ Read the boundaries in DEVELOPER.md before even considering enforce mode.
 The bot is a background worker, not a website (it opens no port). For a real
 community, do not keep a local terminal open:
 
-1. Follow steps 1-5 of [bot/SETUP.md](bot/SETUP.md) (Chinese): create the
+1. Follow steps 1-5 of [bot/SETUP.md](bot/SETUP.md): create the
    bot, get the token, enable SERVER MEMBERS INTENT, invite it with only
-   View Channels + Send Messages + Embed Links, get the admin channel ID.
+   View Channels + Send Messages + Embed Links, prepare the private admin
+   channel (add the bot itself and your reviewer role with View + Send +
+   Embed allowed; `@everyone` denied View), then copy the admin channel ID
+   **and the server ID** (right-click the server name → Copy Server ID;
+   Developer Mode on).
    ⚠️ That channel must be private and moderators-only: cards contain member
    names, scores, and reasons — never use a public channel such as
    `#general`, and confirm `@everyone` cannot see it before starting.
-2. Deploy per [docs/CLOUD_DEPLOY.md](docs/CLOUD_DEPLOY.md) (Chinese steps
-   with an English summary at the end): Railway (easiest), Render
-   Background Worker, Fly.io, an Oracle free VM, or your own VPS. Put the
-   token in the platform's environment variables (`DISCORD_BOT_TOKEN` etc.),
-   never in code or an uploaded `.env`. Start command: `node bot/index.js`
+2. Deploy per [docs/CLOUD_DEPLOY.md](docs/CLOUD_DEPLOY.md): Railway (easiest), Render
+   Background Worker, Fly.io, an Oracle free VM, or your own VPS. Set **all
+   three required** environment variables on the platform —
+   `DISCORD_BOT_TOKEN`, `VERANTH_ADMIN_CHANNEL_ID`, and `VERANTH_GUILD_ID`
+   (the server ID from step 1; required, the bot is bound to that one
+   server) — never in code or an uploaded `.env`. Start command: `node bot/index.js`
    (Node 22+, zero dependencies); example configs `Dockerfile` / `Procfile`
    / `render.yaml` / `fly.toml` are in the repo root.
 3. Check the platform logs for `✅ VERANTH bot 上線`, then stop your local

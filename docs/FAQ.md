@@ -50,9 +50,12 @@ is synthetic; there is no real user data.
 
 ## 5. Does it cost money? Will it charge later?
 
-It's free today: double-click an HTML file to see the interface, and running
-the examples only needs Node.js, with zero external dependencies. There is
-currently no hosted service, no payments, and no paid tier. If charging ever
+The software is free: double-click an HTML file to see the interface, and
+running the examples only needs Node.js, with zero external dependencies.
+There is no hosted service, no payments to this project, and no paid tier.
+One honest exception: if you run the bot 24/7 on a cloud platform, that
+platform may charge you beyond its free tier — that money goes to the
+platform, not to VERANTH (see [CLOUD_DEPLOY.md](CLOUD_DEPLOY.md)). If charging ever
 comes up later, it will be explained up front (official payment collection,
 refund/cancellation terms) — no silent charges will start.
 

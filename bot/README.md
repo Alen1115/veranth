@@ -13,9 +13,12 @@ Traditional Chinese version: [README.zh-TW.md](README.zh-TW.md).
   public_flags = public badges, and more) → VERANTH evaluates in batch (so
   clusters are visible) → a plain-language suggestion card is posted to the
   admin channel, including this wave's join context and the honest limits.
-- An extreme raid (many new accounts, no avatars, same name template
-  arriving together) can be suggested up to review/block; a group of old
-  friends joining together tops out at challenge. Signals that cannot be
+- Join traits alone cap at review: even an extreme raid (many new accounts,
+  no avatars, same name template arriving together) is suggested at most
+  for review, never block. A block recommendation requires measured harm
+  evidence beyond joining (for example upheld reports or scope abuse),
+  which the join-only bot does not collect. A group of old friends joining
+  together tops out at challenge. Signals that cannot be
   measured (beneficiary, IP, reports, etc.) are omitted, never fabricated,
   so confidence has a ceiling — see "How it decides" in [SETUP.md](SETUP.md).
 - **Shadow only (suggestions-only mode)**: the code contains no kick, ban, or

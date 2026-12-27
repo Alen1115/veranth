@@ -335,6 +335,21 @@ body{animation:page-in .2s ease both}
           設定檔 <code>bot\.env</code> 的 <code>VERANTH_ADMIN_CHANNEL_ID</code> 那一行。</td>
         </tr>
         <tr>
+          <td>還沒填伺服器 ID（<code>VERANTH_GUILD_ID</code> 缺失）</td>
+          <td>這是必填：bot 只綁一個伺服器，沒填不能啟動。先開 Discord 開發者模式
+          （設定 → 進階 → 開發者模式），對伺服器名稱按右鍵「複製伺服器 ID」，
+          貼進設定檔 <code>bot\.env</code> 的 <code>VERANTH_GUILD_ID</code> 那一行
+          （雲端版改填平台的環境變數），存檔後重啟。</td>
+        </tr>
+        <tr>
+          <td>建議卡已暫停（頻道公開或查不到權限）</td>
+          <td>這是防呆在工作，不是壞掉：管理員頻道必須是只有管理員／審核人員
+          看得到的私人頻道。把頻道權限改好：<code>@everyone</code> 的「看頻道」
+          設為拒絕（✕），並把 <strong>bot 本身</strong>（或其身分組）與審核身分組
+          加進頻道、允許「看頻道＋發訊息＋嵌入連結」。改好後 bot 約 1 分鐘內
+          會再檢查、自己恢復貼卡，不用重啟。</td>
+        </tr>
+        <tr>
           <td>卡片貼不出去（403／404）</td>
           <td>不用怕，這只是貼卡失敗，沒有人被處理。403 是 bot 在那個頻道沒權限發訊息；404 是頻道編號填錯或頻道被刪。
           檢查頻道權限（bot 需要看頻道＋發訊息＋「嵌入連結」Embed Links，建議卡是嵌入卡片，少了會貼不出去）與編號。</td>

@@ -10,6 +10,9 @@
 > 0.38 以下或拆成 5 人以下小群，仍可能被放行（知規則底線）。所以一律先
 > shadow（只建議）、只看建議，不要直接 enforce（真的執行處置）封人。完整換算見 `../BENCHMARK.zh-TW.md`。
 
+先取得程式碼：`git clone https://github.com/Alen1115/veranth.git`（專案頁面：https://github.com/Alen1115/veranth），
+再進入 `veranth` 資料夾。（已經有資料夾就跳過這步。）
+
 ## 路線 A：不用裝，先看畫面（2 分鐘）
 
 1. 在專案根目錄雙擊 `home.html` 看首頁，再雙擊 `simulation/index.html` 玩 10 分鐘模擬（簡化演示，公式與主引擎不同）。
@@ -93,9 +96,9 @@ console.log(assessment.effectiveAction);   // shadow mode 永遠 allow
 console.log(explain(assessment).join('\n'));
 ```
 
-預期輸出（2026-12-27 實跑）：第一行 `allow allow`（allow＝放行；建議放行、只建議模式下
-實際也放行），接著白話理由，含「資料稀疏但無協同…傾向放行並持續觀察」。
-若第一行不是 `allow allow`，先檢查 signals 有沒有抄錯欄位名。
+預期輸出（2026-12-27 實跑）：前兩行各印一個 `allow`（allow＝放行；建議放行、
+只建議模式下實際也放行），接著白話理由，含「資料稀疏但無協同…傾向放行並持續觀察」。
+若前兩行不都是 `allow`，先檢查 signals 有沒有抄錯欄位名。
 
 訊號每個欄位怎麼算、批次評分、事件聚合、Agent 憑證：[DEVELOPER.zh-TW.md](DEVELOPER.zh-TW.md)；
 API 全表：[API.zh-TW.md](API.zh-TW.md)；隱私底線：[PRIVACY_SECURITY.zh-TW.md](PRIVACY_SECURITY.zh-TW.md)。
@@ -106,18 +109,23 @@ API 全表：[API.zh-TW.md](API.zh-TW.md)；隱私底線：[PRIVACY_SECURITY.zh-
 
 bot 是背景工作者、不是網站（不開 port），正式給社群用不要叫管理員一直開著終端機：
 
-1. 先照 [../bot/SETUP.md](../bot/SETUP.md) 第 1–5 步建 bot、拿鑰匙、
-   開 SERVER MEMBERS INTENT、邀進伺服器、拿到管理員頻道 ID。
+1. 先照 [../bot/SETUP.md](../bot/SETUP.zh-TW.md) 第 1–5 步建 bot、拿鑰匙、
+   開 SERVER MEMBERS INTENT、邀進伺服器、準備私人管理員頻道（把 bot 本身
+   與審核身分組加進頻道並允許看頻道＋發訊息＋嵌入連結；`@everyone` 拒絕
+   看頻道），再複製管理員頻道 ID **和伺服器 ID**（對伺服器名稱按右鍵 →
+   複製伺服器 ID；先開開發者模式）。
    ⚠️ 那個頻道必須是只有管理員／審核人員看得到的私人頻道：建議卡有
    成員名稱、分數和理由，絕對不要用 `#general` 這類公開頻道，啟動前
    確認 `@everyone` 看不到。
-2. 照 [CLOUD_DEPLOY.md](CLOUD_DEPLOY.md) 選平台把 bot 放上去：
+2. 照 [CLOUD_DEPLOY.md](CLOUD_DEPLOY.zh-TW.md) 選平台把 bot 放上去：
    Railway（最省事）、Render Background Worker、Fly.io、Oracle 免費 VM 或自己的 VPS。
-   鑰匙填平台的環境變數（`DISCORD_BOT_TOKEN` 等），不進程式碼、不上傳 `.env`；
+   在平台設定**三個必填**環境變數：`DISCORD_BOT_TOKEN`、
+   `VERANTH_ADMIN_CHANNEL_ID`、`VERANTH_GUILD_ID`（第 1 步的伺服器 ID；
+   必填，bot 只綁這一個伺服器），不進程式碼、不上傳 `.env`；
    啟動指令 `node bot/index.js`（Node 22+、零依賴），範例設定檔
    `Dockerfile`／`Procfile`／`render.yaml`／`fly.toml` 已附在專案根目錄。
 3. 看平台 Logs 出現 `✅ VERANTH bot 上線`，並把本機終端機那份關掉（只跑一份）。
 
 本機終端機跑法（SETUP 第 7 步、`launch.html`）只適合測試：關掉視窗 bot 就下線。
-雲端成本與免費方案限制（會睡、額度）誠實寫在 [CLOUD_DEPLOY.md](CLOUD_DEPLOY.md)，
+雲端成本與免費方案限制（會睡、額度）誠實寫在 [CLOUD_DEPLOY.md](CLOUD_DEPLOY.zh-TW.md)，
 shadow only 不變：雲端版一樣只貼建議卡，不踢人、不封鎖。

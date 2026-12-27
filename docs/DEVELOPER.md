@@ -1,8 +1,8 @@
-# VERANTH Developer Integration (internal prototype)
+# VERANTH Developer Integration
 
 > [Documentation index](INDEX.md) · [README (English)](../README.md) · [Quickstart](QUICKSTART.md) · [Traditional Chinese](DEVELOPER.zh-TW.md)
 
-> Internal-test prototype: not published to npm, no hosted API, calibrated on synthetic data.
+> Open source (Apache-2.0, v0.5.0): not published to npm, no hosted API, calibrated on synthetic data.
 > The goal is to prove that "an external developer can integrate locally in 10 minutes and get explainable scores",
 > not to claim production readiness. Start with **shadow mode (recommendations only: record them, enforce nothing)**; do not start by banning people.
 >
@@ -16,8 +16,13 @@
 
 - Node.js 20 or later (built-in modules only, zero external dependencies, no `npm install` needed)
   - Windows: download the LTS installer from nodejs.org and click through; then open PowerShell and run `node --version` to confirm.
-  - After unzipping, right-click empty space in the folder and choose "Open terminal here" (or `cd` to the folder in PowerShell), then run the commands below.
-- This project folder (enter it after unzipping `veranth-developer-prototype.zip`; the zip may lag behind this folder's current state — this folder's numbers govern)
+  - After cloning (below), right-click empty space in the folder and choose "Open terminal here" (or `cd` to the folder in PowerShell), then run the commands below.
+- This project, cloned from GitHub (no zip download needed):
+
+```bash
+git clone https://github.com/Alen1115/veranth.git
+cd veranth
+```
 
 ## 1. Run tests and examples (2 minutes)
 

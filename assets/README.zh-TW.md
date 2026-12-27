@@ -3,9 +3,10 @@
 > [專案 README](../README.zh-TW.md) · [品牌頁（瀏覽器開啟）](logo-preview.html) ·
 > [常見問題](../docs/FAQ.zh-TW.md)
 
-狀態：**開源（Apache-2.0）。** 這裡的檔案是給專案自己與使用者
-使用的品牌資產，不是公開授權的素材包；對外使用前要等授權與商標決定
-（見 [../NOTICE](../NOTICE)）。
+狀態：**開源（Apache-2.0）。** 這裡的檔案與專案其他部分一樣以 Apache-2.0
+授權，只有一個商標限制：授權不授予使用 VERANTH 名稱或 logo 冒充官方／
+暗示背書的權利（見 [../NOTICE](../NOTICE)）。fork 與衍生產品請使用
+自己的名稱與 logo。
 
 署名：VERANTH 由 **Muse** 撰寫（Built with Muse）。
 
@@ -28,15 +29,16 @@
 | [logo-mark-black.svg](logo-mark-black.svg) | 只有圖標（黑）：白底上的頭像、小圖示 | 透明 |
 | [favicon.svg](favicon.svg) | 瀏覽器分頁小圖示（自帶黑底圓角） | 黑底（自帶） |
 | [og-image.svg](og-image.svg) | 社群分享圖 1200×630（黑底＋一句話＋署名） | 黑底（自帶） |
-| [showcase.svg](showcase.zh-TW.svg) | 產品展示示意圖 1200×675（**示意圖，非截圖**） | 黑底（自帶） |
+| [showcase.zh-TW.svg](showcase.zh-TW.svg) | 產品展示示意圖（繁中版）1200×675（**示意圖，非截圖**） | 黑底（自帶） |
+| [showcase.svg](showcase.svg) | 產品展示示意圖（英文版） | 黑底（自帶） |
 | [logo-preview.html](logo-preview.html) | 品牌頁：大小、底色對照、守則，離線單檔 | — |
 
 分不清透明版與單色版時：透明版（logo-transparent）副標是灰的，是主版的
 去底版；單色版整支只有一種顏色，給印刷、蓋章、只能用一色的場合。
 
-社群分享圖的誠實提醒：多數平台的分享預覽（Open Graph）只吃 PNG／JPG，
-不吃 SVG。公開當天要先把 `og-image.svg` 轉成 1200×630 的 PNG 再掛上
-`og:image`，不要直接掛 SVG 假裝會顯示。公開部署時再轉 PNG。
+社群分享圖的部署注意事項：多數平台的分享預覽（Open Graph）只吃 PNG／JPG，
+不吃 SVG。部署要用到它的網站時，先把 `og-image.svg` 轉成 1200×630 的 PNG，
+`og:image` 指向 PNG，不要直接掛 SVG 假裝會顯示。
 
 展示圖的誠實提醒：`showcase.zh-TW.svg` 是照範例實跑數字畫的**示意圖**，
 不是產品截圖，圖上也這樣標。引用時不要拿掉「示意圖，非截圖 · 練習資料」

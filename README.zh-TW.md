@@ -2,14 +2,15 @@
 
 <img src="assets/logo.svg" alt="VERANTH — Account Trust Infrastructure（logo A：人，在網絡裡）" width="320">
 
-`開源 · Apache-2.0` `只建議模式（shadow）` `完全離線可用` `零成本自架` `235 個測試全過` `Built with Muse`
+`開源 · Apache-2.0` `只建議模式（shadow）` `離線示範` `免費自架（雲端可能付費）` `235 個測試全過` `Built with Muse`
 
 **中型 Discord 社群被 raid／假帳號農場淹沒時，管理員不用再一個一個看帳號。**
 VERANTH 把一批新帳號先分群、給出處置建議和理由，管理員只審「群集單位」，
 最後決定永遠是人。它也能分辨經授權的 AI 代理，不把合法自動化當農場打。
 
-> 狀態：**開源（Apache-2.0）、零成本自架**（v0.5.0）。
-> 練習資料為合成資料、完全離線可用、不託管、不收款、不簽約。授權見 [LICENSE](LICENSE) 與 [NOTICE](NOTICE)。英文版：[README.md](README.zh-TW.md)
+> 狀態：**開源（Apache-2.0）、免費自架**（v0.5.0；bot 放雲端平台可能
+> 要付費，見 docs/CLOUD_DEPLOY.zh-TW.md）。
+> 練習資料為合成資料、示範頁離線可用、不託管、不收款、不簽約。授權見 [LICENSE](LICENSE) 與 [NOTICE](NOTICE)。英文版：[README.md](README.md)
 > 署名：本專案由 **Muse** 撰寫（Built with Muse）。
 
 ![VERANTH 產品展示示意圖：14 個帳號同批加入，管理員只看 1 個群集單位，2 名共用網路真人放行](assets/showcase.zh-TW.svg)
@@ -69,6 +70,10 @@ shadow mode（只建議模式：只給建議、不執行）。還有知規則底
 | 全部文件地圖 | [docs/INDEX.md](docs/INDEX.zh-TW.md) |
 
 ## 怎麼打開（不用安裝、不用網路）
+
+先取得程式碼（或在同一頁下載 ZIP）：
+`git clone https://github.com/Alen1115/veranth.git`，再進入 `veranth` 資料夾。
+專案頁面：https://github.com/Alen1115/veranth
 
 1. 用瀏覽器直接打開 `home.html`（首頁）或 `index.html`（儀表板）（Chrome／Edge／Safari／Firefox 皆可，斷網也能用）。
 2. 第一次來先玩 `simulation/index.html`（自己伺服器模擬，約 10 分鐘，
@@ -190,8 +195,9 @@ Discord bot 只量加入當下的公開特徵：帳號年齡、名字模板、�
   程式裡沒有踢人／封鎖功能，最後決定永遠是管理員。
 - **98.3% 是真實準確率嗎？** 不是。那是問題帳號佔 52% 的合成基準；
   真實比例 1% 時換算精確率約 34.7%（見上方比例警告）。
-- **要花錢／要裝東西嗎？** 看畫面雙擊 HTML 就好、零成本；
+- **要花錢／要裝東西嗎？** 看畫面雙擊 HTML 就好、免費；
   跑範例要 Node.js 20+（bot 要 22+），零外部依賴、不用 `npm install`。
+  在自己機器自架免費；bot 放雲端平台超出免費方案可能要付費。
 - **bot 要一直開著電腦嗎？** 本機終端機只適合測試；正式用放雲端
   24 小時跑，見 [docs/CLOUD_DEPLOY.md](docs/CLOUD_DEPLOY.zh-TW.md)。
 - **真人被誤判怎麼辦？** 挑戰是軟性處置（延遲權限／額外驗證等，

@@ -41,12 +41,12 @@ VERANTH 由 **Muse** 撰寫、個人維護。這不是公司產品：
 
 ## 文件核心集（控制維護量）
 
-文件約 2,700 行＋雙語是單人維護的主要負擔，因此分級：
+雙語維護是單人維護文件的主要負擔，因此分級：
 
 - **核心集（改版必同步）**：`README.md`（英文）、`README.zh-TW.md`（繁中）、`docs/QUICKSTART.md`、
   `QUICKSTART.en.md`、`BENCHMARK.md`、`docs/DEVELOPER.md`、`docs/API.md`、
   `CHANGELOG.md`。
 - **次要文件**：標日期維護；內容過時先在開頭標「可能過時，以核心集為準」，
   不為同步而同步。清單見 [INDEX.md](INDEX.zh-TW.md)。
-- 英文只維護 README 與快速開始；其餘註明繁中為準，不做全文件翻譯。
+- 文件雙語並行：英文為準（canonical），每份 `*.zh-TW.md` 是繁體中文對照版；核心集改版時中英一起更新，次要文件隨時間跟上。
 - 新文件先問能否併入既有文件；能併就不開新檔。

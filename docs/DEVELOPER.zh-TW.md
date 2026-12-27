@@ -1,8 +1,8 @@
-# VERANTH 開發者接入（內部原型）
+# VERANTH 開發者接入
 
 > [文件總覽](INDEX.zh-TW.md) · [README（繁中）](../README.zh-TW.md) · [快速開始](QUICKSTART.zh-TW.md)
 
-> 內部測試原型：未發布到 npm、沒有託管 API、合成資料校準。
+> 開源專案（Apache-2.0，v0.5.0）：未發布到 npm、沒有託管 API、合成資料校準。
 > 目標是證明「外部開發者 10 分鐘能在本機接上並得到可解釋分數」，
 > 不是宣稱可直接上線。先用 **shadow mode（只建議模式：只記錄建議、不執行處置）**，不要一開始就封人。
 >
@@ -16,8 +16,13 @@
 
 - Node.js 20 以上（只用內建模組，零外部依賴，不需 `npm install`）
   - Windows：到 nodejs.org 下載 LTS 安裝程式，一路下一步；裝完開 PowerShell 輸入 `node --version` 確認。
-  - 解壓 zip 後在資料夾空白處按右鍵「在終端機中開啟」（或 PowerShell `cd` 到該資料夾）再跑下面指令。
-- 本專案資料夾（解壓 `veranth-developer-prototype.zip` 後進入；zip 可能落後於本資料夾現況，數字以本資料夾為準）
+  - clone 下來後在資料夾空白處按右鍵「在終端機中開啟」（或 PowerShell `cd` 到該資料夾）再跑下面指令。
+- 本專案，從 GitHub clone（不用下載 zip）：
+
+```bash
+git clone https://github.com/Alen1115/veranth.git
+cd veranth
+```
 
 ## 1. 跑測試與範例（2 分鐘）
 

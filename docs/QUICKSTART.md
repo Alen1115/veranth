@@ -14,6 +14,9 @@
 > floor). Always start in shadow mode (recommendations only); do not enforce
 > bans directly. Full conversion: `../BENCHMARK.md`.
 
+Get the code first: `git clone https://github.com/Alen1115/veranth.git` (repository: https://github.com/Alen1115/veranth),
+then enter the `veranth` folder. (Already have the folder? Skip this.)
+
 ## Route A: no install, just look (2 minutes)
 
 1. In the project root, double-click `home.html` for the landing page, then `simulation/index.html` to play the 10-minute simulation (simplified demo; its formulas differ from the main engine).
@@ -99,8 +102,12 @@ console.log(assessment.effectiveAction);   // always allow in shadow mode
 console.log(explain(assessment).join('\n'));
 ```
 
-Expected output (actually run 2026-12-27): first line `allow allow` (allow = let through; recommended allow, and in shadow mode effectively allow too), followed by plain-language reasons including the sparse-but-benign note (sparse data but no coordination evidence; lean allow and keep watching).
-If the first line is not `allow allow`, check for typos in signal field names.
+Expected output (actually run 2026-12-27): the first two lines are each
+`allow` on its own line (allow = let through; recommended allow, and in
+shadow mode effectively allow too), followed by plain-language reasons
+including the sparse-but-benign note (sparse data but no coordination
+evidence; lean allow and keep watching).
+If the first two lines are not both `allow`, check for typos in signal field names.
 
 How each signal is computed, batch scoring, event aggregation, and agent credentials: [DEVELOPER.md](DEVELOPER.md);
 full API: [API.md](API.md); privacy floor: [PRIVACY_SECURITY.md](PRIVACY_SECURITY.md).
@@ -112,12 +119,19 @@ Read the boundaries in [DEVELOPER.md](DEVELOPER.md) before integrating, and do n
 The bot is a background worker, not a website (it opens no port). For a real community, do not keep an admin's terminal open:
 
 1. Follow steps 1-5 of [../bot/SETUP.md](../bot/SETUP.md): create the bot, get the token,
-   enable SERVER MEMBERS INTENT, invite it to the server, and get the admin channel ID.
+   enable SERVER MEMBERS INTENT, invite it to the server, prepare the private
+   admin channel (add the bot itself and your reviewer role with View + Send +
+   Embed allowed; `@everyone` denied View), then copy the admin channel ID
+   **and the server ID** (right-click the server name → Copy Server ID;
+   Developer Mode on).
    ⚠️ That channel must be private and moderators-only: cards contain member
    names, scores, and reasons — never use a public channel such as
    `#general`, and confirm `@everyone` cannot see it before starting.
 2. Deploy per [CLOUD_DEPLOY.md](CLOUD_DEPLOY.md): Railway (easiest), Render Background Worker, Fly.io, an Oracle free VM, or your own VPS.
-   Put the token in the platform's environment variables (`DISCORD_BOT_TOKEN` etc.), never in code or an uploaded `.env`.
+   Set **all three required** environment variables on the platform —
+   `DISCORD_BOT_TOKEN`, `VERANTH_ADMIN_CHANNEL_ID`, and `VERANTH_GUILD_ID`
+   (the server ID from step 1; required, the bot is bound to that one
+   server) — never in code or an uploaded `.env`.
    Start command: `node bot/index.js` (Node 22+, zero dependencies); example configs
    `Dockerfile` / `Procfile` / `render.yaml` / `fly.toml` are in the project root.
 3. Check the platform logs for the "✅ VERANTH bot online" line, then stop your local copy (run exactly one instance).

@@ -3,9 +3,11 @@
 > [Project README](../README.md) · [Brand page (open in a browser)](logo-preview.html) ·
 > [FAQ](../docs/FAQ.md) · [繁體中文](README.zh-TW.md)
 
-Status: **Open source (Apache-2.0).** The files here are brand assets for the
-project itself and its users, not a publicly licensed asset pack; external use
-should wait for the licensing and trademark decisions (see [../NOTICE](../NOTICE)).
+Status: **Open source (Apache-2.0).** These files are licensed under
+Apache-2.0 like the rest of the project, with one trademark limit: the
+license does not grant permission to use the VERANTH name or logo to imply
+endorsement or official status (see [../NOTICE](../NOTICE)). Forks and
+derivative products should use their own name and logo.
 
 Attribution: VERANTH was written by **Muse** (Built with Muse).
 
@@ -31,6 +33,7 @@ Black-and-white, understated and minimal: no shields, no padlocks, no color.
 | [favicon.svg](favicon.svg) | Browser tab icon (with built-in black rounded background) | Black (built in) |
 | [og-image.svg](og-image.svg) | Social share image, 1200×630 (black background + one line + attribution) | Black (built in) |
 | [showcase.svg](showcase.svg) | Product showcase illustration, 1200×675 (**illustration, not a screenshot**) | Black (built in) |
+| [showcase.zh-TW.svg](showcase.zh-TW.svg) | Traditional Chinese version of the showcase illustration | Black (built in) |
 | [logo-preview.html](logo-preview.html) | Brand page: sizes, background comparison, rules; offline single file | — |
 
 If you can't tell the transparent and mono versions apart: the transparent
@@ -38,10 +41,10 @@ version (logo-transparent) has a gray subtitle and is the primary version with
 the background removed; the mono versions use a single color throughout, for
 print, stamps, and anywhere only one color is allowed.
 
-An honest note on the social share image: most platforms' share previews
-(Open Graph) only accept PNG/JPG, not SVG. Before going public, convert
-`og-image.svg` to a 1200×630 PNG and use that for `og:image` — don't point it
-at the SVG and pretend it will display. Convert to PNG at deployment time.
+Deployment note on the social share image: most platforms' share previews
+(Open Graph) only accept PNG/JPG, not SVG. When deploying a site that uses
+it, convert `og-image.svg` to a 1200×630 PNG and point `og:image` at the
+PNG — don't point it at the SVG and pretend it will display.
 
 An honest note on the showcase image: `showcase.svg` is an **illustration**
 drawn from the example run's numbers, not a product screenshot, and it is

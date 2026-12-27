@@ -1,6 +1,8 @@
 # Fly.io config for the VERANTH Discord bot. See docs/CLOUD_DEPLOY.md.
-# Before deploying: rename `app` to your own unique name, then set secrets:
-#   fly secrets set DISCORD_BOT_TOKEN="..." VERANTH_ADMIN_CHANNEL_ID="..."
+# Before deploying: rename `app` below to your own unique name, create the
+# app with that same name, then set all three required secrets:
+#   fly apps create <your-unique-app-name>
+#   fly secrets set DISCORD_BOT_TOKEN="..." VERANTH_ADMIN_CHANNEL_ID="..." VERANTH_GUILD_ID="..."
 #   fly deploy
 #   fly scale count 1   # exactly one instance, or cards appear twice
 app = "veranth-bot-rename-me"

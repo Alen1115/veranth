@@ -56,8 +56,8 @@ ignored. Pure open source (Apache-2.0).
 
 ## Documentation core set (keeping the maintenance load manageable)
 
-The documentation runs to roughly 2,700 lines, and bilingual upkeep is the
-main burden for a single maintainer, so it is tiered:
+Bilingual upkeep is the main documentation burden for a single maintainer,
+so it is tiered:
 
 - **Core set (must stay in sync at every release)**: `README.md` (English),
   `README.zh-TW.md` (Traditional Chinese), `docs/QUICKSTART.md`,

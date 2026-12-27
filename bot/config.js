@@ -44,38 +44,52 @@ export function parseEnvText(text) {
   return values;
 }
 
+// Placeholder text shipped in the examples (Chinese or English) counts as
+// "not filled in yet", not as a malformed value: e.g. the English
+// paste-the-token-from-step-2 / paste-the-channel-ID-from-step-5 lines.
+function isPlaceholder(value) {
+  return !value
+    || value.includes('貼上') || value.includes('在這裡')
+    || /paste/i.test(value) || /placeholder/i.test(value);
+}
+
+// Where a setting lives, local vs cloud. Error messages name both so cloud
+// users are not sent to edit a bot/.env that does not exist there, and each
+// message carries an English sentence for English-speaking operators.
+const WHERE = 'bot/.env（本機）或雲端平台的環境變數';
+
 function checkToken(token) {
-  if (!token || token.includes('貼上') || token.includes('在這裡')) {
-    throw new Error('還沒填鑰匙：照 bot/SETUP.md 第 2、6 步，把 DISCORD_BOT_TOKEN 填進 bot/.env');
+  if (isPlaceholder(token)) {
+    throw new Error(`還沒填鑰匙：照 bot/SETUP.md 第 2、6 步，把 DISCORD_BOT_TOKEN 填進 ${WHERE}。(EN: DISCORD_BOT_TOKEN is not filled in yet — set it in bot/.env locally, or in your cloud platform's environment variables.)`);
   }
   if (/\s/.test(token)) {
-    throw new Error('鑰匙中間有空格或換行，應該是複製時多貼了東西：回 bot/.env 把 DISCORD_BOT_TOKEN 整串重新貼一次，不要有空格。');
+    throw new Error(`鑰匙中間有空格或換行，應該是複製時多貼了東西：回 ${WHERE} 把 DISCORD_BOT_TOKEN 整串重新貼一次，不要有空格。(EN: the token contains spaces or line breaks — paste the whole token again with no spaces.)`);
   }
   if (token.length < 40) {
-    throw new Error('鑰匙看起來太短，可能沒複製完整：回 Developer Portal 重新複製整串 token 貼進 bot/.env。');
+    throw new Error(`鑰匙看起來太短，可能沒複製完整：回 Developer Portal 重新複製整串 token 貼進 ${WHERE}。(EN: the token looks too short — copy the whole token again from the Developer Portal.)`);
   }
   if (token.length > MAX_TOKEN_LENGTH || !TOKEN_RE.test(token)) {
-    throw new Error('鑰匙格式不對（太長或混進奇怪的字元），應該是複製時多貼了東西：回 Developer Portal 重新複製整串 token 貼進 bot/.env。');
+    throw new Error(`鑰匙格式不對（太長或混進奇怪的字元），應該是複製時多貼了東西：回 Developer Portal 重新複製整串 token 貼進 ${WHERE}。(EN: the token format is wrong — copy the whole token again from the Developer Portal.)`);
   }
   return token;
 }
 
 function checkGuildId(guildId) {
-  if (!guildId || guildId.includes('貼上') || guildId.includes('在這裡')) {
-    throw new Error('還沒填伺服器 ID（必填）：照 bot/SETUP.md 第 5、6 步，對伺服器名稱按右鍵「複製伺服器 ID」，把 VERANTH_GUILD_ID 填進 bot/.env。bot 只看這個伺服器，不填不能啟動。');
+  if (isPlaceholder(guildId)) {
+    throw new Error(`還沒填伺服器 ID（必填）：照 bot/SETUP.md 第 5、6 步，對伺服器名稱按右鍵「複製伺服器 ID」，把 VERANTH_GUILD_ID 填進 ${WHERE}。bot 只看這個伺服器，不填不能啟動。(EN: VERANTH_GUILD_ID is required and not filled in yet — right-click the server name, Copy Server ID, and set it in bot/.env locally or in your cloud platform's environment variables.)`);
   }
   if (!SNOWFLAKE_RE.test(guildId)) {
-    throw new Error('伺服器 ID 格式不對：它應該是一串 17～20 位數字（必填，不能留空）。對伺服器名稱按右鍵「複製伺服器 ID」再貼進 bot/.env。');
+    throw new Error(`伺服器 ID 格式不對：它應該是一串 17～20 位數字（必填，不能留空）。對伺服器名稱按右鍵「複製伺服器 ID」再貼進 ${WHERE}。(EN: the server ID must be 17-20 digits — copy it again via right-click server name, Copy Server ID.)`);
   }
   return guildId;
 }
 
 function checkChannelId(channelId) {
-  if (!channelId || channelId.includes('貼上') || channelId.includes('在這裡')) {
-    throw new Error('還沒填管理員頻道 ID：照 bot/SETUP.md 第 5、6 步填 VERANTH_ADMIN_CHANNEL_ID');
+  if (isPlaceholder(channelId)) {
+    throw new Error(`還沒填管理員頻道 ID：照 bot/SETUP.md 第 5、6 步，把 VERANTH_ADMIN_CHANNEL_ID 填進 ${WHERE}。(EN: VERANTH_ADMIN_CHANNEL_ID is not filled in yet — set it in bot/.env locally, or in your cloud platform's environment variables.)`);
   }
   if (!SNOWFLAKE_RE.test(channelId)) {
-    throw new Error('管理員頻道 ID 格式不對：它應該是一串 17～20 位數字（不是頻道名稱、也不是連結）。在頻道上按右鍵「複製頻道 ID」再貼進 bot/.env。');
+    throw new Error(`管理員頻道 ID 格式不對：它應該是一串 17～20 位數字（不是頻道名稱、也不是連結）。在頻道上按右鍵「複製頻道 ID」再貼進 ${WHERE}。(EN: the admin channel ID must be 17-20 digits — copy it again via right-click channel, Copy Channel ID.)`);
   }
   return channelId;
 }

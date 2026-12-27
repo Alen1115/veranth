@@ -320,7 +320,7 @@ export async function postToAdminChannel(config, card, deps = {}) {
       && Array.isArray(card.embeds);
   } catch { cardValid = false; }
   if (!cardValid) {
-    const message = '卡片格式不對，這是程式問題，把這行訊息告訴 Muse。';
+    const message = '卡片格式不對，這是程式問題，請到 GitHub 開 issue 回報這行（不要貼鑰匙）。';
     errorLog(`⚠️ 貼卡片失敗：${message}`);
     return { ok: false, status: null, attempts: 0, message };
   }
@@ -670,7 +670,7 @@ export function createBot(config, deps = {}) {
       try {
         await tracker.handle(member, card => postToAdminChannel(cfg, card, deps));
       } catch (err) {
-        errorLog('⚠️ 這次加入事件沒處理好（不影響成員，bot 繼續運作，你不用做事；一直出現就把這行告訴 Muse）。');
+        errorLog('⚠️ 這次加入事件沒處理好（不影響成員，bot 繼續運作，你不用做事；一直出現就請到 GitHub 開 issue 回報這行（不要貼鑰匙））。');
       }
     }
   }

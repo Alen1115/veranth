@@ -2,7 +2,7 @@
 
 > [文件總覽](INDEX.zh-TW.md) · [README（繁中）](../README.zh-TW.md) · [品牌資產](../assets/README.zh-TW.md)
 
-先講狀態：VERANTH 是**開源（Apache-2.0）、零成本自架**。
+先講狀態：VERANTH 是**開源（Apache-2.0）、免費自架**（雲端平台可能收費，見第 5 題）。
 預設是只建議模式（shadow mode）：只給建議和理由，不執行任何處置，
 最後決定永遠是人。由 **Muse** 撰寫（Built with Muse）。
 
@@ -53,9 +53,11 @@ in your browser; the bot keeps data in memory on your own machine.*
 
 ## 5. 要花錢嗎？之後會收費嗎？
 
-現在零成本：看畫面雙擊 HTML 就好，跑範例只要 Node.js，零外部依賴。
-目前不託管、不收款，也沒有付費版。之後如果談到收費，會先講清楚
-（官方收款、退款／取消方式），不會偷偷開始扣錢——現在連公開都還沒。
+軟體本身免費：看畫面雙擊 HTML 就好，跑範例只要 Node.js，零外部依賴。
+不託管、不向本專案付款，也沒有付費版。一個誠實的例外：bot 放雲端平台
+24 小時跑，超出該平台免費方案可能要付費給平台（不是付給 VERANTH），
+見 [CLOUD_DEPLOY.md](CLOUD_DEPLOY.zh-TW.md)。之後如果談到收費，會先講清楚
+（官方收款、退款／取消方式），不會偷偷開始扣錢。
 
 *EN: Free and self-hosted today; no hosted service, no payments,
 no paid tier exists.*

@@ -7,8 +7,10 @@
 > working, not a bug. See Step 5 and Step 6 below.
 
 This bot does exactly one thing: **when someone joins your private server, it
-posts a suggestion card in the admin channel** (allow / challenge / review /
-block suggestion, plus a score and the reasons).
+posts a suggestion card in the admin channel** (allow / challenge / review
+suggestion, plus a score and the reasons). Join traits alone cap at review:
+a block recommendation requires measured harm evidence beyond joining
+(upheld reports, scope abuse), which this join-only bot does not collect.
 
 It **cannot kick, ban, or change roles** — those features do not exist in the
 code. The final decision is always yours. This is called shadow only
@@ -99,11 +101,19 @@ either way; only where the bot runs and where the token goes differ.
 
 1. In your server, create a channel only you can see, for example
    `#veranth-suggestions`.
-2. Turn on Developer Mode: Discord Settings → Advanced → **Developer Mode**.
-3. Right-click `#veranth-suggestions` → **Copy Channel ID**.
+2. **Add the bot itself to that channel** (easy to miss, and the bot cannot
+   work without it): open the channel's settings → **Permissions** →
+   **Add members or roles**, then add **the VERANTH bot** (or its role) and
+   your **reviewer/moderator role**, and set **View Channel ✓ Allow**,
+   **Send Messages ✓ Allow**, and **Embed Links ✓ Allow** for both. Keep
+   `@everyone` **View Channel ✕ Deny**. Why: denying `@everyone` also shuts
+   the bot out unless the bot (or its role) is explicitly allowed — then it
+   cannot see the channel or post cards at all.
+3. Turn on Developer Mode: Discord Settings → Advanced → **Developer Mode**.
+4. Right-click `#veranth-suggestions` → **Copy Channel ID**.
    - 📸 Where it is: "Copy Channel ID" at the bottom of the channel's
      right-click menu.
-4. Right-click the server name → **Copy Server ID**. This is **required**:
+5. Right-click the server name → **Copy Server ID**. This is **required**:
    the bot is bound to exactly this one server, ignores joins from any
    other server, and the admin channel above must belong to this server.
 
@@ -165,7 +175,8 @@ node bot/mock-test.js
 
 The mock test demonstrates three scenarios: an old friend joining (allow), a
 group of old friends joining together (allow, challenge at most), and an
-extreme raid arriving (suggestions escalating to review / block suggestion).
+extreme raid arriving (suggestions escalating to review — join traits alone
+cap at review, never block).
 
 ## Restarting later (plain language)
 
@@ -194,9 +205,26 @@ extreme raid arriving (suggestions escalating to review / block suggestion).
    follow that section.
 4. Note down: Was the suggestion reasonable? Were the reasons understandable?
    Was your friend misjudged?
-5. Tell Muse the results afterwards and we will tune it together.
+5. Share the results afterwards by opening a GitHub issue at
+   https://github.com/Alen1115/veranth/issues (synthetic data only; never paste your token).
 
 ## Common problems
+
+> **Language note:** the bot's startup and log messages are currently in
+> Traditional Chinese. Configuration errors also carry an English sentence
+> (marked `EN:`) saying what to fix, and where a setting must change they
+> name both places: `bot/.env` locally, or your cloud platform's
+> environment variables. Quick translation of the messages you are most
+> likely to see:
+>
+> | You see (Chinese) | It means |
+> |---|---|
+> | 還沒填鑰匙 | `DISCORD_BOT_TOKEN` is not filled in yet (placeholder text counts as empty) |
+> | 還沒填管理員頻道 ID | `VERANTH_ADMIN_CHANNEL_ID` is not filled in yet |
+> | 還沒填伺服器 ID（必填） | `VERANTH_GUILD_ID` is required and missing |
+> | 鑰匙錯誤 | Token is wrong or was reset (Step 2) |
+> | 建議卡已暫停 | Cards paused: admin channel is public or unverifiable (Step 5) |
+> | ✅ VERANTH bot 上線 | The bot is online — it worked |
 
 - **"node" is not recognized**: Node.js (version 22 or newer) is not
   installed yet, or the terminal was not reopened after installing. Close and
@@ -252,7 +280,8 @@ extreme raid arriving (suggestions escalating to review / block suggestion).
   is only a soft suggestion (delay permissions / take a closer look); the
   bot does not actually act on them. Note the reason and report it — catching
   exactly these false positives is what private testing is for.
-- **A real person is suggested for review/block — what now?** Do not act on
+- **A real person is suggested for review — what now?** (Join traits alone
+  cap at review; block requires harm evidence this bot does not collect.) Do not act on
   it right away. Read the card's "Admin next step": check whether it is an
   event, a shared network, or old friends arriving together; judge people
   individually, never punish the whole group, and never publicly call
@@ -287,8 +316,10 @@ Only **public data at join time** is used; message content is never read:
   signals are omitted and the card's "confidence" has a ceiling (about 62).
   In an extreme raid (for example, 8 accounts under a day old with no
   avatars and the same name template within 10 minutes) with consistent
-  evidence, the suggestion can reach a block suggestion — but it is still
-  only a suggestion card; the bot never enforces anything.
+  evidence, the suggestion caps at review: join traits alone never produce
+  a block suggestion. Block requires measured harm evidence beyond joining
+  (upheld reports, scope abuse), which the bot does not collect — and even
+  then it is only a suggestion card; the bot never enforces anything.
 - Synthetic calibration is not real-world accuracy. The first few raid
   accounts may be suggested for allow before evidence accumulates; the
   card's "this wave of joins" context lets you spot the pattern yourself.
