@@ -1,0 +1,231 @@
+# VERANTH
+
+<img src="assets/logo.svg" alt="VERANTH — Account Trust Infrastructure (logo A: a person inside the network)" width="320">
+
+`Open source · Apache-2.0` `Recommend-only (shadow)` `Fully offline` `Zero-cost self-hosted` `209 tests passing` `Built with Muse`
+
+**When a mid-sized Discord community gets flooded by a raid or a fake-account
+farm, moderators should not have to review accounts one by one.**
+VERANTH clusters a batch of new accounts, recommends an action with plain-language
+reasons, and lets moderators review cluster *units* instead. A human always makes
+the final call. It also recognizes authorized AI agents, so legitimate automation
+is not treated as a farm.
+
+> Status: **open source (Apache-2.0), zero-cost self-hosted** (v0.4.0).
+> Practice data is synthetic, everything runs offline, there is no hosted
+> service, no payment, and no contracts. See [LICENSE](LICENSE) and [NOTICE](NOTICE). 繁體中文版：[README.md](README.md)（中文為準）
+> Attribution: VERANTH was written by **Muse** (Built with Muse).
+
+![VERANTH product showcase illustration: 14 accounts join in one batch, the moderator reviews 1 cluster unit, 2 shared-network real users are allowed](assets/showcase.svg)
+
+*The image above is an **illustration drawn from the example run below, not a
+screenshot**, and the data is synthetic practice data. Synthetic metrics do not
+represent real-world accuracy (about 34.7% precision at a 1% problem rate; see
+the base-rate warning below). Brand assets and logo rules:
+[assets/README.md](assets/README.md) (Chinese). FAQ with English summaries:
+[docs/FAQ.md](docs/FAQ.md).*
+
+## 30-second example
+
+12 coordinated raid accounts + 2 real users on a shared dorm network join in one
+batch (actual example output, reasons shown in Traditional Chinese by the engine):
+
+```text
+Batch summary: 14 accounts -> allow 2, block-recommended 12, 1 cluster
+Batch review queue: cluster-1 (14 accounts, cluster risk 79.1)  <- moderator reviews 1 unit
+Evidence: shared device/IP hash, synchronized activity, similar content,
+          common target, long-window coordination
+Shared-network real users (no guilt by association): dorm-real-1 = allow, dorm-real-2 = allow
+```
+
+**14 accounts → 1 unit to review**, every recommendation carries reasons, and
+anyone flagged has an appeal path. Run it yourself: `npm run example:discord`
+(the last line is a "done" confirmation in Chinese — that means it worked)
+(expected output: [examples/README.md](examples/README.md), in Chinese).
+
+## ⚠️ Read the base-rate warning before any accuracy number
+
+The synthetic benchmark is 52% problem accounts; real communities are far lower.
+Using the synthetic recall (100.0%) and false-positive rate (1.9%) illustratively:
+at a **1%** problem rate, only about **34.7%** of flagged accounts are actually
+problem accounts, and about **19 of every 1,000 normal newcomers get challenged**
+(a soft action — delayed permissions / extra verification / rate limit /
+observation; not a ban, not a CAPTCHA; see
+[docs/CHALLENGE_MENU.md](docs/CHALLENGE_MENU.md), Chinese).
+At 0.1% the precision is about 5.0%. **Synthetic metrics do not represent
+real-world accuracy.** Full math: [BENCHMARK.md](BENCHMARK.md) (Chinese).
+This is why the default is shadow mode: recommend only, never enforce.
+Known-rules floor: a farm that reads the rules and dilutes coordination
+signals to about 0.38 or below, or splits into groups of 5 or fewer, can
+still be allowed through — publishing the rules will reduce detection, so
+never claim it catches every fake account
+(see [BENCHMARK.md](BENCHMARK.md), Chinese).
+
+## Who are you? Start here
+
+| You are | Start with |
+|---|---|
+| A community moderator | [simulation/README.md](simulation/README.md) (play the simulation, Chinese) → [bot/SETUP.md](bot/SETUP.md) (self-host the bot, Chinese); for real use run the bot in the cloud 24/7: [docs/CLOUD_DEPLOY.md](docs/CLOUD_DEPLOY.md) (Chinese) |
+| A developer integrating the SDK | [QUICKSTART.en.md](QUICKSTART.en.md) → [docs/DEVELOPER.md](docs/DEVELOPER.md) → [docs/API.md](docs/API.md) (Chinese) |
+| Just want to try it (no install) | Open `simulation/index.html` (10-min simulation) → then `index.html` (dashboard) |
+| Evaluating trust / privacy | [docs/FAQ.md](docs/FAQ.md) (plain-language Q&A, English summaries) → [BENCHMARK.md](BENCHMARK.md), [docs/PRIVACY_SECURITY.md](docs/PRIVACY_SECURITY.md), [SECURITY.md](SECURITY.md) |
+| Contributing / maintenance pace | [CONTRIBUTING.md](CONTRIBUTING.md), [docs/MAINTENANCE.md](docs/MAINTENANCE.md) |
+| Full document map | [docs/INDEX.md](docs/INDEX.md) |
+
+Note: beyond this README and the English quickstart, documentation and the UI are
+currently in Traditional Chinese, which is the authoritative version.
+
+## Open it (no install, no network)
+
+1. Open `home.html` (landing) or `index.html` (dashboard) in any modern browser. Both work fully offline.
+2. First time: play `simulation/index.html` (~10 minutes;
+   [simulation/README.md](simulation/README.md)). It is a simplified demo with
+   different formulas from the main engine — do not infer engine behavior from it.
+3. Works on phones; pair the relationship graph with the account list on small screens.
+
+Developers (Node.js 20+, zero external dependencies, no `npm install` needed):
+
+```powershell
+# Windows PowerShell: Shift+right-click in the project folder -> "Open terminal here", or cd in
+node --version
+npm test            # 209 tests (209/209 passing as of 2026-12-27)
+npm run benchmark   # re-run the synthetic benchmark (see BENCHMARK.md)
+npm run examples    # web signup / Discord join (mock) / agent authorization / signal pipeline
+```
+
+Same three commands on macOS/Linux. Expected output and troubleshooting:
+[QUICKSTART.en.md](QUICKSTART.en.md) and [examples/README.md](examples/README.md).
+
+## Positioning: one wedge first
+
+The first wedge is **batch-review time savings for mid-sized Discord communities
+(~1,000–20,000 members)**: join events are concentrated, cluster signals are
+easiest to obtain, and moderators already have a review workflow to compare
+against. Distinguishing authorized AI agents is a capability of the same engine,
+not today's headline pain. Explicitly not: CAPTCHA, KYC, biometrics, anti-AI,
+a hosted bot, a cloud API, or payments — "no hosting, no payments" is what makes
+this maintainable by one person.
+
+## Principles
+
+- **Don't ban real people on weak evidence**: insufficient or conflicting signals
+  → challenge or review, never a direct block.
+- **Shared networks are not evidence of guilt**: dorm/company egress is judged
+  together with identity, content, and common targets.
+- **Legitimate AI is not the enemy**: a proven, in-scope authorized agent is not
+  heavily penalized for automation; out-of-scope abuse loses that protection.
+- **Automation alone never convicts**; **old accounts get compromised** — age
+  does not whitewash behavior changes.
+- **Every action needs reasons**, and flagged users need an appeal path.
+  Scores are risk recommendations, not verdicts of fact.
+
+## Synthetic benchmark (after the base-rate warning above)
+
+v0.3 fixed benchmark (360 accounts, 52% problem accounts): Precision 98.3%,
+Recall 100.0%, F1 99.1%, FPR 1.9%, Hard FP 0.0%, zero negative-example blocks
+(TP 172 / FP 3 / TN 155 / FN 0); slow and human-operated farms flagged at 100%
+(mostly challenge). Per-account human review burden 22.2%; batch review needs
+46 units (12.8%, including per-account takeover-recovery reviews). Held-out (different seeds + parameter perturbation,
+1,080 accounts): Precision 97.1%, Recall 98.6%. After this weakness-fix round only 3 false positives remain, all soft challenges (dorm/shared-network and sparse-new-user friction dropped sharply); Hard FP is still 0.0%, at the cost of higher human review burden (takeover cases now go to per-account recovery review). Re-run with `npm run benchmark`. Method, slices, calibration, ablation, and error
+analysis: [BENCHMARK.md](BENCHMARK.md) (Chinese).
+A risk score is not a probability; it only ranks.
+
+## What's in this version
+
+- **Six scenarios**: internal benchmark, normal community, Discord raid,
+  giveaway farm, authorized-agent group, adversarial benchmark v0.3.
+- **Account review**: search/filter/sort; per-account scores, reasons, cluster evidence.
+- **Relationship graph, policy presets** (conservative / balanced (default) /
+  high-recall), threshold sliders with live recomputation.
+- **Appeals and moderator overrides** (reason required), all in an audit log.
+- **Import/export**: score pasted JSON signals locally; export JSON/CSV reports.
+- **SDK prototype**: zero-dependency engine in `src/`, `schemas/`, `examples/`
+  (not on npm, no hosted API).
+- **Discord bot (private test)**: `bot/` is a self-hosted, recommend-only bot
+  prototype (never kicks/bans; see `bot/README.md`, Chinese). Local terminal
+  runs are for testing; for real use deploy it to the cloud 24/7
+  ([docs/CLOUD_DEPLOY.md](docs/CLOUD_DEPLOY.md), Chinese; example configs
+  `Dockerfile` / `Procfile` / `render.yaml` / `fly.toml` are in the repo root).
+
+Suggested test order: open the adversarial v0.3 scenario and its evaluation area →
+inspect slow/human-operated farms → inspect a flagged shared-network real user →
+compare authorized / out-of-scope / expired agents → check a compromised old
+account → move the threshold sliders → approve an appeal and check the audit log →
+import the sample data and export a report.
+
+When reporting back, say: which account was judged wrong and why; what evidence a
+missed farm would need; which reason was unclear; at what threshold the burden
+becomes unacceptable; what is still missing before a first community pilot.
+
+## Getting started
+
+- Play the simulation first: `simulation/index.html` (10 minutes, offline, practice data).
+- Moderators: self-host the bot via [bot/SETUP.md](bot/SETUP.md) (Chinese), shadow mode first;
+  for real use deploy to the cloud: [docs/CLOUD_DEPLOY.md](docs/CLOUD_DEPLOY.md).
+- Developers: [QUICKSTART.en.md](QUICKSTART.en.md) → [docs/DEVELOPER.md](docs/DEVELOPER.md) → [docs/API.md](docs/API.md) (Chinese).
+
+## License and maintenance
+
+**Apache-2.0 open source** — see [LICENSE](LICENSE) and [NOTICE](NOTICE). Use, modify,
+and commercial use are allowed with license and attribution kept; the VERANTH name
+and logo do not grant any right to imply official status.
+Maintenance pace, version policy, and pause policy (one maintainer, best-effort,
+forks welcome): [docs/MAINTENANCE.md](docs/MAINTENANCE.md) (Chinese).
+Security reporting: [SECURITY.md](SECURITY.md).
+No hosting, no payments, no contracts — contract, payment, and partnership
+offers are declined; this is purely open source.
+
+## FAQ
+
+Full plain-language Q&A (false bans, privacy, where data lives, pricing,
+AI agents, appeals, cloud, open-source status; Chinese with English
+summaries): [docs/FAQ.md](docs/FAQ.md). The six most-asked, up front:
+
+- **Does it ban people automatically?** No. Shadow mode only posts
+  recommendation cards with reasons; there is no kick/ban code path.
+  A moderator always decides.
+- **Is 98.3% the real-world accuracy?** No — that is a synthetic benchmark
+  at a 52% problem-account rate; at a realistic 1% rate the same figures
+  imply about 34.7% precision (see the base-rate warning above).
+- **Does it cost money / need installs?** Viewing is free (open the HTML
+  files). Examples need Node.js 20+ (the bot needs 22+), zero external
+  dependencies, no `npm install`.
+- **Must my computer stay on for the bot?** Local terminal runs are for
+  testing; for real use deploy it to the cloud 24/7
+  ([docs/CLOUD_DEPLOY.md](docs/CLOUD_DEPLOY.md), with an English summary).
+- **What if a real user is flagged?** Challenge is a soft action (delayed
+  permissions / extra verification, not a ban), with an appeal and
+  moderator-override path; shared dorm networks are not guilt by association.
+- **Can I use it publicly / commercially now?** Yes. Apache-2.0 open source;
+  keep the license and attribution (see License and maintenance).
+
+## Glossary
+
+| Term | Plain meaning |
+|---|---|
+| Precision | Share of flagged accounts that are actually problem accounts; drops as fakes get rarer |
+| Recall | Share of actual problem accounts that get flagged |
+| FPR | Share of normal users wrongly flagged; 1.9% ≈ 19 of 1,000 normal newcomers challenged |
+| Hard FP | Share of normal users recommended review/block (challenge excluded) |
+| Flagged / Human Review / Batch Review Burden | Flagged share / per-account human review share / cluster units actually reviewed |
+| Shadow mode | Recommend only, enforce nothing; the moderator decides |
+| Challenge | Soft action: delayed permissions / extra verification / rate limit / observation — not a ban, not a CAPTCHA |
+| Held-out | Synthetic test with different seeds/parameters; same generator, not real-world generalization |
+| Override | A moderator replaces the recommendation with their own action (reason required) |
+| Pseudonymization | Hashed identifiers instead of raw ones; still potentially reversible, not anonymity |
+| Benchmark | Re-running scoring on fixed synthetic data to check numbers did not regress; not real-world accuracy |
+| Fail-open | On error or insufficient data, allow/challenge first instead of banning real users; fail-closed holds for review instead |
+| Cluster | Accounts acting together (joining at once, doing the same thing); moderators review the group as one unit |
+
+## Document and delivery status
+
+- Brand assets (logo A on dark/light, mono, transparent, share image,
+  showcase illustration, usage rules): [assets/README.md](assets/README.md)
+  (Chinese); open `assets/logo-preview.html` for the brand page.
+- Changelog: [CHANGELOG.md](CHANGELOG.md) (newest first, Chinese).
+- Full document map: [docs/INDEX.md](docs/INDEX.md) (Chinese).
+- License: [LICENSE](LICENSE) (Apache-2.0) and [NOTICE](NOTICE) (attribution: Muse).
+
+## Attribution
+
+VERANTH was written by Muse (Built with Muse) — code, documentation, and interface alike.
