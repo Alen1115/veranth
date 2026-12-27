@@ -1,0 +1,18 @@
+# Keep secrets and non-runtime files out of the bot image.
+# The token must only ever arrive via environment variables.
+.env
+.env.*
+bot/.env
+bot/.env.*
+*.pem
+*.key
+credentials*
+*secret*
+node_modules/
+coverage/
+dist/
+*.log
+*.zip
+.git/
+versions/
+exports/
