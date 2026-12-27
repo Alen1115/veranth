@@ -12,7 +12,6 @@
   "license": "Apache-2.0",
   "main": "src/index.js",
   "name": "veranth",
-  "private": true,
   "scripts": {
     "benchmark": "node src/benchmark.js",
     "example:agent": "node examples/agent-authorization/index.js",
@@ -28,5 +27,34 @@
   },
   "type": "module",
   "types": "src/index.d.ts",
-  "version": "0.7.3"
+  "version": "0.7.3",
+  "files": [
+    "src",
+    "schemas",
+    "README.md",
+    "README.zh-TW.md",
+    "CHANGELOG.md",
+    "LICENSE",
+    "NOTICE"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Alen1115/veranth.git"
+  },
+  "homepage": "https://github.com/Alen1115/veranth",
+  "bugs": {
+    "url": "https://github.com/Alen1115/veranth/issues"
+  },
+  "keywords": [
+    "account-trust",
+    "fake-accounts",
+    "ai-agents",
+    "agent-authorization",
+    "community-safety",
+    "discord",
+    "trust-score"
+  ],
+  "publishConfig": {
+    "access": "public"
+  }
 }

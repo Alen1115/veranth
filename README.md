@@ -129,7 +129,19 @@ Repository: https://github.com/Alen1115/veranth
    different formulas from the main engine — do not infer engine behavior from it.
 3. Works on phones; pair the relationship graph with the account list on small screens.
 
-Developers (Node.js 20+, zero external dependencies, no `npm install` needed):
+Use the SDK in your own project (Node.js 20+):
+
+```bash
+npm install veranth
+```
+
+```js
+import { createVeranthClient } from "veranth";
+```
+
+Package page: https://www.npmjs.com/package/veranth
+
+Developers working from this repository (Node.js 20+, zero external dependencies, no `npm install` needed):
 
 ```powershell
 # Windows PowerShell: Shift+right-click in the project folder -> "Open terminal here", or cd in

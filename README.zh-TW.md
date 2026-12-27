@@ -87,7 +87,19 @@ shadow mode（只建議模式：只給建議、不執行）。還有知規則底
    公式與主引擎不同，結果不能推論主引擎）。
 3. 手機也能開，版面自動調整；關係圖在手機上建議搭配帳號列表看。
 
-開發者（需 Node.js 20+，零外部依賴，不用 `npm install`）：
+在自己的專案使用 SDK（需 Node.js 20+）：
+
+```bash
+npm install veranth
+```
+
+```js
+import { createVeranthClient } from "veranth";
+```
+
+套裝頁面：https://www.npmjs.com/package/veranth
+
+從這個倉庫開發（需 Node.js 20+，零外部依賴，不用 `npm install`）：
 
 ```powershell
 # Windows PowerShell：在專案資料夾空白處 Shift+右鍵「在終端機中開啟」，或 cd 進來
