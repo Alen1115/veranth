@@ -102,7 +102,7 @@ test('B2 mutating agent.expiresAt cannot revive an expired credential', () => {
     expiresAt: new Date(Date.now() - 3600e3).toISOString()
   });
   const agent = agentFromVerification(
-    issuer.verify(cred, { scope: 'post', now: Date.now() - 5400e3 }));
+    issuer.verify(cred, { scope: 'post', expectedAgentId: 'a1', now: Date.now() - 5400e3 }));
   assert.equal(agentAuthorizationStatus({ agent }), 'expired');
   agent.expiresAt = new Date(Date.now() + 86400e3).toISOString();
   delete agent.expiresInDays;
@@ -141,7 +141,7 @@ test('B3 getter scopes cannot expand verified scope (TOCTOU)', () => {
   Object.defineProperty(payload, 'scopes', {
     get() { calls += 1; return calls <= 2 ? ['read'] : ['read', 'admin']; }
   });
-  const result = issuer.verify({ ...cred, payload }, { scope: 'admin' });
+  const result = issuer.verify({ ...cred, payload }, { scope: 'admin', expectedAgentId: 'a' });
   assert.notEqual(result.status, 'verified');
   assert.equal(result.protected, false);
   assert.deepEqual(agentFromVerification(result).scopes.includes('admin'), false);
@@ -154,18 +154,18 @@ test('B3 extra/deep/circular payload fields are invalid, never crash', () => {
     expiresAt: new Date(Date.now() + 3600e3).toISOString()
   });
   const circ = { ...cred.payload }; circ.self = circ;
-  assert.equal(issuer.verify({ ...cred, payload: circ }, { scope: 'read' }).status, 'invalid');
+  assert.equal(issuer.verify({ ...cred, payload: circ }, { scope: 'read', expectedAgentId: 'a' }).status, 'invalid');
   let deep = {}; let cur = deep;
   for (let i = 0; i < 5000; i++) { cur.next = {}; cur = cur.next; }
   assert.equal(
-    issuer.verify({ ...cred, payload: { ...cred.payload, deep } }, { scope: 'read' }).status,
+    issuer.verify({ ...cred, payload: { ...cred.payload, deep } }, { scope: 'read', expectedAgentId: 'a' }).status,
     'invalid');
   assert.equal(
-    issuer.verify({ ...cred, extra: 1 }, { scope: 'read' }).status, 'invalid');
+    issuer.verify({ ...cred, extra: 1 }, { scope: 'read', expectedAgentId: 'a' }).status, 'invalid');
   // Non-ISO timestamp strings and whitespace-padded scopes are malformed.
   assert.equal(issuer.verify(
     { ...cred, payload: { ...cred.payload, expiresAt: 'Jan 1 2099' } },
-    { scope: 'read' }).status, 'invalid');
+    { scope: 'read', expectedAgentId: 'a' }).status, 'invalid');
   assert.throws(() => issuer.issue({
     principalId: ' p ', agentId: 'a', scopes: [' post '],
     expiresAt: new Date(Date.now() + 3600e3).toISOString()
@@ -183,9 +183,9 @@ test('B3 unknown verify/client options fail closed (typo cannot skip revocation)
     expiresAt: new Date(Date.now() + 3600e3).toISOString()
   });
   assert.equal(issuer.verify(cred,
-    { scope: 'post', revocation: [cred.payload.credentialId] }).status, 'invalid');
+    { scope: 'post', expectedAgentId: 'a', revocation: [cred.payload.credentialId] }).status, 'invalid');
   assert.equal(issuer.verify(cred,
-    { scope: 'post', revocations: [cred.payload.credentialId] }).status, 'revoked');
+    { scope: 'post', expectedAgentId: 'a', revocations: [cred.payload.credentialId] }).status, 'revoked');
   assert.throws(() => createVeranthClient({ failmode: 'closed' }), TypeError);
   assert.throws(() => createFeedbackStore({ maxRecord: 5 }), VeranthValidationError);
   assert.throws(() => hashIdentifier('x',
@@ -388,7 +388,7 @@ test('B13 reason text stays within schema bound with many long scopes', () => {
     principalId: 'p'.repeat(128), agentId: 'a', scopes,
     expiresAt: new Date(Date.now() + 3600e3).toISOString()
   });
-  const agent = agentFromVerification(issuer.verify(cred, { scope: scopes[0] }));
+  const agent = agentFromVerification(issuer.verify(cred, { scope: scopes[0], expectedAgentId: 'a' }));
   const a = enforce.assessAccount({ id: 'm', signals: good, agent });
   assert.ok(Math.max(...a.reasons.map(r => r.text.length)) <= 1000);
 });
@@ -553,11 +553,11 @@ test('DX: agent verification reason codes are all in the exported list', () => {
   const cred = issuer.issue({ principalId: 'p', agentId: 'a', scopes: ['read'],
     expiresAt: new Date(Date.now() + 3600e3).toISOString() });
   const results = [
-    issuer.verify(cred, { scope: 'read' }),
-    issuer.verify(cred, { scope: 'admin' }),
-    issuer.verify(null, { scope: 'read' }),
-    issuer.verify({ proofLevel: 'self-declared' }, { scope: 'read' }),
-    issuer.verify(cred, { scope: 'read', revocations: [cred.payload.credentialId] })
+    issuer.verify(cred, { scope: 'read', expectedAgentId: 'a' }),
+    issuer.verify(cred, { scope: 'admin', expectedAgentId: 'a' }),
+    issuer.verify(null, { scope: 'read', expectedAgentId: 'a' }),
+    issuer.verify({ proofLevel: 'self-declared' }, { scope: 'read', expectedAgentId: 'a' }),
+    issuer.verify(cred, { scope: 'read', expectedAgentId: 'a', revocations: [cred.payload.credentialId] })
   ];
   for (const r of results) {
     for (const reason of r.reasons) {

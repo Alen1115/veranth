@@ -27,7 +27,7 @@ Shift+右鍵「在終端機中開啟」，或開 PowerShell `cd` 到專案資料
 
 ```powershell
 node --version      # 應顯示 v20 以上
-npm test            # 預期：tests 209 / pass 209 / fail 0
+npm test            # 預期：tests 235 / pass 235 / fail 0
 npm run examples    # 預期輸出見下方與 ../examples/README.zh-TW.md
 ```
 

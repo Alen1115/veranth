@@ -4,7 +4,11 @@
 // There is no issuer registry, key rotation, HSM, transparency log, or hosted
 // revocation service. Do not treat this as production identity infrastructure.
 // Credentials are bearer tokens: within their lifetime they can be replayed,
-// and revocation is only as fresh as the list the caller supplies.
+// and revocation is only as fresh as the list the caller supplies. The
+// verification *result* is not a bearer token, though: it is bound to
+// one expected agent id, one requested scope, and a 5-minute freshness
+// window (see below), and a revocation discovered in this process
+// invalidates earlier results for the same credential immediately.
 //
 // AUDIT FIXES (2026-12-27):
 // - H1/H2: verification results and the agent objects derived from them
@@ -20,10 +24,27 @@
 //   issuer private key is held in a closure, not exposed on the object.
 //   NOTE: domain separation changes the signed bytes, so credentials
 //   issued by older builds no longer verify; re-issue them.
+// - Credential binding: `expectedAgentId` is REQUIRED and must equal
+//   the signed payload agentId (missing -> 'agent-expected-id-required',
+//   mismatch -> 'agent-id-mismatch', both invalid/fail closed), so a
+//   credential issued to agent A cannot be presented for agent B.
+//   The brand binds the single requested scope + verifiedAt; the
+//   engine withholds protection for any other scope and after
+//   AGENT_VERIFICATION_TTL_MS (5 minutes). Discovering a revocation
+//   registers the credentialId in the engine, invalidating every
+//   earlier brand for it in this process; the TTL bounds the same
+//   window across processes. BREAKING: pre-existing verify calls
+//   without expectedAgentId now return invalid — pass the agent id
+//   your server expects for this account/action, never a value taken
+//   from the credential itself.
 import { generateKeyPairSync, sign as cryptoSign, verify as cryptoVerify, randomUUID } from 'node:crypto';
 import {
-  __brandAgentAuthorization, __brandVerificationResult, __getVerificationBrand
+  __brandAgentAuthorization, __brandVerificationResult, __getVerificationBrand,
+  __revokeCredential, __isCredentialRevoked, agentAuthorizationStatus,
+  AGENT_VERIFICATION_TTL_MS
 } from './engine.js';
+
+export { AGENT_VERIFICATION_TTL_MS };
 import {
   isSafeIdentifier, isIsoTimestampString, snapshotObject
 } from './validate.js';
@@ -183,13 +204,18 @@ function snapshotRevocations(revocations) {
 }
 
 /**
- * Verify a credential for one requested scope. `scope` is REQUIRED:
- * without it there is no action to authorize, so the result is invalid
- * rather than protected-for-everything.
- * Returns { status, protected, reasons, payload } where status is one of
+ * Verify a credential for one expected agent and one requested scope.
+ * `expectedAgentId` and `scope` are both REQUIRED: without the agent
+ * id your server expects, a credential issued to someone else could
+ * be replayed for this account; without a scope there is no action to
+ * authorize. Either missing is invalid, never blanket protection.
+ * Returns { status, protected, reasons, payload, requestedScope,
+ * verifiedAt, expectedAgentId } where status is one of
  * verified | declared | expired | revoked | out-of-scope | invalid | none.
- * Only `verified` (in scope, unexpired, unrevoked, valid signature) is
- * protected. Malformed options/credentials fail closed as 'invalid'.
+ * Only `verified` (signature valid, agent id matches, in scope,
+ * unexpired, unrevoked) is protected, and only for that one scope
+ * for AGENT_VERIFICATION_TTL_MS after `verifiedAt`. Malformed
+ * options/credentials fail closed as 'invalid'.
  * Options, credential, payload and signature are snapshotted exactly
  * once and unknown fields are rejected, so getter-backed objects cannot
  * present signed scopes to the signature check and wider scopes to the
@@ -198,10 +224,13 @@ function snapshotRevocations(revocations) {
  */
 export function verifyAgentAuthorization(credential, options = {}) {
   const reasons = [];
-  const done = (status, payload = null) => {
-    const result = { status, protected: status === 'verified', reasons, payload };
-    if ((status === 'verified' || status === 'out-of-scope') && payload) {
-      __brandVerificationResult(result, { status, ...payload });
+  const meta = { requestedScope: null, verifiedAt: null, expectedAgentId: null };
+  const done = (status, payload = null, brandInfo = null) => {
+    const result = { status, protected: status === 'verified', reasons, payload,
+      requestedScope: meta.requestedScope, verifiedAt: meta.verifiedAt,
+      expectedAgentId: meta.expectedAgentId };
+    if ((status === 'verified' || status === 'out-of-scope') && payload && brandInfo) {
+      __brandVerificationResult(result, brandInfo);
     }
     return result;
   };
@@ -210,7 +239,7 @@ export function verifyAgentAuthorization(credential, options = {}) {
     return done('invalid', payload);
   };
   try {
-    return verifyInner(credential, options, reasons, done, invalid);
+    return verifyInner(credential, options, reasons, done, invalid, meta);
   } catch {
     // Hostile getter/proxy anywhere in the inputs: fail closed.
     return invalid('agent-credential-malformed',
@@ -218,17 +247,17 @@ export function verifyAgentAuthorization(credential, options = {}) {
   }
 }
 
-function verifyInner(credential, rawOptions, reasons, done, invalid) {
+function verifyInner(credential, rawOptions, reasons, done, invalid, meta) {
   if (!rawOptions || typeof rawOptions !== 'object' || Array.isArray(rawOptions)) {
     return invalid('agent-options-malformed', 'Verification options must be an object.');
   }
   const options = snapshotObject(rawOptions, 16,
-    ['scope', 'now', 'revocations', 'publicKey']);
+    ['scope', 'expectedAgentId', 'now', 'revocations', 'publicKey']);
   if (!options) {
     return invalid('agent-options-malformed', 'Verification options have too many fields.');
   }
   for (const key of Object.keys(options)) {
-    if (!['scope', 'now', 'revocations', 'publicKey'].includes(key)) {
+    if (!['scope', 'expectedAgentId', 'now', 'revocations', 'publicKey'].includes(key)) {
       // A typo like `revocation:` must not silently skip revocation.
       return invalid('agent-options-malformed',
         `Unknown verification option "${String(key).slice(0, 64)}".`);
@@ -238,6 +267,14 @@ function verifyInner(credential, rawOptions, reasons, done, invalid) {
     return invalid('agent-scope-required',
       'A requested scope is required; authorization is never blanket protection.');
   }
+  meta.requestedScope = options.scope;
+  if (!isNonEmptyString(options.expectedAgentId, MAX_ID_LENGTH)) {
+    return invalid('agent-expected-id-required',
+      'expectedAgentId is required: pass the agent id your server expects ' +
+      'for this account/action so a credential issued to another agent ' +
+      'cannot be replayed here. Never copy it from the credential itself.');
+  }
+  meta.expectedAgentId = options.expectedAgentId;
   const now = options.now === undefined ? Date.now() : parseTime(options.now);
   if (!Number.isFinite(now) || now < 0) {
     return invalid('agent-now-invalid', 'Verification time (now) is not a valid timestamp.');
@@ -260,9 +297,15 @@ function verifyInner(credential, rawOptions, reasons, done, invalid) {
   if (!cred) return invalid('agent-credential-malformed', 'Credential has too many fields.');
   // Declared-only claims never earn protection.
   if (cred.proofLevel === 'self-declared' || !cred.signature || !cred.payload) {
-    reasons.push({ code: 'agent-declared-only', text: '僅宣稱經授權、未提出可驗證證明，不享有授權保護。' });
     const p = (cred.payload && typeof cred.payload === 'object' &&
       !Array.isArray(cred.payload)) ? snapshotObject(cred.payload, 16) : null;
+    if (p && typeof p.agentId === 'string' && p.agentId &&
+        p.agentId !== options.expectedAgentId) {
+      return invalid('agent-id-mismatch',
+        `Declared credential names agent "${String(p.agentId).slice(0, 128)}", ` +
+        `not the expected agent "${options.expectedAgentId}".`, p);
+    }
+    reasons.push({ code: 'agent-declared-only', text: '僅宣稱經授權、未提出可驗證證明，不享有授權保護。' });
     return done('declared', p);
   }
   for (const key of Object.keys(cred)) {
@@ -330,10 +373,25 @@ function verifyInner(credential, rawOptions, reasons, done, invalid) {
   if (!signatureOk) {
     return invalid('agent-signature-invalid', 'Credential signature does not verify.', payload);
   }
+  // Identity binding, checked only on the signature-verified payload:
+  // the credential must have been issued to the agent the caller
+  // expects, not merely to somebody.
+  if (payload.agentId !== options.expectedAgentId) {
+    return invalid('agent-id-mismatch',
+      `Credential was issued to agent "${payload.agentId}", not the expected ` +
+      `agent "${options.expectedAgentId}"; refusing to protect this account.`,
+      payload);
+  }
   if (issuedAtMs > now + CLOCK_SKEW_MS) {
     return invalid('agent-not-yet-valid', 'Credential issuedAt is in the future.', payload);
   }
-  if (revokedIds.has(payload.credentialId)) {
+  if (revokedIds.has(payload.credentialId) ||
+      __isCredentialRevoked(payload.credentialId)) {
+    // Registering makes every earlier brand for this credential in
+    // this process stop protecting at once (cached-object
+    // invalidation); later verifies stay revoked even if a caller
+    // forgets to pass the revocation list again.
+    __revokeCredential(payload.credentialId);
     reasons.push({ code: 'agent-revoked', text: 'AI 代理授權已被撤銷，失去授權保護。' });
     return done('revoked', payload);
   }
@@ -341,25 +399,36 @@ function verifyInner(credential, rawOptions, reasons, done, invalid) {
     reasons.push({ code: 'agent-expired', text: 'AI 代理授權已過期，失去授權保護。' });
     return done('expired', payload);
   }
+  // From here the result is branded, bound to this one requested
+  // scope and to verifiedAt=now (5-minute freshness in the engine).
+  meta.verifiedAt = new Date(now).toISOString();
+  const brandInfo = status => ({ status, ...payload,
+    requestedScope: options.scope, verifiedAt: now });
   if (!payload.scopes.includes(options.scope)) {
     reasons.push({
       code: 'agent-out-of-scope',
       text: `Requested scope "${options.scope}" is outside authorized scopes [${payload.scopes.join(', ')}]; authorization does not protect this action.`
     });
-    return done('out-of-scope', payload);
+    return done('out-of-scope', payload, brandInfo('out-of-scope'));
   }
   reasons.push({
     code: 'agent-verified',
-    text: `AI 代理授權已證明（授權者 ${payload.principalId}，範圍 ${payload.scopes.join('/')}）。`
+    text: `AI 代理授權已證明（授權者 ${payload.principalId}，代理 ${payload.agentId}，` +
+      `本次動作範圍 ${options.scope}；保護僅限此範圍、驗證後 5 分鐘內）。`
   });
-  return done('verified', payload);
+  return done('verified', payload, brandInfo('verified'));
 }
 
 /** Convert a verification result into the account.agent shape the engine
  *  reads. Only a result actually produced by verifyAgentAuthorization
  *  (branded by identity, with a frozen payload snapshot) can yield a
  *  verified / out-of-scope agent; a forged or cloned result object is
- *  downgraded to declared. Pass the result object itself, unmodified. */
+ *  downgraded to declared. Pass the result object itself, unmodified,
+ *  and assess promptly with account.requestedScope set to the action
+ *  being performed: the brand protects only its bound scope and only
+ *  for 5 minutes after verification, and a revocation discovered in
+ *  this process invalidates it immediately. The returned
+ *  authorizationStatus already reflects that live judgment. */
 export function agentFromVerification(result, fallback = {}) {
   let fb = {};
   try {
@@ -375,12 +444,22 @@ export function agentFromVerification(result, fallback = {}) {
       proofLevel: 'signed',
       expiresAt: brand.expiresAt,
       revoked: false,
-      authorizationStatus: brand.status
+      authorizationStatus: brand.status,
+      credentialId: brand.credentialId,
+      requestedScope: brand.requestedScope ?? undefined,
+      verifiedAt: brand.verifiedAt !== null
+        ? new Date(brand.verifiedAt).toISOString() : undefined
     };
-    return __brandAgentAuthorization(agent, brand);
+    __brandAgentAuthorization(agent, brand);
+    // Live judgment: stale (>5 min) or since-revoked brands must not
+    // even *display* as verified; the engine re-judges at assessment.
+    agent.authorizationStatus = agentAuthorizationStatus(
+      { agent, requestedScope: brand.requestedScope });
+    return agent;
   }
   let payload = {};
   let claimed;
+  let requestedScope;
   try {
     const rawPayload = result?.payload;
     payload = (rawPayload && typeof rawPayload === 'object' &&
@@ -389,7 +468,8 @@ export function agentFromVerification(result, fallback = {}) {
       payload.scopes = Array.from(payload.scopes);
     }
     claimed = result?.status;
-  } catch { payload = {}; claimed = undefined; }
+    requestedScope = result?.requestedScope;
+  } catch { payload = {}; claimed = undefined; requestedScope = undefined; }
   // Safe-direction statuses pass through; a claimed 'verified' without
   // the internal brand is just a declaration.
   const status = ['none','declared','expired','revoked','out-of-scope'].includes(claimed)
@@ -407,6 +487,8 @@ export function agentFromVerification(result, fallback = {}) {
     expiresAt: typeof payload.expiresAt === 'string' &&
       Number.isFinite(Date.parse(payload.expiresAt)) ? payload.expiresAt : undefined,
     revoked: status === 'revoked',
-    authorizationStatus: status
+    authorizationStatus: status,
+    requestedScope: isNonEmptyString(requestedScope, MAX_SCOPE_LENGTH)
+      ? requestedScope : undefined
   };
 }

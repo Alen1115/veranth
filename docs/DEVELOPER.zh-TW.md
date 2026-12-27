@@ -120,7 +120,7 @@ const assessment = veranth.assessAccountSafe({ id: 'user-123', signals, groups }
 
 ## 5. Agent 授權
 
-合法 AI agent 不該被當農場；宣稱不算數，要驗簽章、範圍、到期、撤銷：
+合法 AI agent 不該被當農場；宣稱不算數，每個動作都要驗身分、簽章、範圍、到期、撤銷：
 
 ```js
 import { createAgentIssuer, agentFromVerification } from './src/index.js';
@@ -131,10 +131,30 @@ const credential = issuer.issue({
   scopes: ['reply', 'schedule'],
   expiresAt: new Date(Date.now() + 180 * 86400000).toISOString()
 });
-const verification = issuer.verify(credential, { scope: 'reply', revocations: [] });
+// expectedAgentId 必填：你的伺服器預期這個帳號是誰，就填誰。
+// 絕不能從憑證本身抄，否則別人憑證冒用也看不出來。缺失是 invalid
+// （agent-expected-id-required），不符是 invalid（agent-id-mismatch）；
+// 舊呼叫沒帶它現在會 fail closed（不放行）。
+const verification = issuer.verify(credential, {
+  scope: 'reply', expectedAgentId: 'agent-1', revocations: [] });
 // verification.status: verified | declared | expired | revoked | out-of-scope | invalid | none
-// 只有 verified 且在範圍內才受保護；越界時把 scopeViolationScore 拉高一起評估
+const assessment = veranth.assessAccount({
+  id: 'agent-1', declaredType: 'agent', signals,
+  agent: agentFromVerification(verification), // 傳物件本身，不要複製
+  requestedScope: 'reply' // 這次要做的動作；引擎自己判斷有沒有越界
+});
 ```
+
+讓綁定有意義的規則：
+
+- 一次驗證只保護**一個範圍、5 分鐘**（`AGENT_VERIFICATION_TTL_MS`）。
+  每個動作前重新驗證；快取結果拿去做別的範圍
+  （`agent-scope-mismatch`）或超過 5 分鐘（`agent-verification-stale`）
+  都會降為 `declared`。
+- 引擎會自己用 `requestedScope` 判越界，不需要接入者手動把
+  `scopeViolationScore` 拉高。
+- 每次 verify 都傳最新 `revocations` 名單。同一程序內一旦發現撤銷，
+  先前快取的同憑證結果立刻失去保護；跨程序靠 5 分鐘新鮮度上限。
 
 完整範例：`node examples/agent-authorization/index.js`。
 
@@ -153,6 +173,8 @@ const verification = issuer.verify(credential, { scope: 'reply', revocations: []
 - 一開始就 enforce + block → 先 shadow，保留申訴管道。
 - 只評單帳號抓農場 → 用 `assessBatch` 看群集與批次佇列。
 - 讓 agent 自行宣稱授權 → 驗簽章與範圍，宣稱不給保護。
+- verify 不帶 `expectedAgentId`、或從憑證抄它 → 必須來自伺服器對帳號的預期，否則別人的憑證可以冒用。
+- 把驗證結果跨動作／跨時間快取 → 它只綁一個範圍 5 分鐘；每個動作重新驗證並填 `requestedScope`。
 - 把用戶端送來的 JSON 直接餵進評估 → signals 與 agent 狀態只能由你的後端計算／驗證後填。
 - 用 `innerHTML` 顯示 `explain()`／理由文字 → 一律 `textContent`，避免 XSS（把用戶輸入當程式碼執行）。
 - 註冊／領獎流程用 `failMode: 'open'` → 壞資料會被放行；改 `'closed'` 送審核。

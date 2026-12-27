@@ -104,3 +104,30 @@ and [../NOTICE](../NOTICE): you may use it publicly, modify it, and use it
 commercially, as long as you keep the license and attribution (written by
 Muse); the VERANTH name and logo may not be used to impersonate the official
 project. For detailed usage steps, see [QUICKSTART.md](QUICKSTART.md).
+
+## 11. A whole class / orientation / fan event is about to join at once. What is event mode?
+
+Declare the event window to moderators in advance (when, roughly how
+many people, from what source/roster). During that window, expect the
+bot to post a cluster review card — a seat-number class joining in
+30 seconds reaches review from about join #5 — and handle it as one
+batch: verify the crowd against the expected roster/source, then
+release together. Join traits alone never recommend block, so nobody
+in a legitimate crowd gets a block recommendation just for joining
+together. Event mode is a moderator procedure, **not** an auto-allow
+switch: never whitelist join traits or turn the bot off for the event,
+because a farm can time itself to your event. If harm evidence appears
+(spam reports, scope abuse), that account leaves event handling
+immediately and is judged on the harm.
+
+## 12. Can the bot catch an aged-account farm?
+
+Often not, and the docs say so plainly. The bot sees only public
+join-time traits (account age, name template, avatar, join burst) — no
+message content, IP/device, beneficiary, or reports. Twelve accounts
+aged 400+ days with avatars and diverse names, joining 1/min or
+dripping in 1 per 5 minutes, look exactly like old friends and may all
+be allowed (measured in the bot join benchmark, `npm run benchmark`).
+The 98.3% / 100.0% synthetic numbers measure the full-signal engine,
+not the bot. Catching aged farms needs beyond-join signals; until
+then, treat the bot as a raid/cluster review aid, not a farm guarantee.

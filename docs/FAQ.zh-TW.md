@@ -111,3 +111,32 @@ the example allows the 2 shared-network real users while flagging the raid.*
 
 *EN: Yes — Apache-2.0 open source; public and commercial use allowed
 with license and attribution kept.*
+
+## 11. 一整個班級／迎新／粉絲活動要同時加入，活動模式怎麼做？
+
+事前向管理員宣告活動窗（什麼時候、大約多少人、從哪個來源/名單來）。
+活動窗內預期 bot 會發一張群集審核卡——座號班級半分鐘整批加入，
+大約第 5 個起送審核——整批處理：對照預期名單/來源確認後一起放行。
+純加入特徵永遠不建議阻擋，所以合法集體不會只因一起加入就被建議
+block。活動模式是管理員流程，**不是**自動放行開關：絕不能把加入
+特徵白名單化、也不能為了活動把 bot 關掉，因為農場可以挑你的活動
+時間混進來。一旦出現危害證據（垃圾訊息檢舉、越界濫用），該帳號
+立刻離開活動處理，改依危害判斷。
+
+*EN: Declare the event window in advance, batch-verify the cluster
+card against the expected roster/source, and never auto-allow join
+traits — a farm can time itself to your event.*
+
+## 12. bot 抓得到老帳號農場嗎？
+
+常常抓不到，文件明講。bot 只看加入當下公開特徵（帳號年齡、名字
+模板、頭像、加入速度），看不到訊息內容、IP/裝置、誰受益、檢舉。
+12 個 400 天以上老帳號、有頭像、名字多樣，每分鐘加入 1 個或每
+5 分鐘滴入 1 個，跟老朋友完全一樣，可能全放行（bot 加入基準實測，
+`npm run benchmark`）。98.3%／100.0% 合成數字量的是完整訊號引擎，
+不是 bot。抓老帳號農場需要加入後訊號；在那之前，把 bot 當 raid/
+群集審核助手，不要當農場保證。
+
+*EN: Often not — aged farms look like old friends on join traits and
+may all be allowed. Synthetic numbers measure the full-signal engine,
+not the bot.*

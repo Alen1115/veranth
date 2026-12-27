@@ -120,7 +120,7 @@ example 4 in `../examples/README.md`.
 
 ## 5. Agent authorization
 
-Legitimate AI agents should not be treated as farms; declarations do not count — verify signature, scope, expiry, and revocation:
+Legitimate AI agents should not be treated as farms; declarations do not count — verify identity, signature, scope, expiry, and revocation, per action:
 
 ```js
 import { createAgentIssuer, agentFromVerification } from './src/index.js';
@@ -131,10 +131,33 @@ const credential = issuer.issue({
   scopes: ['reply', 'schedule'],
   expiresAt: new Date(Date.now() + 180 * 86400000).toISOString()
 });
-const verification = issuer.verify(credential, { scope: 'reply', revocations: [] });
+// expectedAgentId is REQUIRED: the agent id YOUR server expects for
+// this account. Never copy it from the credential — that would let a
+// credential issued to another agent be replayed here. Missing is
+// invalid (agent-expected-id-required); mismatch is invalid
+// (agent-id-mismatch). Old calls without it now fail closed.
+const verification = issuer.verify(credential, {
+  scope: 'reply', expectedAgentId: 'agent-1', revocations: [] });
 // verification.status: verified | declared | expired | revoked | out-of-scope | invalid | none
-// Only verified and in-scope is protected; when out of scope, raise scopeViolationScore and assess together
+const assessment = veranth.assessAccount({
+  id: 'agent-1', declaredType: 'agent', signals,
+  agent: agentFromVerification(verification), // pass the object itself
+  requestedScope: 'reply' // the action being assessed; engine judges scope
+});
 ```
+
+Rules that keep the binding meaningful:
+
+- One verification protects **one scope for 5 minutes**
+  (`AGENT_VERIFICATION_TTL_MS`). Re-verify per action; a cached result
+  reused for another scope (`agent-scope-mismatch`) or after 5 minutes
+  (`agent-verification-stale`) is downgraded to `declared`.
+- The engine judges out-of-scope from `requestedScope` itself; you do
+  not need to raise `scopeViolationScore` by hand for that.
+- Pass a fresh `revocations` list on every verify. Once a verify in
+  this process finds a credential revoked, earlier cached results for
+  that credential stop protecting immediately; across processes the
+  5-minute TTL bounds the window.
 
 Full example: `node examples/agent-authorization/index.js`.
 
@@ -153,6 +176,8 @@ Full example: `node examples/agent-authorization/index.js`.
 - Starting with enforce + block -> shadow first, keep an appeal channel.
 - Scoring single accounts to catch farms -> use `assessBatch` for clusters and the batch queue.
 - Letting agents self-declare authorization -> verify signature and scope; declarations earn no protection.
+- Verifying without `expectedAgentId`, or copying it from the credential -> the id must come from your server's expectation for the account, or another agent's credential replays cleanly.
+- Caching a verification result across actions/time -> it binds one scope for 5 minutes; re-verify per action and set `requestedScope`.
 - Feeding client-supplied JSON straight into assessment -> signals and agent state must be computed/verified by your backend.
 - Rendering `explain()` / reason text with `innerHTML` -> always `textContent`, to avoid XSS (executing user input as code).
 - Using `failMode: 'open'` for signup/reward flows -> bad data gets allowed; use `'closed'` to route to review.

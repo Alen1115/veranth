@@ -18,8 +18,9 @@ services:
         sync: false
       - key: VERANTH_ADMIN_CHANNEL_ID
         sync: false
-      # Optional (bot treats empty as "watch every guild the bot is in").
-      # Not sync: false, so Blueprint creation does not force a prompt for it;
-      # set a guild id here or in the dashboard to restrict the bot.
+      # Required: the bot is bound to exactly this one guild. Joins from
+      # any other guild are ignored, and the admin channel above must
+      # belong to this guild and be private (@everyone denied View
+      # Channel) or the bot refuses to post suggestion cards.
       - key: VERANTH_GUILD_ID
-        value: ""
+        sync: false

@@ -1,0 +1,384 @@
+// VERANTH Discord bot — admin-channel privacy guard (fail closed).
+//
+// Suggestion cards contain member names, scores, and reasons, so they
+// may only ever land in a channel that @everyone explicitly cannot
+// see. Before posting (and at startup / periodically from index.js)
+// the bot reads, with plain GET requests only:
+//   GET /channels/{channelId}        -> guild_id + permission_overwrites
+//   GET /guilds/{guildId}            -> guild name for the startup log
+//   GET /guilds/{guildId}/roles      -> role names + Administrator flags
+// Posting is refused unless ALL of these hold:
+//   - the channel really belongs to the bound guild (VERANTH_GUILD_ID)
+//   - the @everyone overwrite (role id == guild id) explicitly denies
+//     View Channel (1 << 10) and does not also allow it
+//   - @everyone does not hold Administrator (which bypasses overwrites)
+//   - every role allowed to view can be named, so the admin can confirm
+//     exactly who can see the cards from the log line
+// Anything unverifiable — network error, non-2xx, malformed JSON or
+// permission data, wrong guild — refuses the card. A lost suggestion
+// card never harms a member; a card in a public channel could.
+//
+// Results are cached for a short TTL (default 60s) so a raid does not
+// turn into one permission lookup per join, while a channel that is
+// made public stops receiving cards within about a minute. fetch and
+// now are injectable for tests. The token is only ever sent to
+// discord.com in the Authorization header and is never logged.
+import { validateBotConfig } from './config.js';
+
+const API = 'https://discord.com/api/v10';
+export const VIEW_CHANNEL = 1n << 10n;
+const ADMINISTRATOR = 1n << 3n;
+export const PRIVACY_CACHE_TTL_MS = 60000;
+
+const SNOWFLAKE_RE = /^[1-9]\d{16,19}$/;
+const DECIMAL_RE = /^\d{1,20}$/;
+const MAX_OVERWRITES = 1000;
+const MAX_ROLES = 1000;
+
+const isPlainObject = v => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+
+/** Names come from Discord and are attacker-influenced: strip control
+ *  / bidi / zero-width characters and mention syntax before logging. */
+function cleanLogName(value, max = 80) {
+  if (typeof value !== 'string') return null;
+  const cleaned = [...value.slice(0, max * 2)].slice(0, max).join('')
+    .replace(/[\u0000-\u001f\u007f\u2028\u2029\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/g, ' ')
+    .replace(/@/g, '@\u200b')
+    .trim();
+  return cleaned || null;
+}
+
+/** Permission bitfields arrive as decimal strings; a safe non-negative
+ *  integer is also accepted. Anything else is malformed data. */
+function parseBits(value) {
+  if (typeof value === 'string' && DECIMAL_RE.test(value)) return BigInt(value);
+  if (Number.isSafeInteger(value) && value >= 0) return BigInt(value);
+  return null;
+}
+
+function failure(reason, message, extra = {}) {
+  return {
+    ok: false, reason, message,
+    guildId: extra.guildId ?? null, channelId: extra.channelId ?? null,
+    guildName: extra.guildName ?? null, channelName: extra.channelName ?? null,
+    allowedRoles: extra.allowedRoles ?? [], adminRoles: extra.adminRoles ?? [],
+    allowedMemberIds: extra.allowedMemberIds ?? []
+  };
+}
+
+const FIX_HINT = '請到頻道設定 → 權限，把 @everyone 的「看頻道」設為拒絕（✕），'
+  + '只允許負責審核的身分組看；改好後 bot 最多約 1 分鐘內會再檢查，通過就會恢復貼卡。';
+
+/**
+ * Pure evaluation of fetched channel/guild/roles payloads.
+ * -> { ok, reason, message, guildName, channelName, allowedRoles,
+ *      adminRoles, allowedMemberIds, ... }
+ * Never throws; every doubt is a refusal with a plain-language reason.
+ */
+export function evaluateChannelPrivacy({ channel, guild, roles } = {}, config = {}) {
+  const guildId = String(config.guildId ?? '');
+  const channelId = String(config.channelId ?? '');
+  const base = { guildId, channelId };
+  const channelName = isPlainObject(channel) ? cleanLogName(channel.name) : null;
+  const guildName = isPlainObject(guild) ? cleanLogName(guild.name) : null;
+  const named = { ...base, channelName, guildName };
+
+  if (!isPlainObject(channel) || String(channel.id ?? '') !== channelId) {
+    return failure('malformed',
+      '⚠️ 建議卡已暫停：bot 查到的頻道資料不完整或對不上設定的頻道 ID，'
+      + '無法確認它是不是私人頻道，所以拒絕貼卡。檢查 VERANTH_ADMIN_CHANNEL_ID 是否正確。', named);
+  }
+  if (String(channel.guild_id ?? '') !== guildId) {
+    return failure('wrong-guild',
+      `⚠️ 建議卡已暫停：設定的管理員頻道${channelName ? `「#${channelName}」` : ''}`
+      + '不屬於綁定的伺服器（VERANTH_GUILD_ID），或查不到它屬於哪個伺服器，'
+      + '所以拒絕貼卡。請確認頻道 ID 與伺服器 ID 是同一個伺服器的。', named);
+  }
+  if (!channelName || (channel.type !== 0 && channel.type !== 5)) {
+    return failure('malformed',
+      '⚠️ 建議卡已暫停：管理員頻道的資料格式不對（不是一般文字頻道，或查不到頻道名稱），'
+      + '無法確認它是不是私人頻道，所以拒絕貼卡。請改用伺服器裡的私人文字頻道。', named);
+  }
+  if (!Array.isArray(channel.permission_overwrites)
+    || channel.permission_overwrites.length > MAX_OVERWRITES) {
+    return failure('malformed',
+      `⚠️ 建議卡已暫停：查不到頻道「#${channelName}」的權限設定，`
+      + '無法確認 @everyone 看不看得到，所以拒絕貼卡。', named);
+  }
+
+  const seenOverwrites = new Set();
+  let everyoneOverwrite = null;
+  const allowedRoleIds = [];
+  const allowedMemberIds = [];
+  for (const overwrite of channel.permission_overwrites) {
+    if (!isPlainObject(overwrite)
+      || !SNOWFLAKE_RE.test(String(overwrite.id ?? ''))
+      || (overwrite.type !== 0 && overwrite.type !== 1)) {
+      return failure('malformed',
+        `⚠️ 建議卡已暫停：頻道「#${channelName}」有一筆權限設定格式不對，`
+        + '無法確認誰看得到，所以拒絕貼卡。', named);
+    }
+    const allow = parseBits(overwrite.allow);
+    const deny = parseBits(overwrite.deny);
+    if (allow === null || deny === null) {
+      return failure('malformed',
+        `⚠️ 建議卡已暫停：頻道「#${channelName}」有一筆權限設定格式不對，`
+        + '無法確認誰看得到，所以拒絕貼卡。', named);
+    }
+    const key = `${overwrite.type}:${overwrite.id}`;
+    if (seenOverwrites.has(key)) {
+      return failure('malformed',
+        `⚠️ 建議卡已暫停：頻道「#${channelName}」的權限設定互相矛盾，`
+        + '無法確認誰看得到，所以拒絕貼卡。', named);
+    }
+    seenOverwrites.add(key);
+    const canView = (allow & VIEW_CHANNEL) !== 0n;
+    if (overwrite.type === 0 && String(overwrite.id) === guildId) {
+      everyoneOverwrite = { allow, deny };
+    } else if (canView && overwrite.type === 0) {
+      allowedRoleIds.push(String(overwrite.id));
+    } else if (canView && overwrite.type === 1) {
+      allowedMemberIds.push(String(overwrite.id));
+    }
+  }
+
+  // The core rule: @everyone must be EXPLICITLY denied View Channel.
+  // No overwrite at all means the channel inherits the guild default,
+  // which is normally "everyone can see" — that is a public channel.
+  if (!everyoneOverwrite
+    || (everyoneOverwrite.deny & VIEW_CHANNEL) === 0n
+    || (everyoneOverwrite.allow & VIEW_CHANNEL) !== 0n) {
+    return failure('public',
+      `⚠️ 建議卡已暫停：管理員頻道「#${channelName}」沒有對 @everyone 明確關閉「看頻道」，`
+      + '可能所有成員都看得到建議卡，所以 bot 拒絕貼卡。' + FIX_HINT,
+      { ...named, allowedMemberIds });
+  }
+
+  if (!isPlainObject(guild) || String(guild.id ?? '') !== guildId || !guildName) {
+    return failure('unverified',
+      '⚠️ 建議卡已暫停：bot 查不到綁定伺服器的資料，無法確認管理員頻道'
+      + '是不是私人頻道，所以拒絕貼卡。檢查 VERANTH_GUILD_ID 是否正確、'
+      + 'bot 是否還在那個伺服器裡。', named);
+  }
+  if (!Array.isArray(roles) || roles.length === 0 || roles.length > MAX_ROLES) {
+    return failure('unverified',
+      `⚠️ 建議卡已暫停：bot 查不到伺服器「${guildName}」的身分組清單，`
+      + '無法確認誰看得到管理員頻道，所以拒絕貼卡。', named);
+  }
+  const roleById = new Map();
+  for (const role of roles) {
+    const name = isPlainObject(role) ? cleanLogName(role.name) : null;
+    const permissions = isPlainObject(role) ? parseBits(role.permissions) : null;
+    if (!isPlainObject(role) || !SNOWFLAKE_RE.test(String(role.id ?? ''))
+      || !name || permissions === null || roleById.has(String(role.id))) {
+      return failure('malformed',
+        `⚠️ 建議卡已暫停：伺服器「${guildName}」的身分組清單格式不對，`
+        + '無法確認誰看得到管理員頻道，所以拒絕貼卡。', named);
+    }
+    roleById.set(String(role.id), { id: String(role.id), name, permissions });
+  }
+  const everyoneRole = roleById.get(guildId);
+  if (!everyoneRole) {
+    return failure('unverified',
+      `⚠️ 建議卡已暫停：伺服器「${guildName}」的身分組清單裡找不到 @everyone，`
+      + '無法確認管理員頻道是不是私人頻道，所以拒絕貼卡。', named);
+  }
+  if ((everyoneRole.permissions & ADMINISTRATOR) !== 0n) {
+    return failure('everyone-admin',
+      `⚠️ 建議卡已暫停：伺服器「${guildName}」的 @everyone 擁有管理員權限（Administrator），`
+      + '管理員看得到所有頻道，頻道再怎麼關都擋不住，所以 bot 拒絕貼卡。'
+      + '請先拿掉 @everyone 的管理員權限。', named);
+  }
+
+  const allowedRoles = [];
+  for (const roleId of allowedRoleIds) {
+    const role = roleById.get(roleId);
+    if (!role) {
+      return failure('unverified',
+        `⚠️ 建議卡已暫停：頻道「#${channelName}」允許一個查不到名稱的身分組看，`
+        + '無法確認它是不是審核人員，所以拒絕貼卡。', named);
+    }
+    allowedRoles.push({ id: role.id, name: role.name });
+  }
+  // Administrator roles can see every channel regardless of overwrites;
+  // list them too so the confirmation line is honest about who can see.
+  const adminRoles = [...roleById.values()]
+    .filter(r => r.id !== guildId && (r.permissions & ADMINISTRATOR) !== 0n)
+    .map(r => ({ id: r.id, name: r.name }));
+
+  const roleList = list => list.slice(0, 20).map(r => `「${r.name}」`).join('、')
+    + (list.length > 20 ? `…等共 ${list.length} 個` : '');
+  const allowedText = allowedRoles.length
+    ? `目前被允許看的身分組：${roleList(allowedRoles)}。`
+    : '沒有身分組被特別允許看。';
+  const extraAdmins = adminRoles.filter(r => !allowedRoleIds.includes(r.id));
+  const adminText = extraAdmins.length
+    ? `另外，管理員身分組${roleList(extraAdmins)}本來就能看所有頻道。`
+    : '';
+  const memberText = allowedMemberIds.length
+    ? `另有 ${allowedMemberIds.length} 位個別成員被允許看（ID：${allowedMemberIds.slice(0, 10).join('、')}${allowedMemberIds.length > 10 ? '…' : ''}）。`
+    : '';
+  return {
+    ok: true, reason: 'private',
+    message: `🔒 管理員頻道檢查通過：伺服器「${guildName}」的頻道「#${channelName}」`
+      + `已對 @everyone 明確關閉「看頻道」。${allowedText}${adminText}${memberText}`
+      + '請確認上面這些都是負責審核的人。',
+    guildId, channelId, guildName, channelName,
+    allowedRoles, adminRoles, allowedMemberIds
+  };
+}
+
+const clampMs = (value, min, max, fallback) => {
+  const n = Number(value);
+  return Number.isFinite(n) ? Math.min(max, Math.max(min, Math.floor(n))) : fallback;
+};
+
+function withDeadline(promise, ms, onTimeout) {
+  let timer = null;
+  const deadline = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(onTimeout()), ms);
+  });
+  const guarded = Promise.resolve(promise);
+  guarded.catch(() => {});
+  return Promise.race([guarded, deadline]).finally(() => clearTimeout(timer));
+}
+
+async function getJson(fetchImpl, url, token, timeoutMs) {
+  const controller = typeof AbortController === 'function' ? new AbortController() : null;
+  const res = await withDeadline(fetchImpl(url, {
+    method: 'GET',
+    headers: { Authorization: `Bot ${token}`, Accept: 'application/json' },
+    ...(controller ? { signal: controller.signal } : {})
+  }), timeoutMs, () => {
+    try { controller?.abort(); } catch { /* already settled */ }
+    const err = new Error('timeout');
+    err.code = 'timeout';
+    return err;
+  });
+  const status = Number(res?.status);
+  if (!Number.isFinite(status) || status < 200 || status >= 300) {
+    const err = new Error(`HTTP ${Number.isFinite(status) ? status : 'unknown'}`);
+    err.status = Number.isFinite(status) ? status : null;
+    throw err;
+  }
+  if (typeof res.json !== 'function') {
+    const err = new Error('malformed body');
+    err.code = 'malformed';
+    throw err;
+  }
+  return withDeadline(res.json(), Math.min(timeoutMs, 5000), () => {
+    const err = new Error('body timeout');
+    err.code = 'timeout';
+    return err;
+  });
+}
+
+// Short-TTL cache + in-flight dedupe, keyed by guild+channel.
+const cache = new Map(); // key -> { result, checkedAtMs }
+const inFlight = new Map(); // key -> Promise<result>
+let cacheGeneration = 0;
+
+/** Test/maintenance hook: forget cached privacy results. */
+export function resetChannelPrivacyCache() {
+  cache.clear();
+  inFlight.clear();
+  cacheGeneration++;
+}
+
+function resolveNow(deps) {
+  try {
+    const n = typeof deps.now === 'function' ? deps.now() : deps.now;
+    return Number.isFinite(n) ? n : Date.now();
+  } catch { return Date.now(); }
+}
+
+/**
+ * Check (with cache) whether suggestion cards may be posted.
+ * deps: { fetchImpl, now, timeoutMs, privacyCacheTtlMs, forcePrivacyCheck }
+ * Never throws and never logs; the caller logs result.message.
+ */
+export async function checkAdminChannelPrivacy(config, deps = {}) {
+  let cfg;
+  try {
+    cfg = validateBotConfig(config);
+  } catch (err) {
+    return failure('unverified',
+      `⚠️ 建議卡已暫停：設定不完整（${err.message}），無法確認管理員頻道`
+      + '是不是私人頻道，所以拒絕貼卡。');
+  }
+  const fetchImpl = deps.fetchImpl ?? globalThis.fetch;
+  const ttlMs = clampMs(deps.privacyCacheTtlMs ?? deps.cacheTtlMs,
+    0, 300000, PRIVACY_CACHE_TTL_MS);
+  const key = `${cfg.guildId}:${cfg.channelId}`;
+  const nowMs = resolveNow(deps);
+  if (!deps.forcePrivacyCheck && ttlMs > 0) {
+    const hit = cache.get(key);
+    if (hit && nowMs - hit.checkedAtMs >= 0 && nowMs - hit.checkedAtMs < ttlMs) {
+      return { ...hit.result, cached: true, checkedAtMs: hit.checkedAtMs };
+    }
+    const pending = inFlight.get(key);
+    if (pending) return pending;
+  }
+  const generation = cacheGeneration;
+  const run = (async () => {
+    let result;
+    if (typeof fetchImpl !== 'function') {
+      result = failure('unverified',
+        '⚠️ 建議卡已暫停：這個環境沒有網路請求功能，無法確認管理員頻道'
+        + '是不是私人頻道，所以拒絕貼卡。', cfg);
+    } else {
+      const timeoutMs = clampMs(deps.timeoutMs, 50, 30000, 10000);
+      const queries = [
+        ['頻道', `${API}/channels/${cfg.channelId}`],
+        ['伺服器', `${API}/guilds/${cfg.guildId}`],
+        ['身分組清單', `${API}/guilds/${cfg.guildId}/roles`]
+      ];
+      const settled = await Promise.allSettled(
+        queries.map(([, url]) => getJson(fetchImpl, url, cfg.token, timeoutMs)));
+      const [channelQ, guildQ, rolesQ] = settled;
+      if (settled.every(q => q.status === 'fulfilled')) {
+        result = evaluateChannelPrivacy(
+          { channel: channelQ.value, guild: guildQ.value, roles: rolesQ.value }, cfg);
+      } else if (channelQ.status === 'fulfilled') {
+        // A definitively public / wrong-guild channel stays refused for
+        // that reason even if the guild/roles lookup also failed.
+        const partial = evaluateChannelPrivacy(
+          { channel: channelQ.value, guild: null, roles: null }, cfg);
+        result = ['public', 'wrong-guild', 'malformed'].includes(partial.reason)
+          ? partial : null;
+        if (!result) {
+          const failed = queries.flatMap(([label], i) => {
+            if (settled[i].status !== 'rejected') return [];
+            const err = settled[i].reason;
+            return [err?.status ? `${label}（Discord 回應 ${err.status}）` : label];
+          });
+          result = failure('unverified',
+            `⚠️ 建議卡已暫停：bot 查不到${failed.join('、')}資料，`
+            + '無法確認管理員頻道是不是私人頻道，所以拒絕貼卡。'
+            + '檢查網路、伺服器 ID 與頻道 ID，以及 bot 是否還在那個伺服器裡。',
+            { ...cfg, channelName: partial.channelName });
+        }
+      } else {
+        const err = channelQ.reason;
+        result = failure('unverified',
+          '⚠️ 建議卡已暫停：bot 查不到管理員頻道的權限資料'
+          + `${err?.status ? `（Discord 回應 ${err.status}）` : ''}，`
+          + '無法確認它是不是私人頻道，所以拒絕貼卡。'
+          + '檢查網路與頻道 ID，以及 bot 是否還在那個伺服器裡、看不看得到那個頻道。', cfg);
+      }
+    }
+    const checkedAtMs = resolveNow(deps);
+    const finalResult = { ...result, cached: false, checkedAtMs };
+    if (generation === cacheGeneration && ttlMs > 0) {
+      cache.set(key, { result: finalResult, checkedAtMs });
+    }
+    return finalResult;
+  })();
+  if (ttlMs > 0 && generation === cacheGeneration) {
+    inFlight.set(key, run);
+    run.finally(() => {
+      if (inFlight.get(key) === run) inFlight.delete(key);
+    }).catch(() => {});
+  }
+  return run;
+}

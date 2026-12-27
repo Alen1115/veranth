@@ -16,6 +16,16 @@
 // lower; the prevalence-adjusted table below shows the arithmetic.
 // These numbers are NOT real-world accuracy.
 //
+// Bot join benchmark (audit #3/#4): the synthetic numbers above use the
+// engine's full signal set (measured beneficiary, shared hash, reports,
+// behavior change...). The Discord bot sees only public join-time
+// traits, so quoting synthetic recall as bot recall is dishonest.
+// runBotJoinBenchmark() below replays fixed join scenarios through the
+// exact bot path (bot/signals.js -> strip _meta -> assessBatchSafe,
+// balanced/shadow) and reports per-join actions, including the two
+// known limits: aged-account farms may all be allowed, and join traits
+// alone cap at review (block needs measured harm evidence).
+//
 // Note: scoring uses the engine directly, not the validating client,
 // because synthetic signals deliberately include combinations the input
 // validator rejects for real callers (e.g. activeDays > accountAgeDays+1
@@ -29,6 +39,8 @@ import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import { assessAll, POLICY_PRESETS, DEFAULT_THRESHOLDS, VERANTH_API_VERSION } from './engine.js';
 import { createAgentIssuer, agentFromVerification } from './agent.js';
+import { createVeranthClient } from './index.js';
+import { membersToAccounts } from '../bot/signals.js';
 
 export function loadDashboardEngine(htmlPath) {
   const html = readFileSync(htmlPath ?? new URL('../index.html', import.meta.url), 'utf8');
@@ -51,7 +63,8 @@ function toSdkAccount(account, issuer) {
         scopes: account.agent.scopes,
         expiresAt: new Date(Date.now() + 180 * 86400000).toISOString()
       });
-      const result = issuer.verify(credential, { scope: account.agent.scopes[0] });
+      const result = issuer.verify(credential, {
+        scope: account.agent.scopes[0], expectedAgentId: account.id });
       agent = agentFromVerification(result);
     } else {
       // Declared / expired / revoked claims pass through unbranded;
@@ -75,6 +88,7 @@ function toSdkAccount(account, issuer) {
     slices: account.slices,
     signals: { ...account.signals },
     agent,
+    requestedScope: agent?.requestedScope ?? null,
     hashGroup: account.hashGroup,
     contentGroup: account.contentGroup,
     syncGroup: account.syncGroup,
@@ -102,6 +116,160 @@ export function prevalenceAdjustedPrecision(recall, fpr, prevalence) {
   const tp = recall * prevalence;
   const fp = fpr * (1 - prevalence);
   return tp + fp > 0 ? round4(tp / (tp + fp)) : null;
+}
+
+/* ============================================================
+   Bot join benchmark (audit #3/#4) — join-time public signals only.
+   Fixed scenarios replayed incrementally (each join assessed with
+   the cohort visible at that moment, like the bot tracker), through
+   the exact bot path. Deterministic: fixed base time in the past,
+   snowflake ages relative to it. These are scenario outcomes, not
+   accuracy rates: there is no labeled real-world bot dataset.
+   ============================================================ */
+const BOT_BASE_MS = Date.UTC(2026, 0, 1);
+const BOT_DAY_MS = 86400000;
+
+function botScenarioJoins(build) {
+  let seq = 0;
+  const snowflake = ageDays => String(
+    ((BigInt(Math.floor(BOT_BASE_MS - ageDays * BOT_DAY_MS - 1420070400000))) << 22n)
+    | BigInt(++seq));
+  const member = (username, ageDays, opts = {}) => ({
+    guild_id: '111', pending: opts.pending ?? false,
+    user: {
+      id: snowflake(ageDays), username,
+      global_name: opts.global === undefined ? username : opts.global,
+      avatar: opts.avatar === undefined ? 'abc' : opts.avatar,
+      bot: false, public_flags: opts.flags ?? 64, discriminator: '0'
+    }
+  });
+  return build(member);
+}
+
+const DIVERSE_NAMES = ['mei_ling', 'kenji.t', 'sara_w', 'omar_k', 'ivy_chen',
+  'pavel_r', 'luna_park', 'tom_h', 'ah_jie', 'yuki_moon', 'david99', 'xiaoming',
+  'nora_f', 'ben_oka', 'zoe_lin', 'max_v'];
+
+const BOT_SCENARIOS = [
+  {
+    id: 'aged-batch', kind: 'miss-limit',
+    label: '12 aged accounts (400d+, avatars, diverse names), 1/min',
+    joins: () => botScenarioJoins(m => DIVERSE_NAMES.slice(0, 12)
+      .map((name, i) => ({ member: m(name, 400 + i * 37), atMs: i * 60000 })))
+  },
+  {
+    id: 'aged-drip', kind: 'miss-limit',
+    label: '12 aged accounts (400d+, avatars, diverse names), 1 per 5 min',
+    joins: () => botScenarioJoins(m => DIVERSE_NAMES.slice(0, 12)
+      .map((name, i) => ({ member: m(name, 400 + i * 37), atMs: i * 300000 })))
+  },
+  {
+    id: 'seat-number-class', kind: 'legit-collective',
+    label: '20 brand-new seat-number accounts (student01..20, no avatar), 30s total',
+    joins: () => botScenarioJoins(m => Array.from({ length: 20 }, (_, i) => ({
+      member: m(`student${String(i + 1).padStart(2, '0')}`, 0.5,
+        { avatar: null, global: null, flags: 0, pending: true }),
+      atMs: i * 1500
+    })))
+  },
+  {
+    id: 'orientation', kind: 'legit-collective',
+    label: '16 new diverse-name accounts joining over ~10 min (orientation)',
+    joins: () => botScenarioJoins(m => DIVERSE_NAMES.map((name, i) => ({
+      member: m(name, i % 20,
+        { avatar: i % 2 ? 'abc' : null, flags: i % 3 ? 64 : 0 }),
+      atMs: i * 40000 + (i % 3) * 7000
+    })))
+  },
+  {
+    id: 'fan-event', kind: 'legit-collective',
+    label: '16 mixed-age diverse accounts bursting in 5s apart (fan event)',
+    joins: () => botScenarioJoins(m => DIVERSE_NAMES.map((name, i) => ({
+      member: m(name, i % 2 ? 800 + i * 50 : 2 + i), atMs: i * 5000
+    })))
+  },
+  {
+    id: 'new-drip', kind: 'raid-traits',
+    label: '12 brand-new seat-number accounts dripping in 1 per 5 min',
+    joins: () => botScenarioJoins(m => Array.from({ length: 12 }, (_, i) => ({
+      member: m(`student${String(i + 1).padStart(2, '0')}`, 0.5,
+        { avatar: null, global: null, flags: 0, pending: true }),
+      atMs: i * 300000
+    })))
+  },
+  {
+    id: 'template-raid', kind: 'raid-traits',
+    label: '8 brand-new template-name accounts (freegift1001..), 1/min',
+    joins: () => botScenarioJoins(m => Array.from({ length: 8 }, (_, i) => ({
+      member: m(`freegift${1001 + i}`, 0.5,
+        { avatar: null, global: null, flags: 0, pending: true }),
+      atMs: i * 60000
+    })))
+  },
+  {
+    id: 'template-raid-plus-harm', kind: 'raid-plus-harm',
+    label: 'same template raid + measured harm (4 upheld reports, scope 0.9)',
+    harm: true,
+    joins: () => botScenarioJoins(m => Array.from({ length: 8 }, (_, i) => ({
+      member: m(`freegift${1001 + i}`, 0.5,
+        { avatar: null, global: null, flags: 0, pending: true }),
+      atMs: i * 60000
+    })))
+  }
+];
+
+export function runBotJoinBenchmark() {
+  const client = createVeranthClient(
+    { policy: 'balanced', mode: 'shadow', failMode: 'closed' });
+  const scenarios = BOT_SCENARIOS.map(scenario => {
+    const joins = scenario.joins();
+    const actions = [];
+    let last = null;
+    for (let i = 0; i < joins.length; i++) {
+      const now = BOT_BASE_MS + joins[i].atMs;
+      const entries = joins.slice(0, i + 1)
+        .map(j => ({ member: j.member, joinedAtMs: BOT_BASE_MS + j.atMs }));
+      // Exact bot path: strip _meta, assess the whole visible cohort.
+      const accounts = membersToAccounts(entries, now)
+        .map(({ _meta, ...clean }) => clean);
+      if (scenario.harm) {
+        // Post-join measured harm a platform could supply later; the
+        // bot itself never observes this at join time.
+        for (const a of accounts) {
+          a.signals = { ...a.signals, reportsUpheld: 4, scopeViolationScore: 0.9 };
+        }
+      }
+      const batch = client.assessBatchSafe(accounts);
+      last = batch.assessments.find(a => a.accountId === joins[i].member.user.id);
+      actions.push(last.recommendedAction);
+    }
+    const counts = { allow: 0, challenge: 0, review: 0, block: 0 };
+    for (const a of actions) counts[a] += 1;
+    const firstReview = actions.findIndex(a => a === 'review' || a === 'block');
+    return {
+      id: scenario.id, kind: scenario.kind, label: scenario.label,
+      joins: joins.length, actions, counts,
+      firstReviewAtJoin: firstReview === -1 ? null : firstReview + 1,
+      finalAction: actions[actions.length - 1],
+      joinOnlyEvidence: last.joinOnlyEvidence,
+      harmEvidence: last.harmEvidence
+    };
+  });
+  return {
+    kind: 'bot-join-scenarios',
+    signalScope: 'public join-time traits only (account age, name template, ' +
+      'avatar/global-name presence, join burst); no message content, IP/device, ' +
+      'beneficiary, reports, or active-days',
+    scenarios,
+    disclaimer:
+      'Scenario outcomes on fixed synthetic joins, not bot accuracy. ' +
+      'Aged-account farms with avatars and diverse names may all be allowed ' +
+      '(aged-batch/aged-drip); join traits alone cap at review, so a ' +
+      'legitimate class/orientation/fan crowd is never block-recommended ' +
+      'on join traits, and block requires measured harm evidence ' +
+      '(template-raid-plus-harm). Engine-wide synthetic recall does not ' +
+      'apply to this signal scope.'
+  };
 }
 
 export function runSyntheticBenchmark() {
@@ -170,10 +338,13 @@ export function runSyntheticBenchmark() {
         main.overall.recall, main.overall.falsePositiveRate, prevalence)
     })),
     parity,
+    botJoin: runBotJoinBenchmark(),
     disclaimer:
       'Synthetic adversarial benchmark only (~52% positive prevalence). ' +
       'Not real-world accuracy; see prevalenceAdjusted for the arithmetic ' +
-      'at realistic prevalence, assuming recall/FPR held (they will not).'
+      'at realistic prevalence, assuming recall/FPR held (they will not). ' +
+      'Bot join scenarios (botJoin) use join-time public signals only and ' +
+      'have their own disclaimer; synthetic recall is not bot recall.'
   };
 }
 
@@ -208,6 +379,14 @@ function printHuman(r) {
   }
   console.log('  dashboard/SDK parity: ' + (r.parity.match ? 'MATCH' : 'MISMATCH'));
   console.log('  ' + r.disclaimer);
+  console.log('VERANTH bot join benchmark (public join-time signals only) — ' +
+    'scenario outcomes, not bot accuracy');
+  for (const s of r.botJoin.scenarios) {
+    console.log(`  ${s.id} (${s.kind}, n=${s.joins}): allow ${s.counts.allow} ` +
+      `challenge ${s.counts.challenge} review ${s.counts.review} block ${s.counts.block}` +
+      (s.firstReviewAtJoin ? ` first-review at join #${s.firstReviewAtJoin}` : ''));
+  }
+  console.log('  ' + r.botJoin.disclaimer);
 }
 
 function main() {

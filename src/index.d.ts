@@ -79,6 +79,12 @@ export interface AgentInfo {
   authorizationStatus?: AgentAuthorizationInputStatus;
   /** Set by normalization when a verified/signed claim lacked proof. */
   untrustedClaim?: boolean;
+  /** Credential id from agentFromVerification (branded agents only). */
+  credentialId?: string;
+  /** The single scope the verification was bound to. */
+  requestedScope?: string;
+  /** ISO-8601 verification time; protection lasts 5 minutes. */
+  verifiedAt?: string;
 }
 
 export interface AccountGroups {
@@ -103,6 +109,13 @@ export interface AccountInput {
   declaredType?: DeclaredType;
   signals?: AccountSignals;
   agent?: AgentInfo | null;
+  /**
+   * Action scope under assessment (1..64 chars). The engine judges it
+   * against the credential itself: outside the authorized scopes is
+   * out-of-scope, and a verified brand protects only the one scope it
+   * was verified for. Omit only when assessing the verified action.
+   */
+  requestedScope?: string | null;
   /** Group ids are at most 256 characters; hash raw identifiers first. */
   hashGroup?: string | null;
   contentGroup?: string | null;
@@ -130,7 +143,12 @@ export interface NormalizedAccount {
     authorizationStatus?: AgentAuthorizationInputStatus;
     /** Set when input claimed verified/signed without internal proof. */
     untrustedClaim?: boolean;
+    credentialId?: string;
+    requestedScope?: string;
+    verifiedAt?: string;
   } | null;
+  /** Action scope under assessment; filled from the brand when omitted. */
+  requestedScope: string | null;
   hashGroup: string | null;
   contentGroup: string | null;
   syncGroup: string | null;
@@ -197,6 +215,11 @@ export interface Assessment {
   takeoverRecovery: boolean;
   /** Verified agent with elevated scope violation plus behavior anomaly. */
   agentScopeAnomaly: boolean;
+  /** Only join-time traits measured (no reports/scope/behavior-change/
+   *  beneficiary/shared-hash input); recommendation caps at review. */
+  joinOnlyEvidence: boolean;
+  /** Measured harm evidence present (upheld reports / abuse / scope). */
+  harmEvidence: boolean;
   uncertaintyProfile: boolean;
   riskBand: '低' | '中低' | '高' | '極高' | null;
   reviewPriority: number;
@@ -381,11 +404,24 @@ export interface AgentVerificationResult {
   protected: boolean;
   reasons: Array<{ code: string; text: string }>;
   payload: AgentCredentialPayload | null;
+  /** The single requested scope this verification was bound to. */
+  requestedScope: string | null;
+  /** ISO-8601 verification time for verified/out-of-scope, else null.
+   *  Protection expires AGENT_VERIFICATION_TTL_MS (5 min) after it. */
+  verifiedAt: string | null;
+  expectedAgentId: string | null;
 }
 
 export interface VerifyAgentOptions {
   /** Required: authorization is never blanket protection. */
   scope: string;
+  /**
+   * Required: the agent id your server expects for this account/action.
+   * Must equal the signed payload agentId; missing is invalid
+   * (agent-expected-id-required), mismatch is invalid
+   * (agent-id-mismatch). Never copy it from the credential itself.
+   */
+  expectedAgentId: string;
   now?: string | number | Date;
   revocations?: Array<string | { credentialId?: string; id?: string }>;
   publicKey?: KeyObject;
@@ -507,6 +543,7 @@ export interface VeranthLimits {
   maxAgentIdLength: number;
   maxScopes: number;
   maxScopeLength: number;
+  agentVerificationTtlMs: number;
   maxMetadataKeys: number;
   maxMetadataStringLength: number;
   maxHashInputLength: number;
@@ -566,6 +603,8 @@ export function verifyAgentAuthorization(
   options: VerifyAgentOptions
 ): AgentVerificationResult;
 export function createAgentIssuer(): AgentIssuer;
+/** Freshness window of a verification brand: 5 minutes in ms. */
+export const AGENT_VERIFICATION_TTL_MS: number;
 export function agentFromVerification(
   result: AgentVerificationResult, fallback?: AgentInfo
 ): AgentInfo & { authorizationStatus: AgentAuthorizationInputStatus };

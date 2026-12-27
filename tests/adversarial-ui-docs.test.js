@@ -331,13 +331,14 @@ test('threshold sliders coalesce keyboard steps instead of flooding recompute/au
     'change must not flush+audit on every keyboard step');
 });
 
-test('cloud deploy files: Render runtime key, optional guild id, clean Procfile', () => {
+test('cloud deploy files: Render runtime key, required guild id, clean Procfile', () => {
   const render = read('render.yaml');
   assert.match(render, /^\s*runtime: node$/m, 'render.yaml uses runtime (env is deprecated)');
   assert.doesNotMatch(render, /^\s*env: node$/m, 'deprecated env key must not return');
-  // VERANTH_GUILD_ID is optional in bot/config.js; sync:false would force a prompt
-  assert.doesNotMatch(render, /VERANTH_GUILD_ID\s*\n\s*sync: false/,
-    'optional guild id must not be a forced Blueprint prompt');
+  // Audit fix: VERANTH_GUILD_ID is required (single-guild binding), so the
+  // Blueprint must prompt for it instead of silently monitoring every guild.
+  assert.match(render, /VERANTH_GUILD_ID\s*\n\s*sync: false/,
+    'required guild id must be a forced Blueprint prompt');
   const proc = read('Procfile').trim().split('\n').filter((l) => l.trim());
   assert.deepEqual(proc, ['worker: node bot/index.js'],
     'Procfile comment lines are not portable; keep only the worker process');

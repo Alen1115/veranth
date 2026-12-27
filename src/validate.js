@@ -14,9 +14,17 @@
 //   length caps, unknown-field warnings for typo detection.
 // - L7 (hashIdentifier HMAC/normalization) lives in src/index.js, owned
 //   by the integrator; nothing to duplicate here.
+// - Credential binding: account.requestedScope names the action under
+//   assessment and is carried into the normalized account so the
+//   engine can judge it against the brand's single bound scope. When
+//   omitted it is filled from the brand (or the agent object), never
+//   invented. Branded agent fields (credentialId / requestedScope /
+//   verifiedAt / status) are normalized from the frozen brand and
+//   the engine's live judgment (stale/revoked brands show as such).
 import {
   VERIFICATION_SCORE, computeDataCompleteness,
-  __brandAgentAuthorization, __getAgentAuthorizationBrand
+  __brandAgentAuthorization, __getAgentAuthorizationBrand,
+  agentAuthorizationStatus
 } from './engine.js';
 
 export const SIGNAL_FIELDS = [
@@ -63,11 +71,17 @@ const MAX_SCOPES = 32;
 const MAX_SCOPE_LENGTH = 64;
 const ACCOUNT_FIELDS = [
   'id','displayName','platform','declaredType','signals','agent','groups',
+  // The action scope under assessment; the engine judges it against
+  // the credential brand itself (audit: credential binding).
+  'requestedScope',
   ...GROUP_FIELDS
 ];
 const AGENT_FIELDS = [
   'principalId','agentId','scopes','proofLevel','expiresInDays',
-  'expiresAt','revoked','authorizationStatus','untrustedClaim'
+  'expiresAt','revoked','authorizationStatus','untrustedClaim',
+  // Display/binding fields set by agentFromVerification; for branded
+  // agents the frozen brand snapshot overrides whatever is here.
+  'credentialId','requestedScope','verifiedAt'
 ];
 const GROUP_ALIASES = ['hash','content','sync','goal','longWindow'];
 const PROOF_LEVELS = ['self-declared','platform-verified','signed','cryptographically-signed'];
@@ -305,10 +319,17 @@ function validateAccountInner(rawInput) {
   if (input.declaredType !== undefined && !['human','agent','unknown'].includes(input.declaredType)) {
     errors.push({ path: 'declaredType', message: 'must be human|agent|unknown' });
   }
+  if (input.requestedScope !== undefined && input.requestedScope !== null &&
+      !isNonEmptyString(input.requestedScope, MAX_SCOPE_LENGTH)) {
+    errors.push({ path: 'requestedScope',
+      message: `must be a non-empty string (max ${MAX_SCOPE_LENGTH} chars) naming the action scope under assessment` });
+  }
   const sig = validateAccountSignals(input.signals ?? {});
   errors.push(...sig.errors);
 
   let agent = null;
+  let requestedScope = isNonEmptyString(input.requestedScope, MAX_SCOPE_LENGTH)
+    ? input.requestedScope : null;
   if (input.agent !== undefined && input.agent !== null) {
     if (!isObject(input.agent)) {
       errors.push({ path: 'agent', message: 'must be an object or null' });
@@ -360,6 +381,17 @@ function validateAccountInner(rawInput) {
       if (a.expiresAt !== undefined && !isIsoTimestampString(a.expiresAt)) {
         errors.push({ path: 'agent.expiresAt', message: 'must be a valid ISO-8601 timestamp string' });
       }
+      if (a.credentialId !== undefined && !isSafeIdentifier(a.credentialId, MAX_ID_LENGTH)) {
+        errors.push({ path: 'agent.credentialId', message: `must be a non-empty string (max ${MAX_ID_LENGTH} chars)` });
+      }
+      if (a.requestedScope !== undefined &&
+          !isNonEmptyString(a.requestedScope, MAX_SCOPE_LENGTH)) {
+        errors.push({ path: 'agent.requestedScope',
+          message: `must be a non-empty string (max ${MAX_SCOPE_LENGTH} chars)` });
+      }
+      if (a.verifiedAt !== undefined && !isIsoTimestampString(a.verifiedAt)) {
+        errors.push({ path: 'agent.verifiedAt', message: 'must be a valid ISO-8601 timestamp string' });
+      }
 
       // H1 trust boundary: only an internally branded agent object keeps
       // verified / out-of-scope. Everything else is a claim: proofLevel
@@ -367,6 +399,10 @@ function validateAccountInner(rawInput) {
       // is downgraded to 'declared' (flagged so the engine can explain).
       const brand = __getAgentAuthorizationBrand(agentRef);
       if (brand) {
+        // The action under assessment defaults to the one scope the
+        // verification was bound to; an explicit account-level
+        // requestedScope wins and is re-judged by the engine.
+        if (requestedScope === null) requestedScope = brand.requestedScope;
         agent = {
           principalId: brand.principalId,
           agentId: brand.agentId,
@@ -376,10 +412,21 @@ function validateAccountInner(rawInput) {
           // from a possibly-mutated object must not extend it.
           expiresAt: brand.expiresAt,
           revoked: a.revoked === true,
-          authorizationStatus: brand.status
+          // Live judgment (freshness / revocation registry / scope),
+          // not the status frozen at verification time.
+          authorizationStatus: agentAuthorizationStatus(
+            { agent: agentRef, requestedScope }),
+          credentialId: brand.credentialId,
+          requestedScope: brand.requestedScope ?? undefined,
+          verifiedAt: brand.verifiedAt !== null
+            ? new Date(brand.verifiedAt).toISOString() : undefined
         };
         __brandAgentAuthorization(agent, brand);
       } else {
+        if (requestedScope === null &&
+            isNonEmptyString(a.requestedScope, MAX_SCOPE_LENGTH)) {
+          requestedScope = a.requestedScope;
+        }
         agent = {
           principalId: typeof a.principalId === 'string' ? a.principalId : 'unknown',
           agentId: typeof a.agentId === 'string' ? a.agentId
@@ -395,7 +442,12 @@ function validateAccountInner(rawInput) {
           untrustedClaim: a.untrustedClaim === true ||
             a.authorizationStatus === 'verified' ||
             ['signed', 'platform-verified', 'cryptographically-signed'].includes(a.proofLevel)
-            ? true : undefined
+            ? true : undefined,
+          // Unbranded credentialId/verifiedAt are claims, dropped;
+          // requestedScope is kept so the engine can judge the action
+          // against even the claimed scopes (safe direction only).
+          requestedScope: isNonEmptyString(a.requestedScope, MAX_SCOPE_LENGTH)
+            ? a.requestedScope : undefined
         };
       }
       }
@@ -450,6 +502,7 @@ function validateAccountInner(rawInput) {
       declaredType: input.declaredType ?? (agent ? 'agent' : 'unknown'),
       signals: sig.value,
       agent,
+      requestedScope,
       ...groupValue
     }
   };

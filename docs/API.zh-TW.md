@@ -1,4 +1,4 @@
-# VERANTH API 參考（v0.4.0）
+# VERANTH API 參考（v0.5.0）
 
 > [文件總覽](INDEX.zh-TW.md) · [README（繁中）](../README.zh-TW.md) · [快速開始](QUICKSTART.zh-TW.md)
 
@@ -43,7 +43,8 @@ createVeranthClient({
 | `id` | 必填，平台內部帳號 id |
 | `displayName` / `platform` / `declaredType` | 選填；declaredType 只是宣稱 |
 | `signals` | 見下方訊號表；缺欄位只降信心 |
-| `agent` | `{principalId, agentId, scopes, proofLevel, expiresInDays/expiresAt, revoked}` |
+| `agent` | `{principalId, agentId, scopes, proofLevel, expiresInDays/expiresAt, revoked}`；請直接傳 `agentFromVerification()` 回傳的物件本身 |
+| `requestedScope` | 這次評估的動作範圍（例如 `reply`）；引擎會自己對照憑證判斷。只有評估的正是剛驗證的那個動作時才可省略 |
 | `hashGroup` / `contentGroup` / `syncGroup` / `goalGroup` / `longWindowGroup` | 群集證據群組 id（先雜湊）；也可用 `groups: {hash, content, sync, goal, longWindow}` |
 
 訊號（0–1 除非註明）：`accountAgeDays`（天）、`activeDays`（天）、
@@ -63,7 +64,7 @@ createVeranthClient({
 | `automationRisk` / `coordinationRisk` / `identityAssurance` | 子分數 0–100 |
 | `takeoverRisk` / `scopeViolationRisk` / `cumulativeEvidence` / `clusterRisk` | v0.3 擴充子分數 |
 | `confidence` | 資料支持判斷的程度；低信心永不 block |
-| `agentAuthorization` | none / declared / verified / expired / revoked |
+| `agentAuthorization` | none / declared / verified / expired / revoked / out-of-scope |
 | `recommendedAction` | allow / challenge / review / block |
 | `effectiveAction` | shadow mode 永遠 allow；enforce 等於建議 |
 | `reviewPriority` | 審核佇列排序 0–100 |
@@ -143,13 +144,34 @@ metadata 只放已最小化／已雜湊的值（`hashedNetworkId`、`templateId`
 
 - `createAgentIssuer()` → 記憶體 Ed25519（簽章演算法）金鑰對 + `issue` / `verify`（原型）
 - `issueAgentCredential({principalId, agentId, scopes, expiresAt}, privateKey)`
-- `verifyAgentAuthorization(credential, {scope, now, revocations, publicKey})`
-  → `{status, protected, reasons, payload}`；只有 `verified` 受保護
+- `verifyAgentAuthorization(credential, {scope, expectedAgentId, now, revocations, publicKey})`
+  → `{status, protected, reasons, payload, requestedScope, verifiedAt, expectedAgentId}`；
+  只有 `verified` 受保護
 - `agentFromVerification(result)` → 轉成 `account.agent` 形狀餵給評估
+  （傳 result 物件本身，不要複製或序列化）
+- `AGENT_VERIFICATION_TTL_MS` → 驗證新鮮度上限（5 分鐘）
+
+**憑證綁定（breaking）：`scope` 與 `expectedAgentId` 都必填。**
+`expectedAgentId` 是*你的伺服器*預期這個帳號／動作的 agent id，必須等於簽章
+payload 裡的 `agentId`——絕不能從憑證本身抄，否則別人憑證冒用也看不出來。
+缺失或格式錯誤是 `invalid`（理由 `agent-expected-id-required`），不符是
+`invalid`（理由 `agent-id-mismatch`）。舊的 verify 呼叫沒帶 `expectedAgentId`
+現在會回 `invalid` 而不是 `verified`；遷移方式就是補上預期的 agent id。
+
+一次驗證只綁**一個**要求範圍與驗證時間 `verifiedAt`：只保護同範圍
+（`account.requestedScope`）的評估、且只保護 5 分鐘。換一個憑證內的其他
+範圍要重新驗證（`agent-scope-mismatch`，狀態 `declared`）；驗證太舊也是
+`declared`（`agent-verification-stale`）。每個動作前重新驗證，不要把結果
+物件跨動作、跨時間快取重用。
 
 狀態：`verified`、`declared`（只宣稱）、`expired`、`revoked`、
-`out-of-scope`、`invalid`（簽章／結構錯誤）、`none`。
-越界時除狀態外，呼叫端應把 `scopeViolationScore` 拉高一起評估。
+`out-of-scope`、`invalid`（簽章／結構／身分錯誤）、`none`。
+引擎會自己用 `requestedScope` 對照憑證範圍判越界，不再需要接入者手動
+把 `scopeViolationScore` 拉高（那個分數仍用來量測實際觀察到的越界行為）。
+撤銷：每次 verify 都傳最新 `revocations` 名單。同一程序內一旦某次 verify
+發現憑證已撤銷，先前同 `credentialId` 的驗證結果／agent 物件立刻失去
+保護，之後沒帶名單再驗也仍是 `revoked`。跨程序時，5 分鐘新鮮度上限
+限制了快取結果能比撤銷多活多久。
 
 ## explain(assessment) → string[]
 
@@ -167,7 +189,8 @@ SHA-256 加鹽雜湊群組 id。salt（保護雜湊的秘密字串）至少 16 �
 `cumulative-evidence-v03`、`beneficiary-concentration`、`template-family`、
 `cluster-member`、`reports-upheld`、`behavior-change`、`scope-violation`、
 `agent-expired`、`agent-revoked`。
-信任／中性：`agent-verified`、`shared-network-protected`、
+信任／中性：`agent-verified`、`agent-out-of-scope`、`agent-scope-mismatch`、
+`agent-verification-stale`、`shared-network-protected`、
 `shared-network-autoclear`、`sparse-benign`、`ai-assisted-context`、
 `agent-declared-only`、`agent-unverified-action`、`signal-conflict`、
 `long-history`、`strong-verification`、`new-account`、`low-data`、
@@ -177,7 +200,7 @@ SHA-256 加鹽雜湊群組 id。salt（保護雜湊的秘密字串）至少 16 �
 
 - 輸入錯誤：`VeranthValidationError`，`errors[]` 逐欄位說明。
 - 設定錯誤（policy/mode/failMode 不合法）：`TypeError`。
-- 版本 `0.4.0`：1.0 之前無相容性承諾；API 可能調整、
+- 版本 `0.5.0`：1.0 之前無相容性承諾；API 可能調整、
   定義錯誤碼與棄用政策。
 
 ## 處置與顯示提醒

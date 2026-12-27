@@ -29,12 +29,13 @@ import {
   FEEDBACK_SOURCES, HUMAN_LABELS, APPEAL_OUTCOMES
 } from './feedback.js';
 import { parseEventsCsv, parseEventsJson, eventsToAccounts } from './signals.js';
-import { verifyAgentAuthorization, issueAgentCredential, createAgentIssuer, agentFromVerification } from './agent.js';
+import { verifyAgentAuthorization, issueAgentCredential, createAgentIssuer, agentFromVerification, AGENT_VERIFICATION_TTL_MS } from './agent.js';
 import { aggregateValidatedEvents } from './events.js';
 
 export {
   VeranthValidationError, VERANTH_ERROR_CODES, VERANTH_API_VERSION,
   verifyAgentAuthorization, issueAgentCredential, createAgentIssuer, agentFromVerification,
+  AGENT_VERIFICATION_TTL_MS,
   ACTION_LABEL, SIGNAL_FIELDS, UNIT_FIELDS, COUNT_FIELDS, EVENT_TYPES,
   validateFeedbackRecord, applyAppealOutcome, summarizeFeedback,
   feedbackToEvents, createFeedbackStore,
@@ -42,7 +43,7 @@ export {
   parseEventsCsv, parseEventsJson, eventsToAccounts
 };
 
-export const VERANTH_VERSION = '0.4.0';
+export const VERANTH_VERSION = '0.5.0';
 
 /** Every `reasons[].code` an assessment can carry. Branch on these
  *  stable codes in your UI/logs; `reasons[].text` is human wording and
@@ -53,10 +54,11 @@ export const VERANTH_REASON_CODES = Object.freeze([
   'cumulative-weak-evidence', 'goal-coordination', 'cumulative-evidence-v03',
   'beneficiary-concentration', 'template-family', 'shared-network-autoclear',
   'sparse-benign', 'shared-network-resident', 'sparse-clean-allow',
-  'joint-coordination-evidence', 'cluster-member', 'reports-upheld',
+  'joint-coordination-evidence', 'join-only-evidence-cap', 'cluster-member', 'reports-upheld',
   'behavior-change', 'takeover-recovery-review', 'agent-scope-anomaly',
   'scope-violation', 'signal-conflict', 'agent-verified',
   'agent-verified-but-abused', 'agent-out-of-scope', 'agent-claim-untrusted',
+  'agent-verification-stale', 'agent-scope-mismatch',
   'ai-assisted-context', 'agent-declared-only', 'agent-expired',
   'agent-revoked', 'long-history', 'strong-verification', 'new-account',
   'insufficient-data', 'low-data', 'stale-signals', 'no-anomaly',
@@ -68,7 +70,8 @@ export const AGENT_REASON_CODES = Object.freeze([
   'agent-revoked', 'agent-out-of-scope', 'agent-credential-malformed',
   'agent-signature-invalid', 'agent-issuer-key-missing',
   'agent-not-yet-valid', 'agent-scope-required', 'agent-now-invalid',
-  'agent-options-malformed', 'agent-revocations-malformed'
+  'agent-options-malformed', 'agent-revocations-malformed',
+  'agent-expected-id-required', 'agent-id-mismatch'
 ]);
 export const POLICY_NAMES = ['conservative', 'balanced', 'high-recall'];
 
@@ -91,6 +94,8 @@ export const VERANTH_LIMITS = Object.freeze({
   maxAgentIdLength: 128,
   maxScopes: 32,
   maxScopeLength: 64,
+  // A verification protects only its bound scope for this long.
+  agentVerificationTtlMs: AGENT_VERIFICATION_TTL_MS,
   maxMetadataKeys: 32,
   maxMetadataStringLength: 256,
   maxHashInputLength: 1024,
@@ -470,6 +475,7 @@ function fallbackAssessment(accountId, error, { mode, policy, failMode }) {
     benignShared: false, aiAssistedContext: false, sparseBenign: false,
     residentShared: false, sparseClean: false, jointCoordination: false,
     takeoverRecovery: false, agentScopeAnomaly: false,
+    joinOnlyEvidence: false, harmEvidence: false,
     uncertaintyProfile: false, riskBand: null, confidence: 0,
     agentAuthorization: 'none', dataCompleteness: null, clusterId: null,
     reviewPriority: recommendedAction === 'review' ? 50 : 0, strongEvidence: 0,

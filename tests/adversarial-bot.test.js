@@ -24,13 +24,24 @@ import {
 } from '../bot/reliability.js';
 
 let seq = 0;
+const GUILD_ID = '111111111111111111';
+const privateFetch = postHandler => async (url, opts = {}) => {
+  const method = opts.method ?? 'GET';
+  if (method === 'POST') return postHandler(url, opts);
+  const respond = data => ({ ok: true, status: 200, headers: { get: () => null }, json: async () => data, clone() { return { json: async () => data }; } });
+  const channelMatch = String(url).match(/\/channels\/(\d+)\/?$/);
+  if (channelMatch) return respond({ id: channelMatch[1], guild_id: GUILD_ID, name: 'veranth-admin', type: 0, permission_overwrites: [{ id: GUILD_ID, type: 0, allow: '0', deny: '1024' }] });
+  if (String(url).endsWith('/roles')) return respond([{ id: GUILD_ID, name: '@everyone', permissions: '0' }]);
+  if (String(url).includes(`/guilds/${GUILD_ID}`)) return respond({ id: GUILD_ID, name: 'test guild' });
+  return { ok: false, status: 404, headers: { get: () => null }, json: async () => ({}) };
+};
 const BASE = Date.now();
 function snowflake(daysAgo) {
   const ms = BigInt(Math.floor(BASE - daysAgo * 86400000 - 1420070400000));
   return String((ms << 22n) | BigInt(++seq));
 }
 const member = (username, daysAgo, opts = {}) => ({
-  guild_id: opts.guildId ?? '111', roles: opts.roles ?? [], pending: opts.pending ?? false,
+  guild_id: opts.guildId ?? GUILD_ID, roles: opts.roles ?? [], pending: opts.pending ?? false,
   ...(opts.joinedAt ? { joined_at: opts.joinedAt } : {}),
   user: {
     id: opts.id ?? snowflake(daysAgo), username,
@@ -212,7 +223,7 @@ test('adv: snowflake rejects hex, future, huge and too-short ids', () => {
 test('adv: toJoinRecord strict types (bot "false" is not a bot)', () => {
   const rec = toJoinRecord({
     member: {
-      guild_id: '111',
+      guild_id: GUILD_ID,
       user: {
         id: snowflake(100), username: { evil: 1 }, global_name: { a: 1 },
         avatar: {}, bot: 'false', public_flags: 64.9, discriminator: {}
@@ -335,7 +346,7 @@ test('adv: tracker stores a trimmed member copy, not the raw payload', async () 
   const m = member('x'.repeat(5000), 900, { roles: Array.from({ length: 10000 }, (_, i) => String(i)) });
   m.user.global_name = 'y'.repeat(5000);
   await tracker.handle(m, async () => {}, BASE);
-  const stored = tracker.joins('111')[0];
+  const stored = tracker.joins(GUILD_ID)[0];
   assert.equal(stored.member.roles, undefined);
   assert.ok(JSON.stringify(stored.member).length < 1000);
 });
@@ -348,13 +359,13 @@ test('adv: clock drift backwards does not break dedupe or prune the cohort', asy
   const b = member('bravo', 900);
   await tracker.handle(a, post, BASE);
   await tracker.handle(b, post, BASE - 60000); // small NTP step backwards
-  assert.equal(tracker.size('111'), 2);
-  assert.ok(tracker.joins('111')[1].joinedAtMs >= tracker.joins('111')[0].joinedAtMs);
+  assert.equal(tracker.size(GUILD_ID), 2);
+  assert.ok(tracker.joins(GUILD_ID)[1].joinedAtMs >= tracker.joins(GUILD_ID)[0].joinedAtMs);
   assert.equal(await tracker.handle(a, post, BASE - 30000), null); // still deduped
   const tracker2 = createJoinTracker({ log: () => {} });
   await tracker2.handle(a, post, BASE);
   await tracker2.handle(b, post, BASE - 3600000); // big step backwards: cohort rebased, kept
-  assert.equal(tracker2.size('111'), 2);
+  assert.equal(tracker2.size(GUILD_ID), 2);
   const nanTracker = createJoinTracker({ log: () => {} });
   const assessed = await nanTracker.handle(member('charlie', 900), post, NaN);
   assert.ok(assessed);
@@ -372,12 +383,13 @@ test('adv: raid of 200 joins stays fast enough to keep heartbeating', async () =
   }
   const elapsed = performance.now() - started;
   assert.equal(cards, 200);
-  assert.equal(last.recommendedAction, 'block');
+  // Audit #4: even a 200-join raid caps at review on join traits alone.
+  assert.equal(last.recommendedAction, 'review');
   assert.ok(elapsed < 5000, `200 joins took ${Math.round(elapsed)}ms (heartbeat would starve)`);
 });
 
 // ---------- postToAdminChannel: injection, nonce, breaker, queue ----------
-const postConfig = channelId => ({ token: 'x'.repeat(60), channelId, guildId: '111' });
+const postConfig = channelId => ({ token: 'x'.repeat(60), channelId, guildId: GUILD_ID });
 
 test('adv: channel id path injection never reaches fetch', async () => {
   let fetched = null;
@@ -392,12 +404,12 @@ test('adv: channel id path injection never reaches fetch', async () => {
 test('adv: card post carries a stable nonce so REST retries cannot duplicate', async () => {
   const bodies = [];
   let calls = 0;
-  const fetchImpl = async (url, opts) => {
+  const fetchImpl = privateFetch(async (url, opts) => {
     calls++;
     bodies.push(JSON.parse(opts.body));
     if (calls === 1) return { ok: false, status: 500, headers: { get: () => null }, json: async () => ({}) };
     return { ok: true, status: 200, headers: { get: () => null } };
-  };
+  });
   const res = await postToAdminChannel(postConfig('123456789012345678'), { embeds: [{ title: 't' }] },
     { fetchImpl, sleep: async () => {}, errorLog: () => {} });
   assert.equal(res.ok, true);
@@ -412,7 +424,7 @@ test('adv: 403 channel trips a breaker instead of spamming every join', async ()
   let now = BASE;
   const logs = [];
   const deps = {
-    fetchImpl: async () => { calls++; return { ok: false, status: 403, headers: { get: () => null }, json: async () => ({}) }; },
+    fetchImpl: privateFetch(async () => { calls++; return { ok: false, status: 403, headers: { get: () => null }, json: async () => ({}) }; }),
     sleep: async () => {}, errorLog: m => logs.push(m), now: () => now
   };
   const cfg = postConfig('223456789012345678');
@@ -432,7 +444,7 @@ test('adv: card posts are serialized and the queue is bounded', async () => {
   let release;
   const gate = new Promise(resolve => { release = resolve; });
   const deps = {
-    fetchImpl: async () => { calls++; await gate; return { ok: true, status: 200, headers: { get: () => null } }; },
+    fetchImpl: privateFetch(async () => { calls++; await gate; return { ok: true, status: 200, headers: { get: () => null } }; }),
     sleep: async () => {}, errorLog: () => {}, maxQueue: 2
   };
   const cfg = postConfig('323456789012345678');
@@ -441,6 +453,7 @@ test('adv: card posts are serialized and the queue is bounded', async () => {
   const third = await withTimeout(postToAdminChannel(cfg, { embeds: [] }, deps), 1000);
   assert.notEqual(third, '__timeout__');
   assert.equal(third.ok, false); // dropped: queue full, memory bounded
+  for (let i = 0; i < 20 && calls === 0; i++) await new Promise(r => setImmediate(r));
   assert.equal(calls, 1); // serialized: second post has not hit the network yet
   release();
   assert.equal((await p1).ok, true);
@@ -491,7 +504,8 @@ function fakeGateway() {
     now: () => now,
     log: () => {}, errorLog: () => {},
     exit: code => { deps.exitCode = code; },
-    tracker: createJoinTracker({ log: () => {} })
+    tracker: createJoinTracker({ log: () => {} }),
+    fetchImpl: privateFetch(async () => ({ ok: true, status: 200, headers: { get: () => null } }))
   };
   const runTimers = () => { for (const t of timers.splice(0)) if (!t.cleared) t.fn(); };
   return {
@@ -499,7 +513,7 @@ function fakeGateway() {
     advanceNow: ms => { now += ms; }
   };
 }
-const botConfig = { token: 'x'.repeat(60), channelId: '123456789012345678', guildId: '111' };
+const botConfig = { token: 'x'.repeat(60), channelId: '123456789012345678', guildId: GUILD_ID };
 const hello = { op: 10, d: { heartbeat_interval: 41250 } };
 const ready = {
   op: 0, t: 'READY', s: 1,

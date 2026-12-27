@@ -21,10 +21,17 @@ Traditional Chinese version: [README.zh-TW.md](README.zh-TW.md).
 - **Shadow only (suggestions-only mode)**: the code contains no kick, ban, or
   role-change API calls; it only ever suggests. Cards include the score
   direction, the admin's next step, and an appeal reminder.
-- ⚠️ **Private channel only**: suggestion cards contain member names,
-  scores, and reasons. The admin channel must be visible only to
-  admins/moderators — never a public channel such as `#general`. Before
-  starting the bot, confirm `@everyone` cannot see it.
+- ⚠️ **Private channel only, enforced**: suggestion cards contain member
+  names, scores, and reasons. The admin channel must be visible only to
+  admins/moderators — never a public channel such as `#general`. The bot
+  verifies this itself at startup, periodically, and before posting
+  every card (60s cache): `@everyone` must be explicitly denied View
+  Channel, the channel must belong to the bound guild, and the roles
+  allowed to view are logged for confirmation. Public or unverifiable
+  means no card is posted (fail closed).
+- **Bound to one guild**: `VERANTH_GUILD_ID` is required; joins from any
+  other guild are ignored. Turn **Public Bot** off in the Developer
+  Portal so only you can add the bot to a server (SETUP.md Step 3).
 - Minimal permissions: View Channels + Send Messages + Embed Links (the
   suggestion card is an embed; without this permission, posting to a private
   admin-only channel fails with 403) + SERVER MEMBERS INTENT. MESSAGE

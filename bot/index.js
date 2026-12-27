@@ -21,10 +21,15 @@
 //  - card posts are serialized through a bounded queue with a
 //    circuit breaker for 401/403/404 and a Discord nonce, so retries
 //    and replays cannot duplicate cards or spam a deleted channel
+//  - the admin channel must prove it is private before every card
+//    (channel-privacy.js, 60s cache): @everyone explicitly denied
+//    View Channel, channel inside the bound guild, or no card at all
 import { createVeranthClient } from '../src/index.js';
 import { loadConfig, validateBotConfig } from './config.js';
 import { memberToAccount, membersToAccounts } from './signals.js';
 import { buildCard, sanitize } from './card.js';
+import { checkAdminChannelPrivacy, resetChannelPrivacyCache } from './channel-privacy.js';
+export { checkAdminChannelPrivacy, resetChannelPrivacyCache } from './channel-privacy.js';
 import {
   classifyCloseCode, reconnectDelayMs, postJsonWithRetry,
   pruneJoins, shouldHandleMember, DEDUPE_WINDOW_MS, MAX_TRACKED_GUILDS
@@ -254,11 +259,14 @@ let postQueueDepth = 0;
 const postBreakers = new Map(); // channelId -> {untilMs, status, message}
 let lastDropLogAtMs = 0;
 let nonceCounter = 0;
+const lastPrivacyLog = new Map(); // channelId -> {atMs, message}
 
 /** Test/maintenance hook: forget breaker state (queue keeps running). */
 export function resetCardPostState() {
   postBreakers.clear();
   lastDropLogAtMs = 0;
+  lastPrivacyLog.clear();
+  resetChannelPrivacyCache();
 }
 
 function makeNonce(deps) {
@@ -281,6 +289,8 @@ const clampOption = (value, min, max, fallback) => {
 
 /**
  * Post one card, retrying 429/5xx/network with backoff. Never throws.
+ * Immediately before posting, the admin channel must pass the privacy
+ * guard (channel-privacy.js): public or unverifiable means no card.
  * Posts are serialized (a raid cannot burst the REST rate limit),
  * the queue is bounded (overload drops shadow cards instead of
  * growing memory), and 401/403/404 trip a per-channel breaker so a
@@ -343,6 +353,22 @@ export async function postToAdminChannel(config, card, deps = {}) {
     try {
       const stillSuppressed = breakerResult();
       if (stillSuppressed) return stillSuppressed;
+      const privacy = await checkAdminChannelPrivacy(cfg, deps);
+      if (!privacy.ok) {
+        // Fail closed, but do not spam the log on every join in a raid:
+        // repeat the same warning at most once a minute per channel.
+        const nowMs = safeNow();
+        const last = lastPrivacyLog.get(cfg.channelId);
+        if (!last || last.message !== privacy.message
+          || nowMs - last.atMs >= 60000 || nowMs < last.atMs) {
+          lastPrivacyLog.set(cfg.channelId, { atMs: nowMs, message: privacy.message });
+          errorLog(privacy.message);
+        }
+        return {
+          ok: false, status: null, attempts: 0, blocked: true,
+          reason: privacy.reason, message: privacy.message, privacy
+        };
+      }
       const result = await postJsonWithRetry({
         fetchImpl: deps.fetchImpl ?? globalThis.fetch,
         url: `${API}/channels/${cfg.channelId}/messages`,
@@ -427,6 +453,10 @@ export function createBot(config, deps = {}) {
   let firstBeatTimer = null;
   let helloTimer = null;
   let reconnectTimer = null;
+  let privacyTimer = null;
+  let privacyCheckRunning = false;
+  let lastPrivacySignature = null;
+  let lastPrivacyResult = null;
   let pendingReconnect = null; // {resume, delayMs?} set by op7/op9/zombie/deadlines
 
   const isCurrent = conn => conn === currentConn && !conn.closed;
@@ -673,6 +703,37 @@ export function createBot(config, deps = {}) {
     scheduleReconnect(resumeNext, delayMs);
   }
 
+  /**
+   * Startup + periodic admin-channel privacy check. Logs the bound
+   * guild and channel names (only when Discord confirms them) and the
+   * roles allowed to see the channel, so the admin can confirm the
+   * cards go to the right private place. A failed check does not stop
+   * the bot; it only refuses cards (postToAdminChannel re-checks,
+   * cached 60s) until the channel is private again. Repeat results
+   * are not re-logged every period; changes always are.
+   */
+  async function runPrivacyCheck(force = false) {
+    if (privacyCheckRunning) return lastPrivacyResult;
+    privacyCheckRunning = true;
+    try {
+      const result = await checkAdminChannelPrivacy(cfg,
+        { ...deps, forcePrivacyCheck: force });
+      lastPrivacyResult = result;
+      const signature = `${result.ok}:${result.reason}:${result.message}`;
+      if (signature !== lastPrivacySignature) {
+        lastPrivacySignature = signature;
+        if (result.ok) log(result.message);
+        else errorLog(result.message);
+      }
+      return result;
+    } catch {
+      // checkAdminChannelPrivacy never throws by design; stay silent-safe.
+      return lastPrivacyResult;
+    } finally {
+      privacyCheckRunning = false;
+    }
+  }
+
   function connect(resume = false) {
     if (stopped || !started) return;
     if (currentConn && !currentConn.closed
@@ -759,13 +820,29 @@ export function createBot(config, deps = {}) {
       if (started) return; // double start must not open a second socket
       started = true;
       stopped = false;
+      // Prove the admin channel is private up front (and say which
+      // guild/channel/roles that means), then keep re-checking so a
+      // channel made public later is caught even between joins.
+      lastPrivacySignature = null; // startup always logs the result
+      runPrivacyCheck(true).catch(() => {});
+      const intervalMs = deps.privacyCheckIntervalMs === 0 ? 0
+        : clampOption(deps.privacyCheckIntervalMs, 1000, 3600000, 300000);
+      if (intervalMs > 0 && !privacyTimer) {
+        privacyTimer = setIntervalImpl(() => {
+          runPrivacyCheck(true).catch(() => {});
+        }, intervalMs);
+      }
       connect(false);
     },
+    /** Re-run the admin-channel privacy check now (logs on change). */
+    checkChannelPrivacy() { return runPrivacyCheck(true); },
     stop() {
       started = false;
       stopped = true;
       clearHeartbeat();
       clearHelloTimer();
+      if (privacyTimer) clearIntervalImpl(privacyTimer);
+      privacyTimer = null;
       if (reconnectTimer) clearTimeoutImpl(reconnectTimer);
       reconnectTimer = null;
       pendingReconnect = null;
@@ -780,7 +857,11 @@ export function createBot(config, deps = {}) {
     getState() {
       return {
         attempt, seq, selfId, awaitingAck,
-        hasSession: Boolean(sessionId), stopped, started
+        hasSession: Boolean(sessionId), stopped, started,
+        guildId: cfg.guildId, channelId: cfg.channelId,
+        channelPrivacy: lastPrivacyResult
+          ? { ok: lastPrivacyResult.ok, reason: lastPrivacyResult.reason }
+          : null
       };
     }
   };

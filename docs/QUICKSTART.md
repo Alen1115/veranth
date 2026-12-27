@@ -31,7 +31,7 @@ Shift+right-click and choose "Open terminal here", or open PowerShell and `cd` i
 
 ```powershell
 node --version      # should show v20 or later
-npm test            # expected: tests 209 / pass 209 / fail 0
+npm test            # expected: tests 235 / pass 235 / fail 0
 npm run examples    # expected output below and in ../examples/README.md
 ```
 

@@ -92,7 +92,7 @@ test('open source decided: Apache-2.0 LICENSE, NOTICE attribution, package not o
   assert.match(notice, /Apache License, Version 2\.0/);
   const pkg = JSON.parse(read('package.json'));
   assert.equal(pkg.license, 'Apache-2.0');
-  assert.equal(pkg.version, '0.4.0');
+  assert.equal(pkg.version, '0.5.0');
   assert.equal(pkg.private, true, 'private:true prevents accidental npm publish');
 });
 

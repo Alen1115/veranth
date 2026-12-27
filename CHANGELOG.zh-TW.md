@@ -10,6 +10,29 @@ VERANTH 以 **Apache-2.0** 開源（見 [LICENSE](LICENSE)、[NOTICE](NOTICE)）
 被標記的人裡真的有問題的只剩約 34.7%（見 [BENCHMARK.md](BENCHMARK.zh-TW.md)
 「先講比例」）。這也是為什麼預設是只建議模式：只給建議、不執行。
 
+## v0.5.0 — 2026-12-28（稽核修復：頻道防呆、單一社群綁定、bot 範圍誠實化、純加入上限、憑證綁定）
+
+### 破壞性變更
+
+- `VERANTH_GUILD_ID` 改為**必填**。bot 只綁一個社群、忽略其他社群的加入；
+  建議頻道必須屬於該社群且 `@everyone` 明確被拒絕「看頻道」，否則拒絕
+  貼卡（啟動時、貼卡前、定期檢查；查不到就不貼）。安裝教學新增關閉
+  **Public Bot** 步驟。
+- `verifyAgentAuthorization` / `issuer.verify` 新增必填 `expectedAgentId`
+  （填伺服器預期的 agent id，不可從憑證抄）。舊呼叫回 `invalid`
+  （`agent-expected-id-required`）。一次驗證只保護一個 scope、5 分鐘；
+  評估時填 `account.requestedScope`，換 scope 或逾時要重驗。撤銷會使
+  同程序內快取的舊結果失效。
+
+### 修復／誠實範圍
+
+- 新增 bot 訊號基準（`npm run benchmark`）：Discord bot 只看加入當下公開
+  訊號，老帳號農場仍可能 12/12 全放行。引擎基準數字量的是完整訊號引擎、
+  不是 bot；README/BENCHMARK 已明寫。
+- 純加入特徵（全班註冊、迎新、粉絲活動跟農場長得一樣）最高只建議
+  `review`；`block` 需要實測危害證據。新增活動窗處理指引（永不自動放行）。
+- 測試：**235 個，235/235 全過**（`npm test`，2026-12-28）。
+
 ## v0.4.0 — 2026-12-27（首個公開版）
 
 ### 定案

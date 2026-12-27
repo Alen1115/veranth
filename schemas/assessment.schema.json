@@ -52,7 +52,9 @@
     "sparseClean",
     "jointCoordination",
     "takeoverRecovery",
-    "agentScopeAnomaly"
+    "agentScopeAnomaly",
+    "joinOnlyEvidence",
+    "harmEvidence"
   ],
   "properties": {
     "apiVersion": {
@@ -480,6 +482,12 @@
       "type": "boolean"
     },
     "agentScopeAnomaly": {
+      "type": "boolean"
+    },
+    "joinOnlyEvidence": {
+      "type": "boolean"
+    },
+    "harmEvidence": {
       "type": "boolean"
     }
   }

@@ -55,6 +55,13 @@ either way; only where the bot runs and where the token goes differ.
      switches.
 3. Leave the other switches off. In particular, do **not** turn on MESSAGE
    CONTENT INTENT — we never read message content.
+4. Still on the Bot page, find the **Public Bot** switch and turn it **off**,
+   then click **Save Changes**.
+   - Why: with Public Bot on, anyone who gets the invite link could add
+     your bot to their own server. With it off, only you (the app owner)
+     can add it — you can still invite it to your own server in Step 4.
+   - 📸 Where it is: on the Bot page, in the authorization settings area.
+     If you also see "Requires OAuth2 Code Grant", leave that off too.
 
 ## Step 4: Invite the bot to your server
 
@@ -75,9 +82,14 @@ either way; only where the bot runs and where the token goes differ.
 
 > ⚠️ **Warning: suggestion cards must go to a private, moderators-only channel.**
 > Each card contains a member's name, score, and the reasons behind the
-> suggestion. Never use a public channel such as `#general`. Before you
-> start the bot, confirm that `@everyone` cannot see this channel — only
-> admins/moderators who review accounts should have access.
+> suggestion. Never use a public channel such as `#general`. In the
+> channel's permission settings, `@everyone` must be explicitly denied
+> **View Channel** (the ✕), and only admins/moderators who review
+> accounts should be allowed in. The bot checks this itself at startup,
+> periodically, and before posting every card: if `@everyone` is not
+> explicitly denied View Channel, if the channel is not in the server
+> you bound it to, or if it cannot verify the permissions, it **refuses
+> to post cards** and logs a plain-language warning instead.
 
 1. In your server, create a channel only you can see, for example
    `#veranth-suggestions`.
@@ -85,8 +97,9 @@ either way; only where the bot runs and where the token goes differ.
 3. Right-click `#veranth-suggestions` → **Copy Channel ID**.
    - 📸 Where it is: "Copy Channel ID" at the bottom of the channel's
      right-click menu.
-4. (Optional) Right-click the server name → Copy Server ID, and the bot will
-   watch only that server.
+4. Right-click the server name → **Copy Server ID**. This is **required**:
+   the bot is bound to exactly this one server, ignores joins from any
+   other server, and the admin channel above must belong to this server.
 
 ## Step 6: Fill in the config file
 
@@ -101,7 +114,7 @@ either way; only where the bot runs and where the token goes differ.
 ```
 DISCORD_BOT_TOKEN=paste-the-token-from-step-2
 VERANTH_ADMIN_CHANNEL_ID=paste-the-channel-ID-from-step-5
-VERANTH_GUILD_ID=paste-the-server-ID-or-leave-blank
+VERANTH_GUILD_ID=paste-the-server-ID-from-step-5-required
 ```
 
 3. Save. `.env` is excluded by gitignore and will not be uploaded. The token
@@ -124,7 +137,12 @@ also use `npm run bot`, or double-click the `bot/start.bat` template.)
 
 Seeing `✅ VERANTH bot 上線` ("VERANTH bot is online") plus a message saying
 suggestion cards will be posted to the admin channel when someone joins
-means it worked. The bot keeps running; **closing the window or pressing
+means it worked. The startup log also names the bound server and admin
+channel and lists the roles allowed to see that channel — check that
+list really is only your reviewers. If instead you see a warning that
+cards are paused because the channel is public or could not be
+verified, fix the channel permissions as the warning says; the bot
+re-checks within about a minute and resumes by itself. The bot keeps running; **closing the window or pressing
 Ctrl+C takes it offline** — perfectly fine for private testing, no server to
 rent.
 If you do not want to keep a terminal open, or this is for a real community,
@@ -188,12 +206,23 @@ extreme raid arriving (suggestions escalating to review / block suggestion).
   restarted with the new one.
 - **Channel ID format is wrong**: it should be a string of 17–20 digits, not
   a channel name or a link. Copy it again from Step 5.
+- **Server ID missing or format is wrong**: `VERANTH_GUILD_ID` is required
+  (the bot watches exactly one server). Right-click the server name →
+  Copy Server ID and fill it in; it is also a string of 17–20 digits.
+- **Cards paused / refused because the channel is public or unverified**:
+  the bot could not confirm `@everyone` is explicitly denied View Channel
+  in the admin channel, the channel is not in the bound server, or the
+  permission lookup failed. It refuses to post rather than risk putting
+  a card where everyone can see it. Fix the channel permissions (Step 5);
+  it re-checks within about a minute, no restart needed.
 - **Posting the card fails with 403/404**: 403 means the bot lacks a
   permission in the admin channel (View Channels, Send Messages, and Embed
   Links are all required; private channels most often miss Embed Links);
   404 means the channel ID is wrong or the channel was deleted. 429/5xx
   errors retry automatically — ignore them.
-- **Bot is online but posts no card**: check the channel ID is correct and
+- **Bot is online but posts no card**: first read the log — a privacy
+  warning means the channel check above is refusing cards. Otherwise
+  check the channel ID is correct and
   the bot has View Channels + Send Messages + Embed Links in that channel;
   you can also run `node bot/mock-test.js` to confirm the program itself is
   fine.

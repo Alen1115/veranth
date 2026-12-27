@@ -20,6 +20,21 @@
 //   observable "same guild, same burst window" target, not a measured
 //   beneficiary signal from us. Cards/docs say so plainly.
 //
+// Join-only cap (audit #4): because every harm axis above is omitted,
+// the engine sees joinOnlyEvidence=true / harmEvidence=false for bot
+// accounts and caps the recommendation at review — join traits alone
+// (which a legitimate class/orientation/fan crowd also produces)
+// never recommend block. Block unlocks only when a platform supplies
+// measured harm evidence (upheld reports, scope violation, ...).
+// _meta repeats the flags for the card; the engine re-derives them
+// from the omitted fields, since _meta is stripped before assessment
+// and unknown account fields are rejected by SDK validation.
+// Aged-account farms are the opposite limit (audit #3): old accounts
+// with avatars and diverse names joining at a normal pace look exactly
+// like old friends here and may all be allowed. The bot benchmark in
+// src/benchmark.js measures both limits; do not quote engine-wide
+// synthetic recall as bot recall.
+//
 // Proxy fields (defined here, documented, not hidden):
 //   - behaviorEntropy  = profile-diversity proxy (avatar / global_name /
 //     public_flags / name entropy). We do not observe behaviour.
@@ -491,7 +506,12 @@ function accountFromRecord(self, ctx, nowMs) {
         keywordShare: s10.keywordShare
       },
       // Honest limits, surfaced on the card / docs.
-      unmeasured: ['message-content', 'ip-or-device', 'beneficiary', 'reports', 'active-days']
+      unmeasured: ['message-content', 'ip-or-device', 'beneficiary', 'reports', 'active-days'],
+      // Audit #4: join traits only, no measured harm — engine caps at
+      // review (see header). Mirrored here for card/docs; the engine
+      // derives the same flags from the omitted harm fields.
+      joinOnlyEvidence: true,
+      harmEvidence: false
     }
   };
 }

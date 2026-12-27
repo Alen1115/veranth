@@ -53,9 +53,10 @@ footprint), so the smallest machine size is enough — do not buy a big one.
 ## Shared preparation (every platform)
 
 1. First complete Steps 1–5 of [bot/SETUP.md](../bot/SETUP.md): create the
-   bot account, get the token, turn on SERVER MEMBERS INTENT, invite the bot
-   to your server (granting only View Channels + Send Messages + Embed
-   Links), and get the admin channel ID. The cloud version skips Step 6's
+   bot account, get the token, turn on SERVER MEMBERS INTENT, turn
+   **Public Bot** off (so only you can add the bot to a server), invite
+   the bot to your server (granting only View Channels + Send Messages +
+   Embed Links), and get the admin channel ID and server ID. The cloud version skips Step 6's
    `.env` file and uses environment variables instead.
 2. Have the three environment variables ready (you will enter them on the
    platform's settings page):
@@ -64,12 +65,17 @@ footprint), so the smallest machine size is enough — do not buy a big one.
    |---|---|
    | `DISCORD_BOT_TOKEN` | The token from Step 2 (the whole string, no extra spaces) |
    | `VERANTH_ADMIN_CHANNEL_ID` | The admin channel ID (a string of 17–20 digits) |
-   | `VERANTH_GUILD_ID` | The server ID (optional; if set, the bot watches only that server) |
+   | `VERANTH_GUILD_ID` | The server ID (**required**; the bot is bound to this one server and ignores joins from any other) |
 
    > ⚠️ **Warning:** `VERANTH_ADMIN_CHANNEL_ID` must point to a private,
-   > moderators-only channel. Suggestion cards contain member names,
-   > scores, and reasons — never use a public channel such as `#general`.
-   > Before deploying, confirm `@everyone` cannot see that channel.
+   > moderators-only channel **in the bound server** (`VERANTH_GUILD_ID`).
+   > Suggestion cards contain member names, scores, and reasons — never
+   > use a public channel such as `#general`. The bot checks at startup,
+   > periodically, and before posting every card that `@everyone` is
+   > explicitly denied View Channel there, and logs the server name,
+   > channel name, and roles allowed to view it. If the channel is
+   > public, in another server, or its permissions cannot be verified,
+   > it refuses to post cards and logs a warning instead.
 
 3. The start command is always the same single line, with nothing to install
    first (zero dependencies):
@@ -121,12 +127,11 @@ first so it does not surprise you.
    not read it, and you would have to fill in the start command and
    environment variables item by item yourself). Choose the smallest paid
    plan (starter).
-3. When the Blueprint is created, it asks for the two required environment
-   variables marked `sync: false` in `render.yaml`: the token and the admin
-   channel ID (the token goes only here, never into the repository).
-   `VERANTH_GUILD_ID` is optional and is not prompted for: left blank, the
-   bot watches every server it is in; to watch only one server, fill in the
-   server ID later on the Environment page.
+3. When the Blueprint is created, it asks for the three required
+   environment variables marked `sync: false` in `render.yaml`: the token,
+   the admin channel ID, and `VERANTH_GUILD_ID` (the server ID the bot is
+   bound to; the token goes only here, never into the repository). All
+   three are required — without the server ID the bot will not start.
 4. Wait for deployment to finish and check Logs for `✅ VERANTH bot 上線`.
 5. Afterwards, pushing code to GitHub redeploys automatically.
 
@@ -287,6 +292,12 @@ monthly for stability.
   run `sudo systemctl disable --now veranth-bot` on a VM. Stopping the bot
   only stops the suggestion cards; it does not affect your server or its
   members.
+- **Logs warn that cards are paused (channel public or unverified)**: the
+  bot could not confirm `@everyone` is explicitly denied View Channel in
+  the admin channel, the channel is not in the bound server
+  (`VERANTH_GUILD_ID`), or the permission lookup failed, so it refuses to
+  post rather than risk a public card. Fix the channel permissions; it
+  re-checks within about a minute, no redeploy needed.
 - **Online but posting cards fails with 403**: the bot lacks a permission in
   the admin channel; private channels most often miss Embed Links. Recheck
   all three permissions in Step 4 of [bot/SETUP.md](../bot/SETUP.md) and the

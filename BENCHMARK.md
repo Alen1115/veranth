@@ -5,11 +5,13 @@
 Date: 2026-12-27
 Status: synthetic benchmark for the open-source release (Apache-2.0).
 Fixed benchmark: `adversarial` scenario, seed `20261227`, 360 accounts. Held-out: seeds `20270101`, `20270202`, `20270303`, 360 accounts each with parameter perturbation.
-Rerun: `npm run benchmark` (machine-readable: `npm run --silent benchmark -- --json`); tests `npm test` pass 209/209 (2026-12-27).
+Rerun: `npm run benchmark` (machine-readable: `npm run --silent benchmark -- --json`); tests `npm test` pass 235/235 (2026-12-28).
 
 > **Numbers update (rerun after the 2026-12-27 weakness fixes)**: this round fixed five known weaknesses (shared-network resident real-user autoclear, sparse-but-clean new users allowed, authorized agents with low scope violation plus behavior anomalies challenged, suspected compromised old accounts routed to recovery review, joint coordination evidence lowering the known-rules dilution floor). On the fixed benchmark, Precision 91.9% -> 98.3%, Recall 99.4% -> 100.0%, FPR 9.5% -> 1.9%, Hard FP stays 0.0%, FN 1 -> 0, FP 15 -> 3 (all soft challenges). The cost, stated plainly: Human Review Burden 18.6% -> 22.2%, Batch Review Burden 8.1% (29 units) -> 12.8% (46 units), mainly because compromised accounts moved to per-account recovery review (+17 units, cannot be batched). Verify by rerunning `npm run benchmark`. All tables below are post-fix numbers; previously published figures such as 91.9% are superseded (headline numbers in README / home.html / pilot-viewer are in sync; after the 2026-12-27 adversarial deep-dive the engine was fixed again — human review 84 -> 80 people, challenge 121 -> 125 people, other headline numbers unchanged; see BUGS_FOUND.md).
 
 > This is a synthetic adversarial benchmark, not real-world accuracy. v0.3 cluster, shared-goal, and beneficiary signals are directly available in synthetic data; a real platform may not be able to obtain equivalent signals legally or completely, so real performance is expected to be lower.
+>
+> **Scope:** every number in this document except the "Bot join benchmark" section measures the full-signal synthetic engine. The Discord bot sees only public join-time traits; its measured limits are in that section. Never quote synthetic recall (100.0%) as bot recall.
 
 ## What v0.3 fixed
 
@@ -192,9 +194,48 @@ Risk Score is still not a probability; the UI shows only low / medium-low / high
 7. **Calibration unfinished**: risk bands are meaningful only against the synthetic distribution; public-dataset licensing and real labels are the next gate.
 8. **Held-out is not real generalization**: different seeds still come from the same generator and cluster structure; this only rules out memorizing answers and cannot prove real-world performance.
 
+## Bot join benchmark (join-time public signals only)
+
+The bot path (`bot/signals.js` → strip `_meta` → `assessBatchSafe`,
+balanced/shadow) replayed incrementally: each join is assessed with the
+cohort visible at that moment, exactly like the join tracker. Fixed
+scenarios, deterministic; rerun with `npm run benchmark` (`botJoin` in
+`--json`). These are scenario outcomes, not bot accuracy — there is no
+labeled real-world bot dataset.
+
+| Scenario | Kind | Joins | Allow | Challenge | Review | Block | First review |
+|---|---|---:|---:|---:|---:|---:|---|
+| `aged-batch` 400d+ avatars, diverse names, 1/min | miss-limit | 12 | 12 | 0 | 0 | 0 | — |
+| `aged-drip` same, 1 per 5 min | miss-limit | 12 | 12 | 0 | 0 | 0 | — |
+| `seat-number-class` new student01..20, no avatar, 30s | legit-collective | 20 | 3 | 1 | 16 | 0 | join #5 |
+| `orientation` new diverse names over ~10 min | legit-collective | 16 | 16 | 0 | 0 | 0 | — |
+| `fan-event` mixed-age diverse burst, 5s apart | legit-collective | 16 | 16 | 0 | 0 | 0 | — |
+| `new-drip` new seat-number, 1 per 5 min | raid-traits | 12 | 5 | 7 | 0 | 0 | — |
+| `template-raid` new freegift1001.., 1/min | raid-traits | 8 | 3 | 1 | 4 | 0 | join #5 |
+| `template-raid-plus-harm` same + 4 upheld reports, scope 0.9 | raid-plus-harm | 8 | 0 | 0 | 4 | 4 | join #1 |
+
+What this establishes, plainly:
+
+- **Aged-account farms may all be allowed by the bot** (`aged-batch`,
+  `aged-drip`: 12/12 allow). On join traits they are old friends. Any
+  claim that the bot catches farms at the synthetic engine's recall is
+  false; catching aged farms needs beyond-join signals (content,
+  beneficiary, reports, device hash) the bot does not have.
+- **Join traits alone cap at review** (audit #4). The seat-number class
+  and the template raid are indistinguishable on join traits, so both
+  stop at review; legitimate collectives (`orientation`, `fan-event`)
+  are not even reviewed. Block requires measured harm evidence —
+  `template-raid-plus-harm` shows the same raid reaching block once
+  upheld reports / scope violation are supplied. The cap limits the
+  recommendation, not moderators, who can act on the review card
+  immediately.
+- Expected mass joins should use the event-mode procedure (declare the
+  window in advance, batch-verify against the expected roster/source,
+  never auto-allow join traits); see README / FAQ.
+
 ## Regression usage
 
-Whenever weights, thresholds, or policy change, rerun `npm run benchmark` on the fixed seed `20261227` and the three held-out seeds (and run `npm test`, currently 209/209), comparing Precision, Recall, FPR, Hard FP, Flagged/Human/Batch Burden, slow and human-operated farm slices, negative examples blocked, and ambiguous safe rate. Any metric trade-off must be stated explicitly.
+Whenever weights, thresholds, or policy change, rerun `npm run benchmark` on the fixed seed `20261227` and the three held-out seeds (and run `npm test`, currently 235/235), comparing Precision, Recall, FPR, Hard FP, Flagged/Human/Batch Burden, slow and human-operated farm slices, negative examples blocked, and ambiguous safe rate. Any metric trade-off must be stated explicitly.
 
 ## Known-rules attacker (M13, measured)
 

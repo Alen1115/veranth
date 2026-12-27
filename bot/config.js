@@ -60,6 +60,16 @@ function checkToken(token) {
   return token;
 }
 
+function checkGuildId(guildId) {
+  if (!guildId || guildId.includes('貼上') || guildId.includes('在這裡')) {
+    throw new Error('還沒填伺服器 ID（必填）：照 bot/SETUP.md 第 5、6 步，對伺服器名稱按右鍵「複製伺服器 ID」，把 VERANTH_GUILD_ID 填進 bot/.env。bot 只看這個伺服器，不填不能啟動。');
+  }
+  if (!SNOWFLAKE_RE.test(guildId)) {
+    throw new Error('伺服器 ID 格式不對：它應該是一串 17～20 位數字（必填，不能留空）。對伺服器名稱按右鍵「複製伺服器 ID」再貼進 bot/.env。');
+  }
+  return guildId;
+}
+
 function checkChannelId(channelId) {
   if (!channelId || channelId.includes('貼上') || channelId.includes('在這裡')) {
     throw new Error('還沒填管理員頻道 ID：照 bot/SETUP.md 第 5、6 步填 VERANTH_ADMIN_CHANNEL_ID');
@@ -79,10 +89,7 @@ export function validateConfig(values = {}) {
   const safe = (values && typeof values === 'object') ? values : {};
   const token = checkToken(cleanValue(safe.DISCORD_BOT_TOKEN));
   const channelId = checkChannelId(cleanValue(safe.VERANTH_ADMIN_CHANNEL_ID));
-  const guildId = cleanValue(safe.VERANTH_GUILD_ID) || null;
-  if (guildId && !SNOWFLAKE_RE.test(guildId)) {
-    throw new Error('伺服器 ID 格式不對：它應該是一串 17～20 位數字，或整行留空。對伺服器名稱按右鍵「複製伺服器 ID」再貼進 bot/.env。');
-  }
+  const guildId = checkGuildId(cleanValue(safe.VERANTH_GUILD_ID));
   return { token, channelId, guildId };
 }
 
@@ -91,14 +98,16 @@ export function validateConfig(values = {}) {
  * (createBot / postToAdminChannel entry points). The channel id is
  * checked strictly because it goes into a REST URL path: anything
  * else (e.g. '../../users/@me/channels') must never reach fetch.
- * guildId is only a comparison filter, so it stays lenient.
+ * guildId is required too: the bot is bound to exactly one guild, so
+ * other guilds' joins are ignored and the admin channel must belong
+ * to that guild (see channel-privacy.js). It goes into REST URL
+ * paths, so it is checked just as strictly as the channel id.
  */
 export function validateBotConfig(config = {}) {
   const safe = (config && typeof config === 'object') ? config : {};
   const token = checkToken(cleanValue(safe.token));
   const channelId = checkChannelId(cleanValue(safe.channelId));
-  const guildId = safe.guildId == null || safe.guildId === ''
-    ? null : String(safe.guildId).slice(0, 32);
+  const guildId = checkGuildId(cleanValue(safe.guildId));
   return { token, channelId, guildId };
 }
 

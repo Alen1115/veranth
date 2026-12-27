@@ -1350,19 +1350,62 @@ const VERANTH_API_VERSION = '1';
    JSON round-trips, and stores a frozen snapshot so mutating the agent
    object after branding cannot widen scopes or change the principal.
    Integrators: pass the agentFromVerification() result object itself
-   into the assessment input; do not clone or serialize it first. */
+   into the assessment input; do not clone or serialize it first.
+
+   AUDIT FIX (agent credential binding): a credential brand is bound to
+   ONE requested scope and to the moment of verification
+   (verifiedAt). It protects only an assessment of that same scope
+   (account.requestedScope; when omitted, the brand's scope is the
+   action under assessment) and only for AGENT_VERIFICATION_TTL_MS;
+   after that the engine downgrades it to 'declared' and the caller
+   must re-verify. The engine itself judges out-of-scope from
+   requestedScope vs the credential scopes — callers no longer need
+   (and must not rely on) raising scopeViolationScore by hand.
+   Revocation registry: when verifyAgentAuthorization discovers a
+   credential is revoked, its credentialId is registered here and
+   every earlier brand for that credential in this process stops
+   protecting immediately. Cross-process, the short TTL bounds how
+   long a cached brand can outlive a revocation. Brands without
+   verifiedAt/credentialId are dashboard synthetic demo agents only
+   (never produced by the credential path, which always stamps
+   both); they keep the pre-existing behaviour so the synthetic
+   dashboard/benchmark do not decay while the page sits open. */
+const AGENT_VERIFICATION_TTL_MS = 5 * 60 * 1000;
+const AGENT_VERIFICATION_CLOCK_SKEW_MS = 60 * 1000;
 const agentBrand = new WeakMap();
 const verificationBrand = new WeakMap();
+const revokedCredentialIds = new Set();
+/** Internal: called by src/agent.js once a signature-valid credential
+ *  is found revoked. Permanent for the process: a revoked credential
+ *  is re-issued under a new credentialId, never un-revoked. */
+function __revokeCredential(credentialId){
+  if (typeof credentialId === 'string' && credentialId) {
+    revokedCredentialIds.add(credentialId);
+  }
+}
+function __isCredentialRevoked(credentialId){
+  return typeof credentialId === 'string' &&
+    revokedCredentialIds.has(credentialId);
+}
 function brandSnapshot(info){
   const scopes = Array.isArray(info?.scopes)
     ? info.scopes.filter(s => typeof s === 'string' && s.length > 0).slice(0, 32) : [];
+  const requestedScope = typeof info?.requestedScope === 'string' &&
+      info.requestedScope.length > 0 && info.requestedScope.length <= 64
+    ? info.requestedScope
+    // Dashboard synthetic brands carry no requested scope; their first
+    // authorized scope is the action under assessment.
+    : (info?.status === 'verified' ? (scopes[0] ?? null) : null);
   return Object.freeze({
     status: info?.status,
     principalId: typeof info?.principalId === 'string' && info.principalId ? info.principalId : 'unknown',
     agentId: typeof info?.agentId === 'string' && info.agentId ? info.agentId : 'unknown',
     scopes: Object.freeze(scopes),
     expiresAt: typeof info?.expiresAt === 'string' ? info.expiresAt : undefined,
-    credentialId: typeof info?.credentialId === 'string' ? info.credentialId : undefined
+    credentialId: typeof info?.credentialId === 'string' ? info.credentialId : undefined,
+    requestedScope,
+    verifiedAt: typeof info?.verifiedAt === 'number' &&
+      Number.isFinite(info.verifiedAt) ? info.verifiedAt : null
   });
 }
 /** Internal: called only by src/agent.js after real signature verification. */
@@ -1444,44 +1487,126 @@ function computeDataCompleteness(signals){
 const VERIFICATION_SCORE = { none: 0, email: 0.35, phone: 0.6, oauth: 0.7, community: 0.9 };
 const VERIFICATION_LABEL = { none: '未驗證', email: 'Email', phone: '手機', oauth: 'OAuth', community: '社群擔保' };
 
-function agentAuthorizationStatus(account){
+/** Full authorization judgment for one account. `nowMs` is injectable
+ *  for tests; production callers omit it and get the wall clock.
+ *  Returns { status, brand, requestedScope, stale, scopeMismatch,
+ *  revokedByRegistry } — status is the six-value assessment enum;
+ *  the flags let scoreAccount explain *why* protection was withheld. */
+function agentAuthorizationDetail(account, nowMs){
+  const now = typeof nowMs === 'number' && Number.isFinite(nowMs)
+    ? nowMs : Date.now();
   const a = account?.agent;
-  if (!a || typeof a !== 'object' || Array.isArray(a)) return 'none';
+  const requestedRaw = account?.requestedScope;
+  if (!a || typeof a !== 'object' || Array.isArray(a)) {
+    return { status: 'none', brand: null, requestedScope: null };
+  }
   // Snapshot fields once: a getter must not present one status to the
   // expiry check and another to the brand check.
   const revoked = a.revoked;
   const expiresInDays = a.expiresInDays;
   const expiresAt = a.expiresAt;
   const claimed = a.authorizationStatus;
-  if (revoked === true) return 'revoked';
+  const claimedScopes = Array.isArray(a.scopes)
+    ? a.scopes.filter(s => typeof s === 'string' && s.length > 0).slice(0, 32)
+    : [];
   // Branded (really verified) credentials: the frozen brand snapshot is
-  // authoritative for expiry. Mutating agent.expiresAt after issuance
-  // must not revive an expired credential or extend a live one.
+  // authoritative for expiry, scope and freshness. Mutating the agent
+  // object after verification must not revive, extend or widen it.
   const brand = __getAgentAuthorizationBrand(a);
+  if (revoked === true) {
+    return { status: 'revoked', brand,
+      requestedScope: brand ? brand.requestedScope : null };
+  }
   if (brand) {
+    if (brand.credentialId && revokedCredentialIds.has(brand.credentialId)) {
+      return { status: 'revoked', brand, requestedScope: brand.requestedScope,
+        revokedByRegistry: true };
+    }
     if (brand.expiresAt !== undefined) {
       const exp = Date.parse(brand.expiresAt);
-      if (!Number.isFinite(exp)) return 'declared'; // fail closed
-      if (exp <= Date.now()) return 'expired';
+      if (!Number.isFinite(exp)) {
+        return { status: 'declared', brand, requestedScope: brand.requestedScope };
+      }
+      if (exp <= now) {
+        return { status: 'expired', brand, requestedScope: brand.requestedScope };
+      }
     }
-    if (brand.status === 'verified') {
-      return brand.scopes.length > 0 ? 'verified' : 'declared';
+    // Freshness: credential brands protect for at most
+    // AGENT_VERIFICATION_TTL_MS after verification. A verifiedAt in
+    // the future (beyond clock skew) is not yet valid either. Both
+    // downgrade to 'declared' — re-verify, do not cache protection.
+    if (brand.verifiedAt !== null) {
+      const age = now - brand.verifiedAt;
+      if (age > AGENT_VERIFICATION_TTL_MS ||
+          age < -AGENT_VERIFICATION_CLOCK_SKEW_MS) {
+        return { status: 'declared', brand,
+          requestedScope: brand.requestedScope, stale: true };
+      }
     }
-    if (brand.status === 'out-of-scope') return 'out-of-scope';
-    return 'declared';
+    // The engine judges the requested scope itself. Omitting
+    // account.requestedScope means "the action this brand was
+    // verified for"; stating a different action re-judges it here,
+    // with no dependence on a caller-raised scopeViolationScore.
+    const assessedScope = requestedRaw === undefined || requestedRaw === null
+      ? brand.requestedScope : requestedRaw;
+    if (typeof assessedScope !== 'string' || assessedScope.length === 0 ||
+        assessedScope.length > 64) {
+      return { status: 'declared', brand, requestedScope: null,
+        scopeMismatch: true };
+    }
+    if (!brand.scopes.includes(assessedScope)) {
+      return { status: 'out-of-scope', brand, requestedScope: assessedScope };
+    }
+    if (assessedScope !== brand.requestedScope) {
+      // Inside the credential scopes but not the one scope this
+      // verification was bound to: protection is withheld until the
+      // caller re-verifies for that scope.
+      return { status: 'declared', brand, requestedScope: assessedScope,
+        scopeMismatch: true };
+    }
+    if (brand.status === 'verified' && brand.scopes.length > 0) {
+      return { status: 'verified', brand, requestedScope: assessedScope };
+    }
+    return { status: 'declared', brand, requestedScope: assessedScope };
   }
   if (typeof expiresInDays === 'number' && Number.isFinite(expiresInDays)
-      && expiresInDays < 0) return 'expired';
+      && expiresInDays < 0) {
+    return { status: 'expired', brand: null, requestedScope: null };
+  }
   if (expiresAt !== undefined && expiresAt !== null) {
     const exp = typeof expiresAt === 'string' ? Date.parse(expiresAt) : NaN;
-    if (!Number.isFinite(exp)) return 'declared'; // unparseable expiry: fail closed
-    if (exp <= Date.now()) return 'expired';
+    if (!Number.isFinite(exp)) {
+      return { status: 'declared', brand: null, requestedScope: null };
+    }
+    if (exp <= now) return { status: 'expired', brand: null, requestedScope: null };
   }
   // Safe-direction self-reports are honoured (claiming them only hurts the
   // claimant); 'verified' claims are downgraded to 'declared'.
-  if (claimed === 'out-of-scope') return 'out-of-scope';
-  if (['expired','revoked','declared','none'].includes(claimed)) return claimed;
-  return 'declared';
+  if (claimed === 'out-of-scope') {
+    return { status: 'out-of-scope', brand: null,
+      requestedScope: typeof requestedRaw === 'string' ? requestedRaw : null };
+  }
+  if (claimed === 'expired' || claimed === 'revoked') {
+    return { status: claimed, brand: null, requestedScope: null };
+  }
+  // Unbranded agent + a stated requested scope outside even its claimed
+  // scopes: the engine calls it out-of-scope itself (safe direction —
+  // claimed scopes are never trusted to *grant* anything).
+  if (requestedRaw !== undefined && requestedRaw !== null) {
+    if (typeof requestedRaw !== 'string' || requestedRaw.length === 0 ||
+        requestedRaw.length > 64) {
+      return { status: 'declared', brand: null, requestedScope: null,
+        scopeMismatch: true };
+    }
+    if (!claimedScopes.includes(requestedRaw)) {
+      return { status: 'out-of-scope', brand: null, requestedScope: requestedRaw };
+    }
+  }
+  return { status: claimed === 'none' ? 'none' : 'declared', brand: null,
+    requestedScope: typeof requestedRaw === 'string' ? requestedRaw : null };
+}
+function agentAuthorizationStatus(account, nowMs){
+  return agentAuthorizationDetail(account, nowMs).status;
 }
 const AGENT_STATUS_LABEL = {
   none: '沒有 AI 代理授權', declared: '僅宣稱授權（未證明）', verified: '授權已證明',
@@ -1631,7 +1756,10 @@ function scoreAccount(account, clusterInfo){
   const scopeViolationRisk = 100 * scopeViolation;
 
   const agentRef = account.agent;
-  const authStatus = agentAuthorizationStatus({ agent: agentRef });
+  const requestedScope = account.requestedScope;
+  const authDetail = agentAuthorizationDetail(
+    { agent: agentRef, requestedScope });
+  const authStatus = authDetail.status;
   const verifiedAgent = authStatus === 'verified';
   /* 授權保護只涵蓋範圍內行為；越界時保護逐步失效 */
   let effectiveAutomation = automationRisk;
@@ -1693,6 +1821,27 @@ function scoreAccount(account, clusterInfo){
     && (scopeViolation >= 0.40
       || (scopeViolation > 0.25
         && (takeoverRisk >= 35 || behaviorChange >= 0.35 || conflict >= 0.55)));
+  /* Join-only evidence cap (audit #4): when every beyond-join axis is
+     unmeasured — no upheld reports, no scope violation, no behavior
+     change, no measured beneficiary, no shared device/IP hash — the
+     evidence is join-time traits only (account age, name template,
+     avatar, join burst; e.g. the Discord bot, which omits exactly
+     these fields instead of inventing them). Join traits are also
+     what a legitimate class / orientation / fan-event crowd looks
+     like, so they cap at review: block requires additional measured
+     harm evidence. Presence means "the platform actually measured
+     this axis" (a measured 0 counts); supplying fields you did not
+     measure to unlock block is fabricating completeness, the same
+     dishonesty M5 guards against. Derived beneficiary/template
+     values (from goal/content groups) do NOT count as measured:
+     only the input fields below do. */
+  const joinOnlyEvidence =
+    !signalValueCounts('reportsUpheld', s.reportsUpheld)
+    && !signalValueCounts('scopeViolationScore', s.scopeViolationScore)
+    && !signalValueCounts('behaviorChangeScore', s.behaviorChangeScore)
+    && !signalValueCounts('beneficiaryConcentration', s.beneficiaryConcentration)
+    && !signalValueCounts('sharedHashClusterSize', s.sharedHashClusterSize);
+  const harmEvidence = reports >= 2 || abuseRisk >= 70 || scopeViolation >= 0.62;
 
   const reasons = [];
   const add = (code, direction, strength, text) => reasons.push({ code, direction, strength: round1(strength), text });
@@ -1725,6 +1874,10 @@ function scoreAccount(account, clusterInfo){
     '資料不多（完整度 ' + Math.round(completeness * 100) + '%），但沒有一起行動、濫用、突變或越界證據；放行並持續觀察，不因為資料少就為難新用戶。');
   if (jointCoordination) add('joint-coordination-evidence', 'risk', 0.5,
     '屬於 ' + clusterSize + ' 個一起行動的帳號，共同目標、長時間同步、名字模板等跡象同時出現；單看一項不強，合起來就是一起行動的證據，先多驗證。');
+  if (joinOnlyEvidence && !harmEvidence
+      && (coordinationRisk >= 48 || cumulativeEvidence >= 55))
+    add('join-only-evidence-cap', 'neutral', 0.6,
+      '目前只有加入當下的公開特徵（帳號年齡、名字模板、頭像、加入速度），還沒有實際危害證據（檢舉成立、越界行為、誰受益、裝置／網路雜湊都量不到）。班級、迎新、粉絲活動整批加入也會長這樣，所以最高送管理員親自看，不直接建議阻擋；之後出現危害證據可再重新評估。');
   if (clusterSize >= 4){
     const evidenceScore = typeof clusterInfo.evidenceScore === 'number'
       && Number.isFinite(clusterInfo.evidenceScore)
@@ -1752,21 +1905,29 @@ function scoreAccount(account, clusterInfo){
     '行為超出授權/預期範圍（越界分數 ' + scopeViolation.toFixed(2) + '）；授權有效不保護越界濫用。');
   if (conflict >= 0.55) add('signal-conflict', 'neutral', conflict,
     '線索互相矛盾，把握降低，傾向先多驗證或請管理員親自看，不硬封。');
-  const agentBrandInfo = __getAgentAuthorizationBrand(agentRef);
+  const agentBrandInfo = authDetail.brand;
   const agentPrincipal = displayText(agentBrandInfo?.principalId
     ?? (typeof agentRef?.principalId === 'string' ? agentRef.principalId : 'unknown'), 64);
   const rawScopes = agentBrandInfo?.scopes
     ?? (Array.isArray(agentRef?.scopes) ? agentRef.scopes.filter(x => typeof x === 'string') : []);
   const agentScopes = rawScopes.slice(0, 3).map(x => displayText(x, 64));
   if (rawScopes.length > 3) agentScopes.push('+' + (rawScopes.length - 3));
+  const assessedScopeText = typeof authDetail.requestedScope === 'string'
+    ? displayText(authDetail.requestedScope, 64) : null;
   if (authStatus === 'verified' && scopeViolation < 0.4) add('agent-verified', 'trust', 0.9,
-    'AI 代理授權已證明（授權者 ' + agentPrincipal + '，範圍 ' + agentScopes.join('/') + '），在授權範圍內自動做事不重罰。');
+    'AI 代理授權已證明（授權者 ' + agentPrincipal + '，本次動作範圍 '
+    + (assessedScopeText || agentScopes.join('/')) + '），在授權範圍內自動做事不重罰。');
   if (authStatus === 'verified' && scopeViolation >= 0.4) add('agent-verified-but-abused', 'neutral', 0.65,
     'AI 代理授權本身已證明，但行為疑似越界；授權保護已減弱，需管理員看範圍與授權者責任。');
   if (authStatus === 'out-of-scope') add('agent-out-of-scope', 'risk', 0.8,
-    'AI 代理授權憑證有效，但此動作超出授權範圍（授權者 ' + agentPrincipal
+    '此動作超出授權範圍（要求範圍 ' + (assessedScopeText || '未明')
+    + '，授權者 ' + agentPrincipal
     + '，授權範圍 ' + (agentScopes.join('/') || '無') + '）；越界動作不享有授權保護，不得直接放行。');
-  if (authStatus === 'declared' && agentRef
+  if (authDetail.stale) add('agent-verification-stale', 'neutral', 0.7,
+    'AI 代理授權驗證已超過 5 分鐘新鮮度上限，保護失效；請重新驗證憑證，不要快取舊的驗證結果。');
+  if (authDetail.scopeMismatch) add('agent-scope-mismatch', 'neutral', 0.7,
+    '本次動作範圍與憑證驗證時綁定的單一範圍不一致，保護失效；請針對本次動作範圍重新驗證。');
+  if (authStatus === 'declared' && agentRef && !agentBrandInfo
       && (agentRef.untrustedClaim === true
         || agentRef.authorizationStatus === 'verified'
         || agentRef.proofLevel === 'signed'
@@ -1778,7 +1939,8 @@ function scoreAccount(account, clusterInfo){
   if (!verifiedAgent && automationRisk >= 62 && coordinationRisk < 35 && abuseRisk < 20 && identityAssurance >= 55)
     add('ai-assisted-context', 'neutral', 0.55,
       '像機器人的線索偏高，但沒有一起行動或濫用證據、身分穩定，可能是真人用 AI 輔助；不因為像機器人就定罪。');
-  if (authStatus === 'declared') add('agent-declared-only', 'neutral', 0.6, '僅宣稱經授權、未提出證明，不享有授權保護。');
+  if (authStatus === 'declared' && !authDetail.stale && !authDetail.scopeMismatch)
+    add('agent-declared-only', 'neutral', 0.6, '僅宣稱經授權、未提出證明，不享有授權保護。');
   if (authStatus === 'expired') add('agent-expired', 'risk', 0.7, 'AI 代理授權已過期，失去授權保護。');
   if (authStatus === 'revoked') add('agent-revoked', 'risk', 0.85, 'AI 代理授權已被撤銷，失去授權保護。');
   if (ageDays >= 365) add('long-history', 'trust', ageScore, '帳號年齡 ' + ageDays + ' 天，具長期穩定歷史。');
@@ -1821,6 +1983,7 @@ function scoreAccount(account, clusterInfo){
     benignShared, aiAssistedContext, sparseBenign,
     residentShared, sparseClean, jointCoordination,
     takeoverRecovery, agentScopeAnomaly,
+    joinOnlyEvidence, harmEvidence,
     uncertaintyProfile: completeness < 0.62 && conflict >= 0.50 && network >= 0.42 && cadence >= 0.50,
     riskBand: (100 - trustScore) < 20 ? '低' : ((100 - trustScore) < 35 ? '中低' : ((100 - trustScore) < 50 ? '高' : '極高')),
     reviewPriority: round1(clamp((100 - trustScore) * 0.55 + coordinationRisk * 0.22
@@ -1862,7 +2025,8 @@ function buildGraph(accounts){
         typeof a.id !== 'string' || a.id.length === 0) {
       throw new TypeError('every account requires a non-empty string id');
     }
-    const snap = { id: a.id, signals: snapshotSignals(a.signals), agent: a.agent };
+    const snap = { id: a.id, signals: snapshotSignals(a.signals), agent: a.agent,
+      requestedScope: a.requestedScope };
     for (const t of EDGE_TYPES) {
       const g = a[t.key];
       snap[t.key] = typeof g === 'string' && g.length > 0 ? normalizeNfc(g) : null;
@@ -2160,7 +2324,17 @@ function recommendAction(assessment, thresholds){
     a.scopeViolationRisk >= 82 && a.abuseRisk >= 70 &&
     a.confidence >= Math.max(t.minBlockConfidence, 70) &&
     a.strongEvidence >= 3 && a.trustScore < 35 && !highConflict;
-  if (coordinatedBlock || abusiveSpamBlock || scopeAbuseBlock) return 'block';
+  if (coordinatedBlock || abusiveSpamBlock || scopeAbuseBlock) {
+    // Audit #4: join-time traits alone never block. A legitimate
+    // class/orientation/fan crowd joining at once is indistinguishable
+    // from a raid on join traits; block needs measured harm evidence
+    // (upheld reports / scope violation / abuse) or fuller beyond-join
+    // signals. Cap at review so a human still sees the whole cluster
+    // immediately — this does not slow raid response, it only refuses
+    // to call join traits proof of harm.
+    if (a.joinOnlyEvidence && !a.harmEvidence) return 'review';
+    return 'block';
+  }
 
   // H2: a credential used outside its authorized scope is never allowed,
   // even if the caller forgot to raise scopeViolationScore. Challenge by
@@ -2301,6 +2475,7 @@ function fallbackAssessment(accountId, error, config = {}){
     benignShared: false, aiAssistedContext: false, sparseBenign: false,
     residentShared: false, sparseClean: false, jointCoordination: false,
     takeoverRecovery: false, agentScopeAnomaly: false,
+    joinOnlyEvidence: false, harmEvidence: false,
     agentAuthorization: 'none', clusterId: null,
     reviewPriority: recommendedAction === 'review' ? 50 : 0,
     policy, mode, recommendedAction,

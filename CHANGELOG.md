@@ -13,6 +13,34 @@ a more realistic 1% share, only about 34.7% of flagged people are actually
 problem accounts (see "base rates first" in [BENCHMARK.md](BENCHMARK.md)).
 That is why the default is shadow mode: suggestions only, no enforcement.
 
+## v0.5.0 — 2026-12-28 (audit fixes: fail-closed channel, single guild, honest bot scope, join-only cap, bound agent credentials)
+
+### Breaking changes
+
+- `VERANTH_GUILD_ID` is now **required**. The bot binds to exactly one
+  guild, ignores joins from every other guild, and refuses to post unless
+  the admin channel belongs to that guild and `@everyone` is explicitly
+  denied View Channel (checked at startup, before posting, and periodically;
+  unverifiable means no card). Setup now tells you to turn **Public Bot** off.
+- `verifyAgentAuthorization` / `issuer.verify` now require
+  `expectedAgentId` (the agent id your server expects — never copy it from
+  the credential). Old calls return `invalid`
+  (`agent-expected-id-required`). A verification protects one requested
+  scope for 5 minutes; assess with `account.requestedScope` and re-verify
+  for another scope or after the window. Revoking a credential invalidates
+  cached results in the same process.
+
+### Fixed / honest scope
+
+- Bot-signal benchmark added (`npm run benchmark`): the Discord bot only
+  sees public join-time signals, so an aged-account farm can still be
+  allowed 12/12. Engine benchmark numbers measure the full-signal engine,
+  not the bot; README/BENCHMARK now say so plainly.
+- Join-only evidence (class sign-ups, orientation, fan events look exactly
+  like a farm) now caps the recommendation at `review`; `block` requires
+  measured harm evidence. Event-window guidance added (never auto-allow).
+- Tests: **235 total, 235/235 passing** (`npm test`, 2026-12-28).
+
 ## v0.4.0 — 2026-12-27 (first public release)
 
 ### Settled

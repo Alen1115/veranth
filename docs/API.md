@@ -1,4 +1,4 @@
-# VERANTH API Reference (v0.4.0)
+# VERANTH API Reference (v0.5.0)
 
 > [Documentation index](INDEX.md) · [README (English)](../README.md) · [Quickstart](QUICKSTART.md) · [Traditional Chinese](API.zh-TW.md)
 
@@ -43,7 +43,8 @@ Input `AccountInput`:
 | `id` | Required, platform-internal account id |
 | `displayName` / `platform` / `declaredType` | Optional; declaredType is only a declaration |
 | `signals` | See the signal list below; missing fields only lower confidence |
-| `agent` | `{principalId, agentId, scopes, proofLevel, expiresInDays/expiresAt, revoked}` |
+| `agent` | `{principalId, agentId, scopes, proofLevel, expiresInDays/expiresAt, revoked}`; use the `agentFromVerification()` result object itself |
+| `requestedScope` | Action scope under assessment (e.g. `reply`); the engine judges it against the credential itself. Omit only when assessing the exact action you just verified |
 | `hashGroup` / `contentGroup` / `syncGroup` / `goalGroup` / `longWindowGroup` | Cluster-evidence group ids (hash first); or use `groups: {hash, content, sync, goal, longWindow}` |
 
 Signals (0-1 unless noted): `accountAgeDays` (days), `activeDays` (days),
@@ -63,7 +64,7 @@ Main output `Assessment` fields:
 | `automationRisk` / `coordinationRisk` / `identityAssurance` | Sub-scores 0-100 |
 | `takeoverRisk` / `scopeViolationRisk` / `cumulativeEvidence` / `clusterRisk` | v0.3 extension sub-scores |
 | `confidence` | How much the data supports the judgment; low confidence never blocks |
-| `agentAuthorization` | none / declared / verified / expired / revoked |
+| `agentAuthorization` | none / declared / verified / expired / revoked / out-of-scope |
 | `recommendedAction` | allow / challenge / review / block |
 | `effectiveAction` | Always allow in shadow mode; equals the recommendation in enforce mode |
 | `reviewPriority` | Review-queue ordering 0-100 |
@@ -143,13 +144,38 @@ Metadata holds only already-minimized/hashed values (`hashedNetworkId`, `templat
 
 - `createAgentIssuer()` -> in-memory Ed25519 (signature algorithm) key pair + `issue` / `verify` (prototype)
 - `issueAgentCredential({principalId, agentId, scopes, expiresAt}, privateKey)`
-- `verifyAgentAuthorization(credential, {scope, now, revocations, publicKey})`
-  -> `{status, protected, reasons, payload}`; only `verified` is protected
+- `verifyAgentAuthorization(credential, {scope, expectedAgentId, now, revocations, publicKey})`
+  -> `{status, protected, reasons, payload, requestedScope, verifiedAt, expectedAgentId}`;
+  only `verified` is protected
 - `agentFromVerification(result)` -> converts to the `account.agent` shape for assessment
+  (pass the result object itself; do not clone or serialize it)
+- `AGENT_VERIFICATION_TTL_MS` -> freshness window of a verification (5 minutes)
+
+**Credential binding (breaking): `scope` and `expectedAgentId` are both required.**
+`expectedAgentId` is the agent id *your server* expects for this account/action and
+must equal the signed payload `agentId` — never copy it from the credential itself,
+or a credential issued to another agent can be replayed here. Missing/malformed is
+`invalid` with reason `agent-expected-id-required`; mismatch is `invalid` with
+`agent-id-mismatch`. Pre-existing verify calls without `expectedAgentId` now return
+`invalid` instead of `verified`; add the expected id to migrate.
+
+A verification is bound to **one** requested scope and to `verifiedAt`: it protects
+only an assessment of that same scope (`account.requestedScope`) and only for
+5 minutes. A different in-credential scope needs a fresh verify
+(`agent-scope-mismatch`, status `declared`); a stale verification is `declared`
+with `agent-verification-stale`. Re-verify per action; do not cache the result
+object across actions or time.
 
 Statuses: `verified`, `declared` (declaration only), `expired`, `revoked`,
-`out-of-scope`, `invalid` (signature/structure error), `none`.
-When out of scope, besides the status, the caller should raise `scopeViolationScore` and assess together.
+`out-of-scope`, `invalid` (signature/structure/identity error), `none`.
+The engine judges out-of-scope itself from `requestedScope` vs the credential
+scopes — you no longer need to raise `scopeViolationScore` by hand for that
+(it still measures observed out-of-scope *behavior*).
+Revocation: pass a fresh `revocations` list on every verify. Once a verify in
+this process discovers a credential is revoked, every earlier verification
+result/agent object for that `credentialId` stops protecting immediately, and
+later verifies stay `revoked` even without the list. Across processes, the
+5-minute TTL bounds how long a cached result can outlive a revocation.
 
 ## explain(assessment) -> string[]
 
@@ -167,7 +193,8 @@ Risk: `cadence-regular`, `low-entropy`, `content-similar`, `shared-hash`,
 `cumulative-evidence-v03`, `beneficiary-concentration`, `template-family`,
 `cluster-member`, `reports-upheld`, `behavior-change`, `scope-violation`,
 `agent-expired`, `agent-revoked`.
-Trust/neutral: `agent-verified`, `shared-network-protected`,
+Trust/neutral: `agent-verified`, `agent-out-of-scope`, `agent-scope-mismatch`,
+`agent-verification-stale`, `shared-network-protected`,
 `shared-network-autoclear`, `sparse-benign`, `ai-assisted-context`,
 `agent-declared-only`, `agent-unverified-action`, `signal-conflict`,
 `long-history`, `strong-verification`, `new-account`, `low-data`,
@@ -177,7 +204,7 @@ Trust/neutral: `agent-verified`, `shared-network-protected`,
 
 - Input errors: `VeranthValidationError`, with per-field explanations in `errors[]`.
 - Configuration errors (invalid policy/mode/failMode): `TypeError`.
-- Version `0.4.0`: no compatibility promise before 1.0; the API may change,
+- Version `0.5.0`: no compatibility promise before 1.0; the API may change,
   and error codes and a deprecation policy are still to be defined.
 
 ## Action and display reminders

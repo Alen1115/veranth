@@ -2,7 +2,7 @@
 
 <img src="assets/logo.svg" alt="VERANTH — Account Trust Infrastructure (logo A: a person inside the network)" width="320">
 
-`Open source · Apache-2.0` `Recommend-only (shadow)` `Fully offline` `Zero-cost self-hosted` `209 tests passing` `Built with Muse`
+`Open source · Apache-2.0` `Recommend-only (shadow)` `Fully offline` `Zero-cost self-hosted` `235 tests passing` `Built with Muse`
 
 **When a mid-sized Discord community gets flooded by a raid or a fake-account
 farm, moderators should not have to review accounts one by one.**
@@ -11,7 +11,7 @@ reasons, and lets moderators review cluster *units* instead. A human always make
 the final call. It also recognizes authorized AI agents, so legitimate automation
 is not treated as a farm.
 
-> Status: **open source (Apache-2.0), zero-cost self-hosted** (v0.4.0).
+> Status: **open source (Apache-2.0), zero-cost self-hosted** (v0.5.0).
 > Practice data is synthetic, everything runs offline, there is no hosted
 > service, no payment, and no contracts. See [LICENSE](LICENSE) and [NOTICE](NOTICE). 繁體中文版：[README.zh-TW.md](README.zh-TW.md)
 > Attribution: VERANTH was written by **Muse** (Built with Muse).
@@ -46,6 +46,11 @@ anyone flagged has an appeal path. Run it yourself: `npm run example:discord`
 ## ⚠️ Read the base-rate warning before any accuracy number
 
 The synthetic benchmark is 52% problem accounts; real communities are far lower.
+Those numbers measure the **full-signal synthetic engine** (measured
+beneficiary, shared device/IP hash, upheld reports, behavior change, and
+other signals a real platform may not have). They are **not** Discord-bot
+numbers: the bot sees join-time public signals only (see "Bot signal scope"
+below), so never quote synthetic recall as bot recall.
 Using the synthetic recall (100.0%) and false-positive rate (1.9%) illustratively:
 at a **1%** problem rate, only about **34.7%** of flagged accounts are actually
 problem accounts, and about **19 of every 1,000 normal newcomers get challenged**
@@ -90,7 +95,7 @@ Developers (Node.js 20+, zero external dependencies, no `npm install` needed):
 ```powershell
 # Windows PowerShell: Shift+right-click in the project folder -> "Open terminal here", or cd in
 node --version
-npm test            # 209 tests (209/209 passing as of 2026-12-27)
+npm test            # 235 tests (235/235 passing as of 2026-12-28)
 npm run benchmark   # re-run the synthetic benchmark (see BENCHMARK.md)
 npm run examples    # web signup / Discord join (mock) / agent authorization / signal pipeline
 ```
@@ -131,6 +136,40 @@ Recall 100.0%, F1 99.1%, FPR 1.9%, Hard FP 0.0%, zero negative-example blocks
 1,080 accounts): Precision 97.1%, Recall 98.6%. After this weakness-fix round only 3 false positives remain, all soft challenges (dorm/shared-network and sparse-new-user friction dropped sharply); Hard FP is still 0.0%, at the cost of higher human review burden (takeover cases now go to per-account recovery review). Re-run with `npm run benchmark`. Method, slices, calibration, ablation, and error
 analysis: [BENCHMARK.md](BENCHMARK.md).
 A risk score is not a probability; it only ranks.
+Scope of these numbers: full-signal synthetic engine only — not the bot
+(join-time public signals only), not real-world accuracy.
+
+### Bot signal scope (read before quoting any number for the bot)
+
+The Discord bot measures only public join-time traits: account age, name
+template, avatar/display-name presence, and join burst. It cannot see
+message content, IP/device, who benefits, upheld reports, or active days,
+and it omits those fields instead of inventing them. Two limits follow,
+measured by the bot join benchmark (`npm run benchmark`, `botJoin` section;
+details in [BENCHMARK.md](BENCHMARK.md)):
+
+- **An aged-account farm may all be allowed.** 12 accounts aged 400+ days
+  with avatars and diverse names, joining 1/min or dripping in 1 per
+  5 minutes, are indistinguishable from old friends on join traits:
+  12/12 allow in both scenarios. The bot does not have the engine's full
+  signals and does not catch 100% of farms.
+- **Join traits alone cap at review.** A legitimate class, orientation, or
+  fan-event crowd joining at once looks like a raid on join traits (20
+  brand-new seat-number accounts in 30 seconds reach review from join #5),
+  so join-only evidence never recommends block. Block requires additional
+  measured harm evidence (upheld reports, scope violation, abuse) or
+  fuller beyond-join signals; with harm evidence added, the same template
+  raid does reach block. Moderators can always act manually — the cap
+  limits the recommendation, not the human.
+
+**Expected mass joins (event mode):** before a class/orientation/fan event,
+declare the event window to moderators in advance and treat that window as
+review-only batch handling: expect one cluster card, verify the crowd
+against the expected roster/source, and release as a batch. Event mode is
+a moderator procedure, not an auto-allow switch — it must never whitelist
+join traits, because a farm can time itself to your event. Anything with
+harm evidence (spam reports, scope abuse) leaves event handling
+immediately. See [docs/FAQ.md](docs/FAQ.md).
 
 ## What's in this version
 

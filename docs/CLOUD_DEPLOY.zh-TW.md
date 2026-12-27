@@ -42,19 +42,23 @@ bot 本身很輕（零依賴、記憶體用量小），最小規格的機器就�
 ## 共通準備（每個平台都要）
 
 1. 先照 [bot/SETUP.md](../bot/SETUP.zh-TW.md) 第 1–5 步做好：建 bot 帳號、拿鑰匙、
-   打開 SERVER MEMBERS INTENT、邀 bot 進伺服器（只給看頻道＋發訊息＋嵌入連結 Embed Links）、
-   拿到管理員頻道 ID。雲端版跳過第 6 步的 `.env` 檔案，改填環境變數。
+   打開 SERVER MEMBERS INTENT、把 **Public Bot** 關掉（只有你能把 bot 加進伺服器）、
+   邀 bot 進伺服器（只給看頻道＋發訊息＋嵌入連結 Embed Links）、
+   拿到管理員頻道 ID 與伺服器 ID。雲端版跳過第 6 步的 `.env` 檔案，改填環境變數。
 2. 準備好三個環境變數（等一下填進平台的設定頁）：
 
    | 名稱 | 填什麼 |
    |---|---|
    | `DISCORD_BOT_TOKEN` | 第 2 步的鑰匙（整串，不要多空格） |
    | `VERANTH_ADMIN_CHANNEL_ID` | 管理員頻道 ID（一串 17–20 位數字） |
-   | `VERANTH_GUILD_ID` | 伺服器 ID（選填；填了 bot 只看這個伺服器） |
+   | `VERANTH_GUILD_ID` | 伺服器 ID（**必填**；bot 只綁這一個伺服器，其他伺服器的加入一律忽略） |
 
-   > ⚠️ **警告：** `VERANTH_ADMIN_CHANNEL_ID` 必須是只有管理員／審核人員
-   > 看得到的私人頻道。建議卡有成員名稱、分數和理由，絕對不要用
-   > `#general` 這類公開頻道。部署前確認 `@everyone` 看不到那個頻道。
+   > ⚠️ **警告：** `VERANTH_ADMIN_CHANNEL_ID` 必須是綁定伺服器（`VERANTH_GUILD_ID`）裡
+   > 只有管理員／審核人員看得到的私人頻道。建議卡有成員名稱、分數和理由，絕對不要用
+   > `#general` 這類公開頻道。bot 在啟動時、定期、和每張卡貼出之前都會查
+   > `@everyone` 是否被明確拒絕「看頻道」，並在紀錄印出伺服器名、頻道名與
+   > 被允許看的身分組。頻道公開、不在綁定伺服器裡、或查不到權限時，
+   > 它會拒絕貼卡並留下警告，不會把卡貼到公開頻道。
 
 3. 啟動指令永遠是同一行，不用先裝套件（零依賴）：
 
@@ -92,10 +96,9 @@ bot 本身很輕（零依賴、記憶體用量小），最小規格的機器就�
 2. 用 **New → Blueprint** 連 GitHub 倉庫，Render 才會讀專案根目錄的
    `render.yaml`（手動 New → Background Worker 不會讀它，啟動指令與環境變數
    就要自己逐項填）。方案選最小的付費方案（starter）。
-3. Blueprint 建立時它會請你填 `render.yaml` 裡標 `sync: false` 的兩個必填
-   環境變數：鑰匙與管理員頻道 ID（鑰匙只填在這裡，不進倉庫）。
-   `VERANTH_GUILD_ID` 是選填、不會被強制詢問：預設留空代表 bot 看它所在的
-   每個伺服器；想只看一個伺服器，之後到 Environment 頁把伺服器 ID 填上。
+3. Blueprint 建立時它會請你填 `render.yaml` 裡標 `sync: false` 的三個必填
+   環境變數：鑰匙、管理員頻道 ID 與 `VERANTH_GUILD_ID`（bot 綁定的伺服器 ID；
+   鑰匙只填在這裡，不進倉庫）。三個都必填，沒填伺服器 ID bot 不會啟動。
 4. 等部署完成，看 Logs 出現 `✅ VERANTH bot 上線`。
 5. 之後推程式到 GitHub 會自動重新部署。
 
@@ -222,6 +225,10 @@ bot 本身很輕（零依賴、記憶體用量小），最小規格的機器就�
   把新鑰匙更新到平台環境變數，重新部署。舊鑰匙立刻失效。
 - **想完全停掉**：平台上 Pause／刪除服務，或 VM 上 `sudo systemctl disable --now veranth-bot`。
   bot 停掉只是不再貼建議卡，不影響你的伺服器和成員。
+- **紀錄警告建議卡被暫停（頻道公開或查不到權限）**：bot 無法確認管理員頻道對
+  `@everyone` 明確關閉了「看頻道」，或頻道不在綁定的伺服器（`VERANTH_GUILD_ID`）裡，
+  或權限查詢失敗，所以拒絕貼卡，寧可不貼也不要貼到公開頻道。
+  把頻道權限改好即可，約 1 分鐘內會再檢查，不用重新部署。
 - **上線了但貼卡失敗 403**：bot 在管理員頻道缺權限，私人頻道最常漏
   Embed Links（嵌入連結）。回 [bot/SETUP.md](../bot/SETUP.zh-TW.md) 第 4 步
   確認三個權限都有，並檢查頻道本身的權限覆寫；404 則是頻道 ID 填錯。
@@ -260,7 +267,9 @@ terminal open; local terminal runs are for testing only.
   option.
 - **Secrets go in environment variables**, never in code or the repo:
   `DISCORD_BOT_TOKEN`, `VERANTH_ADMIN_CHANNEL_ID`, `VERANTH_GUILD_ID`
-  (optional). The bot reads env vars first and only falls back to a local
+  (all three required; the guild id binds the bot to one server, and
+  Public Bot must be off). The bot reads env vars first and only falls
+  back to a local
   `bot/.env` for testing. Never upload `.env`.
 - **Start command:** `node bot/index.js` on Node.js 22+. Zero dependencies,
   nothing to install. Example configs are included: `Dockerfile`,

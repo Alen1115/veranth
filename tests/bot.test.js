@@ -147,11 +147,14 @@ test('scenario: group of old friends together is never review/block', async () =
   assert.ok(['allow', 'challenge'].includes(sameSecond.last.recommendedAction));
 });
 
-test('scenario: extreme raid escalates to review then block suggestion', async () => {
+test('scenario: extreme raid escalates to review, capped there on join traits', async () => {
   const { actions, last } = await runScenario(
     Array.from({ length: 8 }, (_, i) => ({ m: raidMember(i), atMs: i * 60000 })));
   assert.equal(actions[4], 'review'); // 5th join
-  assert.equal(last.recommendedAction, 'block'); // 8th join
+  // Audit #4: join traits alone cap at review; block needs harm evidence.
+  assert.equal(last.recommendedAction, 'review'); // 8th join
+  assert.equal(last.joinOnlyEvidence, true);
+  assert.equal(last.harmEvidence, false);
   assert.ok(last.confidence >= 60);
   assert.ok(last.coordinationRisk >= 70);
   assert.equal(last.effectiveAction, 'allow'); // shadow: suggestion only
@@ -237,11 +240,19 @@ test('config validation: trim, snowflake format, plain errors, no token echo', (
   const ok = validateConfig({
     DISCORD_BOT_TOKEN: `  "${token}"  `,
     VERANTH_ADMIN_CHANNEL_ID: ' 123456789012345678 ',
-    VERANTH_GUILD_ID: ''
+    VERANTH_GUILD_ID: ' 223456789012345678 '
   });
   assert.equal(ok.token, token);
   assert.equal(ok.channelId, '123456789012345678');
-  assert.equal(ok.guildId, null);
+  assert.equal(ok.guildId, '223456789012345678');
+  // guild id is required: the bot is bound to exactly one guild
+  assert.throws(() => validateConfig({
+    DISCORD_BOT_TOKEN: token, VERANTH_ADMIN_CHANNEL_ID: '123456789012345678',
+    VERANTH_GUILD_ID: ''
+  }), /還沒填伺服器 ID（必填）/);
+  assert.throws(() => validateConfig({
+    DISCORD_BOT_TOKEN: token, VERANTH_ADMIN_CHANNEL_ID: '123456789012345678'
+  }), /還沒填伺服器 ID（必填）/);
   assert.throws(() => validateConfig({ DISCORD_BOT_TOKEN: 'short', VERANTH_ADMIN_CHANNEL_ID: '123456789012345678' }), /太短/);
   assert.throws(() => validateConfig({ DISCORD_BOT_TOKEN: `${token} extra`, VERANTH_ADMIN_CHANNEL_ID: '123456789012345678' }), /空格/);
   assert.throws(() => validateConfig({ DISCORD_BOT_TOKEN: token, VERANTH_ADMIN_CHANNEL_ID: 'veranth-建議' }), /17～20 位數字/);
@@ -261,12 +272,13 @@ test('config parsing: env file, export, comments, empty env falls back', () => {
   const dir = mkdtempSync(join(tmpdir(), 'veranth-bot-test-'));
   const envPath = join(dir, '.env');
   writeFileSync(envPath,
-    `DISCORD_BOT_TOKEN=${token}\nVERANTH_ADMIN_CHANNEL_ID=123456789012345678\nVERANTH_GUILD_ID=\n`);
+    `DISCORD_BOT_TOKEN=${token}\nVERANTH_ADMIN_CHANNEL_ID=123456789012345678\nVERANTH_GUILD_ID=223456789012345678\n`);
   // empty/whitespace env vars count as unset and fall back to the file
   const cfg = loadConfig(
     { DISCORD_BOT_TOKEN: '   ', VERANTH_ADMIN_CHANNEL_ID: '', VERANTH_GUILD_ID: '' }, envPath);
   assert.equal(cfg.token, token);
   assert.equal(cfg.channelId, '123456789012345678');
+  assert.equal(cfg.guildId, '223456789012345678');
   // a real env value wins over the file
   const envToken = 'c'.repeat(60);
   assert.equal(loadConfig({ DISCORD_BOT_TOKEN: envToken }, envPath).token, envToken);
@@ -376,6 +388,20 @@ function fakeGateway() {
     setIntervalImpl: (fn, ms) => { const t = { fn, ms, cleared: false }; intervals.push(t); return t; },
     clearIntervalImpl: t => { if (t) t.cleared = true; },
     random: () => 0,
+    // startup/periodic privacy guard: mock a private admin channel in
+    // the bound guild (@everyone explicitly denied View Channel)
+    fetchImpl: async url => {
+      const data = url.includes('/channels/')
+        ? { id: '123456789012345678', guild_id: '223456789012345678',
+            name: 'veranth-建議', type: 0,
+            permission_overwrites: [
+              { id: '223456789012345678', type: 0, allow: '0', deny: '1024' }] }
+        : url.endsWith('/roles')
+          ? [{ id: '223456789012345678', name: '@everyone', permissions: '0' }]
+          : { id: '223456789012345678', name: '測試伺服器' };
+      return { ok: true, status: 200, headers: { get: () => null },
+        json: async () => data };
+    },
     log: () => {}, errorLog: () => {},
     exit: code => { deps.exitCode = code; },
     tracker: createJoinTracker({ log: () => {} })
@@ -385,7 +411,7 @@ function fakeGateway() {
   };
   return { sockets, timers, intervals, deps, runTimers };
 }
-const botConfig = { token: 'x'.repeat(60), channelId: '123456789012345678', guildId: '111' };
+const botConfig = { token: 'x'.repeat(60), channelId: '123456789012345678', guildId: '223456789012345678' };
 const hello = { op: 10, d: { heartbeat_interval: 41250 } };
 const ready = {
   op: 0, t: 'READY', s: 1,
@@ -474,7 +500,7 @@ test('gateway: reconnect delay backs off instead of fixed 5s', async () => {
 });
 
 test('bot source contains no moderation API calls', () => {
-  for (const file of ['index.js', 'signals.js', 'card.js', 'config.js', 'reliability.js', 'mock-test.js']) {
+  for (const file of ['index.js', 'signals.js', 'card.js', 'config.js', 'reliability.js', 'channel-privacy.js', 'mock-test.js']) {
     const src = readFileSync(new URL(`../bot/${file}`, import.meta.url), 'utf8');
     for (const banned of ['/bans', '/kick', 'communication_disabled', '/roles/', "method: 'DELETE'", "method: 'PUT'", "method: 'PATCH'"]) {
       assert.ok(!src.includes(banned), `${file} must not contain ${banned}`);
