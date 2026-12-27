@@ -1,0 +1,10 @@
+# 安全通報走 GitHub Private vulnerability reporting（repo Settings > Security 啟用）。
+
+blank_issues_enabled: false
+contact_links:
+  - name: 安全問題（不要開公開 issue）
+    url: https://github.com/Alen666666/veranth/security/advisories/new
+    about: 安全問題請私下通報；流程見 SECURITY.md
+  - name: 先看文件總覽
+    url: https://github.com/Alen666666/veranth/blob/main/docs/INDEX.md
+    about: 很多問題在快速開始與文件總覽已有答案
