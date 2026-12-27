@@ -6,6 +6,12 @@
 > is missing, the bot refuses to post cards — that is the safety guard
 > working, not a bug. See Step 5 and Step 6 below.
 
+**Whose names appear on the cards?** Only people who join **after** the bot
+is connected. The card shows that new member's real name from your own
+community. Members who were already in your server before the bot arrived
+are never scanned and never appear on a card, and the made-up names from
+the demo pages never appear either.
+
 This bot does exactly one thing: **when someone joins your private server, it
 posts a suggestion card in the admin channel** (allow / challenge / review
 suggestion, plus a score and the reasons). Join traits alone cap at review:

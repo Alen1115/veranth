@@ -60,6 +60,8 @@ shadow mode（只建議模式：只給建議、不執行）。還有知規則底
 > 一件，bot 會拒絕貼卡——這是防呆在工作，不是壞掉。細節見
 > [bot/SETUP.md](bot/SETUP.zh-TW.md) 與 [CHANGELOG.md](CHANGELOG.zh-TW.md)。
 
+給管理員：bot 接上之後，只有**之後新加入的人**會出現在建議卡上，名字是他們自己在你社群裡的真名字。原本就在社群裡的舊成員不會被掃描、不會出現；示範頁裡的假名字也不會出現。
+
 | 你是 | 先看 |
 |---|---|
 | 社群管理員／想試用的人 | [simulation/README.md](simulation/README.zh-TW.md)（先玩模擬）→ [bot/SETUP.md](bot/SETUP.zh-TW.md)（裝 bot）；bot 正式用放雲端 24 小時跑：[docs/CLOUD_DEPLOY.md](docs/CLOUD_DEPLOY.zh-TW.md) |

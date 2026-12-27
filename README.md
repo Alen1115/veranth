@@ -76,6 +76,11 @@ never claim it catches every fake account
 > cards — that is the safety guard working, not a bug. Details:
 > [bot/SETUP.md](bot/SETUP.md) and [CHANGELOG.md](CHANGELOG.md).
 
+For moderators: once the bot is connected, only people who join **after**
+that point appear on suggestion cards, under their real names from your own
+community. Existing members are never scanned and never appear, and the
+made-up names from the demo pages never appear either.
+
 | You are | Start with |
 |---|---|
 | A community moderator | [simulation/README.md](simulation/README.md) (play the simulation) → [bot/SETUP.md](bot/SETUP.md) (self-host the bot); for real use run the bot in the cloud 24/7: [docs/CLOUD_DEPLOY.md](docs/CLOUD_DEPLOY.md) |
