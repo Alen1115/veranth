@@ -1,10 +1,15 @@
+# CI：push / PR 時自動跑測試與範例（GitHub 免費額度內）。
+# 只跑測試與範例，不部署、不發布、不需要任何 secret。
 name: CI
+
 on:
   push:
     branches: [main]
   pull_request:
+
 permissions:
   contents: read
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -17,7 +22,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node }}
+      # 零外部依賴：不需 npm install / npm ci
       - name: Run tests
         run: npm test
       - name: Run examples (smoke)
         run: npm run examples
+      # No new dependencies: node one-liners / existing tests only.
+      - name: Validate schema JSON files parse
+        run: node -e "const fs=require('fs');for(const f of fs.readdirSync('schemas')){if(f.endsWith('.json'))JSON.parse(fs.readFileSync('schemas/'+f,'utf8'))}console.log('schemas OK')"
+      - name: Internal documentation links resolve
+        run: node --test tests/docs-consistency.test.js
