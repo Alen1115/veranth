@@ -11,48 +11,192 @@
 // the admin saves the proof into the registry, and the agent joins
 // while the proof is fresh. A registered pass WITHOUT fresh live proof
 // never earns an allow recommendation — the card says the pass is
-// registered and live proof is still pending.
+// registered and live proof is still pending. Only bot accounts take
+// the pass path at all: a human account with a registered pass gets
+// no Pass section (isBot must be exactly true).
 //
-// The registry file is admin-local private config: it contains no
-// private keys (entries with private-key-shaped fields are refused),
-// and it must never be uploaded or committed. Recommend-only, like the
-// rest of the bot: nothing here enforces anything.
-import { readFileSync, statSync } from 'node:fs';
-import { createPublicKey } from 'node:crypto';
+// Preset resolution: VERANTH_PASS_PRESET unset (null) => the registry
+// file's own `preset` wins, and `general` only when the registry is
+// silent too. VERANTH_PASS_PRESET set => it overrides the registry.
+// A typo'd registry preset is a loud bilingual parse error either
+// way, so a broken registry can never silently run a weaker preset.
+//
+// Persisted state file: `<registry>.state.json` next to the registry
+// (the veranth-passes.json* gitignore pattern covers the default
+// name). It holds consumed proof nonces (with expiry, pruned),
+// firstSeenAt records, and recent same-owner joins, so replay
+// protection, new-pass observation, and coordination survive bot
+// restarts. Writes are atomic (tmp file + rename, mode 0600). The
+// state file is re-read on every evaluation and again at proof
+// commit time, so two bot instances sharing one file do not both
+// burn/allow the same proof (best effort: there is no lock, the
+// last writer wins a simultaneous race). A corrupt state file
+// fails closed with a plain-language review result — the bot keeps
+// running, no verified wording is shown, and the corrupt file is
+// never overwritten, so the admin can inspect and fix it.
+//
+// Proof burning: evaluateJoin never consumes a proof. It returns
+// `pendingProof` and the caller calls commitProof(result) only
+// after the suggestion card was actually posted; a failed post
+// leaves the proof usable for the retry. This holds for allow,
+// restrict (including coordinated), review, and block outcomes.
+//
+// Registry reload: the file's content hash is the stamp. If the
+// registry is deleted or corrupt at runtime, the last good copy is
+// used for a 10-minute grace period with any allow downgraded to
+// review, no member label, and a plain reason on the card; after
+// the grace period verified wording stops entirely (review, no
+// label, proof not burned). Registry-error cards go only to
+// previously-registered agents; unregistered joins get at most one
+// such notice per 10 minutes. Startup is the one stricter case: a
+// corrupt registry at startup refuses to start the bot with a
+// plain bilingual error, because there is no last-good copy yet
+// and a typo'd path should be fixed before the bot judges anyone.
+// Runtime corruption has a last-good copy, hence grace instead of
+// a crash. Both paths fail closed: neither ever shows verified
+// wording from data that could not be read.
+//
+// Coordination groups by ownerFingerprint (ownerKeyFingerprint of
+// the registered owner public key), never by the pairwise ownerRef
+// printed in the pass. When same-owner joins cross >=3 within ten
+// minutes, the result carries a retroactiveAlert naming the earlier
+// joins that may already have been allowed, and the bot posts an
+// extra admin alert. Known limitation (drip): joins spaced more
+// than ten minutes apart never trigger this pattern check; the
+// persisted window only covers the ten-minute burst.
+import {
+  chmodSync, existsSync, readFileSync, renameSync, statSync,
+  unlinkSync, writeFileSync
+} from 'node:fs';
+import { createHash, createPublicKey, randomBytes } from 'node:crypto';
 import {
   verifyPassPresentation, recommendPassAction, formatPassAdminCard,
-  formatPassMemberLabel, COMMUNITY_PRESETS
+  formatPassMemberLabel, ownerKeyFingerprint, COMMUNITY_PRESETS
 } from '../src/pass.js';
+import { honestPassCardText } from './card.js';
+import { resolvePassRegistryPath } from './config.js';
 
 export const PASS_REGISTRY_VERSION = 1;
+export const PASS_STATE_VERSION = 1;
 export const PASS_JOIN_ACTION = 'public-reply';
+export const REGISTRY_GRACE_MS = 10 * 60000;
+export const COORDINATED_MIN = 3;
+export const COORDINATED_WINDOW_MS = 10 * 60000;
 const MAX_REGISTRY_BYTES = 1024 * 1024;
+const MAX_STATE_BYTES = 4 * 1024 * 1024;
 const MAX_ENTRIES = 1000;
-const COORDINATED_MIN = 3;
-const COORDINATED_WINDOW_MS = 10 * 60000;
+const MAX_TRUSTED_ATTESTERS = 32;
+const MAX_NAME_LENGTH = 128;
+const MAX_JSON_DEPTH = 32;
+const CLEAN_RECORD_TTL_MS = 30 * 86400000;
+const STATE_JOIN_RETENTION_MS = 60 * 60000;
+const STATE_FIRST_SEEN_RETENTION_MS = 365 * 86400000;
+const NONCE_SKEW_MS = 5 * 60000;
+const MAX_CONSUMED_NONCES = 10000;
+const MAX_FIRST_SEEN = 5000;
+const MAX_RECENT_JOINS = 1000;
 
 const ENTRY_FIELDS = ['agentId', 'ownerPublicKey', 'pass', 'proof',
-  'cleanRecord', 'violations'];
+  'cleanRecord', 'cleanRecordAt', 'violations', 'ownerMemberId',
+  'communityApprovedOfficial'];
+const TOP_FIELDS = ['version', 'preset', 'entries', 'revocations',
+  'trustedAttesters'];
 const PRIVATE_FIELD_RE = /private|secret|token|password|seed/i;
+const PEM_PRIVATE_KEY_RE = /-----BEGIN[^-]*PRIVATE KEY-----/i;
+const DISCORD_ID_RE = /^[1-9]\d{16,19}$/;
+const SAFE_ID_RE = /^[A-Za-z0-9._-]{1,128}$/;
+const FINGERPRINT_RE = /^[0-9a-f]{64}$/;
+const NONCE_RE = /^[A-Za-z0-9_-]{32,128}$/;
 
 function registryError(zh, en) {
   return new Error(`Pass 登記檔有問題：${zh} (EN: pass registry problem: ${en})`);
 }
+function stateError(zh, en) {
+  return new Error(`Pass 狀態檔有問題：${zh} (EN: pass state file problem: ${en})`);
+}
 
-function assertNoPrivateFields(value, path) {
-  if (!value || typeof value !== 'object') return;
-  if (Array.isArray(value)) {
-    value.forEach((v, i) => assertNoPrivateFields(v, `${path}[${i}]`));
-    return;
+/** Owner grouping fingerprint for a public key (text or KeyObject). */
+export function passOwnerFingerprint(ownerPublicKey) {
+  return ownerKeyFingerprint(ownerPublicKey);
+}
+
+/** State file that sits next to a registry file. */
+export function passStateFilePath(registryPath) {
+  return `${registryPath}.state.json`;
+}
+
+function assertNoPrivateMaterial(value, path, rawText) {
+  if (typeof rawText === 'string' && PEM_PRIVATE_KEY_RE.test(rawText)) {
+    throw registryError(
+      '檔案裡有一整段私鑰（-----BEGIN ... PRIVATE KEY-----）。登記檔只能放公開資料，請立刻刪掉那段私鑰，並把那把鑰匙當作已外洩、重新產生。',
+      'the file contains a PEM private key block. The registry holds public material only; remove it at once and treat that key as leaked — generate a new one.');
   }
-  for (const [key, v] of Object.entries(value)) {
-    if (PRIVATE_FIELD_RE.test(key)) {
-      throw registryError(
-        `${path} 裡有「${key}」欄位。登記檔只能放公開資料（證、主人公鑰、證明、撤銷清單），私鑰和鑰匙絕對不能放進來，請刪掉那一行。`,
-        `${path} contains a "${key}" field. The registry holds public material only (passes, owner public keys, proofs, revocations); remove any private key or token.`);
+  const stack = [[value, path]];
+  let nodes = 0;
+  while (stack.length) {
+    const [current, where] = stack.pop();
+    if (++nodes > 200000) {
+      throw registryError('檔案內容太複雜，請照 bot/SETUP.md 的範例重寫。',
+        'the file is too complex; rewrite it following the bot/SETUP.md example.');
     }
-    assertNoPrivateFields(v, `${path}.${key}`);
+    if (typeof current === 'string') {
+      if (PEM_PRIVATE_KEY_RE.test(current)) {
+        throw registryError(
+          `${where} 裡有一整段私鑰（PEM）。登記檔只能放公開資料，請刪掉並把那把鑰匙當作已外洩、重新產生。`,
+          `${where} contains a PEM private key block. The registry holds public material only; remove it and treat that key as leaked.`);
+      }
+      continue;
+    }
+    if (!current || typeof current !== 'object') continue;
+    if (Array.isArray(current)) {
+      current.forEach((v, i) => stack.push([v, `${where}[${i}]`]));
+      continue;
+    }
+    for (const [key, v] of Object.entries(current)) {
+      if (PRIVATE_FIELD_RE.test(key)) {
+        throw registryError(
+          `${where} 裡有「${key}」欄位。登記檔只能放公開資料（證、主人公鑰、證明、撤銷清單），私鑰和鑰匙絕對不能放進來，請刪掉那一行。`,
+          `${where} contains a "${key}" field. The registry holds public material only (passes, owner public keys, proofs, revocations); remove any private key or token.`);
+      }
+      stack.push([v, `${where}.${key}`]);
+    }
   }
+}
+
+function assertJsonDepth(value) {
+  const stack = [[value, 0]];
+  while (stack.length) {
+    const [current, depth] = stack.pop();
+    if (depth > MAX_JSON_DEPTH) {
+      throw registryError(
+        `檔案巢狀太深（超過 ${MAX_JSON_DEPTH} 層），不像登記檔，請照 bot/SETUP.md 範例重寫。`,
+        `the file is nested too deeply (over ${MAX_JSON_DEPTH} levels) to be a registry; rewrite it following the bot/SETUP.md example.`);
+    }
+    if (current && typeof current === 'object') {
+      for (const v of Object.values(current)) stack.push([v, depth + 1]);
+    }
+  }
+}
+
+/** Bracket-depth scan of raw JSON text (strings ignored), so a
+ *  pathologically nested file is refused before JSON.parse. */
+function rawJsonDepth(text) {
+  let depth = 0;
+  let max = 0;
+  let inString = false;
+  let escaped = false;
+  for (const ch of text) {
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (ch === '\\') escaped = true;
+      else if (ch === '"') inString = false;
+      continue;
+    }
+    if (ch === '"') inString = true;
+    else if (ch === '{' || ch === '[') { depth++; if (depth > max) max = depth; }
+    else if (ch === '}' || ch === ']') depth--;
+  }
+  return max;
 }
 
 function ownerKeyFromText(text) {
@@ -62,43 +206,137 @@ function ownerKeyFromText(text) {
     const key = createPublicKey({
       key: Buffer.from(text, 'base64url'), type: 'spki', format: 'der'
     });
-    return key.asymmetricKeyType === 'ed25519' ? key : null;
+    if (key.asymmetricKeyType !== 'ed25519') return null;
+    // Canonical text only: the same key must have exactly one spelling.
+    if (key.export({ type: 'spki', format: 'der' }).toString('base64url') !== text) {
+      return null;
+    }
+    return key;
   } catch { return null; }
 }
 
+const isIsoTime = v => typeof v === 'string' &&
+  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(v) && Number.isFinite(Date.parse(v));
+
+function normalizeRevocations(raw) {
+  if (raw === undefined) return { revocations: [], warnings: 0 };
+  if (!Array.isArray(raw) || raw.length > 100000) {
+    throw registryError('revocations 必須是陣列（passId 字串或 {passId} 物件）。',
+      'revocations must be an array of pass ids or {passId} objects.');
+  }
+  // Each entry is type-checked on its own: one bad entry is skipped
+  // with a warning count instead of killing every revocation (and
+  // with it, verification of every pass).
+  const revocations = [];
+  let warnings = 0;
+  for (const entry of raw) {
+    if (typeof entry === 'string') {
+      if (SAFE_ID_RE.test(entry)) revocations.push(entry);
+      else warnings++;
+      continue;
+    }
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+      warnings++;
+      continue;
+    }
+    const keys = Object.keys(entry);
+    const ok = keys.every(k =>
+      ['passId', 'ownerFingerprint', 'revokedAt', 'reason'].includes(k)) &&
+      typeof entry.passId === 'string' && SAFE_ID_RE.test(entry.passId) &&
+      (entry.ownerFingerprint === undefined ||
+        (typeof entry.ownerFingerprint === 'string' &&
+          FINGERPRINT_RE.test(entry.ownerFingerprint))) &&
+      (entry.revokedAt === undefined || isIsoTime(entry.revokedAt)) &&
+      (entry.reason === undefined ||
+        (typeof entry.reason === 'string' && entry.reason.length <= 200));
+    if (!ok) { warnings++; continue; }
+    revocations.push({
+      passId: entry.passId,
+      ...(entry.ownerFingerprint !== undefined
+        ? { ownerFingerprint: entry.ownerFingerprint } : {}),
+      ...(entry.revokedAt !== undefined ? { revokedAt: entry.revokedAt } : {}),
+      ...(entry.reason !== undefined ? { reason: entry.reason } : {})
+    });
+  }
+  return { revocations, warnings };
+}
+
 /**
- * Validate parsed registry JSON -> { preset, entries: Map, revocations }.
- * Pure and exported for tests. Throws bilingual plain-language errors;
- * a malformed registry must fail closed, never silently half-load.
- * Shape:
+ * Validate parsed registry JSON ->
+ * { preset, presetSource, entries: Map, revocations,
+ *   revocationWarnings, trustedAttesters }.
+ * Pure and exported for tests. Throws bilingual plain-language
+ * errors; a malformed registry must fail closed, never silently
+ * half-load. Shape:
  * { version: 1, preset?: 'open'|'general'|'strict',
+ *   trustedAttesters?: [base64url Ed25519 public key, ...] (max 32),
  *   entries: [{ agentId, ownerPublicKey, pass, proof?,
- *               cleanRecord?, violations? }],
- *   revocations?: [passId | {passId}] }
+ *               cleanRecord?, cleanRecordAt?, violations?,
+ *               ownerMemberId?, communityApprovedOfficial? }],
+ *   revocations?: [passId | {passId, ownerFingerprint?, ...}] }
  * agentId is the agent's Discord user ID, and must equal the agentId
  * signed inside the pass (checked at verification time, fail closed).
+ * ownerMemberId is the accountable owner's Discord member ID, shown
+ * to admins as plain text (never pinged) so they know whom to find.
+ * cleanRecord counts only with a cleanRecordAt within 30 days.
+ * firstSeenAt is NOT a registry field; it lives in the state file.
+ * `preset` option is the env override: null/undefined means the
+ * registry's own preset wins (general when the registry is silent).
  */
-export function parsePassRegistry(data, { preset: presetOverride } = {}) {
+export function parsePassRegistry(data, { preset: presetOverride, rawText } = {}) {
   if (!data || typeof data !== 'object' || Array.isArray(data)) {
     throw registryError('檔案內容不是一個 JSON 物件，請照 bot/SETUP.md 的範例重寫。',
       'the file is not a JSON object; rewrite it following the bot/SETUP.md example.');
   }
-  assertNoPrivateFields(data, 'registry');
+  assertJsonDepth(data);
+  assertNoPrivateMaterial(data, 'registry', rawText);
   for (const key of Object.keys(data)) {
-    if (!['version', 'preset', 'entries', 'revocations'].includes(key)) {
-      throw registryError(`不認識的欄位「${key}」，請刪掉（只接受 version、preset、entries、revocations）。`,
-        `unknown field "${key}"; only version, preset, entries, revocations are accepted.`);
+    if (!TOP_FIELDS.includes(key)) {
+      throw registryError(`不認識的欄位「${key}」，請刪掉（只接受 ${TOP_FIELDS.join('、')}）。`,
+        `unknown field "${key}"; only ${TOP_FIELDS.join(', ')} are accepted.`);
     }
   }
   if (data.version !== PASS_REGISTRY_VERSION) {
     throw registryError(`version 必須是 ${PASS_REGISTRY_VERSION}。`,
       `version must be ${PASS_REGISTRY_VERSION}.`);
   }
-  const preset = presetOverride ?? data.preset ?? 'general';
-  if (!Object.hasOwn(COMMUNITY_PRESETS, preset)) {
-    throw registryError('preset 只能是 open、general 或 strict（預設 general）。',
-      'preset must be open, general, or strict (default general).');
+  // A typo'd registry preset is loud even when an env override is
+  // set: silently ignoring it would hide a broken registry file.
+  if (data.preset !== undefined &&
+      (typeof data.preset !== 'string' ||
+        !Object.hasOwn(COMMUNITY_PRESETS, data.preset))) {
+    throw registryError(
+      `登記檔裡的 preset「${String(data.preset).slice(0, 32)}」拼錯了，只能是 open、general 或 strict。就算環境變數有設定也要修好它。`,
+      `the registry preset "${String(data.preset).slice(0, 32)}" is misspelled; it must be open, general, or strict. Fix it even when an environment override is set.`);
   }
+  if (presetOverride !== undefined && presetOverride !== null &&
+      !Object.hasOwn(COMMUNITY_PRESETS, presetOverride)) {
+    throw registryError('VERANTH_PASS_PRESET 只能是 open、general 或 strict，或留空用登記檔的 preset。',
+      'VERANTH_PASS_PRESET must be open, general, or strict, or empty to use the registry preset.');
+  }
+  const preset = presetOverride ?? data.preset ?? 'general';
+  const presetSource = presetOverride != null ? 'override'
+    : data.preset !== undefined ? 'registry' : 'default';
+
+  let trustedAttesters = [];
+  if (data.trustedAttesters !== undefined) {
+    if (!Array.isArray(data.trustedAttesters) ||
+        data.trustedAttesters.length > MAX_TRUSTED_ATTESTERS) {
+      throw registryError(
+        `trustedAttesters 必須是陣列，最多 ${MAX_TRUSTED_ATTESTERS} 把第三方證明者公鑰。`,
+        `trustedAttesters must be an array of at most ${MAX_TRUSTED_ATTESTERS} attester public keys.`);
+    }
+    const seen = new Set();
+    data.trustedAttesters.forEach((text, i) => {
+      if (!ownerKeyFromText(text)) {
+        throw registryError(
+          `trustedAttesters[${i}] 不是有效的 Ed25519 公鑰文字（base64url）。`,
+          `trustedAttesters[${i}] is not a valid Ed25519 public key (base64url).`);
+      }
+      if (!seen.has(text)) { seen.add(text); trustedAttesters.push(text); }
+    });
+  }
+
   if (!Array.isArray(data.entries) || data.entries.length > MAX_ENTRIES) {
     throw registryError(`entries 必須是陣列，最多 ${MAX_ENTRIES} 筆。`,
       `entries must be an array of at most ${MAX_ENTRIES} items.`);
@@ -132,6 +370,19 @@ export function parsePassRegistry(data, { preset: presetOverride } = {}) {
       throw registryError(`${where}.pass 必須是主人發的整張通行證物件。`,
         `${where}.pass must be the whole pass object the owner issued.`);
     }
+    const payload = (entry.pass.payload &&
+      typeof entry.pass.payload === 'object' && !Array.isArray(entry.pass.payload))
+      ? entry.pass.payload : {};
+    for (const [label, name] of [
+      ['agentDisplayName', payload.agentDisplayName],
+      ['displayName', payload.accountability?.displayName]
+    ]) {
+      if (typeof name === 'string' && [...name].length > MAX_NAME_LENGTH) {
+        throw registryError(
+          `${where}.pass 裡的 ${label} 太長（最多 ${MAX_NAME_LENGTH} 字），請主人用短一點的名字重新發證。`,
+          `${where}.pass ${label} is too long (max ${MAX_NAME_LENGTH} characters); ask the owner to reissue with a shorter name.`);
+      }
+    }
     if (entry.proof !== undefined &&
         (!entry.proof || typeof entry.proof !== 'object' || Array.isArray(entry.proof))) {
       throw registryError(`${where}.proof 必須是即時證明物件，或整行刪掉。`,
@@ -141,19 +392,53 @@ export function parsePassRegistry(data, { preset: presetOverride } = {}) {
       throw registryError(`${where}.cleanRecord 只能是 true 或 false。`,
         `${where}.cleanRecord must be true or false.`);
     }
+    if (entry.cleanRecordAt !== undefined && !isIsoTime(entry.cleanRecordAt)) {
+      throw registryError(`${where}.cleanRecordAt 必須是 ISO 時間字串（例如 2026-12-28T00:00:00.000Z）。`,
+        `${where}.cleanRecordAt must be an ISO timestamp string.`);
+    }
     if (entry.violations !== undefined &&
         (!Number.isInteger(entry.violations) || entry.violations < 0 || entry.violations > 1000)) {
       throw registryError(`${where}.violations 必須是 0 以上的整數。`,
         `${where}.violations must be a non-negative integer.`);
     }
-    entries.set(entry.agentId, { ...entry, ownerPublicKey });
+    if (entry.ownerMemberId !== undefined &&
+        (typeof entry.ownerMemberId !== 'string' ||
+          !DISCORD_ID_RE.test(entry.ownerMemberId))) {
+      throw registryError(
+        `${where}.ownerMemberId 必須是主人成員帳號的 Discord 使用者 ID（17～20 位數字），或整行刪掉。`,
+        `${where}.ownerMemberId must be the owner member account's Discord user ID (17-20 digits), or remove the line.`);
+    }
+    if (entry.communityApprovedOfficial !== undefined &&
+        typeof entry.communityApprovedOfficial !== 'boolean') {
+      throw registryError(`${where}.communityApprovedOfficial 只能是 true 或 false。`,
+        `${where}.communityApprovedOfficial must be true or false.`);
+    }
+    entries.set(entry.agentId, {
+      ...entry,
+      ownerPublicKey,
+      ownerPublicKeyText: entry.ownerPublicKey,
+      ownerFingerprint: ownerKeyFingerprint(ownerPublicKey)
+    });
   });
-  const revocations = data.revocations ?? [];
-  if (!Array.isArray(revocations) || revocations.length > 100000) {
-    throw registryError('revocations 必須是陣列（passId 字串或 {passId} 物件）。',
-      'revocations must be an array of pass ids or {passId} objects.');
+  const { revocations, warnings } = normalizeRevocations(data.revocations);
+  return {
+    preset, presetSource, entries, revocations,
+    revocationWarnings: warnings, trustedAttesters
+  };
+}
+
+function parseRegistryText(text, options = {}) {
+  if (rawJsonDepth(text) > MAX_JSON_DEPTH) {
+    throw registryError(
+      `檔案巢狀太深（超過 ${MAX_JSON_DEPTH} 層），不像登記檔，請照 bot/SETUP.md 範例重寫。`,
+      `the file is nested too deeply (over ${MAX_JSON_DEPTH} levels) to be a registry; rewrite it following the bot/SETUP.md example.`);
   }
-  return { preset, entries, revocations };
+  let data;
+  try { data = JSON.parse(text); } catch {
+    throw registryError('登記檔不是有效的 JSON（常見原因：少了逗號或引號），請照 bot/SETUP.md 範例檢查。',
+      'the registry is not valid JSON (often a missing comma or quote); check it against the bot/SETUP.md example.');
+  }
+  return parsePassRegistry(data, { ...options, rawText: text });
 }
 
 export function loadPassRegistryFile(filePath, options = {}) {
@@ -170,12 +455,190 @@ export function loadPassRegistryFile(filePath, options = {}) {
     throw registryError('讀不到登記檔，請檢查 VERANTH_PASS_REGISTRY 的路徑存在、bot 有權限讀。',
       'cannot read the registry file; check the VERANTH_PASS_REGISTRY path exists and is readable.');
   }
+  return parseRegistryText(text, options);
+}
+
+/** Atomic JSON write: tmp file in the same directory + rename, so a
+ *  crash never halves the file. Mode 0600 where the OS supports it
+ *  (Windows largely ignores POSIX modes; the CLI warns there). */
+export function writePassJsonAtomic(filePath, value) {
+  const tmp = `${filePath}.tmp-${process.pid}-${randomBytes(6).toString('hex')}`;
+  try {
+    writeFileSync(tmp, JSON.stringify(value, null, 2) + '\n',
+      { encoding: 'utf8', mode: 0o600, flag: 'wx' });
+    renameSync(tmp, filePath);
+    try { chmodSync(filePath, 0o600); } catch { /* Windows: best effort */ }
+  } catch (err) {
+    try { unlinkSync(tmp); } catch { /* already gone */ }
+    throw err;
+  }
+}
+
+// --- persisted state -------------------------------------------------------
+// Format (version 1), all times are epoch milliseconds:
+// {
+//   "version": 1,
+//   "consumedNonces": [{ "nonce": "...", "expiresAtMs": 123 }],
+//   "firstSeen": [{ "agentId": "...", "passId": "...",
+//                   "ownerFingerprint": "<64 hex>",
+//                   "firstSeenAtMs": 123 }],
+//   "recentJoins": [{ "agentId": "...",
+//                     "ownerFingerprint": "<64 hex>",
+//                     "joinedAtMs": 123 }]
+// }
+// firstSeen is keyed by passId+ownerFingerprint, with agentId kept
+// on the record so a renewed pass (new passId, same agent+owner)
+// inherits the original first-seen time instead of restarting
+// new-pass observation.
+
+export function emptyPassState() {
+  return { version: PASS_STATE_VERSION, consumedNonces: [], firstSeen: [], recentJoins: [] };
+}
+
+const validTimeMs = v => Number.isFinite(v) && v > 0 && v <= 8.64e15;
+
+/** Validate state data strictly; anything else is corrupt and the
+ *  caller fails closed. Returns a fresh normalized state object. */
+export function parsePassState(data) {
+  const bad = () => {
+    throw stateError(
+      '狀態檔內容看不懂（可能被手改壞了）。bot 已先降級為管理員審核、不會放行帶證帳號；請檢查登記檔旁邊的 .state.json，修不好就刪掉它讓 bot 重建（刪掉會讓舊證明在五分鐘內有重播風險、觀察期重算）。',
+      'the state file cannot be understood (it may have been hand-edited). The bot has downgraded pass joins to admin review; check the .state.json next to the registry, or delete it to rebuild (deleting reopens a five-minute replay window and restarts observation).');
+  };
+  if (!data || typeof data !== 'object' || Array.isArray(data)) bad();
+  if (data.version !== PASS_STATE_VERSION) bad();
+  for (const key of Object.keys(data)) {
+    if (!['version', 'consumedNonces', 'firstSeen', 'recentJoins'].includes(key)) bad();
+  }
+  const { consumedNonces, firstSeen, recentJoins } = data;
+  if (!Array.isArray(consumedNonces) || consumedNonces.length > MAX_CONSUMED_NONCES ||
+      !Array.isArray(firstSeen) || firstSeen.length > MAX_FIRST_SEEN ||
+      !Array.isArray(recentJoins) || recentJoins.length > MAX_RECENT_JOINS) bad();
+  for (const n of consumedNonces) {
+    if (!n || typeof n !== 'object' || Array.isArray(n) ||
+        typeof n.nonce !== 'string' || !NONCE_RE.test(n.nonce) ||
+        !validTimeMs(n.expiresAtMs)) bad();
+  }
+  for (const f of firstSeen) {
+    if (!f || typeof f !== 'object' || Array.isArray(f) ||
+        typeof f.agentId !== 'string' || !/^\d{1,20}$/.test(f.agentId) ||
+        typeof f.passId !== 'string' || !SAFE_ID_RE.test(f.passId) ||
+        typeof f.ownerFingerprint !== 'string' ||
+        !FINGERPRINT_RE.test(f.ownerFingerprint) ||
+        !validTimeMs(f.firstSeenAtMs)) bad();
+  }
+  for (const j of recentJoins) {
+    if (!j || typeof j !== 'object' || Array.isArray(j) ||
+        typeof j.agentId !== 'string' || !/^\d{1,20}$/.test(j.agentId) ||
+        typeof j.ownerFingerprint !== 'string' ||
+        !FINGERPRINT_RE.test(j.ownerFingerprint) ||
+        !validTimeMs(j.joinedAtMs)) bad();
+  }
+  return {
+    version: PASS_STATE_VERSION,
+    consumedNonces: consumedNonces.map(n => ({ nonce: n.nonce, expiresAtMs: n.expiresAtMs })),
+    firstSeen: firstSeen.map(f => ({
+      agentId: f.agentId, passId: f.passId,
+      ownerFingerprint: f.ownerFingerprint, firstSeenAtMs: f.firstSeenAtMs
+    })),
+    recentJoins: recentJoins.map(j => ({
+      agentId: j.agentId, ownerFingerprint: j.ownerFingerprint, joinedAtMs: j.joinedAtMs
+    }))
+  };
+}
+
+/** Load the state file. Missing file => empty state (first run).
+ *  Corrupt/unreadable => throws a plain bilingual stateError. */
+export function loadPassStateFile(filePath) {
+  if (!existsSync(filePath)) return emptyPassState();
+  let text;
+  try {
+    const stat = statSync(filePath);
+    if (!stat.isFile() || stat.size > MAX_STATE_BYTES) {
+      throw stateError('狀態檔太大或不是檔案。', 'the state file is too large or not a file.');
+    }
+    text = readFileSync(filePath, 'utf8');
+  } catch (err) {
+    if (err.message?.includes('Pass 狀態檔')) throw err;
+    throw stateError('讀不到狀態檔，請檢查 bot 對登記檔資料夾的讀寫權限。',
+      'cannot read the state file; check the bot can read/write the registry folder.');
+  }
   let data;
   try { data = JSON.parse(text); } catch {
-    throw registryError('登記檔不是有效的 JSON（常見原因：少了逗號或引號），請照 bot/SETUP.md 範例檢查。',
-      'the registry is not valid JSON (often a missing comma or quote); check it against the bot/SETUP.md example.');
+    throw stateError(
+      '狀態檔不是有效的 JSON。bot 已先降級為管理員審核；請檢查登記檔旁邊的 .state.json，修不好就刪掉它讓 bot 重建。',
+      'the state file is not valid JSON. The bot has downgraded pass joins to admin review; check the .state.json next to the registry, or delete it to rebuild.');
   }
-  return parsePassRegistry(data, options);
+  return parsePassState(data);
+}
+
+export function savePassStateFile(filePath, state) {
+  writePassJsonAtomic(filePath, parsePassState(state));
+}
+
+/** Drop expired nonces/joins and ancient firstSeen records; cap sizes
+ *  (oldest first). Mutates and returns the state. */
+export function prunePassState(state, now = Date.now()) {
+  state.consumedNonces = state.consumedNonces
+    .filter(n => n.expiresAtMs + NONCE_SKEW_MS > now)
+    .slice(-MAX_CONSUMED_NONCES);
+  state.recentJoins = state.recentJoins
+    .filter(j => now - j.joinedAtMs <= STATE_JOIN_RETENTION_MS && j.joinedAtMs <= now + NONCE_SKEW_MS)
+    .slice(-MAX_RECENT_JOINS);
+  state.firstSeen = state.firstSeen
+    .filter(f => now - f.firstSeenAtMs <= STATE_FIRST_SEEN_RETENTION_MS)
+    .slice(-MAX_FIRST_SEEN);
+  return state;
+}
+
+/** Earliest first-seen for this pass, or for the same agent+owner
+ *  (renewal: new passId inherits the original sighting). */
+export function lookupFirstSeen(state, { agentId, passId, ownerFingerprint } = {}) {
+  let best = null;
+  for (const f of state?.firstSeen ?? []) {
+    if (f.ownerFingerprint !== ownerFingerprint) continue;
+    if (f.passId !== passId && f.agentId !== String(agentId)) continue;
+    if (best === null || f.firstSeenAtMs < best) best = f.firstSeenAtMs;
+  }
+  return best;
+}
+
+/** Record first-seen if absent (earliest wins, never reset).
+ *  Returns true when the state changed. */
+export function stampFirstSeen(state, { agentId, passId, ownerFingerprint, now }) {
+  if (!SAFE_ID_RE.test(String(passId ?? '')) ||
+      !FINGERPRINT_RE.test(String(ownerFingerprint ?? '')) ||
+      !/^\d{1,20}$/.test(String(agentId ?? '')) || !validTimeMs(now)) {
+    return false;
+  }
+  const existing = lookupFirstSeen(state, { agentId, passId, ownerFingerprint });
+  if (existing !== null && existing <= now) {
+    // Keep a record under the current passId too, so the history is
+    // visible per pass; the earliest time still wins everywhere.
+    const hasPassRecord = state.firstSeen.some(f =>
+      f.passId === passId && f.ownerFingerprint === ownerFingerprint);
+    if (hasPassRecord) return false;
+    state.firstSeen.push({
+      agentId: String(agentId), passId, ownerFingerprint,
+      firstSeenAtMs: existing
+    });
+    return true;
+  }
+  state.firstSeen.push({
+    agentId: String(agentId), passId, ownerFingerprint, firstSeenAtMs: now
+  });
+  return true;
+}
+
+function recordRecentJoin(state, { agentId, ownerFingerprint, joinedAtMs }) {
+  const existing = state.recentJoins.find(j =>
+    j.agentId === String(agentId) && j.ownerFingerprint === ownerFingerprint &&
+    joinedAtMs - j.joinedAtMs <= COORDINATED_WINDOW_MS && j.joinedAtMs <= joinedAtMs);
+  if (existing) return false; // earliest join in the window stands
+  state.recentJoins.push({
+    agentId: String(agentId), ownerFingerprint, joinedAtMs
+  });
+  return true;
 }
 
 const REASON = {
@@ -196,55 +659,161 @@ const REASON = {
   })
 };
 
+const REC_LABEL = {
+  allow: ['Allow', '放行'], restrict: ['Restrict first', '先限制'],
+  review: ['Admin review', '管理員審核'], block: ['Block', '阻擋']
+};
+
+function ownerContactLines(entry) {
+  if (entry.ownerMemberId) {
+    return {
+      zh: `出事找主人成員帳號：使用者 ID ${entry.ownerMemberId}（純文字，不會標記他；管理員自行聯絡）`,
+      en: `Accountable owner member account: user ID ${entry.ownerMemberId} (plain text, no ping; contact them manually)`
+    };
+  }
+  return {
+    zh: '登記檔沒有主人成員帳號，管理員需自行確認找誰。',
+    en: 'The registry has no owner member account recorded; the admin must work out whom to contact.'
+  };
+}
+
+/** Compose admin card text from the core formatter, then replace its
+ *  recommendation/buttons lines with the bot's actual recommendation
+ *  and honest text-only suggested-action wording. */
+function composeCardText({ verification, recommendation, pass, entry, now, extraZh, extraEn }, locale) {
+  const en = locale === 'en';
+  const raw = formatPassAdminCard(
+    { verification, recommendation, pass, now }, locale);
+  const lines = honestPassCardText(raw, locale).split('\n').filter(line =>
+    !/^\s*(建議[:：]|Recommendation:|建議動作|Suggested action)/.test(line));
+  for (const reason of recommendation.reasons ?? []) {
+    const text = en ? reason.textEn : reason.textZh;
+    if (text && !lines.some(l => l.includes(text))) lines.push(text);
+  }
+  const contact = ownerContactLines(entry);
+  lines.push(en ? contact.en : contact.zh);
+  for (const extra of (en ? extraEn : extraZh) ?? []) lines.push(extra);
+  const label = (REC_LABEL[recommendation.recommendation] ?? REC_LABEL.review)[en ? 0 : 1];
+  lines.push(en
+    ? `Recommendation: ${label}. The admin makes the final call.`
+    : `建議：${label}。最後由管理員決定。`);
+  lines.push(en
+    ? `Suggested action (text only; an admin acts manually in Discord, the bot does nothing): ${label}`
+    : `建議動作（文字，管理員在 Discord 自行操作，bot 不會執行）：${label}`);
+  return lines.join('\n');
+}
+
 /**
  * Evaluate one join against a parsed registry. Returns null when the
- * joining account has no registered pass (card stays as before), else
- * { status, recommendation, reasons, verification, cardTextZh,
- *   cardTextEn, memberLabelZh, memberLabelEn, coordinatedCount }.
- * recentJoins: [{id, joinedAtMs}] from the join tracker (for the
- * same-owner coordination check). consumedNonces is mutated on success
- * so each proof works exactly once.
+ * joining account is not a bot (isBot must be exactly true — human
+ * accounts never take the pass path) or has no registered pass.
+ * Pure with respect to `state`: it reads the snapshot and returns
+ * `stateUpdates` for the caller to persist, and it never burns the
+ * proof — `pendingProof` is committed via commitProof only after
+ * the card is posted. recentJoins: [{id, joinedAtMs}] from the join
+ * tracker, merged with the persisted same-owner join window.
  */
 export function evaluateJoinPass(registry, {
-  agentId, guildId, now = Date.now(), recentJoins = [], consumedNonces
+  agentId, guildId, now = Date.now(), recentJoins = [],
+  state = emptyPassState(), consumedNonces, isBot
 } = {}) {
+  if (isBot !== true) return null;
   const entry = registry?.entries?.get(String(agentId));
   if (!entry) return null;
-  const ownerRef = entry.pass?.payload?.accountability?.ownerRef;
-  let coordinatedCount = 1;
-  if (typeof ownerRef === 'string' && Array.isArray(recentJoins)) {
-    const seen = new Set([String(agentId)]);
+  const at = Number.isFinite(now) ? now : Date.now();
+  const ownerFingerprint = entry.ownerFingerprint;
+  const passId = typeof entry.pass?.payload?.passId === 'string'
+    ? entry.pass.payload.passId : null;
+
+  // Coordination: distinct same-owner agents inside the window, from
+  // the persisted state (survives restarts) plus the live tracker.
+  const earlier = new Map(); // agentId -> earliest joinedAtMs
+  const consider = (id, joinedAtMs) => {
+    const key = String(id ?? '');
+    if (!key || key === String(agentId)) return;
+    if (!Number.isFinite(joinedAtMs) || joinedAtMs > at ||
+        at - joinedAtMs > COORDINATED_WINDOW_MS) return;
+    if (!earlier.has(key) || joinedAtMs < earlier.get(key)) {
+      earlier.set(key, joinedAtMs);
+    }
+  };
+  for (const join of state?.recentJoins ?? []) {
+    if (join.ownerFingerprint === ownerFingerprint) {
+      consider(join.agentId, join.joinedAtMs);
+    }
+  }
+  if (Array.isArray(recentJoins)) {
     for (const join of recentJoins.slice(0, 1000)) {
-      const id = String(join?.id ?? '');
-      if (!id || seen.has(id)) continue;
-      if (!Number.isFinite(join?.joinedAtMs) ||
-          now - join.joinedAtMs > COORDINATED_WINDOW_MS || join.joinedAtMs > now) continue;
-      const other = registry.entries.get(id);
-      if (other?.pass?.payload?.accountability?.ownerRef === ownerRef) {
-        seen.add(id);
-        coordinatedCount++;
+      const other = registry.entries.get(String(join?.id ?? ''));
+      if (other?.ownerFingerprint === ownerFingerprint) {
+        consider(join.id, join.joinedAtMs);
       }
     }
   }
+  const earlierAgentIds = [...earlier.entries()]
+    .sort((a, b) => a[1] - b[1]).map(([id]) => id);
+  const coordinatedCount = earlierAgentIds.length + 1;
   const coordinatedRisk = coordinatedCount >= COORDINATED_MIN;
+  // Retroactive alert exactly when the pattern crosses the threshold:
+  // the earlier joins were judged one by one and may have been allowed.
+  const retroactiveAlert = earlierAgentIds.length === COORDINATED_MIN - 1
+    ? {
+        coordinatedCount,
+        earlierAgentIds,
+        currentAgentId: String(agentId),
+        textZh: `同主人的帶證帳號十分鐘內已加入 ${coordinatedCount} 個，` +
+          `先前加入的 ${earlierAgentIds.join('、')} 可能已被逐一放行，請回頭一起看、先限制。`,
+        textEn: `${coordinatedCount} same-owner pass accounts joined within ten minutes; ` +
+          `the earlier joins (${earlierAgentIds.join(', ')}) may already have been allowed one by one — please look back and restrict them together.`
+      }
+    : null;
+
+  const firstSeenExisting = lookupFirstSeen(state, {
+    agentId, passId, ownerFingerprint
+  });
+  const firstSeenAt = firstSeenExisting ?? at;
+
+  // Scratch nonce set: core checks membership and adds on success,
+  // but nothing is persisted until commitProof after the card post.
+  const scratchNonces = new Set();
+  for (const n of state?.consumedNonces ?? []) {
+    if (n.expiresAtMs + NONCE_SKEW_MS > at) scratchNonces.add(n.nonce);
+  }
+  if (consumedNonces instanceof Set) {
+    for (const nonce of consumedNonces) scratchNonces.add(nonce);
+  }
+
   const verification = verifyPassPresentation(entry.pass, entry.proof ?? null, {
     expectedAgentId: String(agentId),
     communityId: String(guildId),
     action: PASS_JOIN_ACTION,
-    now,
+    now: at,
     revocations: registry.revocations,
     ownerPublicKey: entry.ownerPublicKey,
-    consumedNonces
+    consumedNonces: scratchNonces,
+    trustedAttesters: registry.trustedAttesters ?? [],
+    communityApprovedOfficial: entry.communityApprovedOfficial === true,
+    firstSeenAt
   });
+
+  // A clean record counts only while fresh: cleanRecord:true with no
+  // cleanRecordAt, a future date, or a date over 30 days old is
+  // expired and does not count.
+  const cleanAtMs = entry.cleanRecordAt ? Date.parse(entry.cleanRecordAt) : NaN;
+  const cleanRecordEffective = entry.cleanRecord === true &&
+    Number.isFinite(cleanAtMs) && cleanAtMs <= at + NONCE_SKEW_MS &&
+    at - cleanAtMs <= CLEAN_RECORD_TTL_MS;
+  const cleanRecordStale = entry.cleanRecord === true && !cleanRecordEffective;
 
   let recommendation;
   if (verification.status === 'verified') {
     recommendation = recommendPassAction(verification, {
-      cleanRecord: entry.cleanRecord === true,
+      cleanRecord: cleanRecordEffective,
       violations: entry.violations ?? 0,
       coordinatedRisk,
       coordinatedCount,
-      preset: registry.preset
+      preset: registry.preset,
+      now: at
     });
   } else if (verification.reasons.some(r => r.code === 'pass-proof-missing')) {
     // Registered but no live proof: never allow on pass grounds.
@@ -254,7 +823,8 @@ export function evaluateJoinPass(registry, {
       status: verification.status
     };
   } else {
-    recommendation = recommendPassAction(verification, { preset: registry.preset });
+    recommendation = recommendPassAction(verification,
+      { preset: registry.preset, now: at });
     if (coordinatedRisk && recommendation.recommendation === 'allow') {
       recommendation = {
         recommendation: 'restrict',
@@ -264,93 +834,359 @@ export function evaluateJoinPass(registry, {
     }
   }
 
-  const cardInput = { verification, recommendation, pass: entry.pass };
+  const proof = entry.proof;
+  const pendingProof = verification.status === 'verified' &&
+      typeof proof?.nonce === 'string'
+    ? {
+        nonce: proof.nonce,
+        expiresAt: proof.challengeExpiresAt ?? null,
+        expiresAtMs: Number.isFinite(Date.parse(proof.challengeExpiresAt ?? ''))
+          ? Date.parse(proof.challengeExpiresAt) : at + 5 * 60000,
+        agentId: String(agentId),
+        passId
+      }
+    : null;
+
+  const extraZh = [];
+  const extraEn = [];
+  if (cleanRecordStale) {
+    extraZh.push('行為紀錄乾淨的登記已過期或沒有日期（乾淨紀錄只算 30 天），這次不算乾淨紀錄。');
+    extraEn.push('The clean-record entry is expired or undated (a clean record counts for 30 days), so it does not count this time.');
+  }
+  if (registry.revocationWarnings > 0) {
+    extraZh.push(`注意：登記檔有 ${registry.revocationWarnings} 筆撤銷紀錄格式不對、已被略過，請管理員修好。`);
+    extraEn.push(`Note: ${registry.revocationWarnings} revocation entr${registry.revocationWarnings === 1 ? 'y is' : 'ies are'} malformed and skipped; please fix the registry.`);
+  }
+  if (retroactiveAlert) {
+    extraZh.push(retroactiveAlert.textZh);
+    extraEn.push(retroactiveAlert.textEn);
+  }
+
+  const cardInput = {
+    verification, recommendation, pass: entry.pass, entry, now: at,
+    extraZh, extraEn
+  };
   return {
     status: verification.status,
     recommendation: recommendation.recommendation,
     reasons: recommendation.reasons,
     verification,
     coordinatedCount,
-    cardTextZh: formatPassAdminCard(cardInput, 'zh-TW'),
-    cardTextEn: formatPassAdminCard(cardInput, 'en'),
+    earlierAgentIds,
+    retroactiveAlert,
+    pendingProof,
+    ownerMemberId: entry.ownerMemberId ?? null,
+    ownerFingerprint,
+    firstSeenAt,
+    isNewPass: verification.isNewPass,
+    identityAttested: verification.identityAttested === true,
+    cleanRecordEffective,
+    preset: registry.preset,
+    revocationWarnings: registry.revocationWarnings ?? 0,
+    cardTextZh: composeCardText(cardInput, 'zh-TW'),
+    cardTextEn: composeCardText(cardInput, 'en'),
     memberLabelZh: verification.status === 'verified'
-      ? formatPassMemberLabel(entry.pass, 'zh-TW') : null,
+      ? formatPassMemberLabel(verification, 'zh-TW', { now: at }) : null,
     memberLabelEn: verification.status === 'verified'
-      ? formatPassMemberLabel(entry.pass, 'en') : null
+      ? formatPassMemberLabel(verification, 'en', { now: at }) : null,
+    stateUpdates: {
+      // First proven sighting starts the observation clock; a
+      // proof-pending join does not age the pass.
+      firstSeenRecord: verification.status === 'verified' && passId
+        ? { agentId: String(agentId), passId, ownerFingerprint, now: at }
+        : null,
+      joinRecord: {
+        agentId: String(agentId), ownerFingerprint, joinedAtMs: at
+      }
+    }
+  };
+}
+
+function failClosedResult({ code, zh, en, error }) {
+  return {
+    status: 'registry-error',
+    recommendation: 'review',
+    reasons: [{ code, textZh: zh, textEn: en }],
+    verification: null,
+    coordinatedCount: 1,
+    earlierAgentIds: [],
+    retroactiveAlert: null,
+    pendingProof: null,
+    ownerMemberId: null,
+    ownerFingerprint: null,
+    firstSeenAt: null,
+    isNewPass: false,
+    identityAttested: false,
+    cleanRecordEffective: false,
+    cardTextZh: `${zh}建議：管理員審核。最後由管理員決定。\n` +
+      '建議動作（文字，管理員在 Discord 自行操作，bot 不會執行）：管理員審核',
+    cardTextEn: `${en} Recommendation: Admin review. The admin makes the final call.\n` +
+      'Suggested action (text only; an admin acts manually in Discord, the bot does nothing): Admin review',
+    memberLabelZh: null,
+    memberLabelEn: null,
+    degraded: true,
+    reloadError: error?.message ?? null,
+    stateUpdates: null
   };
 }
 
 /**
- * Stateful registry handle for the bot: reloads the file when it
- * changes on disk (proofs live five minutes, so the admin must be able
- * to save a fresh proof while the bot runs), keeps consumed nonces
- * across reloads, and fails closed with a plain-language error result
- * instead of crashing the join handler.
- * Pass { data } instead of { filePath } for tests / mock scenarios.
+ * Stateful registry handle for the bot. Reloads the registry when
+ * its content hash changes (proofs live five minutes, so the admin
+ * must be able to save a fresh proof while the bot runs), persists
+ * state next to the registry, and fails closed with plain-language
+ * results instead of crashing the join handler. Pass { data }
+ * instead of { filePath } for tests / mock scenarios; state then
+ * lives in memory unless stateFilePath / stateData is given.
+ * Relative filePath is resolved from the bot folder (config.js rule).
  */
-export function createBotPassRegistry({ filePath = null, data = null, preset } = {}) {
+export function createBotPassRegistry({
+  filePath = null, data = null, preset,
+  stateFilePath = null, stateData = null
+} = {}) {
   if (!filePath && !data) {
     throw registryError('沒有給登記檔路徑。', 'no registry file path was given.');
   }
-  const consumedNonces = new Set();
-  let registry = data
-    ? parsePassRegistry(data, { preset })
-    : loadPassRegistryFile(filePath, { preset });
-  let loadedStamp = null;
-  const stampOf = () => {
-    try {
-      const s = statSync(filePath);
-      return `${s.mtimeMs}:${s.size}`;
-    } catch { return null; }
-  };
-  if (filePath) loadedStamp = stampOf();
+  const registryPath = filePath ? resolvePassRegistryPath(filePath) : null;
+  const statePath = stateFilePath
+    ? resolvePassRegistryPath(stateFilePath)
+    : registryPath ? passStateFilePath(registryPath) : null;
 
-  function reloadIfChanged() {
-    if (!filePath) return null;
-    const stamp = stampOf();
-    if (stamp === loadedStamp) return null;
+  let registry;
+  let loadedHash = null;
+  if (data) {
+    registry = parsePassRegistry(data, { preset });
+  } else {
+    // Startup corrupt/missing registry: refuse to start (see header).
+    const text = readRegistryTextOrThrow(registryPath);
+    loadedHash = createHash('sha256').update(text).digest('hex');
+    registry = parseRegistryText(text, { preset });
+  }
+  let degradedSinceMs = null;
+  let reloadError = null;
+  let lastUnregisteredNoticeAtMs = null;
+
+  let memoryState = stateData
+    ? parsePassState(JSON.parse(JSON.stringify(stateData)))
+    : emptyPassState();
+  let state = memoryState;
+  let stateErr = null;
+
+  function readRegistryTextOrThrow(path) {
     try {
-      registry = loadPassRegistryFile(filePath, { preset });
-      loadedStamp = stamp;
+      const stat = statSync(path);
+      if (!stat.isFile() || stat.size > MAX_REGISTRY_BYTES) {
+        throw registryError('登記檔太大或不是檔案，請檢查 VERANTH_PASS_REGISTRY 指到的路徑。',
+          'the registry is too large or not a file; check the VERANTH_PASS_REGISTRY path.');
+      }
+      return readFileSync(path, 'utf8');
+    } catch (err) {
+      if (err.message?.includes('Pass 登記檔')) throw err;
+      throw registryError('讀不到登記檔，請檢查 VERANTH_PASS_REGISTRY 的路徑存在、bot 有權限讀。',
+        'cannot read the registry file; check the VERANTH_PASS_REGISTRY path exists and is readable.');
+    }
+  }
+
+  /** Reload when content changed; returns degraded info or null. */
+  function reloadIfChanged(now) {
+    if (!registryPath) return null;
+    try {
+      const text = readRegistryTextOrThrow(registryPath);
+      const hash = createHash('sha256').update(text).digest('hex');
+      if (hash !== loadedHash) {
+        registry = parseRegistryText(text, { preset });
+        loadedHash = hash;
+      }
+      degradedSinceMs = null;
+      reloadError = null;
       return null;
     } catch (err) {
-      // Fail closed: keep the last good registry for other entries but
-      // report the error so this join is not judged on stale data alone.
-      return err;
+      if (degradedSinceMs === null) degradedSinceMs = now;
+      reloadError = err;
+      return {
+        sinceMs: degradedSinceMs,
+        ageMs: now - degradedSinceMs,
+        phase: now - degradedSinceMs <= REGISTRY_GRACE_MS ? 'grace' : 'expired',
+        error: err
+      };
     }
+  }
+
+  /** Re-read the state file (two instances share it); corrupt state
+   *  is remembered and fails closed, never crashes, never overwritten. */
+  function refreshState() {
+    if (!statePath) {
+      state = memoryState;
+      stateErr = null;
+      return state;
+    }
+    try {
+      state = loadPassStateFile(statePath);
+      memoryState = state;
+      stateErr = null;
+    } catch (err) {
+      state = null;
+      stateErr = err;
+    }
+    return state;
+  }
+
+  function persistState(now) {
+    prunePassState(state, now);
+    if (!statePath) {
+      memoryState = state;
+      return true;
+    }
+    try {
+      savePassStateFile(statePath, state);
+      memoryState = state;
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function unregisteredNotice(now, degraded) {
+    if (lastUnregisteredNoticeAtMs !== null &&
+        now - lastUnregisteredNoticeAtMs < REGISTRY_GRACE_MS) {
+      return null; // at most one registry-error notice per 10 minutes
+    }
+    lastUnregisteredNoticeAtMs = now;
+    return failClosedResult({
+      code: 'pass-registry-error',
+      zh: 'Pass 登記檔目前讀不到或內容有問題，通行證狀態不明。管理員請先修好登記檔，再回頭看這個帳號。',
+      en: 'The pass registry file cannot be read or is malformed, so pass status is unknown. Admin: fix the file, then re-check this account.',
+      error: degraded.error
+    });
   }
 
   return {
     get preset() { return registry.preset; },
+    get presetSource() { return registry.presetSource; },
     get size() { return registry.entries.size; },
-    evaluateJoin({ agentId, guildId, now = Date.now(), recentJoins = [] } = {}) {
-      const reloadError = reloadIfChanged();
-      const result = evaluateJoinPass(registry, {
-        agentId, guildId, now, recentJoins, consumedNonces
-      });
-      if (reloadError && result) {
-        return {
-          ...result,
-          recommendation: result.recommendation === 'allow' ? 'review' : result.recommendation,
-          reloadError: reloadError.message
-        };
+    get registryFilePath() { return registryPath; },
+    get stateFilePath() { return statePath; },
+    get degraded() { return degradedSinceMs !== null || stateErr !== null; },
+
+    evaluateJoin({ agentId, guildId, now = Date.now(), recentJoins = [], isBot } = {}) {
+      if (isBot !== true) return null; // humans never take the pass path
+      const at = Number.isFinite(now) ? now : Date.now();
+      const degraded = reloadIfChanged(at);
+      refreshState();
+      const registered = registry.entries.has(String(agentId));
+
+      if (stateErr) {
+        if (!registered) return null;
+        return failClosedResult({
+          code: 'pass-state-error',
+          zh: 'Pass 狀態檔（登記檔旁邊的 .state.json）讀不到或內容有問題，證明是否用過無法確認，所以先不放行。管理員請修好或刪掉狀態檔讓 bot 重建，再回頭看這個帳號。',
+          en: 'The pass state file (.state.json next to the registry) cannot be read or is malformed, so proof reuse cannot be ruled out and nothing is allowed on pass grounds. Admin: fix or delete the state file so the bot rebuilds it, then re-check this account.',
+          error: stateErr
+        });
       }
-      if (reloadError && !result) {
-        return {
-          status: 'registry-error', recommendation: 'review',
-          reasons: [{
-            code: 'pass-registry-error',
-            textEn: 'The pass registry file could not be reloaded, so pass status is unknown. Admin: fix the file, then re-check this account.',
-            textZh: 'Pass 登記檔重新讀取失敗，通行證狀態不明。管理員請先修好登記檔，再回頭看這個帳號。'
-          }],
-          verification: null, coordinatedCount: 1,
-          cardTextZh: 'Pass 登記檔重新讀取失敗，通行證狀態不明。建議：管理員審核。最後由管理員決定。',
-          cardTextEn: 'The pass registry could not be reloaded; pass status is unknown. Recommendation: Admin review. The admin makes the final call.',
-          memberLabelZh: null, memberLabelEn: null,
-          reloadError: reloadError.message
-        };
+      if (degraded?.phase === 'expired') {
+        // Grace over: stop verified wording entirely.
+        if (!registered) return unregisteredNotice(at, degraded);
+        return failClosedResult({
+          code: 'pass-registry-error',
+          zh: 'Pass 登記檔已經超過十分鐘讀不到或內容有問題，通行證狀態不明，先不放行。管理員請修好登記檔，再回頭看這個帳號。',
+          en: 'The pass registry has been unreadable or malformed for over ten minutes, so pass status is unknown and nothing is allowed on pass grounds. Admin: fix the registry file, then re-check this account.',
+          error: degraded.error
+        });
+      }
+
+      const result = evaluateJoinPass(registry, {
+        agentId, guildId, now: at, recentJoins, state, isBot
+      });
+      if (!result) {
+        // Unregistered: no Pass section, except a rate-limited
+        // registry-error notice while the registry is degraded.
+        return degraded ? unregisteredNotice(at, degraded) : null;
+      }
+
+      // Persist firstSeen + join window now (they describe what was
+      // seen); the proof nonce is burned only by commitProof after
+      // the card is posted.
+      let changed = false;
+      if (result.stateUpdates?.firstSeenRecord) {
+        changed = stampFirstSeen(state, result.stateUpdates.firstSeenRecord) || changed;
+      }
+      if (result.stateUpdates?.joinRecord) {
+        changed = recordRecentJoin(state, result.stateUpdates.joinRecord) || changed;
+      }
+      const persisted = persistState(at);
+      if (!persisted) {
+        result.recommendation = result.recommendation === 'allow'
+          ? 'review' : result.recommendation;
+        result.reasons = [...result.reasons, {
+          code: 'pass-state-write-failed',
+          textZh: 'Pass 狀態檔寫不進去（權限或磁碟問題），證明單次使用無法保證，先降級等管理員確認。',
+          textEn: 'The pass state file could not be written (permission or disk problem), so single-use proofs cannot be guaranteed; downgraded for admin review.'
+        }];
+        result.cardTextZh += '\n注意：Pass 狀態檔寫不進去，請檢查 bot 對登記檔資料夾的寫入權限。';
+        result.cardTextEn += '\nNote: the pass state file could not be written; check the bot can write the registry folder.';
+        result.degraded = true;
+      }
+
+      if (degraded?.phase === 'grace') {
+        // Last-good registry, but downgraded: no allow, no label.
+        if (result.recommendation === 'allow') result.recommendation = 'review';
+        result.memberLabelZh = null;
+        result.memberLabelEn = null;
+        result.degraded = true;
+        result.reloadError = degraded.error.message;
+        result.reasons = [...result.reasons, {
+          code: 'pass-registry-degraded',
+          textZh: 'Pass 登記檔剛剛讀不到或內容有問題，這是十分鐘寬限期內用上一份正常登記檔的判斷，已降級為管理員審核；請修好登記檔再確認。',
+          textEn: 'The pass registry just became unreadable or malformed; this judgment uses the last good registry inside a ten-minute grace period and is downgraded to admin review. Fix the registry file and re-check.'
+        }];
+        result.cardTextZh += '\n注意：登記檔目前讀不到或內容有問題（寬限期內用上一份正常資料，判斷已降級），請修好登記檔再確認。';
+        result.cardTextEn += '\nNote: the registry is currently unreadable or malformed (last good data inside the grace period, judgment downgraded); fix the file and re-check.';
       }
       return result;
+    },
+
+    /**
+     * Burn the proof after its card was posted. Re-reads the state
+     * file first so a second instance that already consumed the
+     * same nonce is detected. Returns { ok } and never throws.
+     */
+    commitProof(resultOrPending, now = Date.now()) {
+      const pending = resultOrPending?.pendingProof ?? resultOrPending;
+      const at = Number.isFinite(now) ? now : Date.now();
+      if (!pending || typeof pending.nonce !== 'string' ||
+          !NONCE_RE.test(pending.nonce)) {
+        return {
+          ok: false, reason: 'no-pending-proof',
+          message: '沒有待燒掉的證明（這次加入沒有通過即時證明）。(EN: no pending proof to commit.)'
+        };
+      }
+      refreshState();
+      if (stateErr) {
+        return {
+          ok: false, reason: 'state-corrupt',
+          message: 'Pass 狀態檔有問題，證明沒有燒掉，請管理員修好狀態檔。(EN: the pass state file is malformed; the proof was not burned.)'
+        };
+      }
+      prunePassState(state, at);
+      if (state.consumedNonces.some(n => n.nonce === pending.nonce)) {
+        return {
+          ok: false, reason: 'already-consumed',
+          message: '這個即時證明已經被用過了（可能是另一個 bot 實例先燒掉），請管理員留意。(EN: this proof was already consumed, possibly by another bot instance.)'
+        };
+      }
+      const expiresAtMs = Number.isFinite(pending.expiresAtMs)
+        ? pending.expiresAtMs
+        : Number.isFinite(Date.parse(pending.expiresAt ?? ''))
+          ? Date.parse(pending.expiresAt) : at + 5 * 60000;
+      state.consumedNonces.push({ nonce: pending.nonce, expiresAtMs });
+      if (!persistState(at)) {
+        return {
+          ok: false, reason: 'state-write-failed',
+          message: 'Pass 狀態檔寫不進去，證明沒有燒掉，請檢查寫入權限。(EN: the pass state file could not be written; the proof was not burned.)'
+        };
+      }
+      return { ok: true };
     }
   };
 }

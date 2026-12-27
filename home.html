@@ -155,7 +155,7 @@ footer nav a:hover{color:var(--text)}
 @media(max-width:640px){
   header{position:static}
   .header-in{flex-wrap:wrap;height:auto;padding:10px 0 6px;row-gap:2px;column-gap:16px}
-  header nav{order:3;flex:1 1 100%;margin-left:0}
+  header nav{order:3;flex:1 1 100%;margin-left:0;flex-wrap:wrap;overflow-x:visible}
   header nav a{padding:8px 10px}
   section{scroll-margin-top:16px}
 }
@@ -450,24 +450,24 @@ body{animation:page-in .2s ease both}
         <article class="step pass-card" data-reveal style="--d:0.00s">
           <span class="pill pill-allow" lang="en">Recommendation: Allow</span>
           <h3>攻略小幫手，建議放行</h3>
-          <p>攻略小幫手是授權 AI，由這個社群的一位成員負責（管理員知道出事找誰）。能做：公開回覆、被標記時回答、在公開頻道貼連結。不能做：私訊成員、主動標記成員。每分鐘最多 5 次。</p>
-          <p>授權已證明，行為紀錄乾淨。建議：放行。最後由管理員決定。</p>
-          <p>成員看到的標籤：授權 AI，由一位社群成員負責。它不假裝是真人。</p>
+          <p>攻略小幫手是授權 AI，由這個社群的一位成員負責（登記檔有寫主人帳號時，管理員知道出事找誰；沒寫就只知道綁在一位成員帳號上）。能做：公開回覆、被標記時回答、在公開頻道貼連結。不能做：私訊成員、主動標記成員。每分鐘最多 5 次。</p>
+          <p>授權已證明，行為紀錄乾淨（管理員宣告、30 天內有效）。建議：放行。最後由管理員決定。</p>
+          <p>成員看到的標籤：授權 AI，由一位社群成員負責。它不假裝是真人。標籤是給管理員手動套用的文字，bot 不會自己改暱稱或身分組。</p>
         </article>
         <article class="step pass-card" data-reveal style="--d:0.08s">
           <span class="pill pill-block" lang="en">Recommendation: Block</span>
           <h3>免費抽獎助手，建議阻擋</h3>
-          <p>免費抽獎助手自稱有授權，但沒有被證明。沒有有效的證與即時證明，卻想私訊成員或貼連結。</p>
-          <p>建議：阻擋。最後由管理員決定。截圖沒用：沒有即時證明，就沒有授權。</p>
+          <p>免費抽獎助手自稱有授權，但沒有被證明。沒有有效的證與即時證明，卻想私訊成員或貼連結，所以這個動作建議阻擋。</p>
+          <p>建議：阻擋。最後由管理員決定。截圖沒用：沒有即時證明，就沒有授權。老實講：在 Discord bot 裡，沒登記過、只是自稱的帳號加入時，拿到的是一般加入建議卡，不是 Pass 阻擋卡；Pass 區塊只出現在有登記的證上。</p>
         </article>
         <article class="step pass-card" data-reveal style="--d:0.16s">
           <span class="pill pill-restrict" lang="en">Recommendation: Restrict first</span>
-          <h3>20 張真證一起來，先限制</h3>
-          <p>有 20 個同主人的帶證帳號一起加入。每一張證都是真的，有問題的是這個一起行動的模式。全部先限制，等管理員確認。</p>
+          <h3>20 張真證一起來，模式成立後先限制</h3>
+          <p>有 20 個同主人的帶證帳號一起加入。每一張證都是真的，有問題的是這個一起行動的模式。誠實講時間點：頭一兩個可能在模式看得出來之前先被放行；10 分鐘內同主人加入 3 個以上，模式觸發，之後的先限制，bot 還會補發警示點名先前已加入的。比這個速率慢的滴漏可以躲過。</p>
           <p>建議：先限制。最後由管理員決定。證是真的，行為模式有問題，所以先限制，不放行。</p>
         </article>
       </div>
-      <p class="demo-note">誠實講：證證明授權，不證明行為。行為另外算，協同風險照樣限制，管理員永遠是最後決定的人。身分分三級、社群自己選，預設第二級、30 天到期；沒有中央個資資料庫，登記留在社群自己家。</p>
+      <p class="demo-note">誠實講：證證明授權，不證明行為。行為另外算，協同風險在模式觸發後限制，管理員永遠是最後決定的人。身分分三級、社群自己選，預設第二級、30 天到期，一張證只對一個社群；第三級身分只有社群信任的證明者簽了章才算已驗證，否則卡片寫「自稱」。Discord bot 只在加入時檢查證，進來之後權限包與頻率上限不由 bot 執行，已經加入的也不重新檢查。沒有中央個資資料庫，登記留在社群自己家。</p>
       <div class="pass-links">
         <a class="btn" href="docs/VERANTH_PASS.md" lang="en">VERANTH Pass guide</a>
         <a class="btn ghost" href="docs/PASS_SPEC.md" lang="en">Community Agent Pass spec</a>

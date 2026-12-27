@@ -2,7 +2,7 @@
 
 > [Documentation index](INDEX.md) · [VERANTH Pass guide](VERANTH_PASS.md) ·
 > [繁體中文](PASS_SPEC.zh-TW.md)
-> Status: open specification draft implemented by VERANTH Pass v0.7.0
+> Status: open specification draft implemented by VERANTH Pass v0.7.1
 > (Apache-2.0). English is the primary version. Written by **Muse**
 > (Built with Muse).
 
@@ -30,24 +30,48 @@ never be forced on everyone.
 | Tier | Meaning | Issuer | Identity shown |
 |---|---|---|---|
 | 1 | An accountable owner exists | Self-issued by the owner | None |
-| 2 (default) | Bound to the owner's account in that community | Community-bound | Admins know whom to contact; members see "accountable to a community member" |
-| 3 | Voluntarily public identity | Self-claimed or attested | Owner display name; "self-claims" unless attested |
+| 2 (default) | Bound to the owner's account in that community | Community-bound | Members see "accountable to a community member"; admins know whom to contact only when the community registry records the owner's member id (`ownerMemberId`, optional) |
+| 3 | Voluntarily public identity | Self-claimed or attested | Owner display name; "self-claims" unless a community-trusted attester signed the identity |
 
 Rules:
 
 - Tier 1 is self-issued by definition and holds only the lowest
   permission pack, with a new-pass observation label.
-- Tier 2 binds to one community and must name that community; it is
-  not valid as an any-participating pass.
-- Tier 3 display names are voluntary. `identityVerified` may be true
-  only when an attestation exists (`issuerType: attested-identity` plus
-  an `attestationRef`); otherwise implementations must show the name as
-  a self-claim, never as an official identity.
+- **One pass per community.** Every pass names exactly one community.
+  There is no any-participating pass: the same agent entering a second
+  community needs a second pass issued for that community.
+- Tier 3 display names are voluntary. `identityVerified` **counts only
+  when the pass carries an attestation signature**
+  (`attestationSignature`) **from an attester the verifying community
+  itself trusts** (the community lists trusted attester public keys;
+  the signature covers `passId`, `agentId`, `displayName`, and
+  `ownerRef`). A pass that merely sets `identityVerified: true`, or
+  carries a signature from an attester the community does not trust,
+  is a **self-claim**: implementations must show the name as
+  "self-claims", never as a verified or official identity. Issuers
+  must not set `identityVerified` without an attestation, and the
+  reference CLI never marks tier 3 attested by default.
+- The `official-announcements` pack additionally requires an attested
+  identity (above) **or explicit approval recorded by the community
+  itself**. Without one of those, the recommendation is restrict or
+  admin review, never allow — a self-claimed "official" agent does
+  not get announcement privileges on its own say-so.
 - A higher tier does not imply better behavior. A tier-3 agent that
   spams is downgraded; a tier-1 agent with a long clean record may earn
   more privileges from the community.
-- Owner references are pairwise per community, so one owner's passes
-  in different communities cannot be linked together.
+- `ownerRef` is **recomputed by the verifier from the owner public
+  key** and the community id; a pass whose `ownerRef` does not match
+  the recomputed value is invalid. The reference is pairwise, but it
+  is a deterministic hash of the owner public key: **anyone who knows
+  the owner public key can compute that owner's reference in any
+  community and link the passes.** Owners who do not want that must
+  use a **different owner key per community**. Pairwise references
+  stop casual linking from the pass alone; they are not anonymity
+  against someone holding the public key.
+- Tier 2's "admins know whom to contact" is true only when the
+  community's own registry records `ownerMemberId` for the entry. It
+  is optional; when absent, cards must not claim admins know whom to
+  contact — only that the pass is bound to a member account.
 
 ## 2. Permission packs
 
@@ -64,6 +88,16 @@ differ from its pack definition is malformed.
 An out-of-scope action attempt must be refused and recorded; repeated
 attempts become behavior violations.
 
+Honest scope of a pack: the pack states what the agent **may** do; it
+does not by itself stop the agent from doing more. Enforcement is the
+community's job, per action, in its own software. In particular the
+reference Discord bot checks the pass **at join time only** — it does
+not enforce the pack or the rate limit after the agent has joined,
+and revocation affects the next join or presentation, not an agent
+that is already inside. Communities that need in-community
+enforcement must implement it (roles, channel permissions, their own
+rate limiting) and use the pass as the authorization record.
+
 ## 3. Community presets
 
 Admins pick one preset. A pass below the preset minimum tier is
@@ -77,7 +111,13 @@ privileges.
 | `general` | 2 | Restricted during the observation window |
 | `strict` | 2 | Restricted during observation; below-tier passes go to admin review |
 
-The observation window for a new pass is 7 days from issue.
+The observation window for a new pass is 7 days from when **the
+community first saw the pass** (its first-seen record), not from the
+`issuedAt` date written in the pass. Backdating `issuedAt` therefore
+buys nothing: a pass the community has never seen is new, however old
+it claims to be. Renewal preserves the community's first-seen time,
+so renewing does not restart observation — and cannot be used to
+shed a behavior record either.
 
 ## 4. Pass fields
 
@@ -91,12 +131,16 @@ Payload fields (unknown fields anywhere make the pass malformed):
 
 - `passId`, `agentId`, `agentDisplayName`, `agentPublicKey` (Ed25519
   SPKI, base64url), `purpose` (one plain-language line)
-- `accountability`: `tier`, `ownerRef` (pairwise), `issuerType`
+- `accountability`: `tier`, `ownerRef` (pairwise, recomputed by the
+  verifier from the owner public key), `issuerType`
   (`self` | `community-bound` | `attested-identity`), and tier-3-only
-  `displayName`, `identityVerified`, `attestationRef`
+  `displayName`, `identityVerified`, `attestationRef`, and
+  `attestationSignature` (the trusted attester's signature; without
+  it, `identityVerified` is a self-claim — see section 1)
 - `permissionPack`, `allowedActions`, `prohibitedActions`,
   `rateLimitPerMinute` (all copied from the pack definition)
-- `communities`: a list of community ids, or `any-participating`
+- `communities`: a list containing **exactly one** community id.
+  One pass per community; a second community means a second pass
 - `issuedAt`, `expiresAt` (default lifetime 30 days, maximum 90 days;
   renewal is reissue with a fresh `passId`)
 - `appealRoute` (plain language, for example `community-admin`)
@@ -106,6 +150,38 @@ display name), email, IP address, password or token, or private chats.
 Issuance must reject unknown fields, including personal-data-shaped
 ones, and must fail closed on hostile input (for example throwing
 getters).
+
+### Canonical JSON, domain separators, timestamps
+
+Signatures are computed over a canonical form so independent
+implementations agree byte for byte:
+
+- **Encoding**: the canonical JSON text encoded as UTF-8.
+- **Object keys** are sorted ascending by Unicode code point. (Keys
+  in signed payloads are ASCII, where code-point order and plain
+  byte order coincide.)
+- **No whitespace** anywhere: no spaces, no newlines inside the JSON.
+- **Strings use minimal escaping**: only `"` , `\`, and control
+  characters U+0000–U+001F are escaped (`\b`, `\f`, `\n`, `\r`,
+  `\t` where those short forms exist, otherwise `\u00XX` with
+  lowercase hex). Non-ASCII characters are written **unescaped** as
+  raw UTF-8; `/` and DEL (U+007F) are not escaped.
+- **Numbers in signed payloads are integers only** (`version`,
+  `tier`, `rateLimitPerMinute`): no fractions, no exponents, no
+  `-0`. Arrays keep their order; `true`/`false`/`null` are literal.
+- **Domain separators**: each signature covers a fixed ASCII prefix,
+  a newline, then the canonical JSON — pass signature:
+  `community-agent-pass.v1\n`; presentation proof:
+  `community-agent-pass.proof.v1\n`; identity attestation:
+  `community-agent-pass.attestation.v1\n`. The owner reference is
+  `owner_` plus the first 32 hex chars of SHA-256 over
+  `community-agent-pass.owner-ref.v1` + NUL + `communityId` + NUL +
+  the owner public key (Ed25519 SPKI, base64url).
+- **Timestamps are strict ISO 8601 UTC strings**
+  (`YYYY-MM-DDTHH:mm:ss.sssZ`, for example
+  `2026-12-28T04:00:00.000Z`). Loose forms — offsets, missing
+  seconds, space instead of `T`, date-only — are malformed and must
+  be rejected, not repaired.
 
 ## 5. Presentation: challenge-response
 
@@ -120,14 +196,21 @@ each community and each action:
    `community-agent-pass.proof.v1\n` + canonical JSON.
 3. The community verifies, failing closed at every step: pass shape
    and unknown fields; owner signature under a key obtained through a
-   channel the community relies on; `agentId` equals the agent id the
+   channel the community relies on; `ownerRef` equal to the value
+   recomputed from that owner key; `agentId` equals the agent id the
    community's own server expects (never a value copied from the
-   pass); community scope; issue/expiry window; revocation list;
-   action inside the pack; proof present, matching pass/agent/
-   community/action, challenge fresh and within five minutes, nonce
-   not consumed before, proof signature valid under `agentPublicKey`.
-4. The community consumes the nonce (kept until the challenge expires)
-   so each proof works exactly once.
+   pass); the pass's one community matches; issue/expiry window;
+   revocation list; action inside the pack; proof present, matching
+   pass/agent/community/action, challenge fresh and within five
+   minutes, nonce not consumed before, proof signature valid under
+   `agentPublicKey`. Tier-3 identity counts as verified only with a
+   trusted attester's signature (section 1).
+4. The community consumes the nonce so each proof works **exactly
+   once**, and keeps consumed nonces **persisted across restarts**
+   until the challenge window has passed. In the reference bot the
+   nonce is consumed only **after** the admin card has actually been
+   posted, so a failed card post does not burn the agent's one proof;
+   the five-minute window still applies.
 
 Verification outcomes: `verified`, `declared` (claim or missing proof),
 `expired`, `revoked`, `out-of-scope`, `invalid`, each with stable
@@ -138,10 +221,31 @@ reason codes (`pass-verified`, `pass-proof-missing`,
 ## 6. Revocation and renewal
 
 Revocation is a community-held list of pass ids (or `{passId}` records).
-There is no central registry. A revoked or expired pass fails
-immediately. Renewal is reissue: the old pass must verify under the
-owner key first, a revoked pass cannot be renewed, and the renewed pass
-gets a fresh `passId` and window with the same accountability and pack.
+There is no central registry. A revoked or expired pass fails at its
+next presentation. Renewal is reissue: the old pass must verify under
+the owner key first, **renewal requires the community's revocation
+list** (so a revoked pass cannot be renewed by omitting it), a revoked
+pass cannot be renewed, and the renewed pass gets a fresh `passId`
+and window with the same accountability and pack. The reference CLI
+has a `renew` command for this. Renewal preserves the community's
+first-seen time (section 3).
+
+Three operational truths implementations and admins must not gloss
+over:
+
+- **Deleting a registry entry is not revocation.** If the pass is
+  presented again and re-registered, nothing remembers it was removed.
+  To actually revoke, add the `passId` to the revocation list and
+  keep it there.
+- **Revocation freshness is the admin's responsibility.** There is no
+  central service pushing updates; a community running a stale
+  registry file will honor passes another copy already revoked.
+- **Wipes and backup restores can revive revoked passes.** If a cloud
+  filesystem is wiped, or an old backup of the registry/state files
+  is restored, revocations recorded after that backup disappear and
+  the passes work again until re-revoked. Keep the registry and its
+  state file backed up together, and re-check revocations after any
+  restore.
 
 ## 7. Recommendation layer
 
@@ -149,7 +253,13 @@ Authorization and behavior combine only here:
 
 - Valid pass + coordinated risk (many same-owner passes arriving
   together) → **restrict**, never allow, even though each pass is
-  genuine.
+  genuine. Honest timing: a pattern needs evidence, so the first one
+  or two same-owner joins may be allowed before the pattern triggers
+  (reference bot: 3 or more same-owner joins within 10 minutes →
+  restrict, plus a retroactive alert to admins naming the earlier
+  joins). A slow drip below that rate can evade the pattern check;
+  no implementation may claim every coordinated pass is restricted
+  upfront.
 - Valid pass + behavior violations → restrict, then block as violations
   accumulate. The pass does not whitewash behavior.
 - Valid pass + new-pass observation or below-preset tier → restrict
@@ -161,6 +271,12 @@ Authorization and behavior combine only here:
 
 Recommendations are advice. The admin decides, and anyone flagged —
 including real humans flagged by mistake — must have an appeal path.
+The member label and the card's buttons are **plain text for the
+admin to apply manually**: the reference bot does not change
+nicknames or roles, and the buttons are not clickable. A behavior
+record input such as "clean record" is **admin-declared**, must be
+timestamped, and expires after 30 days; it is never inferred from
+the pass itself, and setup examples must not pre-fill it.
 
 ## 8. Conformance: anti-fake-pass tests
 
@@ -174,18 +290,31 @@ at least these public attack tests (the reference implementation's
 4. Expired challenge fails; replayed proof (same nonce twice) fails.
 5. Tampered payload fails the owner signature check.
 6. Widened allowed-actions list is malformed, not honored.
-7. Pass used in a community outside its scope fails; an
-   any-participating pass verifies on a second platform.
+7. Pass used in a community other than its one named community
+   fails; the same agent on a second platform presents a separate
+   pass issued for that community.
 8. Out-of-scope action (DM or links on a public-Q&A pass) is refused.
 9. Revoked pass fails immediately; revoked pass cannot be renewed.
 10. Expired pass fails; renewal is reissue with a fresh pass id.
 11. Self-issued tier-1 pass holds only the lowest pack and carries the
     observation label.
-12. Twenty genuine same-owner tier-1 passes arriving together are
-    restricted as a coordinated pattern, not allowed one by one.
+12. Many genuine same-owner tier-1 passes arriving together are
+    restricted as a coordinated pattern once the pattern threshold
+    is met, with a retroactive alert for any earlier joins that were
+    allowed before the pattern was visible; a slow drip below the
+    threshold is a documented evasion, not a silent pass.
 13. Unknown or personal-data-shaped fields are rejected at issuance and
     make a presented pass malformed.
-14. Unattested tier-3 identity is shown as a self-claim.
+14. Unattested tier-3 identity is shown as a self-claim, including
+    a pass that sets `identityVerified: true` without a signature
+    from an attester the community trusts; official-announcements
+    without attested identity or explicit community approval is
+    restricted or reviewed, never allowed.
+16. A pass whose `ownerRef` does not match the value recomputed
+    from the owner public key is invalid; backdating `issuedAt`
+    does not shorten the community's first-seen observation window;
+    renewal without the revocation list, or of a revoked pass,
+    fails.
 15. Admin cards state facts only and carry no character judgment about
     the pass holder.
 
@@ -197,8 +326,19 @@ at least these public attack tests (the reference implementation's
 - Key management is out of scope for v1: no issuer registry, rotation
   service, hardware key store, transparency log, or hosted revocation
   service is defined. Communities must obtain owner keys through
-  channels they already rely on, and must store consumed nonces until
-  challenges expire.
+  channels they already rely on, and must store consumed nonces
+  (persisted across restarts) until challenges expire.
+- **Key loss, theft, transfer, and agent-account change have no
+  recovery flow.** A lost owner or agent key cannot be recovered or
+  rotated in place: revoke the pass and issue a new one under new
+  keys. Copies of an old private key remain dangerous until every
+  pass under it is revoked and expired. If the agent's platform
+  account changes, the pass (bound to the old account id) does not
+  transfer; issue a new pass for the new account. Helpers that
+  generate keys in memory (for example `createPassOwner`) lose them
+  when the process exits unless the caller stores them safely, and
+  private-key files on Windows may have weaker file-permission
+  protection than on Unix — treat key files like passwords.
 - Behavior scoring is out of scope: each community (or VERANTH)
   supplies it separately. This spec only defines how authorization
   evidence is presented and checked.

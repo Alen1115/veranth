@@ -1,4 +1,4 @@
-# VERANTH API Reference (v0.7.0)
+# VERANTH API Reference (v0.7.1)
 
 > [Documentation index](INDEX.md) · [README (English)](../README.md) · [Quickstart](QUICKSTART.md) · [Traditional Chinese](API.zh-TW.md)
 
@@ -150,32 +150,67 @@ authorization, not behavior; behavior is scored separately and combined
 only in the recommendation. Guide: [VERANTH_PASS.md](VERANTH_PASS.md);
 open spec: [PASS_SPEC.md](PASS_SPEC.md).
 
-- `createPassOwner()` / `createPassAgent()` -> in-memory Ed25519 key
-  helpers (private keys stay in closures; prototype key management)
+- `createPassOwner()` / `createPassAgent()` / `createPassAttester()`
+  -> in-memory Ed25519 key helpers (private keys stay in closures;
+  prototype key management — keys are lost when the process exits
+  unless the caller stores them safely, and there is no recovery for
+  lost/stolen/transferred keys: revoke and reissue)
 - `owner.issue({agentId, agentDisplayName, agentPublicKey, purpose,
-  tier = 2, permissionPack = 'public-qa', communities, ownerRef})`
-  -> signed pass; expiry defaults to 30 days (maximum 90). Tiers:
-  1 accountable owner exists, 2 community-bound (default), 3 voluntarily
-  public identity. Packs: `public-qa`, `community-helper` (tier 2+),
-  `official-announcements` (tier 3). Unknown or personal-data fields throw.
+  tier = 2, permissionPack = 'public-qa', communities: [oneCommunityId],
+  ownerRef})` -> signed pass; expiry defaults to 30 days (maximum 90).
+  **One pass per community**: `communities` must contain exactly one
+  id, and `ownerRef` must equal
+  `derivePairwiseOwnerRef(ownerPublicKey, communityId)` (the verifier
+  recomputes it). Tiers: 1 accountable owner exists, 2 community-bound
+  (default), 3 voluntarily public identity. Packs: `public-qa`,
+  `community-helper` (tier 2+), `official-announcements` (tier 3, plus
+  attested identity or explicit community approval, else
+  restrict/review). Tier-3 `identityVerified: true` requires
+  `issuerType: 'attested-identity'`, an `attestationRef`, an explicit
+  `passId`, and an `attestationSignature` from
+  `attester.sign({passId, agentId, displayName, ownerRef})`; without a
+  signature from an attester the community trusts, the identity is
+  shown as self-claimed (自稱). Unknown or personal-data fields throw.
+  Anyone holding the owner public key can compute `ownerRef` in any
+  community — use a different owner key per community to prevent
+  linking.
 - `createPassChallenge({communityId, action})` -> five-minute challenge;
   `agent.present(pass, challenge)` -> signed real-time proof
 - `verifyPassPresentation(pass, proof, {expectedAgentId, communityId,
-  action, now, revocations, ownerPublicKey, consumedNonces})`
-  -> `{status, authorized, reasons, payload, action, communityId,
-  verifiedAt, isNewPass}`; screenshot/claim, replay, tamper, expiry,
-  revocation, wrong agent/community, and out-of-scope actions fail closed
+  action, now, revocations, ownerPublicKey, consumedNonces,
+  trustedAttesters, communityApprovedOfficial, firstSeenAt})`
+  -> branded `{status, authorized, reasons, payload, action,
+  communityId, verifiedAt, isNewPass, identityAttested}`; screenshot/
+  claim, replay, tamper, expiry, revocation, wrong agent/community,
+  ownerRef mismatch, and out-of-scope actions fail closed.
+  `consumedNonces` is a `Set` the community persists across restarts
+  so each proof is single-use. `firstSeenAt` is when the community
+  first saw the pass; the 7-day observation window runs from there,
+  not from `issuedAt` (backdating is useless).
 - `recommendPassAction(verification, {cleanRecord, violations,
   coordinatedRisk, coordinatedCount, preset})` -> allow / restrict /
   review / block with plain-language reasons; coordinated risk restricts
-  even when every pass is genuine
+  even when every pass is genuine (in the bot the first one or two
+  same-owner joins may be allowed before the pattern triggers at 3+
+  within 10 minutes; a slow drip can evade it). `cleanRecord` is
+  admin-declared, timestamped, and expires after 30 days. Only a
+  fresh branded verification result can earn allow.
 - `formatPassAdminCard({verification, recommendation}, locale)` and
-  `formatPassMemberLabel(pass, locale)` -> fact-only card and member
-  label in Traditional Chinese (default) or English
-- `owner.revoke(passId)` / `owner.renew(pass)` -> revocation record /
-  reissued pass; `evaluatePassPreset(pass, preset)` and
+  `formatPassMemberLabel(verification, locale)` -> fact-only card and
+  member label in Traditional Chinese (default) or English. Pass the
+  **verification result**, not the raw pass: an unverified pass object
+  only earns "AI (authorization not proven)". Label and buttons are
+  text for the admin to apply manually; nothing here changes
+  nicknames or roles, and the pack/rate limit are not enforced by
+  these functions — the community enforces per action (the Discord
+  bot checks at join time only).
+- `owner.revoke(passId)` / `owner.renew(pass, {revocations})` ->
+  revocation record / reissued pass. Renewal **requires** the
+  community revocation list, a revoked pass cannot be renewed, and
+  renewal preserves the community's first-seen time.
+  `evaluatePassPreset(pass, preset)` and
   `derivePairwiseOwnerRef(ownerPublicKey, communityId)` for presets and
-  unlinkable per-community owner references
+  per-community owner references
 
 ## Agent authorization
 
@@ -241,7 +276,7 @@ Trust/neutral: `agent-verified`, `agent-out-of-scope`, `agent-scope-mismatch`,
 
 - Input errors: `VeranthValidationError`, with per-field explanations in `errors[]`.
 - Configuration errors (invalid policy/mode/failMode): `TypeError`.
-- Version `0.7.0`: no compatibility promise before 1.0; the API may change,
+- Version `0.7.1`: no compatibility promise before 1.0; the API may change,
   and error codes and a deprecation policy are still to be defined.
 
 ## Action and display reminders

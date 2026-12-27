@@ -192,67 +192,154 @@ want the suggestion card to say who is accountable for it and what it
 may do. A pass proves authorization, not behavior; the admin still
 decides, and the bot still only suggests.
 
-Honest limit first: Discord's join event cannot challenge the joining
-account, and this bot reads no messages and sends no DMs. So the proof
-flow happens out of band, in plain steps, with `bot/pass-cli.js`:
+Honest limits first, before the steps:
 
-1. The AI owner makes keys and issues a pass (default tier 2, 30 days):
-   `node bot/pass-cli.js keygen --out owner`,
-   `node bot/pass-cli.js keygen --out agent`, then
-   `node bot/pass-cli.js issue --owner-key owner.private.pem --agent-id <the AI account's Discord user ID> --agent-name <name> --agent-public-key <printed public key> --purpose <one line> --community <your server ID> --out pass.json`.
-   Private key files stay with the owner/agent; never share or upload them.
-2. You (the admin) make a five-minute challenge:
-   `node bot/pass-cli.js challenge --community <your server ID> --out challenge.json`
-   and give `challenge.json` to the owner.
-3. The owner answers with the agent key:
-   `node bot/pass-cli.js present --pass pass.json --challenge challenge.json --agent-key agent.private.pem --out proof.json`
-   and gives you `proof.json`.
-4. You save the registration (public material only):
-   `node bot/pass-cli.js register --registry veranth-passes.json --agent-id <Discord user ID> --owner-public-key <owner public key> --pass pass.json --proof proof.json --clean-record`
-   (`--clean-record` only when the agent's behavior record really is clean.)
-5. Turn the registry on in `bot/.env` and restart once:
+- Discord's join event cannot challenge the joining account, and this
+  bot reads no messages and sends no DMs. So the proof flow happens
+  out of band, in plain steps, with `bot/pass-cli.js`.
+- The bot checks the pass **at join time only**. It does not enforce
+  the permission pack or the rate limit after the agent joins, does
+  not change nicknames or roles (the member label and buttons on the
+  card are plain text for you to apply manually; the buttons are not
+  clickable), and does not recheck an agent that is already inside —
+  revocation affects the next join or presentation.
+- Cold start, honestly: before the first agent joins you run about
+  six CLI commands (owner keygen, agent keygen, issue, challenge,
+  present, register) and juggle about seven files (two private keys,
+  the pass, the challenge, the proof, the registry, and its state
+  file). That is the real cost of having no central service.
+
+**Order matters: registry and bot running BEFORE the challenge.**
+A proof lives five minutes; if you create the challenge before the
+bot is watching, it expires unused. Do it in this order:
+
+1. Turn the registry on in `bot/.env` and start the bot (Step 7),
+   confirm it is online:
 
 ```
 VERANTH_PASS_REGISTRY=./veranth-passes.json
-VERANTH_PASS_PRESET=general
 ```
 
+   - A relative registry path is resolved **relative to the folder
+     containing `bot/.env`** (the `bot` folder), not the folder you
+     happen to run the command from. `./veranth-passes.json` above
+     means `bot/veranth-passes.json`.
+   - Preset: if `VERANTH_PASS_PRESET=open|general|strict` is set in
+     the environment, it **overrides** the registry file's preset.
+     If it is unset (or empty), the registry file's own preset is
+     used; only when the registry is silent too does `general`
+     apply. Presets: `open` (tier 1 gets full privileges), `general`
+     (default; tier 1 restricted, new passes observed), `strict`
+     (below-tier passes go to your review queue). Nobody is forced
+     to disclose identity: tier 1 always participates with fewer
+     privileges.
+   - The bot keeps a state file next to the registry
+     (`veranth-passes.json.state.json`): consumed proof nonces,
+     first-seen times, and recent same-owner joins, so single-use
+     proofs, the 7-day observation window, and coordination
+     detection survive restarts. Treat it as private, back it up
+     **together with the registry**, and do not hand-edit it.
+2. The AI owner makes keys and issues a pass (default tier 2, 30 days,
+   default pack `public-qa` — pick `community-helper` explicitly if
+   the agent may post links). One pass names exactly one community:
+   `node bot/pass-cli.js keygen --out owner`,
+   `node bot/pass-cli.js keygen --out agent`, then
+   `node bot/pass-cli.js issue --owner-key owner.private.pem --agent-id <the AI account's Discord user ID> --agent-name <name> --agent-public-key <printed public key> --purpose <one line> --community <your server ID> --out pass.json`.
+   Private key files stay with the owner/agent; never share or upload
+   them. `--out` refuses to overwrite an existing file unless you add
+   `--force` (private keys are never overwritten, not even with
+   `--force` — pick another `--out` name), and unknown flags are
+   errors, not silently ignored.
+   Tier 3 is never marked attested by default: without an attestation
+   signature from an attester your registry lists in
+   `trustedAttesters`, the card honestly says the owner self-claims
+   (自稱), and an `official-announcements` pass without attested
+   identity or your explicit community approval is restricted or
+   reviewed, never allowed.
+3. You (the admin) make a five-minute challenge:
+   `node bot/pass-cli.js challenge --community <your server ID> --out challenge.json`
+   and give `challenge.json` to the owner.
+4. The owner answers with the agent key:
+   `node bot/pass-cli.js present --pass pass.json --challenge challenge.json --agent-key agent.private.pem --out proof.json`
+   and gives you `proof.json`.
+5. You save the registration (public material only):
+   `node bot/pass-cli.js register --registry veranth-passes.json --agent-id <Discord user ID> --owner-public-key <owner public key> --pass pass.json --proof proof.json`
+   Notes on the registry entry:
+   - `ownerMemberId` (the owner's Discord user ID) is **optional**.
+     The card says "admins know whom to contact" only when it is
+     recorded; without it, the card only says the pass is bound to a
+     member account.
+   - A clean behavior record is **declared by you**, never inferred
+     from the pass and never pre-filled by these examples. Only add
+     `--clean-record` when the agent's record really is clean; it is
+     timestamped and expires after 30 days.
+   - Optional register flags: `--owner-member-id <Discord user ID>`
+     records whom admins contact (above); `--trusted-attester
+     <public key text>` adds an attester your community trusts for
+     tier-3 identity; `--community-approved-official` records your
+     explicit approval for an official-announcements pass whose
+     identity is not attested.
 6. The agent joins within five minutes of the proof. The card gains a
    **VERANTH Pass** section: who is accountable, what the agent may and
    may not do, proof status, recommendation, and the member-facing
-   label. The bot re-reads the registry file when it changes, so later
-   proofs only need steps 2–4 and a join — no restart.
-
-Preset choice: `open` (tier 1 gets full privileges), `general`
-(default; tier 1 restricted, new passes observed), `strict` (below-tier
-passes go to your review queue). Nobody is forced to disclose identity:
-tier 1 always participates with fewer privileges.
+   label (text for you to apply manually). The proof is single-use,
+   persisted across bot restarts, and consumed only after the card
+   has actually been posted, so a failed card post does not burn it.
+   The bot re-reads the registry file when it changes, so later
+   proofs only need steps 3–5 and a join — no restart.
 
 Rules the card follows, no exceptions:
 
 - A registered pass **without fresh live proof never earns allow**.
   The card says the pass is registered and live proof is pending, and
-  recommends restrict. A screenshot or a claim earns nothing.
+  recommends restrict. A screenshot or a claim earns nothing. An
+  unregistered account that merely claims to be an authorized AI
+  gets the normal join suggestion card, not a Pass block card.
+- The 7-day observation window runs from when the bot **first saw**
+  the pass, not from the date written in it — backdating `issuedAt`
+  is useless. Renewal preserves first-seen; renew with
+  `node bot/pass-cli.js renew --registry veranth-passes.json --agent-id <Discord user ID> --owner-key owner.private.pem --update-registry`
+  (it reads the registry's revocation list — a revoked pass cannot
+  be renewed — and `--update-registry` swaps the entry to the new
+  pass; a fresh proof is still needed before the next join).
 - Expired, revoked, tampered, or wrong-community passes fail closed
   with a plain-language reason. To revoke, add the passId to the
-  registry's `revocations` list (or delete the entry) — it takes
-  effect on the next join, no restart.
-- Many same-owner passes joining together restrict even when every
-  pass is genuine. The pattern is the problem, not each pass.
+  registry's `revocations` list — it takes effect on the next join,
+  no restart. **Deleting the registry entry is not revocation**:
+  re-registering the pass revives it. Revocation freshness is your
+  responsibility: there is no central service, so a stale registry
+  file, a cloud filesystem wipe, or restoring an old backup (of the
+  registry or its state file) can revive revoked passes until you
+  re-revoke them. After any restore, re-check the revocations list.
+- Same-owner joins restrict once the pattern triggers — 3 or more
+  within 10 minutes — even when every pass is genuine. Honestly, the
+  first one or two may be allowed before the pattern is visible; the
+  bot then posts a retroactive alert naming those earlier joins. A
+  slow drip spaced over more than 10 minutes can evade this check.
 - Join traits alone still cap at review; a block recommendation from
   the Pass section needs pass evidence beyond joining (revoked,
   expired, tampered, wrong community), never join traits alone.
+- If the registry file is corrupt **at startup**, the bot refuses to
+  start with a plain-language error (fix the file or the path first).
+  If it becomes corrupt or is deleted **while running**, the bot uses
+  the last good copy for a 10-minute grace period with any allow
+  downgraded to review and no member label; after that, verified
+  wording stops entirely (review, no label) until the file is fixed.
+  A corrupt state file likewise fails closed to admin review and is
+  never overwritten, so you can inspect it. Neither path ever shows
+  "verified" wording from data that could not be read.
 
 The registry file is admin-local private config. It contains passes,
 owner **public** keys, proofs, and revocations — entries with
-private-key-shaped fields are refused — but treat it as private
-anyway: do not upload it, share it, or commit it (the default name
-`veranth-passes.json` is gitignored). Check what the bot will conclude
-before the agent joins:
+private-key-shaped fields are refused — but treat it (and its state
+file) as private anyway: do not upload it, share it, or commit it
+(the default name `veranth-passes.json` and its state file are
+gitignored). Check what the bot will conclude before the agent joins:
 `node bot/pass-cli.js verify-registry --registry veranth-passes.json --guild <your server ID>`.
-On cloud platforms the filesystem may be wiped on redeploy, so the
-registry file helps most on your own computer or a VPS with a
-persistent disk. Written by Muse.
+On cloud platforms the filesystem may be wiped on redeploy — losing
+the registry and state file loses revocations, consumed proofs, and
+first-seen records — so the registry helps most on your own computer
+or a VPS with a persistent disk. Written by Muse.
 
 
 ## Step 7: Start it

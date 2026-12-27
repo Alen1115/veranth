@@ -126,6 +126,26 @@ const PASS_REC_ZH = {
   allow: '放行', restrict: '先限制', review: '管理員審核', block: '阻擋'
 };
 
+/**
+ * Honest wording for the Pass section. There are no buttons on this
+ * card and the bot never renames anyone or changes roles, so any
+ * core formatter line that implies clickable buttons is rewritten
+ * as plain text an admin acts on manually in Discord. Idempotent:
+ * pass-registry.js applies it when composing card text, and
+ * passField applies it again defensively.
+ */
+export function honestPassCardText(text, locale = 'zh-TW') {
+  const en = locale === 'en';
+  return String(text ?? '').split('\n').map(line => {
+    if (/^\s*(按鈕|Buttons)\s*[:：]/.test(line)) {
+      return en
+        ? 'Suggested action (text only; an admin acts manually in Discord, the bot does nothing)'
+        : '建議動作（文字，管理員在 Discord 自行操作，bot 不會執行）';
+    }
+    return line;
+  }).join('\n');
+}
+
 // VERANTH Pass section (only when a pass registry is configured and the
 // joining account has a registered pass; otherwise the card is exactly
 // what it was before Pass). Text comes from src/pass.js plain-language
@@ -133,12 +153,23 @@ const PASS_REC_ZH = {
 // owner-controlled text landing in an admin channel.
 function passField(passResult) {
   if (!passResult || typeof passResult !== 'object') return null;
-  const lines = String(passResult.cardTextZh ?? '')
+  const lines = honestPassCardText(passResult.cardTextZh ?? '', 'zh-TW')
     .split('\n').map(line => sanitize(line, 300)).filter(Boolean);
   if (passResult.memberLabelZh) {
-    lines.push(`成員看到的標籤：${sanitize(passResult.memberLabelZh, 200)}`);
+    // A suggestion for the admin to apply by hand — the bot does not
+    // rename members or change roles, and the label must not read
+    // as if it were already shown to members.
+    lines.push('建議標籤（管理員自行套用，bot 不會改暱稱/身分組）：' +
+      sanitize(passResult.memberLabelZh, 200));
   }
-  if (passResult.reloadError) {
+  if (passResult.retroactiveAlert) {
+    lines.push('注意：同主人的帶證帳號一起加入已達警示門檻，bot 已另外貼一張協同警示卡，' +
+      '列出先前加入、可能已被放行的帳號，請回頭一起看。');
+  }
+  if (passResult.degraded) {
+    lines.push('注意：Pass 登記檔目前讀不到或內容有問題，判斷已降級為管理員審核；' +
+      '請修好登記檔再確認，不要只憑這張卡放行。');
+  } else if (passResult.reloadError) {
     lines.push('注意：登記檔剛剛重新讀取失敗，上面的判斷可能用到舊資料，請修好登記檔再確認。');
   }
   const rec = PASS_REC_ZH[passResult.recommendation] ?? '管理員審核';
@@ -214,6 +245,57 @@ export function buildCard(member, account, assessment, nowMs = Date.now(), passR
         }
       ],
       footer: { text: 'VERANTH 私人測試 · 只建議不執行 · 資料只用公開加入訊號' },
+      timestamp
+    }],
+    allowed_mentions: { parse: [] }
+  };
+}
+
+/**
+ * Extra admin alert when same-owner pass joins cross the coordination
+ * threshold (>=3 within ten minutes): the earlier joins may already
+ * have been allowed one by one before the pattern was visible, so
+ * name them (plain ids, no pings) for a retroactive look. Text only,
+ * like every card: the bot takes no action itself.
+ * alert: { coordinatedCount, earlierAgentIds, currentAgentId }
+ */
+export function buildPassCoordinationAlertCard(alert, nowMs = Date.now()) {
+  const safe = asObject(alert);
+  const earlier = (Array.isArray(safe.earlierAgentIds)
+    ? safe.earlierAgentIds : []).slice(0, 50)
+    .map(id => sanitize(String(id), 32)).filter(Boolean);
+  const current = sanitize(String(safe.currentAgentId ?? ''), 32);
+  const total = count(safe.coordinatedCount) ?? (earlier.length + 1);
+  const when = Number.isFinite(nowMs) && Math.abs(nowMs) <= 8.64e15 ? nowMs : Date.now();
+  let timestamp;
+  try { timestamp = new Date(when).toISOString(); } catch { timestamp = new Date().toISOString(); }
+  return {
+    embeds: [{
+      title: 'VERANTH Pass 協同警示：同主人的帶證帳號一起加入',
+      description:
+        `十分鐘內已有 ${total} 個同主人的帶證帳號加入。每一張證可能都是真的，` +
+        '有問題的是這個一起行動的模式。先前加入的帳號可能已逐一被放行，' +
+        '請管理員回頭把這幾隻一起看、先限制，等確認後再決定。' +
+        '這是只建議模式：bot 不會踢人、不會封鎖、不會改身分組。',
+      color: 0xe67e22,
+      fields: [
+        {
+          name: '先前加入（可能已被放行，請回頭看）',
+          value: sliceCodePoints(
+            earlier.length ? earlier.map(id => `使用者 ID ${id}`).join('\n')
+              : '（沒有紀錄到先前帳號）', 1000)
+        },
+        ...(current ? [{
+          name: '這次觸發警示的帳號',
+          value: `使用者 ID ${current}`
+        }] : []),
+        {
+          name: '建議動作（文字，管理員在 Discord 自行操作）',
+          value: '把上面幾隻一起先限制並逐一確認；群裡可能混著正常帳號，不要整群連坐，' +
+            '處置時記下理由並給申訴方法。'
+        }
+      ],
+      footer: { text: 'VERANTH 私人測試 · 只建議不執行 · Pass 協同警示' },
       timestamp
     }],
     allowed_mentions: { parse: [] }

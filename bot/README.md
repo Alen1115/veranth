@@ -82,16 +82,33 @@ cohort and slow cross-day drips score as one group. Raw names and the
 token are never stored. See [SETUP.md](SETUP.md) Step 6.
 
 Optional VERANTH Pass registry (off by default): set
-`VERANTH_PASS_REGISTRY=./veranth-passes.json` (and optionally
-`VERANTH_PASS_PRESET=open|general|strict`, default general) and joins
-whose account has a registered [VERANTH Pass](../docs/VERANTH_PASS.md)
-get a Pass section on the suggestion card — who is accountable, what
-the agent may and may not do, proof status, recommendation, member
-label. Discord's join event cannot challenge the joining account, so
-proof happens out of band with `bot/pass-cli.js` (challenge → present →
-register → join within five minutes); a registered pass without fresh
-live proof never earns allow, and coordinated same-owner passes
-restrict even when genuine. The registry holds public material only
+`VERANTH_PASS_REGISTRY=./veranth-passes.json` (relative paths resolve
+relative to the `bot/.env` directory; a state file for consumed
+proofs and first-seen times lives next to the registry — keep both
+private and back them up together) and joins whose account has a
+registered [VERANTH Pass](../docs/VERANTH_PASS.md) get a Pass section
+on the suggestion card — who is accountable, what the agent may and
+may not do, proof status, recommendation, member label. Preset:
+`VERANTH_PASS_PRESET=open|general|strict` in the environment
+overrides the registry's preset; unset, the registry's preset is
+used (default general). Discord's join event cannot challenge the
+joining account, so proof happens out of band with `bot/pass-cli.js`
+— **registry and bot running first**, then challenge → present →
+register → join within five minutes. Proofs are single-use across
+bot restarts and consumed only after the card is posted; a
+registered pass without fresh live proof never earns allow.
+Honest scope: the bot checks passes **at join time only** — it does
+not enforce the permission pack or rate limit after joining, does
+not change nicknames/roles (label and buttons are text for the
+admin to apply manually), and does not recheck already-joined
+agents, so revocation affects the next join or presentation.
+Coordinated same-owner joins restrict once the pattern triggers
+(3+ within 10 minutes, with a retroactive alert for earlier joins);
+a slow drip can evade it, and an unregistered account claiming to
+be an authorized AI gets the normal join card, not a Pass block
+card. Deleting a registry entry is not revocation — add the passId
+to `revocations`; stale files, cloud wipes, and backup restores can
+revive revoked passes. The registry holds public material only
 (passes, owner public keys, proofs, revocations) and stays on the
 admin's machine. Existing installs without the setting are unchanged.
 Full walkthrough: [SETUP.md](SETUP.md) Step 6. Written by Muse.

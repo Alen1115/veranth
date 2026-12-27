@@ -9,7 +9,9 @@ import { createJoinTracker } from './index.js';
 import {
   createPassOwner, createPassAgent, createPassChallenge
 } from '../src/pass.js';
-import { createBotPassRegistry } from './pass-registry.js';
+import {
+  createBotPassRegistry, passOwnerFingerprint
+} from './pass-registry.js';
 
 let seq = 0;
 const BASE = Date.now();
@@ -105,7 +107,9 @@ function passEntry({ owner, tier = 2, withProof = true }) {
         communityId: '111', action: 'public-reply', now: BASE
       }))
     } : {}),
-    cleanRecord: true
+    // A clean record counts only with a date inside 30 days.
+    cleanRecord: true,
+    cleanRecordAt: new Date(BASE).toISOString()
   };
 }
 const passMember = (entry, username) => {
@@ -120,7 +124,19 @@ async function passScenario(title, entries, joins) {
   const tracker = createJoinTracker({
     log: () => {},
     passRegistry: createBotPassRegistry({
-      data: { version: 1, preset: 'general', entries }
+      data: { version: 1, preset: 'general', entries },
+      // These passes were registered ten days ago, so the new-pass
+      // observation window (anchored at firstSeen, not the
+      // owner-chosen issuedAt) has already passed.
+      stateData: {
+        version: 1, consumedNonces: [], recentJoins: [],
+        firstSeen: entries.map(entry => ({
+          agentId: entry.agentId,
+          passId: entry.pass.payload.passId,
+          ownerFingerprint: passOwnerFingerprint(entry.ownerPublicKey),
+          firstSeenAtMs: BASE - 10 * 86400000
+        }))
+      }
     })
   });
   let last = null;

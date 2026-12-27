@@ -27,7 +27,7 @@
 import { createVeranthClient } from '../src/index.js';
 import { loadConfig, validateBotConfig } from './config.js';
 import { memberToAccount, membersToAccounts } from './signals.js';
-import { buildCard, sanitize } from './card.js';
+import { buildCard, buildPassCoordinationAlertCard, sanitize } from './card.js';
 import { checkAdminChannelPrivacy, resetChannelPrivacyCache } from './channel-privacy.js';
 import { createMemoryStore } from './memory.js';
 import { createBotPassRegistry } from './pass-registry.js';
@@ -279,13 +279,16 @@ export function createJoinTracker({
           accountId: userId, recommendedAction: 'review', trustScore: 0,
           automationRisk: 0, coordinationRisk: 0, confidence: 0, reasons: []
         };
-      // Optional VERANTH Pass registry (off by default): only joins
-      // whose account has a registered pass get a Pass section, and a
-      // registered pass without fresh live proof never earns allow.
+      // Optional VERANTH Pass registry (off by default): only bot
+      // accounts with a registered pass get a Pass section — a human
+      // account never takes the pass path, even if its id is in the
+      // registry — and a registered pass without fresh live proof
+      // never earns allow.
       let finalAssessment = assessment;
-      if (passRegistry) {
-        const passResult = passRegistry.evaluateJoin({
-          agentId: userId, guildId: guildKey, now,
+      let passResult = null;
+      if (passRegistry && member?.user?.bot === true) {
+        passResult = passRegistry.evaluateJoin({
+          agentId: userId, guildId: guildKey, now, isBot: true,
           recentJoins: joins.map(j => ({ id: j.id, joinedAtMs: j.joinedAtMs }))
         });
         if (passResult) {
@@ -300,14 +303,45 @@ export function createJoinTracker({
               cardTextEn: passResult.cardTextEn,
               memberLabelZh: passResult.memberLabelZh,
               memberLabelEn: passResult.memberLabelEn,
+              ownerMemberId: passResult.ownerMemberId ?? null,
+              retroactiveAlert: passResult.retroactiveAlert ?? null,
+              degraded: passResult.degraded === true,
               reloadError: passResult.reloadError ?? null
             }
           };
         }
       }
       const result = await postCard(buildCard(member, account, finalAssessment, now));
-      entry.cardState = (result && typeof result === 'object' && result.ok === false)
-        ? 'failed' : 'posted';
+      const posted = !(result && typeof result === 'object' && result.ok === false);
+      entry.cardState = posted ? 'posted' : 'failed';
+      if (posted && passResult?.pendingProof) {
+        // Burn the proof only now that its card actually posted —
+        // allow, restrict, review, and block outcomes alike. A
+        // failed post leaves the proof usable for the retry.
+        try {
+          const committed = passRegistry.commitProof(passResult, now);
+          if (!committed.ok) {
+            safeLog(`[VERANTH] Pass 證明沒有燒掉：${sanitize(committed.message, 200)}`);
+          }
+        } catch {
+          safeLog('[VERANTH] Pass 證明沒有燒掉：狀態檔寫入失敗，請檢查權限。');
+        }
+      }
+      if (passResult?.retroactiveAlert) {
+        // Same-owner joins crossed the coordination threshold: post
+        // an extra alert naming the earlier joins that may already
+        // have been allowed one by one.
+        try {
+          const alertResult = await postCard(
+            buildPassCoordinationAlertCard(passResult.retroactiveAlert, now));
+          if (alertResult && typeof alertResult === 'object' &&
+              alertResult.ok === false) {
+            safeLog('[VERANTH] Pass 協同警示卡沒有貼成功，請管理員留意同主人帳號一起加入。');
+          }
+        } catch {
+          safeLog('[VERANTH] Pass 協同警示卡沒有貼成功，請管理員留意同主人帳號一起加入。');
+        }
+      }
       safeLog(`[VERANTH] ${sanitize(account.displayName)} → ${sanitize(finalAssessment.recommendedAction, 32)}` +
         `（信任 ${Math.round(finalAssessment.trustScore ?? 0)}，只建議不執行）`);
       return finalAssessment;
@@ -537,10 +571,13 @@ export function createBot(config, deps = {}) {
         retentionDays: cfg.memoryDays, maxEntries: cfg.memoryMaxEntries,
         log, errorLog
       }) : null,
-      // Pass registry is off unless VERANTH_PASS_REGISTRY is set; a
-      // malformed registry refuses startup (fail closed) with a
-      // plain-language bilingual error instead of judging joins on
-      // half-loaded data.
+      // Pass registry is off unless VERANTH_PASS_REGISTRY is set.
+      // cfg.passPreset null means the registry file's own preset
+      // wins; a set value overrides it. A malformed registry at
+      // startup refuses to start (fail closed, no last-good copy
+      // yet) with a plain bilingual error; corruption at runtime
+      // instead degrades through the grace period in
+      // pass-registry.js rather than crashing the bot.
       passRegistry: cfg.passRegistryFile
         ? createBotPassRegistry({
           filePath: cfg.passRegistryFile, preset: cfg.passPreset

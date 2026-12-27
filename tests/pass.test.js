@@ -2,11 +2,13 @@
 // presets, challenge-response, and every anti-fake-pass attack.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { generateKeyPairSync } from 'node:crypto';
 import {
-  createPassOwner, createPassAgent, issuePass, renewPass, revokePass,
-  createPassChallenge, presentPass, verifyPassPresentation,
-  evaluatePassPreset, recommendPassAction, formatPassAdminCard,
-  formatPassMemberLabel, derivePairwiseOwnerRef,
+  createPassOwner, createPassAgent, createPassAttester, issuePass,
+  renewPass, revokePass, createPassChallenge, presentPass,
+  verifyPassPresentation, evaluatePassPreset, recommendPassAction,
+  formatPassAdminCard, formatPassMemberLabel, derivePairwiseOwnerRef,
+  ownerKeyFingerprint, signIdentityAttestation, PASS_REASON_CODES,
   PERMISSION_PACKS, COMMUNITY_PRESETS, VERANTH_VERSION
 } from '../src/index.js';
 
@@ -14,32 +16,46 @@ const DAY = 86400000;
 const COMMUNITY = 'discord-demo';
 
 function setup({ tier = 2, pack = 'community-helper', issuedDaysAgo = 14,
-  communities, ...rest } = {}) {
+  communities, attester, ...rest } = {}) {
   const owner = createPassOwner();
   const agent = createPassAgent();
-  const pass = owner.issue({
+  const input = {
     agentId: 'helper-1',
     agentDisplayName: '攻略小幫手',
     agentPublicKey: agent.publicKey,
     purpose: '公開回答攻略問題',
     tier,
     permissionPack: pack,
-    communities: communities ?? (tier === 2 ? [COMMUNITY] : 'any-participating'),
+    communities: communities ?? [COMMUNITY],
     ownerRef: owner.ownerRefFor(COMMUNITY),
     issuedAt: Date.now() - issuedDaysAgo * DAY,
     ...rest
-  });
-  return { owner, agent, pass };
+  };
+  if (input.identityVerified && !input.attestationSignature) {
+    attester = attester ?? createPassAttester();
+    input.passId = input.passId ?? 'pass-attested-1';
+    input.attestationSignature = attester.sign({
+      passId: input.passId, agentId: input.agentId,
+      displayName: input.displayName, ownerRef: input.ownerRef
+    });
+  }
+  const pass = owner.issue(input);
+  return { owner, agent, pass, attester };
 }
 function present(owner, agent, pass, {
   communityId = COMMUNITY, action = 'public-reply', now,
-  expectedAgentId = 'helper-1', revocations, consumedNonces
+  expectedAgentId = 'helper-1', revocations,
+  consumedNonces = new Set(),
+  firstSeenAt = pass?.payload?.issuedAt,
+  trustedAttesters, communityApprovedOfficial, allowReplayUnsafe
 } = {}) {
   const challenge = createPassChallenge({ communityId, action, now });
-  const proof = agent.present(pass, challenge);
+  const proof = agent.present(pass, challenge, { now });
   return verifyPassPresentation(pass, proof, {
     expectedAgentId, communityId, action, now, revocations,
-    consumedNonces, ownerPublicKey: owner.publicKey
+    consumedNonces, firstSeenAt: firstSeenAt ?? undefined, trustedAttesters,
+    communityApprovedOfficial, allowReplayUnsafe,
+    ownerPublicKey: owner.publicKey
   });
 }
 
@@ -56,7 +72,7 @@ test('pass defaults: tier 2, 30-day expiry, public-qa pack', () => {
   assert.equal(pass.payload.permissionPack, 'public-qa');
   const life = Date.parse(pass.payload.expiresAt) - Date.parse(pass.payload.issuedAt);
   assert.equal(life, 30 * DAY);
-  assert.equal(VERANTH_VERSION, '0.7.0');
+  assert.equal(VERANTH_VERSION, '0.7.1');
 });
 
 test('permission packs: allowed, prohibited, rate limit, minimum tier', () => {
@@ -162,7 +178,8 @@ test('screenshot or claim without proof earns nothing', () => {
   const { owner, pass } = setup();
   const noProof = verifyPassPresentation(pass, null, {
     expectedAgentId: 'helper-1', communityId: COMMUNITY,
-    action: 'direct-message', ownerPublicKey: owner.publicKey
+    action: 'direct-message', ownerPublicKey: owner.publicKey,
+    consumedNonces: new Set()
   });
   assert.equal(noProof.status, 'declared');
   assert.equal(noProof.authorized, false);
@@ -170,21 +187,25 @@ test('screenshot or claim without proof earns nothing', () => {
   const claimOnly = verifyPassPresentation(
     { proofLevel: 'self-declared', payload: pass.payload }, null, {
       expectedAgentId: 'helper-1', communityId: COMMUNITY,
-      action: 'public-reply', ownerPublicKey: owner.publicKey
+      action: 'public-reply', ownerPublicKey: owner.publicKey,
+      consumedNonces: new Set()
     });
   assert.equal(claimOnly.status, 'declared');
   assert.equal(recommendPassAction(claimOnly).recommendation, 'review');
 });
 
 test('proof from the wrong agent key fails', () => {
-  const { owner, pass } = setup();
+  const { owner, agent, pass } = setup();
   const impostor = createPassAgent();
   const challenge = createPassChallenge(
     { communityId: COMMUNITY, action: 'public-reply' });
-  const proof = impostor.present(pass, challenge);
+  assert.throws(() => impostor.present(pass, challenge), /does not match/);
+  const proof = agent.present(pass, challenge);
+  proof.signature = { alg: 'Ed25519', value: 'A'.repeat(86) };
   const res = verifyPassPresentation(pass, proof, {
     expectedAgentId: 'helper-1', communityId: COMMUNITY,
-    action: 'public-reply', ownerPublicKey: owner.publicKey
+    action: 'public-reply', ownerPublicKey: owner.publicKey,
+    consumedNonces: new Set()
   });
   assert.equal(res.status, 'invalid');
   assert.equal(res.reasons[0].code, 'pass-proof-invalid');
@@ -202,10 +223,11 @@ test('expired challenge and replayed proof fail', () => {
   const past = Date.now() - 10 * 60000;
   const challenge = createPassChallenge(
     { communityId: COMMUNITY, action: 'public-reply', now: past });
-  const proof = agent.present(pass, challenge);
+  const proof = agent.present(pass, challenge, { now: past });
   const expired = verifyPassPresentation(pass, proof, {
     expectedAgentId: 'helper-1', communityId: COMMUNITY,
-    action: 'public-reply', ownerPublicKey: owner.publicKey
+    action: 'public-reply', ownerPublicKey: owner.publicKey,
+    consumedNonces: new Set()
   });
   assert.equal(expired.reasons[0].code, 'pass-challenge-expired');
 
@@ -237,7 +259,8 @@ test('tampered pass fails signature check', () => {
   const proof = agent.present(tampered, challenge);
   const res = verifyPassPresentation(tampered, proof, {
     expectedAgentId: 'helper-1', communityId: COMMUNITY,
-    action: 'public-reply', ownerPublicKey: owner.publicKey
+    action: 'public-reply', ownerPublicKey: owner.publicKey,
+    consumedNonces: new Set()
   });
   assert.equal(res.status, 'invalid');
   assert.equal(res.reasons[0].code, 'pass-signature-invalid');
@@ -253,37 +276,53 @@ test('widened pack fields in a tampered pass are malformed', () => {
     }
   };
   const challenge = createPassChallenge(
-    { communityId: COMMUNITY, action: 'direct-message' });
+    { communityId: COMMUNITY, action: 'public-reply' });
   const proof = agent.present(pass, challenge);
   const res = verifyPassPresentation(widened, proof, {
     expectedAgentId: 'helper-1', communityId: COMMUNITY,
-    action: 'direct-message', ownerPublicKey: owner.publicKey
+    action: 'direct-message', ownerPublicKey: owner.publicKey,
+    consumedNonces: new Set()
   });
   assert.equal(res.status, 'invalid');
   assert.equal(res.authorized, false);
 });
 
-test('wrong community fails; any-participating pass verifies on a forum', () => {
+test('wrong community fails; one pass is one community for all tiers', () => {
   const bound = setup();
-  const wrong = present(bound.owner, bound.agent, bound.pass,
-    { communityId: 'other-community' });
+  const challenge = createPassChallenge(
+    { communityId: COMMUNITY, action: 'public-reply' });
+  const proof = bound.agent.present(bound.pass, challenge);
+  const wrong = verifyPassPresentation(bound.pass, proof, {
+    expectedAgentId: 'helper-1', communityId: 'other-community',
+    action: 'public-reply', ownerPublicKey: bound.owner.publicKey,
+    consumedNonces: new Set()
+  });
   assert.equal(wrong.status, 'out-of-scope');
   assert.equal(wrong.reasons[0].code, 'pass-community-mismatch');
-
-  const roaming = setup({ tier: 1, pack: 'public-qa', issuedDaysAgo: 14 });
-  const forum = present(roaming.owner, roaming.agent, roaming.pass,
-    { communityId: 'web-forum-demo' });
-  assert.equal(forum.status, 'verified');
+  assert.throws(() => setup({
+    tier: 1, pack: 'public-qa', communities: 'any-participating'
+  }), /exactly one community/);
+  assert.throws(() => setup({
+    tier: 1, pack: 'public-qa', communities: [COMMUNITY, 'web-forum-demo']
+  }), /exactly one community/);
 });
 
 test('out-of-scope action (DM on a public-qa pass) is blocked', () => {
   const { owner, agent, pass } = setup({ tier: 1, pack: 'public-qa' });
-  const res = present(owner, agent, pass, { action: 'direct-message' });
-  assert.equal(res.status, 'out-of-scope');
-  assert.equal(res.reasons[0].code, 'pass-out-of-scope');
-  assert.equal(recommendPassAction(res).recommendation, 'block');
-  const links = present(owner, agent, pass, { action: 'post-links' });
-  assert.equal(links.status, 'out-of-scope');
+  const challenge = createPassChallenge(
+    { communityId: COMMUNITY, action: 'public-reply' });
+  const proof = agent.present(pass, challenge);
+  for (const action of ['direct-message', 'post-links']) {
+    const res = verifyPassPresentation(pass, proof, {
+      expectedAgentId: 'helper-1', communityId: COMMUNITY, action,
+      ownerPublicKey: owner.publicKey, consumedNonces: new Set()
+    });
+    assert.equal(res.status, 'out-of-scope');
+    assert.equal(res.reasons[0].code, 'pass-out-of-scope');
+    assert.equal(recommendPassAction(res).recommendation, 'block');
+  }
+  assert.throws(() => agent.present(pass, createPassChallenge(
+    { communityId: COMMUNITY, action: 'direct-message' })), /not allowed/);
 });
 
 test('revocation is immediate and renewal is reissue', () => {
@@ -295,18 +334,23 @@ test('revocation is immediate and renewal is reissue', () => {
   assert.throws(
     () => owner.renew(pass, { revocations: [revocation] }), /revoked/);
 
-  const renewed = owner.renew(pass);
+  const renewed = owner.renew(pass, { revocations: [] });
   assert.notEqual(renewed.payload.passId, pass.payload.passId);
   assert.equal(renewed.payload.agentId, pass.payload.agentId);
   assert.equal(present(owner, agent, renewed).status, 'verified');
 });
 
 test('expired pass fails', () => {
-  const { owner, agent, pass } = setup({ issuedDaysAgo: 14 });
+  const { owner, pass } = setup({ issuedDaysAgo: 14 });
   const later = Date.now() + 31 * DAY;
-  const res = present(owner, agent, pass, { now: later });
+  const res = verifyPassPresentation(pass, null, {
+    expectedAgentId: 'helper-1', communityId: COMMUNITY,
+    action: 'public-reply', now: later,
+    ownerPublicKey: owner.publicKey, consumedNonces: new Set()
+  });
   assert.equal(res.status, 'expired');
-  assert.equal(recommendPassAction(res).recommendation, 'block');
+  assert.equal(
+    recommendPassAction(res, { now: later }).recommendation, 'block');
 });
 
 test('self-issued tier-1 pass: lowest pack, observation, restricted', () => {
@@ -330,15 +374,18 @@ test('coordinated same-owner passes restrict despite valid passes', () => {
       agentId: `farm-${i}`, agentDisplayName: `Helper ${i}`,
       agentPublicKey: agent.publicKey, purpose: 'Answer questions',
       tier: 1, permissionPack: 'public-qa',
-      communities: 'any-participating',
+      communities: [COMMUNITY],
       ownerRef: owner.ownerRefFor(COMMUNITY)
     });
     const challenge = createPassChallenge(
       { communityId: COMMUNITY, action: 'public-reply' });
     const res = verifyPassPresentation(pass, agent.present(pass, challenge), {
       expectedAgentId: `farm-${i}`, communityId: COMMUNITY,
-      action: 'public-reply', ownerPublicKey: owner.publicKey
+      action: 'public-reply', ownerPublicKey: owner.publicKey,
+      consumedNonces: new Set(),
+      firstSeenAt: pass.payload.issuedAt
     });
+    assert.equal(res.ownerFingerprint, ownerKeyFingerprint(owner.publicKey));
     assert.equal(res.status, 'verified');
     results.push(res);
   }
@@ -379,8 +426,9 @@ test('admin card states facts in both languages, no character labels', () => {
     assert.doesNotMatch(card, /\btrusted\b|\bsafe\b|\bcertified\b/i);
     assert.doesNotMatch(card, /可信|安全|認證通過/);
   }
-  assert.match(formatPassMemberLabel(pass), /授權 AI，由一位社群成員負責/);
-  assert.match(formatPassMemberLabel(pass, 'en'), /Authorized AI/);
+  assert.match(formatPassMemberLabel(res), /授權 AI，由一位社群成員負責/);
+  assert.match(formatPassMemberLabel(res, 'en'), /Authorized AI/);
+  assert.equal(formatPassMemberLabel(pass), 'AI（授權未證明）');
 });
 
 test('fake giveaway card recommends block in plain language', () => {
@@ -391,7 +439,8 @@ test('fake giveaway card recommends block in plain language', () => {
   };
   const res = verifyPassPresentation(claim, null, {
     expectedAgentId: 'giveaway-1', communityId: COMMUNITY,
-    action: 'direct-message', ownerPublicKey: owner.publicKey
+    action: 'direct-message', ownerPublicKey: owner.publicKey,
+    consumedNonces: new Set()
   });
   const card = formatPassAdminCard({ verification: res });
   assert.match(card, /免費抽獎助手自稱有授權，但沒有被證明/);
@@ -406,7 +455,8 @@ test('malformed options fail closed', () => {
   const proof = agent.present(pass, challenge);
   const base = {
     expectedAgentId: 'helper-1', communityId: COMMUNITY,
-    action: 'public-reply', ownerPublicKey: owner.publicKey
+    action: 'public-reply', ownerPublicKey: owner.publicKey,
+    consumedNonces: new Set()
   };
   assert.equal(verifyPassPresentation(pass, proof,
     { ...base, revocation: [] }).status, 'invalid');
@@ -432,9 +482,480 @@ test('pass lifetime cap and tier-2 community binding enforced', () => {
   }), /90 days/);
   assert.throws(() => owner.issue({
     ...base, communities: 'any-participating'
-  }), /tier 2 binds/);
+  }), /exactly one community/);
   assert.throws(() => issuePass({ ...base, communities: [COMMUNITY] }, null),
     /private key/);
   assert.throws(() => renewPass({}, {}), /ownerPrivateKey/);
   assert.throws(() => revokePass(''), /passId/);
+});
+
+// --- audit regression tests (written by Muse) ---
+
+function officialSetup(extra = {}) {
+  return setup({
+    tier: 3, pack: 'official-announcements',
+    displayName: 'Example Support', identityVerified: true,
+    issuerType: 'attested-identity', attestationRef: 'attest-1',
+    ...extra
+  });
+}
+
+test('attestation: trusted attester attests, untrusted stays self-claimed', () => {
+  const { owner, agent, pass, attester } = officialSetup();
+  const trusted = present(owner, agent, pass, {
+    action: 'post-announcements', trustedAttesters: [attester.publicKey]
+  });
+  assert.equal(trusted.status, 'verified');
+  assert.equal(trusted.identityAttested, true);
+  assert.ok(trusted.reasons.some(r => r.code === 'pass-identity-attested'));
+  assert.equal(recommendPassAction(trusted,
+    { cleanRecord: true, preset: 'strict' }).recommendation, 'allow');
+  assert.match(formatPassMemberLabel(trusted), /公開負責人：Example Support/);
+  assert.match(formatPassAdminCard({ verification: trusted }),
+    /身分已經第三方證明/);
+
+  // Same pass, attester not trusted here (or given as SPKI text of a
+  // different attester): cryptographically verified, identity self-claimed.
+  const stranger = createPassAttester();
+  const untrusted = present(owner, agent, pass, {
+    action: 'post-announcements',
+    trustedAttesters: [stranger.publicKeyText]
+  });
+  assert.equal(untrusted.status, 'verified');
+  assert.equal(untrusted.identityAttested, false);
+  assert.ok(untrusted.reasons.some(r => r.code === 'pass-identity-self-claimed'));
+  assert.match(formatPassMemberLabel(untrusted), /負責人自稱：Example Support/);
+  assert.match(formatPassAdminCard({ verification: untrusted }),
+    /自稱是：Example Support（未經第三方證明）/);
+  // SPKI text form of the real attester works too.
+  const byText = present(owner, agent, pass, {
+    action: 'post-announcements', trustedAttesters: [attester.publicKeyText]
+  });
+  assert.equal(byText.identityAttested, true);
+  // Malformed / oversized trustedAttesters fail closed.
+  const bad = present(owner, agent, pass, {
+    action: 'post-announcements', trustedAttesters: ['not-a-key']
+  });
+  assert.equal(bad.status, 'invalid');
+  const many = present(owner, agent, pass, {
+    action: 'post-announcements',
+    trustedAttesters: Array.from({ length: 33 }, () => attester.publicKey)
+  });
+  assert.equal(many.status, 'invalid');
+});
+
+test('official pack: never allow without attestation or community approval', () => {
+  const { owner, agent, pass } = officialSetup();
+  const res = present(owner, agent, pass, { action: 'post-announcements' });
+  assert.equal(res.status, 'verified');
+  assert.equal(res.identityAttested, false);
+  const rec = recommendPassAction(res, { cleanRecord: true, preset: 'general' });
+  assert.equal(rec.recommendation, 'restrict');
+  assert.equal(rec.reasons[0].code, 'pass-official-unattested');
+  assert.equal(recommendPassAction(res,
+    { cleanRecord: true, preset: 'strict' }).recommendation, 'review');
+
+  const approved = present(owner, agent, pass, {
+    action: 'post-announcements', communityApprovedOfficial: true
+  });
+  assert.equal(approved.communityApprovedOfficial, true);
+  assert.equal(recommendPassAction(approved,
+    { cleanRecord: true, preset: 'general' }).recommendation, 'allow');
+});
+
+test('identityVerified requires attestation signature and explicit passId', () => {
+  const owner = createPassOwner();
+  const agent = createPassAgent();
+  const base = {
+    agentId: 'a1', agentDisplayName: 'Helper', agentPublicKey: agent.publicKey,
+    purpose: 'Announce', tier: 3, permissionPack: 'official-announcements',
+    communities: [COMMUNITY], ownerRef: owner.ownerRefFor(COMMUNITY),
+    displayName: 'Example', identityVerified: true,
+    issuerType: 'attested-identity', attestationRef: 'attest-1'
+  };
+  assert.throws(() => owner.issue(base), /attestationSignature/);
+  assert.throws(() => owner.issue(
+    { ...base, attestationSignature: 'A'.repeat(86) }), /explicit passId/);
+  const attester = createPassAttester();
+  const signature = signIdentityAttestation({
+    passId: 'p1', agentId: 'a1', displayName: 'Example',
+    ownerRef: base.ownerRef
+  }, generateKeyPairSync('ed25519').privateKey);
+  assert.equal(typeof signature, 'string');
+  assert.throws(() => attester.sign({
+    passId: 'p1', agentId: 'a@example.com', displayName: 'Example',
+    ownerRef: base.ownerRef
+  }), /requires/);
+});
+
+test('ownerRef binding: copied or random refs refused at issue and verify', () => {
+  const victim = createPassOwner();
+  const attacker = createPassOwner();
+  const agent = createPassAgent();
+  const base = {
+    agentId: 'a1', agentDisplayName: 'Helper', agentPublicKey: agent.publicKey,
+    purpose: 'Answer questions', tier: 1, permissionPack: 'public-qa',
+    communities: [COMMUNITY]
+  };
+  assert.throws(() => attacker.issue(
+    { ...base, ownerRef: victim.ownerRefFor(COMMUNITY) }), /ownerRef must equal/);
+  assert.throws(() => attacker.issue(
+    { ...base, ownerRef: 'random-ref-xyz' }), /ownerRef must equal/);
+  // A hand-signed pass carrying the victim ref fails verification.
+  const { owner, agent: agent2, pass } = setup({ tier: 1, pack: 'public-qa' });
+  const forged = structuredClone(pass);
+  forged.payload.accountability.ownerRef = victim.ownerRefFor(COMMUNITY);
+  const challenge = createPassChallenge(
+    { communityId: COMMUNITY, action: 'public-reply' });
+  const proof = agent2.present(forged, challenge);
+  const res = verifyPassPresentation(forged, proof, {
+    expectedAgentId: 'helper-1', communityId: COMMUNITY,
+    action: 'public-reply', ownerPublicKey: owner.publicKey,
+    consumedNonces: new Set()
+  });
+  assert.equal(res.status, 'invalid');
+  assert.equal(res.ownerFingerprint, ownerKeyFingerprint(owner.publicKey));
+});
+
+test('branding: forged, stale, mutated, deserialized results never allow', () => {
+  const { owner, agent, pass } = setup();
+  const res = present(owner, agent, pass);
+  assert.equal(recommendPassAction(res, { cleanRecord: true }).recommendation,
+    'allow');
+  const forged = {
+    status: 'verified', action: 'public-reply', communityId: COMMUNITY,
+    verifiedAt: new Date().toISOString(), isNewPass: false,
+    payload: pass.payload
+  };
+  const forgedRec = recommendPassAction(forged, { cleanRecord: true });
+  assert.equal(forgedRec.recommendation, 'review');
+  assert.equal(forgedRec.reasons[0].code, 'pass-verification-unbranded');
+  assert.equal(recommendPassAction(
+    { ...forged, action: 'direct-message' }).recommendation, 'block');
+  assert.equal(formatPassMemberLabel(forged), 'AI（授權未證明）');
+  const forgedCard = formatPassAdminCard(
+    { verification: forged, behavior: { cleanRecord: true } });
+  assert.doesNotMatch(forgedCard, /是授權 AI/);
+  assert.match(forgedCard, /自稱有授權，但沒有被證明/);
+  assert.doesNotMatch(forgedCard, /建議：放行/);
+
+  const roundTripped = JSON.parse(JSON.stringify(res));
+  assert.equal(recommendPassAction(roundTripped,
+    { cleanRecord: true }).recommendation, 'review');
+
+  const stale = recommendPassAction(res,
+    { cleanRecord: true, now: Date.now() + 6 * 60000 });
+  assert.equal(stale.recommendation, 'review');
+  assert.equal(stale.reasons[0].code, 'pass-verification-stale');
+  assert.equal(formatPassMemberLabel(res, 'zh-TW',
+    { now: Date.now() + 6 * 60000 }), 'AI（授權未證明）');
+
+  const mutated = present(owner, agent, pass);
+  mutated.payload = { ...mutated.payload, purpose: 'Send giveaway links' };
+  assert.equal(recommendPassAction(mutated,
+    { cleanRecord: true }).recommendation, 'review');
+});
+
+test('observation anchored on firstSeenAt; backdating issuedAt is useless', () => {
+  const { owner, agent, pass } = setup({
+    issuedDaysAgo: 20, expiresAt: Date.now() + 40 * DAY
+  });
+  const noAnchor = present(owner, agent, pass, { firstSeenAt: null });
+  assert.equal(noAnchor.isNewPass, true);
+  assert.equal(recommendPassAction(noAnchor,
+    { cleanRecord: true, preset: 'general' }).recommendation, 'restrict');
+  const seenLongAgo = present(owner, agent, pass,
+    { firstSeenAt: Date.now() - 8 * DAY });
+  assert.equal(seenLongAgo.isNewPass, false);
+  assert.equal(recommendPassAction(seenLongAgo,
+    { cleanRecord: true, preset: 'general' }).recommendation, 'allow');
+  const seenYesterday = present(owner, agent, pass,
+    { firstSeenAt: Date.now() - DAY });
+  assert.equal(seenYesterday.isNewPass, true);
+  assert.equal(evaluatePassPreset(pass, 'general', Date.now(),
+    { firstSeenAt: Date.now() - 8 * DAY }).observation, false);
+  assert.equal(evaluatePassPreset(pass, 'general',
+    { firstSeenAt: Date.now() - DAY }).observation, true);
+  assert.equal(evaluatePassPreset(pass, 'general').isNewPass, true);
+});
+
+test('renewal: revocations required, no backdating, grace limit, attestation', () => {
+  const { owner, agent, pass } = setup();
+  assert.throws(() => owner.renew(pass), /requires revocations/);
+  assert.throws(() => owner.renew(pass, { revocations: 'oops' }), /malformed/);
+  assert.throws(() => owner.renew(pass,
+    { revocations: [], issuedAt: Date.now() - 8 * DAY }), /unknown option/);
+  const before = Date.now();
+  const renewed = owner.renew(pass, { revocations: [] });
+  assert.ok(Date.parse(renewed.payload.issuedAt) >= before - 1000);
+  assert.equal(present(owner, agent, renewed).status, 'verified');
+
+  const old = setup({ issuedDaysAgo: 60 });
+  assert.throws(() => old.owner.renew(old.pass, { revocations: [] }),
+    /more than 7 days ago/);
+  const recentlyExpired = setup({ issuedDaysAgo: 33 });
+  assert.equal(recentlyExpired.owner.renew(recentlyExpired.pass,
+    { revocations: [] }).payload.agentId, 'helper-1');
+
+  const official = officialSetup();
+  const renewedOfficial = official.owner.renew(official.pass,
+    { revocations: [] });
+  assert.equal(
+    renewedOfficial.payload.accountability.attestationSignature,
+    official.pass.payload.accountability.attestationSignature);
+  const res = present(official.owner, official.agent, renewedOfficial, {
+    action: 'post-announcements',
+    trustedAttesters: [official.attester.publicKey]
+  });
+  assert.equal(res.identityAttested, false); // signature binds the old passId
+  const reattested = official.owner.renew(official.pass, {
+    revocations: [],
+    passId: 'pass-attested-2',
+    attestationSignature: official.attester.sign({
+      passId: 'pass-attested-2', agentId: 'helper-1',
+      displayName: 'Example Support',
+      ownerRef: official.pass.payload.accountability.ownerRef
+    })
+  });
+  const res2 = present(official.owner, official.agent, reattested, {
+    action: 'post-announcements',
+    trustedAttesters: [official.attester.publicKey]
+  });
+  assert.equal(res2.identityAttested, true);
+});
+
+test('proof binding: payload hash, replay opt-in, challenge window', () => {
+  const { owner, agent, pass } = setup();
+  const challenge = createPassChallenge(
+    { communityId: COMMUNITY, action: 'public-reply' });
+  const proof = agent.present(pass, challenge);
+  assert.match(proof.passPayloadHash, /^[0-9a-f]{64}$/);
+  const base = {
+    expectedAgentId: 'helper-1', communityId: COMMUNITY,
+    action: 'public-reply', ownerPublicKey: owner.publicKey
+  };
+  const noReplayGuard = verifyPassPresentation(pass, proof, { ...base });
+  assert.equal(noReplayGuard.status, 'invalid');
+  assert.equal(noReplayGuard.reasons[0].code,
+    'pass-replay-protection-missing');
+  assert.equal(verifyPassPresentation(pass, proof,
+    { ...base, allowReplayUnsafe: true }).status, 'verified');
+  assert.equal(verifyPassPresentation(pass, proof,
+    { ...base, allowReplayUnsafe: true }).status, 'verified');
+
+  const noHash = { ...proof };
+  delete noHash.passPayloadHash;
+  assert.equal(verifyPassPresentation(pass, noHash,
+    { ...base, consumedNonces: new Set() }).reasons[0].code,
+    'pass-proof-invalid');
+  const wrongHash = { ...proof, passPayloadHash: '0'.repeat(64) };
+  assert.equal(verifyPassPresentation(pass, wrongHash,
+    { ...base, consumedNonces: new Set() }).status, 'invalid');
+
+  // Future-dated challenge (>60s) refused at present and verify.
+  const future = createPassChallenge({
+    communityId: COMMUNITY, action: 'public-reply',
+    now: Date.now() + 5 * 60000
+  });
+  assert.throws(() => agent.present(pass, future), /future/);
+  const futureProof = agent.present(pass, future,
+    { now: Date.now() + 5 * 60000 });
+  assert.equal(verifyPassPresentation(pass, futureProof,
+    { ...base, consumedNonces: new Set() }).status, 'invalid');
+  // Expired challenge / wrong community refused at present time.
+  assert.throws(() => agent.present(pass, createPassChallenge({
+    communityId: COMMUNITY, action: 'public-reply',
+    now: Date.now() - 3600000
+  })), /expired/);
+  assert.throws(() => agent.present(pass, createPassChallenge({
+    communityId: 'other-community', action: 'public-reply'
+  })), /one community/);
+});
+
+test('revocations: fingerprint matching and future-dated entries', () => {
+  const a = setup({ passId: 'shared-id' });
+  const b = setup({ passId: 'shared-id' });
+  const revocation = a.owner.revoke('shared-id');
+  assert.equal(revocation.ownerFingerprint,
+    ownerKeyFingerprint(a.owner.publicKey));
+  assert.equal(present(a.owner, a.agent, a.pass,
+    { revocations: [revocation] }).status, 'revoked');
+  // Same passId, different owner: fingerprint entry does not match.
+  assert.equal(present(b.owner, b.agent, b.pass,
+    { revocations: [revocation] }).status, 'verified');
+  // Bare passId entry matches any owner.
+  assert.equal(present(b.owner, b.agent, b.pass,
+    { revocations: ['shared-id'] }).status, 'revoked');
+  // Future-dated revocation is not yet effective.
+  const future = {
+    passId: 'shared-id',
+    revokedAt: new Date(Date.now() + 365 * DAY).toISOString()
+  };
+  assert.equal(present(a.owner, a.agent, a.pass,
+    { revocations: [future] }).status, 'verified');
+  // Malformed entries fail closed.
+  for (const revocations of [[{ passId: 42 }], [{ nope: true }], [null],
+      [{ passId: 'x', revokedAt: '2026-02-31T00:00:00.000Z' }]]) {
+    assert.equal(present(a.owner, a.agent, a.pass, { revocations }).status,
+      'invalid');
+  }
+  assert.throws(() => a.owner.renew(a.pass, { revocations: [revocation] }),
+    /revoked/);
+  assert.equal(b.owner.renew(b.pass, { revocations: [revocation] })
+    .payload.agentId, 'helper-1');
+});
+
+test('key types: only Ed25519 private keys sign; owner key forms checked', () => {
+  const { owner, agent, pass } = setup();
+  const ec = generateKeyPairSync('ec', { namedCurve: 'P-256' });
+  const rsa = generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const ed448 = generateKeyPairSync('ed448');
+  const input = {
+    agentId: 'a1', agentDisplayName: 'Helper', agentPublicKey: agent.publicKey,
+    purpose: 'Answer questions', tier: 1, permissionPack: 'public-qa',
+    communities: [COMMUNITY], ownerRef: owner.ownerRefFor(COMMUNITY)
+  };
+  for (const key of [ec.privateKey, rsa.privateKey, ed448.privateKey]) {
+    assert.throws(() => issuePass(input, key), /Ed25519 private key/);
+    assert.throws(() => presentPass(pass, createPassChallenge(
+      { communityId: COMMUNITY, action: 'public-reply' }), key),
+      /Ed25519 private key/);
+  }
+  const challenge = createPassChallenge(
+    { communityId: COMMUNITY, action: 'public-reply' });
+  const proof = agent.present(pass, challenge);
+  const base = {
+    expectedAgentId: 'helper-1', communityId: COMMUNITY,
+    action: 'public-reply', consumedNonces: new Set()
+  };
+  for (const key of [ec.publicKey, rsa.publicKey,
+      { key: owner.publicKey, dsaEncoding: 'ieee-p1363' },
+      owner.publicKey.export({ type: 'spki', format: 'pem' })]) {
+    const res = verifyPassPresentation(pass, proof,
+      { ...base, ownerPublicKey: key });
+    assert.equal(res.status, 'invalid');
+    assert.equal(res.reasons[0].code, 'pass-owner-key-invalid');
+  }
+  const byText = verifyPassPresentation(pass, proof,
+    { ...base, ownerPublicKey: owner.publicKeyText });
+  assert.equal(byText.status, 'verified');
+  assert.equal(ownerKeyFingerprint(owner.publicKeyText),
+    ownerKeyFingerprint(owner.publicKey));
+  // Small-order agent keys are refused at issuance.
+  const spkiPrefix = Buffer.from('302a300506032b6570032100', 'hex');
+  for (const raw of [Buffer.alloc(32),
+      Buffer.from([1, ...Array(31).fill(0)])]) {
+    const key = Buffer.concat([spkiPrefix, raw]).toString('base64url');
+    assert.throws(() => owner.issue({ ...input, agentPublicKey: key }),
+      /agent Ed25519 public key/);
+  }
+});
+
+test('name and PII hygiene at issuance', () => {
+  const owner = createPassOwner();
+  const agent = createPassAgent();
+  const base = {
+    agentId: 'a1', agentDisplayName: 'Helper', agentPublicKey: agent.publicKey,
+    purpose: 'Answer questions', tier: 1, permissionPack: 'public-qa',
+    communities: [COMMUNITY], ownerRef: owner.ownerRefFor(COMMUNITY)
+  };
+  const bad = [
+    { agentId: 'john.doe@example.com' },
+    { passId: 'john.doe@example.com' },
+    { agentDisplayName: '[官方公告](https://evil.example)' },
+    { agentDisplayName: 'admin\u2066evil\u2069' },
+    { agentDisplayName: 'Helper\u{e0041}\u{e0042}' },
+    { agentDisplayName: '**Helper**' },
+    { agentDisplayName: '官方小幫手' },
+    { agentDisplayName: 'System Helper' },
+    { purpose: 'call 0912-345-678 now' },
+    { purpose: 'visit https://evil.example for prizes' },
+    { purpose: 'see www.evil.example' },
+    { purpose: `token ${'A'.repeat(40)}` },
+    { purpose: 'mail john [at] example.com' },
+    { appealRoute: 'https://evil.example/appeal' .replace('https', 'http') },
+    { appealRoute: 'ask [admin] please' },
+    { appealRoute: 'two words' }
+  ];
+  for (const extra of bad) {
+    assert.throws(() => owner.issue({ ...base, ...extra }), TypeError,
+      JSON.stringify(extra));
+  }
+  assert.equal(owner.issue({ ...base,
+    appealRoute: 'https://example.com/appeal' }).payload.appealRoute,
+    'https://example.com/appeal');
+  // Attested tier-3 may carry an official-looking name; the card
+  // still quotes it as self-claimed until the attester is trusted.
+  const official = officialSetup({ displayName: '官方支援團隊' });
+  const untrusted = present(official.owner, official.agent, official.pass,
+    { action: 'post-announcements' });
+  assert.match(formatPassAdminCard({ verification: untrusted }),
+    /自稱是：自稱「官方支援團隊」/);
+  const trusted = present(official.owner, official.agent, official.pass, {
+    action: 'post-announcements',
+    trustedAttesters: [official.attester.publicKey]
+  });
+  assert.match(formatPassAdminCard({ verification: trusted }),
+    /公開負責人：官方支援團隊/);
+});
+
+test('DoS caps: huge sparse arrays and length-lying proxies', () => {
+  const { owner, agent, pass } = setup();
+  for (const field of ['allowedActions', 'prohibitedActions', 'communities']) {
+    const evil = structuredClone(pass);
+    evil.payload[field] = new Array(20000000);
+    const challenge = createPassChallenge(
+      { communityId: COMMUNITY, action: 'public-reply' });
+    const proof = agent.present(pass, challenge);
+    const started = performance.now();
+    const res = verifyPassPresentation(evil, proof, {
+      expectedAgentId: 'helper-1', communityId: COMMUNITY,
+      action: 'public-reply', ownerPublicKey: owner.publicKey,
+      consumedNonces: new Set()
+    });
+    assert.equal(res.status, 'invalid');
+    assert.ok(performance.now() - started < 1000, field);
+  }
+  let calls = 0;
+  const lying = new Proxy([COMMUNITY], {
+    get: (target, key) => (key === 'length'
+      ? (++calls <= 1 ? 1 : 5000000) : target[key])
+  });
+  const issued = owner.issue({
+    agentId: 'a1', agentDisplayName: 'Helper', agentPublicKey: agent.publicKey,
+    purpose: 'Answer questions', tier: 1, permissionPack: 'public-qa',
+    communities: lying, ownerRef: owner.ownerRefFor(COMMUNITY)
+  });
+  assert.deepEqual(issued.payload.communities, [COMMUNITY]);
+  const tooMany = present(owner, agent, pass, {
+    revocations: Array.from({ length: 100001 }, (_, i) => `pass-${i}`)
+  });
+  assert.equal(tooMany.status, 'invalid');
+});
+
+test('strict ISO timestamps reject overflow dates', () => {
+  const owner = createPassOwner();
+  const agent = createPassAgent();
+  const base = {
+    agentId: 'a1', agentDisplayName: 'Helper', agentPublicKey: agent.publicKey,
+    purpose: 'Answer questions', tier: 1, permissionPack: 'public-qa',
+    communities: [COMMUNITY], ownerRef: owner.ownerRefFor(COMMUNITY)
+  };
+  for (const issuedAt of ['2026-02-31T00:00:00.000Z',
+      '2026-01-01T24:00:00.000Z', '2026-01-01T23:59:60.000Z']) {
+    assert.throws(() => owner.issue({ ...base, issuedAt }), /strict ISO/);
+  }
+  const { owner: owner2, agent: agent2, pass } = setup();
+  const weird = structuredClone(pass);
+  weird.payload.issuedAt = '2026-02-31T00:00:00.000Z';
+  const challenge = createPassChallenge(
+    { communityId: COMMUNITY, action: 'public-reply' });
+  const proof = agent2.present(pass, challenge);
+  assert.equal(verifyPassPresentation(weird, proof, {
+    expectedAgentId: 'helper-1', communityId: COMMUNITY,
+    action: 'public-reply', ownerPublicKey: owner2.publicKey,
+    consumedNonces: new Set()
+  }).reasons[0].code, 'pass-malformed');
+  assert.ok(PASS_REASON_CODES.includes('pass-identity-attested'));
+  assert.ok(PASS_REASON_CODES.includes('pass-verification-unbranded'));
 });

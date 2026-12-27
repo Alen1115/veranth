@@ -93,7 +93,7 @@ test('open source decided: Apache-2.0 LICENSE, NOTICE attribution, package not o
   assert.match(notice, /Apache License, Version 2\.0/);
   const pkg = JSON.parse(read('package.json'));
   assert.equal(pkg.license, 'Apache-2.0');
-  assert.equal(pkg.version, '0.7.0');
+  assert.equal(pkg.version, '0.7.1');
   assert.equal(pkg.private, true, 'private:true prevents accidental npm publish');
 });
 
@@ -121,7 +121,7 @@ test('user-facing docs explain jargon and do not claim the bot does not exist', 
   // count does not change when guards are added)
   for (const doc of ['CONTRIBUTING.md', 'CONTRIBUTING.zh-TW.md',
     '.github/PULL_REQUEST_TEMPLATE.md']) {
-    assert.match(read(doc), /283/, `${doc}: current test count`);
+    assert.match(read(doc), /313/, `${doc}: current test count`);
     assert.doesNotMatch(read(doc), /\b209\b|\b243\b/, `${doc}: stale test count`);
   }
   for (const doc of ['SECURITY.md', 'SECURITY.zh-TW.md']) {

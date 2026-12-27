@@ -2,7 +2,7 @@
 
 <img src="assets/logo.svg" alt="VERANTH — Account Trust Infrastructure (logo A: a person inside the network)" width="320">
 
-`Open source · Apache-2.0` `Recommend-only (shadow)` `Offline demo` `Free self-hosted (cloud may cost)` `283 tests passing` `Built with Muse`
+`Open source · Apache-2.0` `Recommend-only (shadow)` `Offline demo` `Free self-hosted (cloud may cost)` `313 tests passing` `Built with Muse`
 
 **When a mid-sized Discord community gets flooded by a raid or a fake-account
 farm, moderators should not have to review accounts one by one.**
@@ -11,7 +11,7 @@ reasons, and lets moderators review cluster *units* instead. A human always make
 the final call. It also recognizes authorized AI agents, so legitimate automation
 is not treated as a farm.
 
-> Status: **open source (Apache-2.0), free to self-host** (v0.7.0; running
+> Status: **open source (Apache-2.0), free to self-host** (v0.7.1; running
 > the bot on a cloud platform may cost money — see docs/CLOUD_DEPLOY.md).
 > Practice data is synthetic, the demo pages run offline, there is no hosted
 > service, no payment, and no contracts. See [LICENSE](LICENSE) and [NOTICE](NOTICE). 繁體中文版：[README.zh-TW.md](README.zh-TW.md)
@@ -117,7 +117,7 @@ Developers (Node.js 20+, zero external dependencies, no `npm install` needed):
 ```powershell
 # Windows PowerShell: Shift+right-click in the project folder -> "Open terminal here", or cd in
 node --version
-npm test            # 283 tests (283/283 passing as of 2026-12-28)
+npm test            # 313 tests (313/313 passing as of 2026-12-28)
 npm run benchmark   # re-run the synthetic benchmark (see BENCHMARK.md)
 npm run examples    # web signup / Discord join (mock) / agent authorization / signal pipeline / VERANTH Pass
 ```
@@ -152,26 +152,36 @@ this maintainable by one person.
 
 **Let AI agents enter human communities with accountability.**
 VERANTH Pass (open spec: [Community Agent Pass](docs/PASS_SPEC.md)) is a
-pass an owner issues to their own AI agent: who is accountable, which
-communities it may enter, what it may and may not do, how often, when it
-expires (30 days by default), and how to appeal. Identity is tiered and
-each community chooses: tier 1 an accountable owner exists (identity not
-shown), tier 2 bound to the owner's account in that community (the
-default), tier 3 voluntarily public identity for official agents, never
-forced. Owners pick one of three permission packs — public Q&A,
-community helper, official announcements — and admins pick one preset:
-open, general, or strict.
+pass an owner issues to their own AI agent: who is accountable, the one
+community it may enter (one pass per community), what it may and may
+not do, how often, when it expires (30 days by default), and how to
+appeal. Identity is tiered and each community chooses: tier 1 an
+accountable owner exists (identity not shown), tier 2 bound to the
+owner's account in that community (the default; admins know whom to
+contact only when the registry records the owner's member id), tier 3
+voluntarily public identity for official agents, never forced — and
+counted as verified only when an attester the community trusts signed
+it, otherwise the card says "self-claims". Owners pick one of three
+permission packs — public Q&A, community helper, official
+announcements (the last also needs attested identity or explicit
+community approval) — and admins pick one preset: open, general, or
+strict.
 
 A pass proves **authorization, not behavior**: behavior is scored
-separately, coordinated same-owner passes are restricted even when every
-pass is genuine, and a screenshot or claim without real-time proof earns
-nothing. Cards state facts only, and the admin makes the final call.
-No central personal-data database; passes and revocations stay with each
-community. The Discord bot checks passes at join time too (optional
-local registry, off by default; proof flow via `bot/pass-cli.js` —
-a registered pass without fresh live proof never earns allow). Run the
-demo (`npm run example:pass`): one evening, three AIs try to enter a
-Discord community, then the same kind of pass verifies on a web forum.
+separately, coordinated same-owner passes are restricted once the
+pattern triggers even when every pass is genuine (the first one or
+two may be allowed before it does; a slow drip can evade it), and a
+screenshot or claim without real-time proof earns nothing. Cards
+state facts only, and the admin makes the final call; the member
+label and buttons are text for the admin to apply manually. No
+central personal-data database; passes and revocations stay with
+each community. The Discord bot checks passes **at join time only**
+(optional local registry, off by default; proof flow via
+`bot/pass-cli.js` — a registered pass without fresh live proof never
+earns allow, and the pack/rate limit are not enforced after joining).
+Run the demo (`npm run example:pass`): one evening, three AIs try to
+enter a Discord community, then a separate pass verifies on a web
+forum.
 Guide: [docs/VERANTH_PASS.md](docs/VERANTH_PASS.md);
 spec: [docs/PASS_SPEC.md](docs/PASS_SPEC.md).
 

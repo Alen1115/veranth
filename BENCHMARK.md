@@ -5,7 +5,7 @@
 Date: 2026-12-27
 Status: synthetic benchmark for the open-source release (Apache-2.0).
 Fixed benchmark: `adversarial` scenario, seed `20261227`, 360 accounts. Held-out: seeds `20270101`, `20270202`, `20270303`, 360 accounts each with parameter perturbation.
-Rerun: `npm run benchmark` (machine-readable: `npm run --silent benchmark -- --json`); tests `npm test` pass 283/283 (2026-12-28).
+Rerun: `npm run benchmark` (machine-readable: `npm run --silent benchmark -- --json`); tests `npm test` pass 313/313 (2026-12-28).
 
 > **Numbers update (rerun after the 2026-12-27 weakness fixes)**: this round fixed five known weaknesses (shared-network resident real-user autoclear, sparse-but-clean new users allowed, authorized agents with low scope violation plus behavior anomalies challenged, suspected compromised old accounts routed to recovery review, joint coordination evidence lowering the known-rules dilution floor). On the fixed benchmark, Precision 91.9% -> 98.3%, Recall 99.4% -> 100.0%, FPR 9.5% -> 1.9%, Hard FP stays 0.0%, FN 1 -> 0, FP 15 -> 3 (all soft challenges). The cost, stated plainly: Human Review Burden 18.6% -> 22.2%, Batch Review Burden 8.1% (29 units) -> 12.8% (46 units), mainly because compromised accounts moved to per-account recovery review (+17 units, cannot be batched). Verify by rerunning `npm run benchmark`. All tables below are post-fix numbers; previously published figures such as 91.9% are superseded (headline numbers in README / home.html / pilot-viewer are in sync; after the 2026-12-27 adversarial deep-dive the engine was fixed again — human review 84 -> 80 people, challenge 121 -> 125 people, other headline numbers unchanged; see BUGS_FOUND.md).
 
@@ -235,7 +235,7 @@ What this establishes, plainly:
 
 ## Regression usage
 
-Whenever weights, thresholds, or policy change, rerun `npm run benchmark` on the fixed seed `20261227` and the three held-out seeds (and run `npm test`, currently 283/283), comparing Precision, Recall, FPR, Hard FP, Flagged/Human/Batch Burden, slow and human-operated farm slices, negative examples blocked, and ambiguous safe rate. Any metric trade-off must be stated explicitly.
+Whenever weights, thresholds, or policy change, rerun `npm run benchmark` on the fixed seed `20261227` and the three held-out seeds (and run `npm test`, currently 313/313), comparing Precision, Recall, FPR, Hard FP, Flagged/Human/Batch Burden, slow and human-operated farm slices, negative examples blocked, and ambiguous safe rate. Any metric trade-off must be stated explicitly.
 
 ## Known-rules attacker (M13, measured)
 

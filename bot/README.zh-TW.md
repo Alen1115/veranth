@@ -53,14 +53,25 @@ fetch（內建網路請求）貼建議卡。不用 discord.js、不用 npm insta
 不存原始名字、不存鑰匙。見 [SETUP.md](SETUP.zh-TW.md) 第 6 步。
 
 選配 VERANTH Pass 登記檔（預設關閉）：設定
-`VERANTH_PASS_REGISTRY=./veranth-passes.json`（可加
-`VERANTH_PASS_PRESET=open|general|strict`，預設 general）後，
-有登記 [VERANTH Pass](../docs/VERANTH_PASS.zh-TW.md) 的帳號加入時，
-建議卡會多一個 Pass 區塊——誰負責、能做什麼、不能做什麼、證明
-狀態、建議、成員標籤。Discord 加入事件沒辦法當場挑戰加入者，
-所以證明用 `bot/pass-cli.js` 在旁邊完成（挑戰 → 回答 → 登記 →
-五分鐘內加入）；登記了證但沒有新鮮即時證明，永遠不會建議放行；
-同主人多證協同加入，就算證都是真的也先限制。登記檔只有公開資料
-（證、主人公鑰、證明、撤銷清單），留在管理員自己機器上。沒設定
-的舊安裝完全不變。完整教學：[SETUP.md](SETUP.zh-TW.md) 第 6 步。
+`VERANTH_PASS_REGISTRY=./veranth-passes.json`（相對路徑以 `bot/.env`
+所在資料夾為準；用過的證明與首次見到時間存在登記檔旁的狀態檔，
+兩個都要當私人檔案、一起備份）後，有登記
+[VERANTH Pass](../docs/VERANTH_PASS.zh-TW.md) 的帳號加入時，建議卡
+會多一個 Pass 區塊——誰負責、能做什麼、不能做什麼、證明狀態、
+建議、成員標籤。模式：環境變數 `VERANTH_PASS_PRESET=open|general|strict`
+有設就蓋過登記檔的，沒設就用登記檔的（預設 general）。
+Discord 加入事件沒辦法當場挑戰加入者，所以證明用
+`bot/pass-cli.js` 在旁邊完成——**先讓登記檔與 bot 跑起來**，再
+挑戰 → 回答 → 登記 → 五分鐘內加入。證明跨 bot 重啟只能用一次，
+而且等卡片貼出去之後才消耗；登記了證但沒有新鮮即時證明，永遠
+不會建議放行。誠實範圍：bot 只在**加入時**檢查證——加入之後不
+執行權限包與頻率上限，不改暱稱或身分組（標籤與按鈕是給管理員
+手動套用的文字），也不重新檢查已經加入的 AI，所以撤銷影響下
+一次加入或出示。同主人協同加入在模式觸發後先限制（10 分鐘內
+3 個以上，並補發警示點名先前加入）；慢速滴漏可以躲過；沒登記、
+只是自稱授權 AI 的帳號拿到一般加入卡，不是 Pass 阻擋卡。刪掉
+登記不是撤銷——要把 passId 加進 `revocations`；舊檔案、雲端清空
+與還原備份可能讓已撤銷的證復活。登記檔只有公開資料（證、主人
+公鑰、證明、撤銷清單），留在管理員自己機器上。沒設定的舊安裝
+完全不變。完整教學：[SETUP.md](SETUP.zh-TW.md) 第 6 步。
 由 Muse 撰寫。

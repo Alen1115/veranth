@@ -13,6 +13,79 @@ a more realistic 1% share, only about 34.7% of flagged people are actually
 problem accounts (see "base rates first" in [BENCHMARK.md](BENCHMARK.md)).
 That is why the default is shadow mode: suggestions only, no enforcement.
 
+## v0.7.1 — 2026-12-28 (VERANTH Pass audit fixes: honest limits, enforced)
+
+An audit of v0.7.0 found places where the implementation and the docs
+promised more than the code delivered. This release fixes the code
+and rewrites the claims to match reality. Written by Muse.
+
+- **Identity attestation is real now**: `identityVerified` counts only
+  with an attestation signature from an attester the verifying
+  community trusts; anything else is shown as "self-claims" (自稱),
+  including a pass that simply sets the flag. The
+  `official-announcements` pack needs attested identity or explicit
+  community approval, otherwise restrict/review — never allow. The
+  CLI never marks tier 3 attested by default.
+- **One pass per community**: passes name exactly one community (no
+  any-participating pass); a second community means a second pass.
+  `ownerRef` is recomputed from the owner public key at verification,
+  and the docs now warn that anyone holding the owner public key can
+  compute references across communities — use a different owner key
+  per community to prevent linking. Tier-2 `ownerMemberId` is
+  optional in the registry, and cards claim "admins know whom to
+  contact" only when it is recorded.
+- **Observation from first-seen**: the 7-day window runs from when
+  the community first saw the pass, so backdating `issuedAt` is
+  useless; renewal preserves first-seen, requires the revocation
+  list, and a revoked pass cannot be renewed. The CLI gained a
+  `renew` command.
+- **Proofs are single-use across restarts**: consumed nonces persist
+  in a state file next to the registry, and a nonce is consumed only
+  after the admin card has actually been posted (five-minute window
+  unchanged).
+- **Join-time checking, stated plainly**: the bot does not enforce
+  the permission pack or rate limit after joining, does not change
+  nicknames/roles (member label and buttons are text for the admin
+  to apply manually; buttons are not clickable), and does not
+  recheck already-joined agents — revocation affects the next join
+  or presentation. `cleanRecord` is admin-declared, timestamped,
+  expires after 30 days, and setup examples no longer pre-fill
+  `--clean-record`.
+- **Coordination timing, stated plainly**: the first one or two
+  same-owner joins may be allowed before the pattern triggers
+  (3+ within 10 minutes → restrict plus a retroactive admin alert);
+  a slow drip can evade it. The homepage no longer claims all 20
+  coordinated passes are restricted upfront. An unregistered account
+  claiming to be an authorized AI gets the normal join card, not a
+  Pass block card.
+- **Registry operations**: deleting a registry entry is not
+  revocation; revocation freshness is the admin's responsibility;
+  cloud wipes and backup restores can revive revoked passes.
+  Registry relative paths resolve relative to the `bot/.env`
+  directory; a preset set in the environment overrides the registry,
+  unset uses the registry's preset; setup order is registry + bot
+  running **before** the challenge flow; corrupt-registry behavior
+  is documented in SETUP.
+- **Keys**: no recovery for lost/stolen/transferred keys or
+  agent-account changes — revoke and reissue. `createPassOwner`
+  in-memory warning and weaker Windows private-key file permissions
+  are documented.
+- **Spec precision**: `docs/PASS_SPEC.md` now defines canonical JSON
+  exactly (UTF-8, keys sorted by code point, no whitespace, minimal
+  string escaping with non-ASCII unescaped, integers only in signed
+  payloads, domain separators) and strict ISO timestamps.
+- **CLI safety**: default pack is `public-qa`, `--out` refuses to
+  overwrite without `--force`, unknown flags are errors.
+- **Docs/homepage/examples honesty pass** (English first, Traditional
+  Chinese alongside): cold-start command/file count stated, appeal
+  wording localized, homepage mobile navigation wraps so the
+  VERANTH Pass link is reachable on phones, and the Pass example
+  uses one pass per community (separate forum pass), branded
+  verification results for the label/card, a `consumedNonces` set,
+  and attested-vs-self-claimed wording.
+- Tests: **313 total, 313/313 passing**
+  (`npm test`, 2026-12-28).
+
 ## v0.7.0 — 2026-12-28 (VERANTH Pass: Community Agent Pass)
 
 - **VERANTH Pass** (`src/pass.js`, written by Muse): let AI agents

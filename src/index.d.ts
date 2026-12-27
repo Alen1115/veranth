@@ -650,6 +650,10 @@ export const AGENT_REASON_CODES: readonly string[];
 
 // --- VERANTH Pass (Community Agent Pass), written by Muse ---
 // A pass proves authorization, not behavior. Cards state facts only.
+// One pass = exactly one community, for every tier. Verification
+// results are branded: only the same fresh (<=5 min) result object
+// from verifyPassPresentation earns "authorized" wording in
+// recommendPassAction / formatPassAdminCard / formatPassMemberLabel.
 export type PassTier = 1 | 2 | 3;
 export type PermissionPackId =
   | 'public-qa' | 'community-helper' | 'official-announcements';
@@ -662,6 +666,18 @@ export type PassVerificationStatus =
   | 'verified' | 'declared' | 'expired' | 'revoked' | 'out-of-scope'
   | 'invalid';
 export type PassRecommendation = 'allow' | 'restrict' | 'review' | 'block';
+/** A revocation entry: a passId, or an object. An entry without
+ *  ownerFingerprint matches that passId under any owner; with one,
+ *  only that owner's pass. Future-dated revokedAt (>5 min) entries
+ *  are not yet effective. */
+export type PassRevocation =
+  | string
+  | {
+      passId: string;
+      ownerFingerprint?: string;
+      revokedAt?: string;
+      reason?: string;
+    };
 
 export interface PermissionPack {
   id: PermissionPackId;
@@ -681,14 +697,21 @@ export interface CommunityPreset {
 }
 export interface PassAccountability {
   tier: PassTier;
-  /** Pairwise per-community owner reference; never a real name/email. */
+  /** Pairwise reference for this pass's one community; must equal
+   *  derivePairwiseOwnerRef(ownerPublicKey, communityId). Never a
+   *  real name/email. */
   ownerRef: string;
   issuerType: 'self' | 'community-bound' | 'attested-identity';
   /** Tier 3 only, voluntary. */
   displayName?: string;
-  /** Tier 3 only; true only with an attestation, else self-claimed. */
+  /** Tier 3 only; true only with attestationRef +
+   *  attestationSignature. Still a self-claim until the signature
+   *  verifies under a trusted attester (see identityAttested). */
   identityVerified?: boolean;
   attestationRef?: string;
+  /** Tier 3 only: attester Ed25519 signature (base64url) over
+   *  {passId, agentId, displayName, ownerRef}. */
+  attestationSignature?: string;
 }
 export interface PassPayload {
   passId: string;
@@ -701,7 +724,8 @@ export interface PassPayload {
   allowedActions: PassAction[];
   prohibitedActions: PassAction[];
   rateLimitPerMinute: number;
-  communities: 'any-participating' | string[];
+  /** Exactly one community id. */
+  communities: [string];
   issuedAt: string;
   expiresAt: string;
   appealRoute: string;
@@ -714,6 +738,7 @@ export interface CommunityAgentPass {
   signature: { alg: 'Ed25519'; value: string };
 }
 export interface IssuePassInput {
+  /** Required when identityVerified is true (the attestation binds it). */
   passId?: string;
   agentId: string;
   agentDisplayName: string;
@@ -721,17 +746,21 @@ export interface IssuePassInput {
   purpose: string;
   /** Default 2. */
   tier?: PassTier;
+  /** Must equal derivePairwiseOwnerRef(ownerPublicKey, communities[0]). */
   ownerRef: string;
   displayName?: string;
   identityVerified?: boolean;
   attestationRef?: string;
+  attestationSignature?: string;
   issuerType?: PassAccountability['issuerType'];
   /** Default 'public-qa'. */
   permissionPack?: PermissionPackId;
-  communities?: 'any-participating' | string[];
+  /** Exactly one community; issue one pass per community. */
+  communities: [string];
   issuedAt?: string | number | Date;
   /** Default: issuedAt + 30 days. Maximum lifetime 90 days. */
   expiresAt?: string | number | Date;
+  /** Plain label (no spaces/markdown) or one https:// URL. */
   appealRoute?: string;
 }
 export interface PassChallenge {
@@ -750,6 +779,8 @@ export interface PassProof {
   nonce: string;
   challengeIssuedAt: string;
   challengeExpiresAt: string;
+  /** sha256 hex of the canonical pass payload this proof answers for. */
+  passPayloadHash: string;
   signature: { alg: 'Ed25519'; value: string };
 }
 export interface PassVerificationResult {
@@ -761,6 +792,13 @@ export interface PassVerificationResult {
   communityId: string | null;
   verifiedAt: string | null;
   isNewPass: boolean;
+  /** True only when the tier-3 attestation signature verifies under
+   *  a trustedAttesters key. Otherwise identity is self-claimed. */
+  identityAttested: boolean;
+  communityApprovedOfficial: boolean;
+  /** ownerKeyFingerprint of the owner key; group coordinated
+   *  same-owner passes by this. Null when no valid owner key. */
+  ownerFingerprint: string | null;
 }
 export interface VerifyPassOptions {
   /** Required; never copy it from the pass itself. */
@@ -768,11 +806,22 @@ export interface VerifyPassOptions {
   communityId: string;
   action: PassAction;
   now?: string | number | Date;
-  revocations?: Array<string | { passId?: string; id?: string }>;
-  /** Owner key obtained through a channel the community relies on. */
-  ownerPublicKey: KeyObject;
-  /** Single-use nonce store kept until challenges expire. */
+  revocations?: PassRevocation[];
+  /** Owner Ed25519 public key (KeyObject or base64url SPKI text)
+   *  obtained through a channel the community relies on. */
+  ownerPublicKey: KeyObject | string;
+  /** Single-use nonce store kept until challenges expire. Required
+   *  unless allowReplayUnsafe is explicitly true. */
   consumedNonces?: Set<string>;
+  /** Explicitly accept proof replay inside the 5-minute window. */
+  allowReplayUnsafe?: boolean;
+  /** Attester Ed25519 public keys (KeyObject or base64url SPKI
+   *  text, max 32) whose identity attestations this community trusts. */
+  trustedAttesters?: Array<KeyObject | string>;
+  /** The community itself approved this agent as official announcer. */
+  communityApprovedOfficial?: boolean;
+  /** When this community first saw the pass (observation anchor). */
+  firstSeenAt?: string | number | Date;
 }
 export interface PassBehaviorInput {
   cleanRecord?: boolean;
@@ -780,6 +829,8 @@ export interface PassBehaviorInput {
   coordinatedRisk?: boolean;
   coordinatedCount?: number;
   preset?: CommunityPresetId;
+  /** Freshness-clock override for the branded verification. */
+  now?: string | number | Date;
 }
 export interface PassRecommendationResult {
   recommendation: PassRecommendation;
@@ -788,23 +839,40 @@ export interface PassRecommendationResult {
 }
 export interface PassOwner {
   publicKey: KeyObject;
+  publicKeyText: string;
+  fingerprint: string;
   ownerRefFor(communityId: string): string;
   issue(input: IssuePassInput): CommunityAgentPass;
   renew(
     pass: CommunityAgentPass,
-    options?: {
+    options: {
+      /** Required (may be empty); renewal fails closed without it. */
+      revocations: PassRevocation[];
       now?: string | number | Date;
       expiresAt?: string | number | Date;
-      revocations?: VerifyPassOptions['revocations'];
+      /** New passId, for re-attestation. */
+      passId?: string;
+      attestationRef?: string;
+      attestationSignature?: string;
     }
   ): CommunityAgentPass;
   revoke(passId: string, reason?: string):
-    { passId: string; reason: string; revokedAt: string };
+    { passId: string; reason: string; revokedAt: string; ownerFingerprint: string };
 }
 export interface PassAgent {
   publicKey: KeyObject;
   publicKeyText: string;
-  present(pass: CommunityAgentPass, challenge: PassChallenge): PassProof;
+  present(
+    pass: CommunityAgentPass, challenge: PassChallenge,
+    options?: { now?: string | number | Date }
+  ): PassProof;
+}
+export interface PassAttester {
+  publicKey: KeyObject;
+  publicKeyText: string;
+  sign(fields: {
+    passId: string; agentId: string; displayName: string; ownerRef: string;
+  }): string;
 }
 export const PASS_TYPE: 'community-agent-pass';
 export const PASS_VERSION: 1;
@@ -817,8 +885,19 @@ export const PERMISSION_PACKS: Readonly<Record<PermissionPackId, PermissionPack>
 export const COMMUNITY_PRESETS: Readonly<Record<CommunityPresetId, CommunityPreset>>;
 export function createPassOwner(): PassOwner;
 export function createPassAgent(): PassAgent;
+export function createPassAttester(): PassAttester;
 export function derivePairwiseOwnerRef(
   ownerPublicKey: KeyObject | string, communityId: string
+): string;
+/** sha256 hex of the owner public key's SPKI base64url text. */
+export function ownerKeyFingerprint(
+  ownerPublicKey: KeyObject | string
+): string;
+export function signIdentityAttestation(
+  fields: {
+    passId: string; agentId: string; displayName: string; ownerRef: string;
+  },
+  attesterPrivateKey: KeyObject
 ): string;
 export function issuePass(
   input: IssuePassInput, ownerPrivateKey: KeyObject
@@ -827,15 +906,19 @@ export function renewPass(
   pass: CommunityAgentPass,
   options: {
     ownerPrivateKey: KeyObject;
-    ownerPublicKey: KeyObject;
+    ownerPublicKey: KeyObject | string;
+    /** Required (may be empty); renewal fails closed without it. */
+    revocations: PassRevocation[];
     now?: string | number | Date;
     expiresAt?: string | number | Date;
-    revocations?: VerifyPassOptions['revocations'];
+    passId?: string;
+    attestationRef?: string;
+    attestationSignature?: string;
   }
 ): CommunityAgentPass;
 export function revokePass(
-  passId: string, reason?: string
-): { passId: string; reason: string; revokedAt: string };
+  passId: string, reason?: string, ownerFingerprint?: string
+): { passId: string; reason: string; revokedAt: string; ownerFingerprint?: string };
 export function createPassChallenge(input: {
   communityId: string;
   action: PassAction;
@@ -844,7 +927,8 @@ export function createPassChallenge(input: {
 }): PassChallenge;
 export function presentPass(
   pass: CommunityAgentPass, challenge: PassChallenge,
-  agentPrivateKey: KeyObject
+  agentPrivateKey: KeyObject,
+  options?: { now?: string | number | Date }
 ): PassProof;
 export function verifyPassPresentation(
   pass: CommunityAgentPass | { proofLevel?: string; payload?: Partial<PassPayload> } | null,
@@ -854,7 +938,11 @@ export function verifyPassPresentation(
 export function evaluatePassPreset(
   passOrPayload: CommunityAgentPass | PassPayload,
   presetId?: CommunityPresetId,
-  now?: string | number | Date
+  now?: string | number | Date | {
+    now?: string | number | Date;
+    firstSeenAt?: string | number | Date;
+  },
+  options?: { firstSeenAt?: string | number | Date } | string | number | Date
 ): {
   preset: CommunityPresetId;
   minimumTier: PassTier;
@@ -873,9 +961,14 @@ export function formatPassAdminCard(
     recommendation?: PassRecommendationResult;
     behavior?: PassBehaviorInput;
     pass?: CommunityAgentPass;
+    now?: string | number | Date;
   },
   locale?: 'zh-TW' | 'en'
 ): string;
+/** Only a branded fresh verified result earns the authorized label;
+ *  a plain pass object is "AI（授權未證明）". */
 export function formatPassMemberLabel(
-  pass: CommunityAgentPass | PassPayload, locale?: 'zh-TW' | 'en'
+  verificationOrPass: PassVerificationResult | CommunityAgentPass | PassPayload,
+  locale?: 'zh-TW' | 'en',
+  options?: { now?: string | number | Date }
 ): string;

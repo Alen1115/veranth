@@ -2,8 +2,23 @@
 // The token is a key: never commit it, never share it, never upload it.
 // Validation errors are plain-language and say exactly which line to fix.
 import { readFileSync, existsSync, statSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+/** Directory containing bot/.env and the bot code. Relative Pass
+ *  registry paths are resolved against this directory (or the actual
+ *  .env file's directory when loadConfig is given one) — never
+ *  against whatever folder the operator happened to launch from, so
+ *  the bot and bot/pass-cli.js always mean the same file. */
+export const BOT_DIR = dirname(fileURLToPath(import.meta.url));
+
+/** Resolve a Pass registry path: absolute stays, relative is taken
+ *  from baseDir (the bot/.env directory; BOT_DIR by default). */
+export function resolvePassRegistryPath(file, baseDir = BOT_DIR) {
+  if (!file) return null;
+  const text = String(file);
+  return isAbsolute(text) ? text : resolve(baseDir || BOT_DIR, text);
+}
 
 const SNOWFLAKE_RE = /^[1-9]\d{16,19}$/; // Discord ids are 17-20 digit snowflakes, no leading zero
 // Real bot tokens are three base64url-ish parts. Anything outside this
@@ -99,10 +114,17 @@ function checkChannelId(channelId) {
 }
 
 
+// The Pass registry path is NOT placeholder-checked: a real path
+// may contain the word "paste" (e.g. ./paste-backup/veranth-passes.json)
+// and must not be rejected by the token/ID paste heuristics above.
+function checkPathValue(value) {
+  return value.length <= 1024 && !/[\0\r\n]/.test(value);
+}
+
 function checkMemoryFile(raw) {
   const value = cleanValue(raw);
   if (!value) return null; // default: off, nothing is written to disk
-  if (isPlaceholder(value) || value.length > 1024 || /[\0\r\n]/.test(value)) {
+  if (isPlaceholder(value) || !checkPathValue(value)) {
     throw new Error(`選配記憶檔路徑看起來不對：VERANTH_MEMORY_FILE 應該是一個檔案路徑（例如 ./veranth-memory.json），不想用就整行刪掉或留空（預設關閉）。(EN: VERANTH_MEMORY_FILE must be a file path like ./veranth-memory.json, or empty/off.)`);
   }
   return value;
@@ -118,27 +140,33 @@ function checkMemoryInt(raw, { name, min, max, fallback, label }) {
   return n;
 }
 
-function checkPassRegistryFile(raw) {
+function checkPassRegistryFile(raw, baseDir) {
   const value = cleanValue(raw);
   if (!value) return null; // default: off, join cards unchanged
-  if (isPlaceholder(value) || value.length > 1024 || /[\0\r\n]/.test(value)) {
-    throw new Error(`選配 Pass 登記檔路徑看起來不對：VERANTH_PASS_REGISTRY 應該是一個檔案路徑（例如 ./veranth-passes.json），不想用就整行刪掉或留空（預設關閉）。(EN: VERANTH_PASS_REGISTRY must be a file path like ./veranth-passes.json, or empty/off.)`);
+  if (!checkPathValue(value)) {
+    throw new Error(`選配 Pass 登記檔路徑看起來不對：VERANTH_PASS_REGISTRY 應該是一個檔案路徑（例如 ./veranth-passes.json，相對路徑以 bot 資料夾為準），不想用就整行刪掉或留空（預設關閉）。(EN: VERANTH_PASS_REGISTRY must be a file path like ./veranth-passes.json — relative paths are resolved from the bot folder — or empty/off.)`);
   }
-  return value;
+  // Resolved once here so every consumer (bot, CLI, state file next
+  // to the registry) agrees on the exact file.
+  return resolvePassRegistryPath(value, baseDir);
 }
 
 function checkPassPreset(raw) {
   const value = cleanValue(raw).toLowerCase();
-  if (!value) return 'general';
+  // Unset => null: the registry file's own preset wins (and if the
+  // registry is silent too, pass-registry.js falls back to general).
+  // Set => this value overrides the registry preset. A typo in the
+  // registry preset is still a loud error at parse time either way.
+  if (!value) return null;
   if (!['open', 'general', 'strict'].includes(value)) {
-    throw new Error(`Pass 社群模式設定不對：VERANTH_PASS_PRESET 只能是 open、general 或 strict（預設 general），或留空。(EN: VERANTH_PASS_PRESET must be open, general, or strict, or empty for the default general.)`);
+    throw new Error(`Pass 社群模式設定不對：VERANTH_PASS_PRESET 只能是 open、general 或 strict，或留空（留空＝用登記檔裡的 preset，登記檔也沒寫才是 general）。(EN: VERANTH_PASS_PRESET must be open, general, or strict, or empty to use the registry file's preset — general only when the registry is silent too.)`);
   }
   return value;
 }
 
-function passOptions(values, keys) {
+function passOptions(values, keys, baseDir) {
   return {
-    passRegistryFile: checkPassRegistryFile(values[keys.file]),
+    passRegistryFile: checkPassRegistryFile(values[keys.file], baseDir),
     passPreset: checkPassPreset(values[keys.preset])
   };
 }
@@ -162,7 +190,7 @@ function memoryOptions(values, keys) {
  * Pure and exported for tests. Throws plain-language errors.
  * The token itself is never echoed back in any message.
  */
-export function validateConfig(values = {}) {
+export function validateConfig(values = {}, { envDir = BOT_DIR } = {}) {
   const safe = (values && typeof values === 'object') ? values : {};
   const token = checkToken(cleanValue(safe.DISCORD_BOT_TOKEN));
   const channelId = checkChannelId(cleanValue(safe.VERANTH_ADMIN_CHANNEL_ID));
@@ -173,7 +201,7 @@ export function validateConfig(values = {}) {
   });
   const pass = passOptions(safe, {
     file: 'VERANTH_PASS_REGISTRY', preset: 'VERANTH_PASS_PRESET'
-  });
+  }, envDir);
   return { token, channelId, guildId, ...memory, ...pass };
 }
 
@@ -195,9 +223,12 @@ export function validateBotConfig(config = {}) {
   const memory = memoryOptions(safe, {
     file: 'memoryFile', days: 'memoryDays', max: 'memoryMaxEntries'
   });
+  // Already-shaped config: a relative registry path is resolved from
+  // the bot folder, same rule as bot/.env and the CLI. passPreset
+  // null/undefined stays null (registry preset wins).
   const pass = passOptions(safe, {
     file: 'passRegistryFile', preset: 'passPreset'
-  });
+  }, BOT_DIR);
   return { token, channelId, guildId, ...memory, ...pass };
 }
 
@@ -206,7 +237,7 @@ export function validateBotConfig(config = {}) {
  * envPath is injectable for tests (so tests never read a real .env).
  */
 export function loadConfig(env = process.env, envPath = null) {
-  const path = envPath ?? join(dirname(fileURLToPath(import.meta.url)), '.env');
+  const path = envPath ?? join(BOT_DIR, '.env');
   let fileValues = {};
   if (existsSync(path)) {
     let size = 0;
@@ -231,5 +262,8 @@ export function loadConfig(env = process.env, envPath = null) {
     'VERANTH_PASS_REGISTRY', 'VERANTH_PASS_PRESET']) {
     if (cleanValue(env?.[key])) merged[key] = env[key]; // empty env = unset
   }
-  return validateConfig(merged);
+  // A relative VERANTH_PASS_REGISTRY is resolved from the directory
+  // holding bot/.env (BOT_DIR when there is no .env file, e.g. cloud
+  // env vars) — the same rule bot/pass-cli.js uses for --registry.
+  return validateConfig(merged, { envDir: dirname(path) });
 }

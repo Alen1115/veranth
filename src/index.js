@@ -35,7 +35,8 @@ import {
   PERMISSION_PACKS, COMMUNITY_PRESETS, PASS_TYPE, PASS_VERSION,
   PASS_DEFAULT_TTL_DAYS, PASS_MAX_TTL_DAYS, PASS_CHALLENGE_TTL_MS,
   PASS_NEW_OBSERVATION_DAYS, PASS_REASON_CODES,
-  createPassOwner, createPassAgent, derivePairwiseOwnerRef,
+  createPassOwner, createPassAgent, createPassAttester, derivePairwiseOwnerRef,
+  ownerKeyFingerprint, signIdentityAttestation,
   issuePass, renewPass, revokePass, createPassChallenge, presentPass,
   verifyPassPresentation, evaluatePassPreset, recommendPassAction,
   formatPassAdminCard, formatPassMemberLabel
@@ -53,13 +54,14 @@ export {
   PERMISSION_PACKS, COMMUNITY_PRESETS, PASS_TYPE, PASS_VERSION,
   PASS_DEFAULT_TTL_DAYS, PASS_MAX_TTL_DAYS, PASS_CHALLENGE_TTL_MS,
   PASS_NEW_OBSERVATION_DAYS, PASS_REASON_CODES,
-  createPassOwner, createPassAgent, derivePairwiseOwnerRef,
+  createPassOwner, createPassAgent, createPassAttester, derivePairwiseOwnerRef,
+  ownerKeyFingerprint, signIdentityAttestation,
   issuePass, renewPass, revokePass, createPassChallenge, presentPass,
   verifyPassPresentation, evaluatePassPreset, recommendPassAction,
   formatPassAdminCard, formatPassMemberLabel
 };
 
-export const VERANTH_VERSION = '0.7.0';
+export const VERANTH_VERSION = '0.7.1';
 
 /** Every `reasons[].code` an assessment can carry. Branch on these
  *  stable codes in your UI/logs; `reasons[].text` is human wording and

@@ -134,65 +134,127 @@ VERANTH_MEMORY_MAX_ENTRIES=1000
 
 ### 選配：VERANTH Pass 登記檔（預設關閉）
 
-升級提醒：舊安裝完全不受影響。沒有設定 `VERANTH_PASS_REGISTRY` 時，
+升級說明：舊安裝完全不受影響。沒有設定 `VERANTH_PASS_REGISTRY` 時，
 建議卡跟 Pass 出現之前一模一樣。只有當帶著
 [VERANTH Pass](../docs/VERANTH_PASS.zh-TW.md) 的 AI 要加入你的伺服器、
-你想在建議卡上看到「誰負責、它能做什麼」時，才打開這個選配。
-證證明授權，不證明行為；最後還是管理員決定，bot 還是只建議。
+你想讓建議卡寫清它由誰負責、能做什麼時，才開啟。證證明授權，
+不證明行為；最後還是管理員決定，bot 還是只建議。
 
-先講誠實限制：Discord 的加入事件沒辦法當場挑戰加入的帳號，這個 bot
-也不讀訊息、不私訊。所以證明流程在旁邊用 `bot/pass-cli.js` 完成，
-白話五步：
+先講誠實限制，再講步驟：
 
-1. AI 主人做鑰匙、發證（預設第二級、30 天）：
-   `node bot/pass-cli.js keygen --out owner`、
-   `node bot/pass-cli.js keygen --out agent`，再跑
-   `node bot/pass-cli.js issue --owner-key owner.private.pem --agent-id <AI 帳號的 Discord 使用者 ID> --agent-name <名字> --agent-public-key <印出的公鑰> --purpose <一句用途> --community <你的伺服器 ID> --out pass.json`。
-   私鑰檔留在主人／AI 自己手上，絕不分享、絕不上傳。
-2. 你（管理員）出一個五分鐘挑戰：
-   `node bot/pass-cli.js challenge --community <你的伺服器 ID> --out challenge.json`，
-   把 `challenge.json` 給主人。
-3. 主人用 AI 的鑰匙回答：
-   `node bot/pass-cli.js present --pass pass.json --challenge challenge.json --agent-key agent.private.pem --out proof.json`，
-   把 `proof.json` 給你。
-4. 你存登記（只有公開資料）：
-   `node bot/pass-cli.js register --registry veranth-passes.json --agent-id <Discord 使用者 ID> --owner-public-key <主人公鑰> --pass pass.json --proof proof.json --clean-record`
-   （`--clean-record` 只有行為紀錄真的乾淨時才加。）
-5. 在 `bot/.env` 打開登記檔，重啟一次：
+- Discord 加入事件沒辦法當場挑戰加入者，bot 也不讀訊息、不私訊。
+  所以證明流程用 `bot/pass-cli.js` 在旁邊一步步完成。
+- bot 只在**加入時**檢查證。AI 進來之後，它不執行權限包、不執行
+  頻率上限，不改暱稱或身分組（卡片上的成員標籤與按鈕是給你手動
+  套用的純文字，按鈕不能點），也不重新檢查已經在裡面的 AI——
+  撤銷影響的是下一次加入或下一次出示。
+- 冷啟動老實講：第一個 AI 加入之前，你要跑大約六個 CLI 指令
+  （主人 keygen、AI keygen、issue、challenge、present、register），
+  經手大約七個檔案（兩把私鑰、證、挑戰、證明、登記檔和它的
+  狀態檔）。這就是沒有中央服務的真實成本。
+
+**順序很重要：先讓登記檔與 bot 跑起來，再做挑戰。**證明只有
+五分鐘效期；bot 還沒在看的時候先出挑戰，只會白白過期。照這個
+順序做：
+
+1. 在 `bot/.env` 開啟登記檔，啟動 bot（第 7 步），確認它上線了：
 
 ```
 VERANTH_PASS_REGISTRY=./veranth-passes.json
-VERANTH_PASS_PRESET=general
 ```
 
+   - 登記檔的相對路徑以 **`bot/.env` 所在資料夾**（就是 `bot`
+     資料夾）為準，不是你下指令時所在的資料夾。上面的
+     `./veranth-passes.json` 指的是 `bot/veranth-passes.json`。
+   - 社群模式：環境變數有設 `VERANTH_PASS_PRESET=open|general|strict`
+     時，它**蓋過**登記檔裡的模式；沒設（或留空）就用登記檔自己
+     的模式；登記檔也沒寫，才用 `general`。模式意思：`open`
+     （第一級有完整權限）、`general`（預設；第一級先限制、新證
+     觀察）、`strict`（低於級別的證送你親自審核）。沒有人被強迫
+     露身分：第一級永遠能以較少權限參加。
+   - bot 會在登記檔旁邊維護一個狀態檔
+     （`veranth-passes.json.state.json`）：用過的證明隨機碼、首次
+     見到時間、最近的同主人加入，讓證明只能用一次、7 天觀察期
+     與協同偵測都能跨重啟。把它當私人檔案，**跟登記檔一起備份**，
+     不要手改。
+2. AI 主人做鑰匙、發證（預設第二級、30 天、預設權限包
+   `public-qa`——AI 要貼連結的話，要明確選 `community-helper`）。
+   一張證只寫一個社群：
+   `node bot/pass-cli.js keygen --out owner`、
+   `node bot/pass-cli.js keygen --out agent`，然後
+   `node bot/pass-cli.js issue --owner-key owner.private.pem --agent-id <AI 帳號的 Discord 使用者 ID> --agent-name <名字> --agent-public-key <印出的公鑰> --purpose <一句用途> --community <你的伺服器 ID> --out pass.json`。
+   私鑰檔留在主人／AI 手上，永遠不要分享或上傳。`--out` 沒有
+   `--force` 就拒絕覆寫已存在的檔案（私鑰永遠不覆寫，連
+   `--force` 也不行，換一個 `--out` 名字），不認識的旗標直接
+   報錯、不會默默忽略。第三級預設永遠不標成已證明：沒有你登記檔
+   `trustedAttesters` 裡信任的證明者簽章，卡片會老實寫主人
+   「自稱」；「官方公告」證沒有已證明身分、也沒有你明確的社群
+   核准時，先限制或審核，永遠不是放行。
+3. 你（管理員）出一個五分鐘挑戰：
+   `node bot/pass-cli.js challenge --community <你的伺服器 ID> --out challenge.json`，
+   把 `challenge.json` 給主人。
+4. 主人用 AI 的鑰匙回答：
+   `node bot/pass-cli.js present --pass pass.json --challenge challenge.json --agent-key agent.private.pem --out proof.json`，
+   把 `proof.json` 給你。
+5. 你存登記（只有公開資料）：
+   `node bot/pass-cli.js register --registry veranth-passes.json --agent-id <Discord 使用者 ID> --owner-public-key <主人公鑰> --pass pass.json --proof proof.json`
+   登記欄位注意：
+   - `ownerMemberId`（主人的 Discord 使用者 ID）是**選填**。只有
+     登記了它，卡片才寫「管理員知道出事找誰」；沒登記時，卡片只
+     說證綁在一位成員帳號上。
+   - 行為紀錄乾淨是**你自己宣告的**，永遠不能從證推論，這份範例
+     也不預先幫你填。只有 AI 紀錄真的乾淨時才加 `--clean-record`；
+     它會帶時間戳、30 天後過期。
+   - register 選填旗標：`--owner-member-id <Discord 使用者 ID>`
+     登記管理員找誰（見上）；`--trusted-attester <公鑰文字>` 加入
+     你社群信任的第三級身分證明者；`--community-approved-official`
+     記錄你對未經證明身分的官方公告證的明確核准。
 6. AI 在證明做好後五分鐘內加入。建議卡會多一個 **VERANTH Pass**
-   區塊：誰負責、能做什麼、不能做什麼、證明狀態、建議、成員看到的
-   標籤。bot 會在登記檔變動時自動重讀，所以之後的證明只要重做
-   第 2～4 步再加入，不用重啟。
-
-模式怎麼選：`open`（第一級也有完整權限）、`general`（預設；第一級
-先限制、新證觀察）、`strict`（低於級別的證送你親自審核）。沒有人被
-強迫露身分：第一級永遠能用較少權限參加。
+   區塊：誰負責、能做什麼、不能做什麼、證明狀態、建議、成員標籤
+   （給你手動套用的文字）。證明只能用一次、跨 bot 重啟保存，
+   而且等卡片真的貼出去之後才消耗，貼卡失敗不會燒掉它。bot 會
+   在登記檔變更時重新讀取，所以之後的證明只需要第 3–5 步加
+   一次加入，不用重啟。
 
 卡片遵守的規則，沒有例外：
 
-- 登記了證、**但沒有新鮮即時證明，永遠不會建議放行**。卡片會寫
-  「有登記、證明待出示」，建議先限制。截圖或自稱都不算數。
-- 到期、撤銷、被竄改、進錯社群的證一律擋下並用白話講原因。要撤銷，
-  把 passId 加進登記檔的 `revocations` 清單（或刪掉那筆登記），
-  下一次加入就生效，不用重啟。
-- 很多同主人的證一起加入，就算每張都是真的也先限制。有問題的是
-  模式，不是每一張證。
-- 純加入特徵最高還是審核；Pass 區塊的阻擋建議需要加入之外的證據
-  （撤銷、到期、竄改、進錯社群），不會只靠加入特徵。
+- 登記了證但**沒有新鮮即時證明，永遠不會建議放行**。卡片會說證
+  已登記、即時證明待補，建議先限制。截圖或自稱什麼都拿不到。
+  沒登記、只是自稱授權 AI 的帳號，拿到一般加入建議卡，不是
+  Pass 阻擋卡。
+- 7 天觀察期從 bot **第一次看到**這張證起算，不是證上寫的日期
+  ——倒填 `issuedAt` 沒有用。續期保留首次見到時間；用
+  `node bot/pass-cli.js renew --registry veranth-passes.json --agent-id <Discord 使用者 ID> --owner-key owner.private.pem --update-registry`
+  續期（它會讀登記檔的撤銷清單，已撤銷的證不能續期；
+  `--update-registry` 把登記換成新證，下次加入前還是要新的證明）。
+- 到期、撤銷、竄改、進錯社群的證，擋下並用白話講原因。要撤銷，
+  把 passId 加進登記檔的 `revocations` 清單——下一次加入就生效，
+  不用重啟。**刪掉登記不是撤銷**：重新登記證就復活。撤銷清單
+  新不新是你的責任：沒有中央服務，所以舊登記檔、雲端檔案系統
+  清空、還原舊備份（登記檔或狀態檔），都可能讓已撤銷的證復活，
+  直到你再次撤銷。還原之後，要重新檢查撤銷清單。
+- 同主人加入在模式觸發後先限制——10 分鐘內 3 個以上——就算每張
+  證都是真的。老實講，頭一兩個可能在模式看得出來之前先被放行；
+  bot 會補發警示，點名那些先前已加入的。間隔超過 10 分鐘的慢速
+  滴漏可以躲過這個檢查。
+- 純加入特徵最高還是審核；Pass 區塊的阻擋建議需要加入之外的
+  證據（撤銷、到期、竄改、進錯社群），不能只靠加入特徵。
+- 登記檔在**啟動時**就損壞，bot 會拒絕啟動並用白話講原因（先修
+  檔案或路徑）。**運行中**損壞或被刪，bot 先用最後一份好的副本
+  撐 10 分鐘寬限期，期間放行一律降為審核、不給成員標籤；寬限期
+  過後，「已驗證」說法完全停止（審核、無標籤），直到檔案修好。
+  狀態檔損壞同樣降級為管理員審核，而且永遠不會被覆寫，讓你可以
+  檢查。兩條路都不會用讀不到的資料顯示「已驗證」。
 
-登記檔是管理員本機的私人設定。裡面只有證、主人**公鑰**、證明和
-撤銷清單——有私鑰形狀欄位的登記會被拒絕——但還是當私人檔案看待：
-不要上傳、不要分享、不要推 GitHub（預設檔名 `veranth-passes.json`
-已被 gitignore）。AI 加入前可以先檢查 bot 會怎麼判斷：
+登記檔是管理員本機的私人設定。裡面有證、主人**公鑰**、證明與
+撤銷清單——帶私鑰形狀欄位的登記會被拒絕——但還是把它（和狀態檔）
+當私人檔案：不要上傳、不要分享、不要 commit（預設名
+`veranth-passes.json` 和它的狀態檔都已 gitignore）。AI 加入之前
+先檢查 bot 會得出什麼結論：
 `node bot/pass-cli.js verify-registry --registry veranth-passes.json --guild <你的伺服器 ID>`。
-雲端平台重新部署可能清空檔案系統，登記檔最適合自己的電腦或有持久
-硬碟的 VPS。由 Muse 撰寫。
+雲端平台重新部署時檔案系統可能被清空——登記檔與狀態檔不見，
+撤銷、用過的證明、首次見到紀錄就都沒了——所以登記檔最適合放在
+自己電腦或有持久硬碟的 VPS 上。由 Muse 撰寫。
 
 
 ## 第 7 步：啟動
