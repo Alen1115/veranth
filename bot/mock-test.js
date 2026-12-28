@@ -1,10 +1,14 @@
 // 本機假測試：不用真 bot、不用鑰匙、不用網路。
 // 跑法：node bot/mock-test.js
-// 三種情境各用一個乾淨的 tracker，互不污染：
+// 七種情境各用一個乾淨的 tracker，互不污染：
 //   1. 老帳號朋友單獨加入        -> 預期 allow
 //   2. 一群老朋友同時加入        -> 預期 allow（最多 challenge，絕不 block）
 //   3. 極端 raid：8 個 1 天內新帳號、沒頭像、名字同模板湧入
 //                                -> 預期一路升到 review（純加入特徵最高審核；block 需危害證據）
+//   4. Pass：第二級證 + 新鮮即時證明 + 行為紀錄乾淨 -> 預期 allow
+//   5. Pass：只有登記與自稱、沒有即時證明          -> 預期 restrict，絕不 allow
+//   6. Pass：20 張同主人第一級真證一起加入         -> 預期 restrict（協同模式）
+//   7. 加入爆量：30 個新帳號 30 秒內湧入            -> 聚合成摘要卡，不貼 30 張
 import { createJoinTracker } from './index.js';
 import {
   createPassOwner, createPassAgent, createPassChallenge

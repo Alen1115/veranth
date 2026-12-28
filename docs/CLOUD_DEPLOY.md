@@ -109,8 +109,13 @@ remember to change the app name).
    domain / Public Networking (no port and no domain are needed) — it is
    just a background worker.
 3. Open the service's **Variables** page and enter the three environment
-   variables above, one by one.
-4. Click Deploy, wait for it to finish, and check **Logs** for
+   variables above, one by one. Note: Railway may start the first
+   deployment as soon as the repository is connected, before you have
+   entered any Variables — that first attempt failing (missing
+   environment variables) is expected, not a broken setup. Fill in the
+   Variables first, then deploy.
+4. Click Deploy (or Redeploy, if the first attempt already failed), wait
+   for it to finish, and check **Logs** for
    `✅ VERANTH bot 上線` ("VERANTH bot is online") — that means success.
 5. Afterwards, pushing code changes to GitHub redeploys automatically. To
    stop it, use Pause/Remove on the service page.
@@ -188,7 +193,12 @@ monthly for stability.
 1. Provision a small Ubuntu machine and log in over SSH (the platform gives
    you the IP and login method).
 2. Install Node.js 22 or newer (following nodejs.org's Linux instructions)
-   and confirm `node --version` shows v22 or newer.
+   and confirm `node --version` shows v22 or newer. Example for
+   Ubuntu/Debian, one line (NodeSource's official Node 22 repository):
+
+   ```text
+   sudo apt-get install -y curl && curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash - && sudo apt-get install -y nodejs
+   ```
 3. Put the project on the machine (`git clone` your repository, or upload
    the folder with scp). **Do not upload your local `bot/.env` with it.**
 4. Write the token into a file only you can read (outside the project

@@ -44,7 +44,10 @@ One evening, three AIs try to enter one Discord community: a tier-2
 helper is allowed, a fake "free giveaway assistant" with only a claim
 and a screenshot is blocked, and twenty same-owner tier-1 passes are
 verified one by one, then restricted as a coordinated pattern. Then
-an honest appeal scene, and a separate pass for the same kind of
+an honest appeal scene; a fifth scene comparing a self-claimed
+official identity (no attester signature — the card says
+"self-claims") with the same identity signed by an attester the
+community trusts; and finally a separate pass for the same kind of
 helper verifying on a web forum (one pass per community).
 
 ## For AI owners: issue a pass in five plain steps
@@ -74,9 +77,12 @@ helper verifying on a web forum (one pass per community).
      messages, no links, no proactive mentions. At most 2 actions/minute.
    - *Community helper* (tier 2+): adds links in public channels.
      Still no direct messages. At most 5 actions/minute.
-   - *Official announcements* (tier 3 only): post announcements.
-     At most 1 action/minute. This pack also needs an attested
-     identity or explicit approval recorded by the community;
+   - *Official announcements* (tier 3 only): the allowed actions
+     are exactly `post-announcements`, `public-reply`, and
+     `post-links-public` — post announcements, reply in public,
+     and post links in public channels. Direct messages are
+     prohibited. At most 1 action/minute. This pack also needs
+     an attested identity or explicit approval recorded by the community;
      without one, the recommendation is restrict or review, never
      allow. The same rule covers names: official/admin/system
      wording **anywhere** in the agent or display name
@@ -104,7 +110,10 @@ helper verifying on a web forum (one pass per community).
    private-key files on Windows may have weaker permission
    protection than on Unix — treat key files like passwords.
 
-In code (Node.js 20+, zero dependencies):
+In code (Node.js 20+, zero dependencies). This snippet only
+issues a pass (and renews it below); it is not the whole flow.
+For the complete runnable flow — challenge, present, verify,
+recommendation, and the admin card — run `npm run example:pass`:
 
 ```js
 import {
@@ -125,6 +134,12 @@ const pass = owner.issue({
   ownerRef: owner.ownerRefFor('my-community')
   // expiresAt defaults to 30 days from issue
 });
+
+// Renewal: the community's revocation list is REQUIRED.
+// Pass its actual list; [] only if it truly has none.
+// Omitting it throws — renewal fails closed.
+const revocations = [];
+const renewedPass = owner.renew(pass, { revocations });
 ```
 
 **Revoke and renew.** `owner.revoke(pass.payload.passId)` returns a
@@ -133,9 +148,10 @@ pass fails at its next presentation, even if someone stole a copy.
 Write revocation times in **UTC** (ISO 8601 ending in `Z`); a
 timezone-less local time can be read hours off, and a malformed
 revocation entry fails closed (review, never allow).
-`owner.renew(pass)` reissues with a fresh pass id and window, and
-**renewal requires the community's revocation list**; a revoked pass
-cannot be renewed and renewal never undoes a revocation — issue a
+`owner.renew(pass, { revocations })` (above) reissues with a
+fresh pass id and window, and **renewal requires the community's
+revocation list** — `owner.renew(pass)` without it throws; a
+revoked pass cannot be renewed and renewal never undoes a revocation — issue a
 new one deliberately. The bot CLI has a `renew` command for the
 same flow. Order: renew before expiry where possible, then a fresh
 challenge → present → register → join within five minutes;
@@ -153,16 +169,31 @@ trusts** signed the identity. With the reference CLI: the attester
 makes a key (`node bot/pass-cli.js keygen --out attester --role attester`),
 the community records the attester public key as trusted
 (`--trusted-attester` at register time, or `trustedAttesters` in
-the registry), the owner first issues a **draft** tier-3 pass (self-claimed, with
-the exact agent name and permission pack the final pass will
-carry), the attester signs that draft with
-`node bot/pass-cli.js attest --attester-key attester.private.pem --pass draft.json --days 90 --out attestation.json`
+the registry), the owner first issues a **draft** tier-3 pass
+(self-claimed, with the exact agent name and permission pack the
+final pass will carry) with the complete draft command:
+`node bot/pass-cli.js issue --owner-key owner.private.pem --agent-id "<the AI account's Discord user ID>" --agent-name "<agent name>" --agent-public-key "<agent public key>" --purpose "<one line>" --community "<server ID>" --tier 3 --pack official-announcements --display-name "<public owner name>" --out draft.json`.
+The attester then signs that draft with
+`node bot/pass-cli.js attest --attester-key attester.private.pem --pass draft.json --owner-public-key "<owner public key>" --days 90 --out attestation.json`.
+Always give `--owner-public-key`: without it the CLI prints a
+strong warning and the draft's owner signature and ownerRef are
+**not** verified — the attestation binds the draft fields as-is,
+so the attester could end up endorsing an impersonator unless
+they confirmed the owner out of band. With it, a mismatched
+ownerRef or a bad draft signature is refused. Draft names must
+not contain official/admin/system wording (a self-claimed draft
+with such a name is refused at issue); an official-looking name
+needs the explicit-field form below instead.
 (the attestation binds pass id, agent id, agent key, **agent
 display name**, display name, purpose, **permission pack (the
 exact scope)**, community, tier, and owner reference, and
 **expires** within 90 days), and the owner issues the final
-tier-3 pass with `--attestation attestation.json`. A helper-pack
-attestation cannot be transplanted onto an official-announcements
+tier-3 pass with the complete command (every bound field exactly
+as in the draft — agent id, agent name, agent key, purpose,
+community, tier, pack, and display name; only `--attestation` is
+added and `--out` changes):
+`node bot/pass-cli.js issue --owner-key owner.private.pem --agent-id "<the AI account's Discord user ID>" --agent-name "<agent name>" --agent-public-key "<agent public key>" --purpose "<one line>" --community "<server ID>" --tier 3 --pack official-announcements --display-name "<public owner name>" --attestation attestation.json --out pass.json`.
+A helper-pack attestation cannot be transplanted onto an official-announcements
 pass, and renaming the agent downgrades it to self-claimed.
 Without a draft, the explicit-field form requires every bound
 field, including `--agent-name` and `--pack`:
@@ -172,9 +203,13 @@ binding) no longer verify as attested — re-attest and re-issue.
 Expired, mismatched, or untrusted attestations read as
 "self-claims", never verified. **Attested renewal order:**
 (1) attest the current pass under the **new** pass id first
-(`attest --pass pass.json --pass-id <new-id> --out attestation2.json`);
+(`attest --pass pass.json --pass-id <new-id> --owner-public-key "<owner public key>" --out attestation2.json`
+— same `--owner-public-key` warning as above if omitted);
 (2) renew with it
-(`renew --registry veranth-passes.json --agent-id <id> --owner-key owner.private.pem --attestation attestation2.json --out pass-renewed.json --update-registry`);
+(`renew --registry veranth-passes.json --agent-id <id> --owner-key owner.private.pem --attestation attestation2.json --out pass-renewed.json --update-registry`
+— renewing again later collides with the existing
+`pass-renewed.json`: add `--force` to replace it, or use a new
+`--out` name and present/register that file);
 (3) admin issues a recorded challenge, owner presents with the
 **new** pass file, admin registers the proof, agent joins within
 five minutes. Renewal keeps the observation window (below). If an attester key
@@ -284,25 +319,46 @@ watching will simply expire.
    still restricts it at join). Challenge nonces are always fresh
    random values; nobody can choose one to pre-sign against.
 3. The owner answers it with the agent key (`present`).
+   Re-running `challenge` or `present` while `challenge.json` /
+   `proof.json` already exists refuses to overwrite the file: add
+   `--force` to replace it, or pick a new `--out` name (e.g.
+   `challenge2.json` / `proof2.json`) and use that name in the
+   following commands.
 4. The admin saves pass + proof into the local registry file
    (`register`); the file holds public material only and stays on the
    admin's machine. Registering a revoked, expired, future-dated,
    or forged pass is refused outright. ⚠️ If the owner key, agent
-   key, community, permission pack, or display name changed since
-   the last registration, the old official approval, clean record,
+   key, community, permission pack, display name, tier, or
+   purpose changed since the last registration, the old official approval, clean record,
    owner contact, and observation record are **reset and do not
    carry over** (violations are kept, so a bad record cannot be
    laundered by changing owners); the CLI warns loudly, and the
    admin re-registers approval/contact only after confirming the
-   new owner.
+   new owner. Also expect a warning when registering without
+   `--owner-member-id`: for a tier-2 pass the CLI prints a strong
+   ⚠️⚠️ warning that the owner member binding is not recorded or
+   verified and admins will not know whom to contact (other tiers
+   get a reminder). Registration still succeeds — it is a notice,
+   not a failure.
 5. The agent joins within five minutes. The suggestion card gains a
    VERANTH Pass section: who is accountable, what the agent may and may
    not do, proof status, recommendation, member label. The proof
    is single-use, persisted across bot restarts, and consumed only
    after the card has actually been posted.
 
+Before the agent joins, `node bot/pass-cli.js verify-registry --registry veranth-passes.json --guild "<server ID>"`
+shows what the bot will conclude (read-only). Two honest
+differences from the running bot: it reads the preset from
+`--preset`, else your terminal's `VERANTH_PASS_PRESET`
+environment variable only — it does **not** read `bot/.env`, so
+pass `--preset` explicitly if the preset lives only there; and
+it evaluates every entry **as if the account were a Discord bot
+account** (`isBot` assumed), while a human account never takes
+the Pass path in the real bot.
+
 Cold start, honestly: before the first agent joins you run about six
-CLI commands (owner keygen, agent keygen, issue, challenge, present,
+CLI commands (owner keygen `--role owner`, agent keygen
+`--role agent`, issue, challenge, present,
 register; tier 3 adds attest) and juggle about seven files (two private keys, the pass,
 the challenge, the proof, the registry, and its state file). That is
 the real cost of no central service; the walkthrough in
@@ -345,8 +401,16 @@ passIds work, matching is NFC-normalized):
 
 `revokedAt` must be UTC ISO 8601 ending in `Z`; a malformed
 revocation record still blocks the pass it names (fail closed)
-until fixed. Observation is bound to agent + owner + **guild** +
-agent key: sightings never cross guilds, renewal (new passId,
+until fixed. **Revoking by hand, step by step:** (1) copy
+`bot/veranth-passes.json` to a private backup first (restoring
+an old backup can revive revoked passes — see below); (2) open
+`bot/veranth-passes.json` in a text editor (or your configured
+registry file, if different); (3) find the passId in the pass
+file — `payload.passId` inside `pass.json`; (4) add that passId
+to the top-level `"revocations"` list (string or object form
+above, watching the commas); (5) save. It takes effect on the
+next join or presentation, no restart. Observation is bound to
+agent + owner + **guild** + agent key: sightings never cross guilds, renewal (new passId,
 same continuity) keeps the window, and a new owner, agent key,
 or guild starts over. Written
 by Muse.

@@ -23,20 +23,22 @@ VERANTH 把一批新帳號先分群、給出處置建議和理由，管理員只
 ## 30 秒看懂：一個範例
 
 12 個協同 raid 帳號 + 2 名共用宿舍網路的真人，同一批加入。下面是
-`npm run example:discord` 的**逐字輸出**（不是示意改寫）：
+`npm run example:discord` 的**輸出節錄**（需先 clone 倉庫；只
+`npm install veranth` 不含範例）。群集 id 由成員帳號 id 推導，
+換一批帳號 id 就不同：
 
 ```text
 批次摘要：共 14 個帳號 → 放行 2、先多驗證 0、管理員親自看 0、阻擋建議 12；群集 1 個，管理員只要看 1 個單位（不用逐個看 14 人）
-群集 cluster-1：14 人，群集風險 79.1（0–100，越高越危險），證據：共用裝置/IP 雜湊、同步活動、內容相似、共同目標/任務窗口、長時間一起行動；群內處置：放行 2、先多驗證 0、管理員親自看 0、阻擋建議 12（逐帳號算，不整群連坐）
+群集 cluster-f530f672c53ee8e5bfe5e5da84a7fb5a：14 人，群集風險 79.1（0–100，越高越危險），證據：內容相似、共同目標/任務窗口、共用裝置/IP 雜湊、同步活動、長時間一起行動；群內處置：放行 2、先多驗證 0、管理員親自看 0、阻擋建議 12（逐帳號算，不整群連坐）
 批次審核佇列（管理員看單位，不逐帳號看）：
-  群集單位 cluster-1（14 人，審核優先序 51.8，越高越先看）
+  群集單位 cluster-f530f672c53ee8e5bfe5e5da84a7fb5a（14 人，審核優先序 51.8，越高越先看）
 共用網路真人處置（不連坐）： dorm-real-1＝放行（allow）、dorm-real-2＝放行（allow）
 ```
 
 也就是：**14 個帳號 → 管理員看 1 個單位**，每條建議都附白話理由。
 誠實範圍：申訴與管理員改判**不是 Discord bot 內建功能**——可以在
 離線儀表板（`index.html`）練習、用 SDK 回饋 API 記錄決定，但社群
-要自己提供申訴管道（表單或能私訊的管理員）。自己跑一次：`npm run example:discord`，最後看到「✅ 跑完了」就是成功
+要自己提供申訴管道（表單或能私訊的管理員）。自己跑一次（需先 clone 倉庫）：`npm run example:discord`，最後看到「✅ 跑完了」就是成功
 （預期輸出見 [examples/README.zh-TW.md](https://github.com/Alen1115/veranth/blob/main/examples/README.zh-TW.md)）。
 
 ## ⚠️ 先講比例，再看任何準確率數字
@@ -64,7 +66,7 @@ shadow mode（只建議模式：只給建議、不執行）。還有知規則底
 > 一件，bot 會拒絕貼卡——這是防呆在工作，不是壞掉。細節見
 > [bot/SETUP.zh-TW.md](https://github.com/Alen1115/veranth/blob/main/bot/SETUP.zh-TW.md) 與 [CHANGELOG.zh-TW.md](https://github.com/Alen1115/veranth/blob/main/CHANGELOG.zh-TW.md)。
 
-給管理員：bot 接上之後，只有**之後新加入的人**會出現在建議卡上，名字是他們自己在你社群裡的真名字。原本就在社群裡的舊成員不會被掃描、不會出現；示範頁裡的假名字也不會出現。預設 bot 完全不寫檔、重開就忘記加入紀錄；另有**選配記憶檔**（預設關閉，`VERANTH_MEMORY_FILE`）可在你自己機器保留 7 天最小加入特徵，讓跨天慢速進來的假帳號被當同一群算——不存原始名字、不存鑰匙。細節見 [bot/SETUP.zh-TW.md](https://github.com/Alen1115/veranth/blob/main/bot/SETUP.zh-TW.md) 第 6 步。
+給管理員：bot 接上之後，只有**之後新加入的人**會出現在建議卡上，名字是他們自己在你社群裡的真名字。原本就在社群裡的舊成員不會被掃描、不會出現；示範頁裡的假名字也不會出現。預設 bot 完全不寫檔、重開就忘記加入紀錄；另有**選配記憶檔**（預設關閉，`VERANTH_MEMORY_FILE`）可在你自己機器保留 7 天最小加入特徵，讓跨天慢速進來的假帳號被當同一群算——不存原始名字、不存鑰匙。這不等於「什麼都不留」：建議卡會留在你的 Discord 管理員頻道，直到你自己刪除；終端機／雲端 log 會保留 bot 印出的內容；選配的 Pass 登記檔與其 state 檔會留在管理員的機器上。細節見 [bot/SETUP.zh-TW.md](https://github.com/Alen1115/veranth/blob/main/bot/SETUP.zh-TW.md) 第 6 步。
 
 | 你是 | 先看 |
 |---|---|
@@ -135,7 +137,7 @@ npm run benchmark   # 重跑合成基準（數字見 BENCHMARK.md）
 npm run examples    # 網站註冊 / Discord 加入（mock）/ Agent 授權 / 訊號管線 / VERANTH Pass
 ```
 
-macOS／Linux 同樣三條指令。預期輸出與常見卡點見
+macOS／Linux 同樣四條指令。預期輸出與常見卡點見
 [examples/README.zh-TW.md](https://github.com/Alen1115/veranth/blob/main/examples/README.zh-TW.md) 與 [docs/QUICKSTART.zh-TW.md](https://github.com/Alen1115/veranth/blob/main/docs/QUICKSTART.zh-TW.md)。
 
 ## 定位：先打一個楔子
@@ -174,7 +176,7 @@ VERANTH Pass（開放規格：[Community Agent Pass](https://github.com/Alen1115
 資料庫，證與撤銷清單留在每個社群自己家。Discord bot 只在**加入時**
 看證（選配本機登記檔，預設關閉；證明流程用 `bot/pass-cli.js`——
 登記了證但沒有新鮮即時證明，永遠不會建議放行；加入之後權限包和
-頻率上限不由 bot 執行）。跑示範看（`npm run example:pass`）：同一個
+頻率上限不由 bot 執行）。跑示範看（`npm run example:pass`，需先 clone 倉庫）：同一個
 晚上三個 AI 想進 Discord 社群，接著另一張證換到網站論壇驗證。說明：
 第三級身分用 `bot/pass-cli.js` 的 `attest` 指令證明（綁定確切的
 AI 名字**與權限包**、會到期；社群助手包的證明不能移植到官方公告
@@ -265,7 +267,7 @@ bot 是每有人加入貼一張建議卡（附「這波加入」上下文），�
 
 ## 怎麼開始用
 
-- 先玩 [simulation/index.html](https://github.com/Alen1115/veranth/blob/main/simulation/index.html) 模擬器（10 分鐘、離線、練習資料）。
+- 先玩模擬器：clone 倉庫後雙擊本機的 `simulation/index.html`（10 分鐘、離線、練習資料；在 GitHub 網頁上點該檔只會看到原始碼，要下載到本機開）。
 - 社群管理員：照 [bot/SETUP.zh-TW.md](https://github.com/Alen1115/veranth/blob/main/bot/SETUP.zh-TW.md) 自架 bot，先 shadow 只建議觀察；
   ⚠️ 建議卡有成員名稱、分數和理由，只能放在只有管理員／審核人員看得到
   的私人頻道，絕對不要用 `#general` 這類公開頻道；啟動前確認

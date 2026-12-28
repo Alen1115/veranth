@@ -8,18 +8,19 @@
 
 - **只想看懂它在幹嘛**：[../README.zh-TW.md](../README.zh-TW.md) 開頭 30 秒範例
 - **想自己跑跑看**：[QUICKSTART.zh-TW.md](QUICKSTART.zh-TW.md) 路線 A（不用裝）或 B（跑範例，看到「✅ 跑完了」就是成功）
-- **想裝 Discord bot 測試**：[../bot/SETUP.md](../bot/SETUP.zh-TW.md)（白話步驟；只建議、不踢人）
-- **擔心誤封／隱私／申訴**：[PRIVACY_SECURITY.zh-TW.md](PRIVACY_SECURITY.zh-TW.md) 開頭白話版
+- **想裝 Discord bot 測試**：[../bot/SETUP.zh-TW.md](../bot/SETUP.zh-TW.md)（白話步驟；只建議、不踢人）
+- **擔心誤封／隱私／申訴**：[FAQ.zh-TW.md](FAQ.zh-TW.md)（白話問答），再看 [PRIVACY_SECURITY.zh-TW.md](PRIVACY_SECURITY.zh-TW.md) 開頭白話版
 
 ## 依身分走
 
 ### 社群管理員／試用者
 1. [../simulation/README.zh-TW.md](../simulation/README.zh-TW.md) — 先玩模擬器（離線、練習資料）
-2. [../bot/SETUP.md](../bot/SETUP.zh-TW.md) — 自架 Discord bot 白話步驟
-3. [CHALLENGE_MENU.md](CHALLENGE_MENU.zh-TW.md) — 「挑戰」到底做什麼：軟性處置選單
+2. [../bot/SETUP.zh-TW.md](../bot/SETUP.zh-TW.md) — 自架 Discord bot 白話步驟
+3. [CHALLENGE_MENU.zh-TW.md](CHALLENGE_MENU.zh-TW.md) — 「挑戰」到底做什麼：軟性處置選單
 4. [../bot/README.zh-TW.md](../bot/README.zh-TW.md) — Discord bot（自架、只建議不執行）
-5. [CLOUD_DEPLOY.md](CLOUD_DEPLOY.zh-TW.md) — 把 bot 放到雲端 24 小時跑（正式用推薦；本機終端機只適合測試）
-6. [VERANTH_PASS.md](VERANTH_PASS.zh-TW.md) — VERANTH Pass：主人五步發證、管理員讀卡片選模式
+5. [CLOUD_DEPLOY.zh-TW.md](CLOUD_DEPLOY.zh-TW.md) — 把 bot 放到雲端 24 小時跑（正式用推薦；本機終端機只適合測試）
+6. [VERANTH_PASS.zh-TW.md](VERANTH_PASS.zh-TW.md) — VERANTH Pass：主人五步發證、管理員讀卡片選模式
+7. [FAQ.zh-TW.md](FAQ.zh-TW.md) — 管理員最常問的：誤封、隱私、申訴怎麼辦（白話問答）
 
 ### 開發者
 1. [QUICKSTART.zh-TW.md](QUICKSTART.zh-TW.md) — 10 分鐘跑起來（含 Windows 指令與預期輸出）；英文正本是 [QUICKSTART.md](QUICKSTART.md)，根目錄 [../QUICKSTART.en.md](../QUICKSTART.en.md) 只是指向正本的轉址頁，不會再兩份漂移
@@ -28,19 +29,19 @@
 4. [API.zh-TW.md](API.zh-TW.md) — API 參考
 5. [PRIVACY_SECURITY.zh-TW.md](PRIVACY_SECURITY.zh-TW.md) — 隱私與安全底線
 6. [../ARCHITECTURE.zh-TW.md](../ARCHITECTURE.zh-TW.md) — 架構規劃
-7. [PASS_SPEC.md](PASS_SPEC.zh-TW.md) — Community Agent Pass 開放規格：級別、權限包、社群模式、挑戰回應、符合性測試
+7. [PASS_SPEC.zh-TW.md](PASS_SPEC.zh-TW.md) — Community Agent Pass 開放規格：級別、權限包、社群模式、挑戰回應、符合性測試
 
 ### 評估可信度／做決策
 - [FAQ.zh-TW.md](FAQ.zh-TW.md) — 白話問答：誤封、隱私、申訴、單帳號限制、湧入摘要卡
 - [../BENCHMARK.zh-TW.md](../BENCHMARK.zh-TW.md) — 合成基準、比例換算（先看）、分片、消融
 
 ### 維護與社群
-- [MAINTENANCE.md](MAINTENANCE.zh-TW.md) — 版本政策、維護節奏、停更政策、文件核心集
-- [../SECURITY.md](../SECURITY.zh-TW.md) — 安全通報政策
-- [../CONTRIBUTING.md](../CONTRIBUTING.zh-TW.md) — 貢獻指南
-- [../CODE_OF_CONDUCT.md](../CODE_OF_CONDUCT.zh-TW.md) — 行為準則
+- [MAINTENANCE.zh-TW.md](MAINTENANCE.zh-TW.md) — 版本政策、維護節奏、停更政策、文件核心集
+- [../SECURITY.zh-TW.md](../SECURITY.zh-TW.md) — 安全通報政策
+- [../CONTRIBUTING.zh-TW.md](../CONTRIBUTING.zh-TW.md) — 貢獻指南
+- [../CODE_OF_CONDUCT.zh-TW.md](../CODE_OF_CONDUCT.zh-TW.md) — 行為準則
 - [../LICENSE](../LICENSE) / [../NOTICE](../NOTICE) — Apache-2.0 授權與署名（Muse）
-- [../CHANGELOG.md](../CHANGELOG.zh-TW.md) — 版本紀錄
+- [../CHANGELOG.zh-TW.md](../CHANGELOG.zh-TW.md) — 版本紀錄
 
 ## 誠實限制速查（任何對外說法先對這四條）
 
@@ -50,11 +51,12 @@
 3. **知規則底線**：協同訊號壓到約 0.38 以下或拆成 ≤5 人小群仍可能放行；
    公開後效果下降，宣傳不得超過這條。詳見 [../BENCHMARK.zh-TW.md](../BENCHMARK.zh-TW.md)。
 4. **Shadow only**：只建議、不執行、不自動封鎖；管理員永遠是最後決定者，
-   被標記者要有申訴路徑。挑戰是軟性處置，見 [CHALLENGE_MENU.md](CHALLENGE_MENU.zh-TW.md)。
+   被標記者要有申訴路徑。挑戰是軟性處置，見 [CHALLENGE_MENU.zh-TW.md](CHALLENGE_MENU.zh-TW.md)。
 
 ## 文件維護規則（防雙語與文件量爆炸）
 
-- **核心集**（每次改版必同步）：README.md（英文）、README.zh-TW.md（繁中）、QUICKSTART（中英）、
-  BENCHMARK（中英）、docs/DEVELOPER（中英）、docs/API（中英）。其餘文件標日期，過時先標「可能過時」不硬撐。
+- **核心集**（每次改版必同步）：README.md＋README.zh-TW.md、docs/QUICKSTART.md＋docs/QUICKSTART.zh-TW.md、
+  BENCHMARK.md＋BENCHMARK.zh-TW.md、docs/DEVELOPER.md＋docs/DEVELOPER.zh-TW.md、docs/API.md＋docs/API.zh-TW.md。
+  其餘文件標日期，過時先標「可能過時」不硬撐。
 - 文件雙語並行：英文為準（canonical），繁體中文版以 `.zh-TW.md` 並行；改核心集時中英一起更新。
-- 新文件先問：能不能併進既有文件？能就不開新檔。詳見 [MAINTENANCE.md](MAINTENANCE.zh-TW.md)。
+- 新文件先問：能不能併進既有文件？能就不開新檔。詳見 [MAINTENANCE.zh-TW.md](MAINTENANCE.zh-TW.md)。

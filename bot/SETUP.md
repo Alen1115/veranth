@@ -43,8 +43,8 @@ code. The final decision is always yours. This is called shadow only
 > scammers remain
 > a reports/message-content job for moderators.
 
-It costs nothing and needs no packages. You need: your Discord account, a
-private server of your own, and Node.js (version 22 or newer) on your
+For local testing, it costs nothing and needs no packages. You
+need: your Discord account, a private server of your own, and Node.js (version 22 or newer) on your
 computer. Traditional Chinese version: [SETUP.zh-TW.md](SETUP.zh-TW.md).
 
 This guide is the **local test version**: the bot runs in a terminal on your
@@ -287,8 +287,8 @@ VERANTH_PASS_REGISTRY=./veranth-passes.json
 2. The AI owner makes keys and issues a pass (default tier 2, 30 days,
    default pack `public-qa` — pick `community-helper` explicitly if
    the agent may post links). One pass names exactly one community:
-   `node bot/pass-cli.js keygen --out owner`,
-   `node bot/pass-cli.js keygen --out agent`, then
+   `node bot/pass-cli.js keygen --out owner --role owner`,
+   `node bot/pass-cli.js keygen --out agent --role agent`, then
    `node bot/pass-cli.js issue --owner-key owner.private.pem --agent-id "<the AI account's Discord user ID>" --agent-name "<name>" --agent-public-key "<printed public key>" --purpose "<one line>" --community "<your server ID>" --out pass.json`.
    Private key files stay with the owner/agent; never share or upload
    them. `--out` refuses to overwrite an existing file unless you add
@@ -308,15 +308,30 @@ VERANTH_PASS_REGISTRY=./veranth-passes.json
    registering (`--trusted-attester "<attester public key>"` in
    step 5); (3) the owner first issues a **draft** tier-3 pass
    (self-claimed; agent name and permission pack exactly as the
-   final pass will carry), then the attester signs the draft:
-   `node bot/pass-cli.js attest --attester-key attester.private.pem --pass draft.json --days 90 --out attestation.json`
+   final pass will carry) with the complete draft command:
+   `node bot/pass-cli.js issue --owner-key owner.private.pem --agent-id "<the AI account's Discord user ID>" --agent-name "<agent name>" --agent-public-key "<agent public key>" --purpose "<one line>" --community "<your server ID>" --tier 3 --pack official-announcements --display-name "<public owner name>" --out draft.json`
+   then the attester signs the draft:
+   `node bot/pass-cli.js attest --attester-key attester.private.pem --pass draft.json --owner-public-key "<owner public key>" --days 90 --out attestation.json`
+   Always give `--owner-public-key`: without it the CLI prints a
+   strong warning and the draft's owner signature and ownerRef are
+   **not** verified — the attestation binds the draft fields as-is,
+   so the attester could end up endorsing an impersonator unless
+   they confirmed the owner out of band. With it, a mismatched
+   ownerRef or a bad draft signature is refused. Draft names must
+   not contain official/admin/system wording (a self-claimed draft
+   with such a name is refused at issue); an official-looking name
+   needs the explicit-field `attest` form instead (see
+   [docs/VERANTH_PASS.md](../docs/VERANTH_PASS.md)).
    (binds pass id, agent id, agent key, **agent name**, display
    name, purpose, **permission pack (exact scope)**, community,
    tier, owner reference; **expires** within 90 days — a
    helper-pack attestation cannot be transplanted to official
    announcements, and renaming the agent downgrades it);
-   (4) the owner issues the final tier-3 pass with
-   `--attestation attestation.json` added to the issue command.
+   (4) the owner issues the final tier-3 pass with the complete
+   command (every bound field exactly as in the draft — agent id,
+   agent name, agent key, purpose, community, tier, pack, and
+   display name; only `--attestation` is added and `--out` changes):
+   `node bot/pass-cli.js issue --owner-key owner.private.pem --agent-id "<the AI account's Discord user ID>" --agent-name "<agent name>" --agent-public-key "<agent public key>" --purpose "<one line>" --community "<your server ID>" --tier 3 --pack official-announcements --display-name "<public owner name>" --attestation attestation.json --out pass.json`.
    No draft? The explicit-field form needs every bound field,
    including `--agent-name` and `--pack` (see
    `node bot/pass-cli.js --help`). Garbage or expired attestations
@@ -324,7 +339,8 @@ VERANTH_PASS_REGISTRY=./veranth-passes.json
    untrusted-attester attestation is shown as self-claimed (自稱),
    never verified. **Attested renewal order:** attest under the
    new pass id first (`attest --pass pass.json --pass-id <new-id>
-   --out attestation2.json`), then
+   --owner-public-key "<owner public key>" --out attestation2.json`
+   — same `--owner-public-key` warning as above if omitted), then
    `renew ... --attestation attestation2.json --update-registry`,
    then recorded challenge → present with the new pass file →
    register → join within five minutes. Self-attestation (owner signing their own identity)
@@ -335,17 +351,30 @@ VERANTH_PASS_REGISTRY=./veranth-passes.json
    a recorded, community-issued challenge can earn allow; a
    self-minted/pre-signed proof restricts and `register` refuses
    it. Without `--registry` the CLI warns loudly — that challenge
-   is not recorded and its proof will not allow.
+   is not recorded and its proof will not allow. Re-running
+   `challenge` while `challenge.json` already exists refuses to
+   overwrite it: add `--force` to replace the file, or pick a new
+   name (e.g. `--out challenge2.json`) and use that name in the
+   `present` command.
 4. The owner answers with the agent key:
    `node bot/pass-cli.js present --pass pass.json --challenge challenge.json --agent-key agent.private.pem --out proof.json`
-   and gives you `proof.json`.
+   and gives you `proof.json`. Same overwrite rule: re-running
+   `present` while `proof.json` already exists refuses — add
+   `--force` to replace it, or use a new name (e.g.
+   `--out proof2.json`) and register that file instead.
 5. You save the registration (public material only):
    `node bot/pass-cli.js register --registry veranth-passes.json --agent-id "<Discord user ID>" --owner-public-key "<owner public key>" --pass pass.json --proof proof.json`
    Notes on the registry entry:
    - `ownerMemberId` (the owner's Discord user ID) is **optional**.
      The card says "admins know whom to contact" only when it is
      recorded; without it, the card only says the pass is bound to a
-     member account.
+     member account. Expect a warning if you omit
+     `--owner-member-id` (as the command above does): for a tier-2
+     pass the CLI prints a strong ⚠️⚠️ warning that the owner member
+     binding is not recorded or verified and admins will not know
+     whom to contact (other tiers get a reminder). Registration
+     still succeeds — the warning is there so you notice, not a
+     failure.
    - A clean behavior record is **declared by you**, never inferred
      from the pass and never pre-filled by these examples. Only add
      `--clean-record` when the agent's record really is clean; it is
@@ -361,7 +390,8 @@ VERANTH_PASS_REGISTRY=./veranth-passes.json
      checking whose attester key it trusts.
    - ⚠️ Registering a revoked, expired, future-dated, or forged
      pass is refused outright. If owner key, agent key, community,
-     pack, or name changed since the last registration, inherited
+     pack, name, tier, or purpose changed since the last
+     registration, inherited
      approval / clean record / owner contact / observation are
      **reset with a loud warning** (violations kept); re-register
      approval/contact only after confirming the new owner.
@@ -389,7 +419,12 @@ Rules the card follows, no exceptions:
   `node bot/pass-cli.js renew --registry veranth-passes.json --agent-id "<Discord user ID>" --owner-key owner.private.pem --update-registry`
   (it reads the registry's revocation list first — a revoked pass
   cannot be renewed, and renewal never undoes a revocation — and
-  `--update-registry` swaps the entry to the new pass). Renewal
+  `--update-registry` swaps the entry to the new pass). The new
+  pass is written to `pass-renewed-<agentId>.json` unless you give
+  `--out`; renewing a second time collides with that existing
+  file and refuses to overwrite — add `--force` to replace it, or
+  give a new name such as `--out pass-renewed2.json` and use that
+  file in the following challenge/present/register steps. Renewal
   order: renew **before** expiry where possible, then challenge →
   present → register the fresh proof → join within five minutes.
   The register step is guarded too: registering a revoked, expired,
@@ -409,6 +444,21 @@ Rules the card follows, no exceptions:
   file, a cloud filesystem wipe, or restoring an old backup (of the
   registry or its state file) can revive revoked passes until you
   re-revoke them. After any restore, re-check the revocations list.
+  **Revoking by hand, step by step:** (1) First copy
+  `bot/veranth-passes.json` to a private backup (e.g.
+  `veranth-passes.json.bak`) so a typo can be undone — keep the
+  backup private, and remember restoring an old backup can revive
+  revoked passes (above). (2) Open `bot/veranth-passes.json` in a
+  text editor (if you configured a different registry path in
+  `bot/.env`, open that file instead). (3) Find the passId: open
+  the pass file (`pass.json`) and read the `passId` value inside
+  `payload` — that is, `payload.passId`. (4) In the registry, find
+  the top-level `"revocations": [ ... ]` list and add that passId,
+  either as a plain string (`"the-pass-id"`) or as an object with
+  a reason and a UTC time (format below), watching the commas
+  between entries. (5) Save the file. It takes effect on the next
+  join or presentation, no restart; do not delete the registry
+  entry instead (that is not revocation, above).
 - Same-owner joins restrict once the pattern triggers — 3 or more
   within 10 minutes — even when every pass is genuine. Rotating
   keys or splitting across owners is flagged owner-independently
@@ -442,6 +492,15 @@ file) as private anyway: do not upload it, share it, or commit it
 (the default name `veranth-passes.json` and its state file are
 gitignored). Check what the bot will conclude before the agent joins:
 `node bot/pass-cli.js verify-registry --registry veranth-passes.json --guild "<your server ID>"`.
+Two honest differences from the running bot: (a) `verify-registry`
+reads the preset from `--preset`, else the `VERANTH_PASS_PRESET`
+**environment variable of your terminal only** — it does **not**
+read `bot/.env`. If your preset lives only in `bot/.env`, pass
+`--preset open|general|strict` here or the check may use a
+different preset than the bot. (b) It evaluates every entry **as
+if the account were a Discord bot account** (`isBot` assumed); it
+cannot check the real account. A human account never takes the
+Pass path in the real bot, whatever this check prints.
 On cloud platforms the filesystem may be wiped on redeploy — losing
 the registry and state file loses revocations, consumed proofs, and
 first-seen records — so the registry helps most on your own computer
@@ -504,8 +563,8 @@ suggestions escalating to review, since join traits alone cap at
 review, never block) and three VERANTH Pass scenarios (verified
 proof earns allow; registered-but-unproven claim is restricted,
 never allowed; twenty genuine same-owner passes are restricted as
-a coordinated pattern), plus one join-burst scenario (30 joins in a
-minute aggregate into summary cards instead of 30 separate cards).
+a coordinated pattern), plus one join-burst scenario (30 joins in 30
+seconds aggregate into summary cards instead of 30 separate cards).
 Success means both "✅ …假測試跑完"
 ("mock test finished") lines print.
 

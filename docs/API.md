@@ -95,8 +95,14 @@ Detail for each entry is in the section named in the last column.
 
 ## createVeranthClient(options)
 
+Complete snippet you can run as-is after `npm install veranth` (from a
+clone of this repository, import from `"./src/index.js"` instead,
+adjusting the relative path to where your script lives):
+
 ```js
-createVeranthClient({
+import { createVeranthClient } from "veranth";
+
+const veranth = createVeranthClient({
   policy: 'balanced',  // 'conservative' | 'balanced' | 'high-recall'
   mode: 'shadow',      // 'shadow' (default, record only) | 'enforce' (apply recommendations)
   failMode: 'closed'   // signup/reward/privilege-escalation flows should use 'closed' (failure -> review, never auto-block); 'open' only for low-risk, availability-first flows
@@ -438,14 +444,17 @@ Risk (examples): `cadence-regular`, `low-entropy`, `content-similar`,
 `beneficiary-concentration`, `template-family`, `cluster-member`,
 `reports-upheld`, `behavior-change`, `scope-violation`,
 `agent-out-of-scope`, `agent-expired`, `agent-revoked`.
-Trust (examples): `agent-verified`, `shared-network-protected`,
+Trust (examples): `agent-verified`, `shared-network-autoclear`,
 `sparse-benign`, `long-history`, `strong-verification`,
-`appeal-approved`.
+`appeal-approved`, `no-anomaly`.
 Neutral (examples): `agent-verified-but-abused`,
 `agent-scope-mismatch`, `agent-verification-stale`,
+`shared-network-protected`, `ai-assisted-context`,
 `agent-declared-only`, `agent-unverified-action`, `signal-conflict`,
-`new-account`, `low-data`, `stale-signals`, `no-anomaly`,
-`assessment-failed`. The full frozen list is exported as
+`new-account`, `low-data`, `stale-signals`, `assessment-failed`.
+(`cluster-member` above is risk normally, but neutral when the only
+evidence is a shared hash or the shared network looks benign.)
+The full frozen list is exported as
 `VERANTH_REASON_CODES` (agent verification: `AGENT_REASON_CODES`,
 pass: `PASS_REASON_CODES`).
 New in v0.7.4: `agent-credential-shared` (one verified credential

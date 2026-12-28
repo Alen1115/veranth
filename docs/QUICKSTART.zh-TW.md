@@ -1,6 +1,6 @@
 # VERANTH 快速開始（10 分鐘）
 
-> [文件總覽](INDEX.zh-TW.md) · [README（繁中）](../README.zh-TW.md) · English: [QUICKSTART.en.md](../QUICKSTART.en.md)
+> [文件總覽](INDEX.zh-TW.md) · [README（繁中）](../README.zh-TW.md) · English: [QUICKSTART.md](QUICKSTART.md)
 > 狀態：開源（Apache-2.0，v0.7.4）、合成練習資料。預設 shadow mode：只建議、不執行。
 > 署名：本專案由 Muse 撰寫（Built with Muse）。
 >
@@ -35,7 +35,7 @@ npm run examples    # 預期輸出見下方與 ../examples/README.zh-TW.md
 npm run example:pass # VERANTH Pass 示範（只給 bot 帳號；說明：VERANTH_PASS.zh-TW.md）
 ```
 
-macOS／Linux：終端機 `cd` 到專案資料夾，跑同樣三條指令。
+macOS／Linux：終端機 `cd` 到專案資料夾，跑同樣四條指令。
 
 ### 預期輸出（節錄，2026-12-28 重跑；批次行逐字）
 
@@ -113,15 +113,15 @@ API 全表：[API.zh-TW.md](API.zh-TW.md)；隱私底線：[PRIVACY_SECURITY.zh-
 
 bot 是背景工作者、不是網站（不開 port），正式給社群用不要叫管理員一直開著終端機：
 
-1. 先照 [../bot/SETUP.md](../bot/SETUP.zh-TW.md) 第 1–5 步建 bot、拿鑰匙、
-   開 SERVER MEMBERS INTENT、邀進伺服器、準備私人管理員頻道（把 bot 本身
+1. 先照 [../bot/SETUP.zh-TW.md](../bot/SETUP.zh-TW.md) 第 1–5 步建 bot、拿鑰匙、
+   開 SERVER MEMBERS INTENT、把 **Public Bot** 關掉（只有你能把 bot 加進伺服器）、邀進伺服器、準備私人管理員頻道（把 bot 本身
    與審核身分組加進頻道並允許看頻道＋發訊息＋嵌入連結；`@everyone` 拒絕
    看頻道），再複製管理員頻道 ID **和伺服器 ID**（對伺服器名稱按右鍵 →
    複製伺服器 ID；先開開發者模式）。
    ⚠️ 那個頻道必須是只有管理員／審核人員看得到的私人頻道：建議卡有
    成員名稱、分數和理由，絕對不要用 `#general` 這類公開頻道，啟動前
    確認 `@everyone` 看不到。
-2. 照 [CLOUD_DEPLOY.md](CLOUD_DEPLOY.zh-TW.md) 選平台把 bot 放上去：
+2. 照 [CLOUD_DEPLOY.zh-TW.md](CLOUD_DEPLOY.zh-TW.md) 選平台把 bot 放上去：
    Railway（最省事）、Render Background Worker、Fly.io、Oracle 免費 VM 或自己的 VPS。
    在平台設定**三個必填**環境變數：`DISCORD_BOT_TOKEN`、
    `VERANTH_ADMIN_CHANNEL_ID`、`VERANTH_GUILD_ID`（第 1 步的伺服器 ID；
@@ -131,8 +131,8 @@ bot 是背景工作者、不是網站（不開 port），正式給社群用不�
 3. 看平台 Logs 出現 `✅ VERANTH bot 上線`，並把本機終端機那份關掉（只跑一份）。
 
 本機終端機跑法（SETUP 第 7 步、`launch.html`）只適合測試：關掉視窗 bot 就下線。
-雲端成本與免費方案限制（會睡、額度）誠實寫在 [CLOUD_DEPLOY.md](CLOUD_DEPLOY.zh-TW.md)，
+雲端成本與免費方案限制（會睡、額度）誠實寫在 [CLOUD_DEPLOY.zh-TW.md](CLOUD_DEPLOY.zh-TW.md)，
 shadow only 不變：雲端版一樣只貼建議卡，不踢人、不封鎖。
 選配：`VERANTH_MEMORY_FILE`（預設關閉）可保留 7 天最小加入特徵，讓重開
 接回群集、跨天慢速假帳號當同一群算；多數雲端檔案系統重開會清空，
-主要幫自己的電腦／VPS。見 [../bot/SETUP.md](../bot/SETUP.zh-TW.md) 第 6 步。
+主要幫自己的電腦／VPS。見 [../bot/SETUP.zh-TW.md](../bot/SETUP.zh-TW.md) 第 6 步。

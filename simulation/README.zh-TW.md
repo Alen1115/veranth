@@ -72,4 +72,5 @@
 ## 檔案
 
 - `index.html`：模擬器本體，完全離線單檔，無外部資源。
-- `README.md`：本說明。
+- `README.md`：英文說明。
+- `README.zh-TW.md`：本說明（繁體中文）。

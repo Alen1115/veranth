@@ -9,7 +9,7 @@
 ## 一句話結論
 
 - **正式給社群用：把 bot 放到雲端**，24 小時自己跑，你不用開著電腦、不用開終端機。
-- **自己測試：本機終端機就好**（照 [bot/SETUP.md](../bot/SETUP.zh-TW.md) 第 7 步或雙擊 `launch.html`），
+- **自己測試：本機終端機就好**（照 [bot/SETUP.zh-TW.md](../bot/SETUP.zh-TW.md) 第 7 步或雙擊 `launch.html`），
   免費、馬上能試，關掉視窗 bot 就下線也沒關係。
 - 不管放哪，bot 都一樣：**只貼建議卡，不踢人、不封鎖、不改身分組**（shadow only 不變），
   最後決定永遠是管理員。
@@ -43,7 +43,7 @@ bot 本身很輕（零依賴、記憶體用量小），最小規格的機器就�
 
 ## 共通準備（每個平台都要）
 
-1. 先照 [bot/SETUP.md](../bot/SETUP.zh-TW.md) 第 1–5 步做好：建 bot 帳號、拿鑰匙、
+1. 先照 [bot/SETUP.zh-TW.md](../bot/SETUP.zh-TW.md) 第 1–5 步做好：建 bot 帳號、拿鑰匙、
    打開 SERVER MEMBERS INTENT、把 **Public Bot** 關掉（只有你能把 bot 加進伺服器）、
    邀 bot 進伺服器（只給看頻道＋發訊息＋嵌入連結 Embed Links）、
    拿到管理員頻道 ID 與伺服器 ID。雲端版跳過第 6 步的 `.env` 檔案，改填環境變數。
@@ -85,7 +85,11 @@ bot 本身很輕（零依賴、記憶體用量小），最小規格的機器就�
    `node bot/index.js`）；沒有 Dockerfile 時才讀 `Procfile` 的 worker。
    不要給它公開網域／Public Networking（不用開 port、不用網域），它只是背景工作者。
 3. 進這個服務的 **Variables** 頁，把上面三個環境變數逐一填進去。
-4. 按 Deploy，等它跑完，看 **Logs**（紀錄）出現 `✅ VERANTH bot 上線` 就成功。
+   注意：Railway 一連上倉庫就可能自動開始第一次部署，那時 Variables
+   還沒填，第一次部署會因為缺環境變數失敗——這是預期內的，不是設定壞掉。
+   先把 Variables 填好，再部署。
+4. 按 Deploy（第一次已經失敗的話按 Redeploy 重新部署），等它跑完，
+   看 **Logs**（紀錄）出現 `✅ VERANTH bot 上線` 就成功。
 5. 之後改程式推上 GitHub，它會自動重新部署。想停：服務頁按 Pause／Remove。
 
 注意：Railway 是用多少算多少，bot 24 小時跑著會持續計費，
@@ -141,6 +145,11 @@ bot 本身很輕（零依賴、記憶體用量小），最小規格的機器就�
 
 1. 開好一台 Ubuntu 小機器，用 SSH 登入（平台會給你 IP 和登入方式）。
 2. 裝 Node.js 22 以上（照 nodejs.org 的 Linux 說明），確認 `node --version` 是 v22 以上。
+   Ubuntu／Debian 範例一行（NodeSource 官方 Node 22 套件庫）：
+
+   ```text
+   sudo apt-get install -y curl && curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash - && sudo apt-get install -y nodejs
+   ```
 3. 把專案放上去（`git clone` 你的倉庫，或用 scp 上傳資料夾）。
    **不要把本機的 `bot/.env` 一起傳上去。**
 4. 把鑰匙寫進一個只有你能讀的檔案（不在專案資料夾裡）。
@@ -221,7 +230,7 @@ bot 本身很輕（零依賴、記憶體用量小），最小規格的機器就�
   閒置就睡。改成 Background Worker，或換 Railway／VM。
 - **鑰匙錯誤／上線失敗**：環境變數裡的鑰匙貼錯或多了空格，
   或鑰匙已被 Reset。回 Developer Portal 重新複製，更新平台的環境變數後重新部署。
-- **沒開 SERVER MEMBERS INTENT**：照 [bot/SETUP.md](../bot/SETUP.zh-TW.md) 第 3 步打開開關，
+- **沒開 SERVER MEMBERS INTENT**：照 [bot/SETUP.zh-TW.md](../bot/SETUP.zh-TW.md) 第 3 步打開開關，
   再重新部署／重啟。
 - **免費額度用完 bot 停了**：免費方案都有額度或休眠規則，
   到平台的用量頁看還剩多少；要 24 小時穩定就升級最小付費方案。
@@ -236,7 +245,7 @@ bot 本身很輕（零依賴、記憶體用量小），最小規格的機器就�
   或權限查詢失敗，所以拒絕貼卡，寧可不貼也不要貼到公開頻道。
   把頻道權限改好即可，下一張卡貼出前即時重查（數秒內），不用重新部署。
 - **上線了但貼卡失敗 403**：bot 在管理員頻道缺權限，私人頻道最常漏
-  Embed Links（嵌入連結）。回 [bot/SETUP.md](../bot/SETUP.zh-TW.md) 第 4 步
+  Embed Links（嵌入連結）。回 [bot/SETUP.zh-TW.md](../bot/SETUP.zh-TW.md) 第 4 步
   確認三個權限都有，並檢查頻道本身的權限覆寫；404 則是頻道 ID 填錯。
 - **Logs 沒出現「✅ VERANTH bot 上線」**：依序查——啟動指令是不是
   `node bot/index.js`、Node 是不是 22 以上、三個環境變數有沒有填
@@ -255,6 +264,6 @@ bot 本身很輕（零依賴、記憶體用量小），最小規格的機器就�
   直到你刪掉；不收集私訊、IP、證件。選配記憶檔（`VERANTH_MEMORY_FILE`，預設關閉）
   可保留 7 天最小加入特徵，但多數雲端檔案系統重開／重新部署會清空，
   在雲端可能留不住——它最適合自己的電腦或有持久硬碟的 VPS。
-  見 [bot/SETUP.md](../bot/SETUP.zh-TW.md) 第 6 步。
+  見 [bot/SETUP.zh-TW.md](../bot/SETUP.zh-TW.md) 第 6 步。
 - 只裝在你自己有權管理的伺服器；成員加入前先公告這是只建議的測試、隨時可退出。
 

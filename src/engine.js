@@ -1,9 +1,10 @@
 // VERANTH core engine — extracted faithfully from the v0.3 internal dashboard
 // (index.html: Scoring Engine + Graph Engine + Policy Engine).
-// Deterministic, dependency-free, no network calls. Internal prototype only:
-// synthetic calibration, not production accuracy.
+// Deterministic, dependency-free, no network calls. Published as part of
+// the open-source `veranth` npm package (Apache-2.0); synthetic
+// calibration, not production accuracy.
 //
-// AUDIT FIXES (2026-12-27): H1/H2 trust boundary, H4 O(n) peer stats +
+// Audit fixes (2026-12-27, see internal/AUDIT.md): H1/H2 trust boundary, H4 O(n) peer stats +
 // batch cap, M5 completeness computed from actual fields, M16 safe-batch /
 // fallback / explain helpers for the SDK layer, L4 appeal offset cap.
 // NOTE: index.html carries a synced copy of this exact file between the

@@ -32,14 +32,14 @@ Switching the run mode (only affects the examples' mock actions; still fake data
 PowerShell `$env:VERANTH_MODE="enforce"; npm run example:web`;
 bash `VERANTH_MODE=enforce npm run example:web`.
 
-## Expected output (excerpted from a real run, 2026-12-27)
+## Expected output (excerpted from a real run of v0.7.4, 2026-12-29)
 
 Numbers may differ slightly with random salts/timestamps; the **direction of
 each recommendation** should match. Seeing "recommended: block recommendation
 / actual: allow" is recommend-only mode working as intended, not a bug.
 (Console wording below is glossed in English; the programs print
 Traditional Chinese with English action codes — config/pass-cli
-errors also carry an English `EN:` sentence. Verbatim batch lines
+errors also carry an English `EN:` sentence. Excerpted batch lines
 are in the README/Quickstart.)
 
 ### 1. Website signup `example:web`
@@ -58,8 +58,8 @@ HTTP 201 -> create account (create-account) (recommended: allow / actual: allow)
 --- Suspected coordinated signup (single-account view) ---
 HTTP 201 -> create account (create-account) (recommended: block recommendation / actual: allow)
   Trust 36.2 | Bot-likeness (higher = riskier) 88.7 | Coordination risk (higher = riskier) 87.6 | Identity assurance 8.6 | Confidence 74.7
-  [Risk] Shares a device/IP hash cluster with 13 accounts. (shared-hash)
-  [Risk] Long-window accumulated evidence is high (74): shared targets, concentrated beneficiaries, template family...
+  [Risk] Shares one device/network egress with 13 accounts (compared by hash; raw values not stored). (shared-hash)
+  [Risk] Long-window accumulated evidence is high (74): shared targets, concentrated beneficiaries, template family or lifecycle sync corroborate each other. (cumulative-evidence-v03)
 
 --- Bad input (demo: 400, no account created) ---
 HTTP 400 -> ask them to fix the input (no account created) (fix-request) (recommended: moderator review / actual: allow)  <- failures go to review, never auto-blocked
@@ -75,12 +75,15 @@ network aren't punished by association.
 --- Raid batch (12 coordinated accounts + 2 real people on a shared network) ---
 Batch summary: 14 accounts total -> allow 2, challenge 0, moderator review 0, block recommendation 12;
                1 cluster; the moderator only reviews 1 unit (not 14 people one by one)
-Cluster cluster-1: 14 people, cluster risk 79.1 (0-100, higher = riskier),
-                evidence: shared device/IP hash, synchronized activity, similar content, shared target/task window, long-window coordination
-Batch review queue: cluster unit cluster-1 (14 people, review priority 51.8, higher = sooner)
+Cluster cluster-f530f672c53ee8e5bfe5e5da84a7fb5a: 14 people, cluster risk 79.1 (0-100, higher = riskier),
+                evidence: similar content, shared target/task window, shared device/IP hash, synchronized activity, long-window coordination
+Batch review queue: cluster unit cluster-f530f672c53ee8e5bfe5e5da84a7fb5a (14 people, review priority 51.8, higher = sooner)
 Shared-network real people (no guilt by association): dorm-real-1 = allow, dorm-real-2 = allow
 [Recommend-only shadow] member-normal: recommended allow; in reality nothing was done
 ```
+
+(The cluster id is derived from the member account ids, so a different
+batch shows a different id.)
 
 ### 3. Agent authorization `example:agent`
 
@@ -90,12 +93,12 @@ automation isn't heavily penalized, out-of-scope behavior loses protection.
 
 ```text
 --- In-scope action: reply ---
-Verification result: authorization proven (verified), protected: yes -> recommended action: allow (trust 83.8, higher = better)
+Verification result: authorization proven (verified), authorization status at assessment: verified -> recommended action: allow (trust 83.8, higher = better)
   [Risk] Activity rhythm is overly regular (0.85), unlike natural use. (cadence-regular)
-  [Trust] Agent authorization proven (principal principal-alice, scope reply/schedule); in-scope automation is not heavily penalized.
+  [Trust] AI agent authorization proven (principal principal-alice, this action's scope: reply); automation within scope is not heavily penalized. (agent-verified)
 
 --- Out-of-scope action: transfer-funds (not in the authorized scope) ---
-Verification result: out of authorized scope (out-of-scope), protected: no -> recommended action: moderator review
+Verification result: out of authorized scope (out-of-scope), authorization status at assessment: out-of-scope -> recommended action: challenge (soft, not a ban) (trust 83.8, higher = better)
 ```
 
 ### 4. Signal pipeline `example:signals`
@@ -109,11 +112,11 @@ omitted, lowering completeness and confidence — never fabricated.
 
 ```text
 VERANTH signal pipeline: 365 events -> 11 accounts (recommend-only shadow: record only, never enforce)
-  dorm-1: 32 events, shared-hash cluster size 3, missing: beneficiary concentration, out-of-scope score, ...
-  farm-1: 39 events, shared-hash cluster size 6, missing: out-of-scope score, relationship-network clustering, synchronized activity
+  dorm-1: 32 events, shared-hash cluster size 3 (accounts sharing one hashed network id), missing: beneficiary concentration, out-of-scope score, relationship-network clustering, synchronized activity
+  farm-1: 39 events, shared-hash cluster size 6 (accounts sharing one hashed network id), missing: out-of-scope score, relationship-network clustering, synchronized activity
 Recommended actions (recommend-only: actual is always allow; compare against human decisions first):
   dorm-1: allow (trust 81, higher = better; confidence 44.2; data completeness 0.62) — ...
-  farm-1: challenge (soft, not a ban) (trust 58.1 ...) — ...
+  farm-1: challenge (soft, not a ban) (trust 58.2, higher = better; confidence 57.6; data completeness 0.65) — behavior diversity is low, one-note action pattern, like following one template.
   new-1: challenge (soft, not a ban) (trust 54; confidence 4 ...) — account is very new...
 Summary: 11 accounts total -> allow 4, challenge 7, moderator review 0, block recommendation 0; 2 clusters.
 Batch review units: 0 (nothing in this batch needs whole-cluster review)
@@ -132,7 +135,8 @@ emails** — and wrong columns error out immediately (see the error cases below)
 ### 5. VERANTH Pass `example:pass`
 
 Shows: one evening, three AIs try to enter one Discord community. A
-tier-2 helper with an admin-declared clean record is allowed; a fake
+tier-2 helper whose authorization is proven but who has no behavior
+record yet is restricted for observation first; a fake
 "free giveaway assistant" with only a claim and a screenshot, trying
 to DM links, is blocked; twenty genuine same-owner tier-1 passes are
 verified one by one, then restricted as a coordinated pattern (in the
@@ -149,16 +153,17 @@ Guide: [../docs/VERANTH_PASS.md](../docs/VERANTH_PASS.md); spec:
 [../docs/PASS_SPEC.md](../docs/PASS_SPEC.md).
 
 ```text
-攻略小幫手是授權 AI，由這個社群的一位成員負責（登記檔有寫主人帳號時，管理員知道出事找誰）。
+攻略小幫手是授權 AI，綁定這個社群；主人成員帳號未驗證本人（登記檔若有寫，是管理員登記的，未證明那個帳號就是主人）。
 能做：公開回覆、被標記時回答、在公開頻道貼連結。不能做：私訊成員、主動標記成員。每分鐘最多 5 次。
-建議：放行。最後由管理員決定。
+授權已證明，但還沒有行為紀錄：先限制，觀察看看。
+建議：先限制。最後由管理員決定。
 免費抽獎助手自稱有授權，但沒有被證明。…… 建議：阻擋。
 20 張證逐張驗證：20/20 張證與即時證明都成立。…… 建議：先限制。
 ```
 
 ## Error cases (try them on purpose; confirm it never bans anyone by accident)
 
-| Scenario | Actual behavior (real run, 2026-12-27) | In plain language |
+| Scenario | Actual behavior (real run, 2026-12-29) | In plain language |
 |---|---|---|
 | Website signup sends bad input | HTTP 400 -> `fix-request`, no account created, recommendation: review | Bad data goes to a human; not auto-blocked, not waved through |
 | `web-signup --serve` without `VERANTH_HASH_SALT` set | Refuses to start (exit 1) and explains a random salt of 32+ characters is required | No secret key, no server — so hashes can't be reversed |
@@ -186,7 +191,7 @@ For field definitions and estimation guidance, see
 [../docs/DEVELOPER.md](../docs/DEVELOPER.md) and
 [../schemas/account-signals.schema.json](../schemas/account-signals.schema.json).
 
-Supplement (v0.7.2): 98.3% is the synthetic figure at a 52% problem-account
+Supplement (re-run and updated on v0.7.4, 2026-12-29): 98.3% is the synthetic figure at a 52% problem-account
 rate **among labeled accounts** (360 total, 330 labeled, 30 ambiguous
 excluded from precision/recall and all flagged as challenges); program
 output is Traditional Chinese with English action codes, and

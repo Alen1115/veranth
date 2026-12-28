@@ -319,7 +319,7 @@ export function loadConfig(env = process.env, envPath = null) {
       size = 0;
     }
     if (size > MAX_ENV_FILE_BYTES) {
-      throw new Error('bot/.env 檔案太長了，不像設定檔：它應該只有三行必填設定（加選配記憶檔最多六行）。檢查是不是貼錯檔案，照 bot/SETUP.md 第 6 步重填。');
+      throw new Error('bot/.env 檔案太長了，不像設定檔：它應該只有三行必填設定（加選配記憶檔與 Pass 登記檔，最多八行設定）。檢查是不是貼錯檔案，照 bot/SETUP.md 第 6 步重填。');
     }
     fileValues = parseEnvText(readFileSync(path, 'utf8'));
   }

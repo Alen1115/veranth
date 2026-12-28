@@ -28,8 +28,10 @@ npm run example:pass
 
 同一個晚上，三個 AI 同時想進一個 Discord 社群：第二級的小幫手被放行；
 只有自稱和截圖的「免費抽獎助手」被阻擋；二十個同主人的第一級證逐張
-驗證成立，然後因協同模式被限制。接著是真人誤標的申訴場景，最後同類
-小幫手用另一張為論壇發的證在網站論壇驗證（一張證只對一個社群）。
+驗證成立，然後因協同模式被限制。接著是真人誤標的申訴場景；第五幕
+對照自稱的官方身分（沒有證明者簽章，卡片寫「自稱」）與同一個身分
+被社群信任的證明者簽過章的差別；最後同類小幫手用另一張為論壇發的
+證在網站論壇驗證（一張證只對一個社群）。
 
 ## AI 主人：五步發證
 
@@ -51,8 +53,10 @@ npm run example:pass
      不能主動標記別人。每分鐘最多 2 次。
    - 「社群助手」（第二級以上）：多加在公開頻道貼連結。還是不能私訊。
      每分鐘最多 5 次。
-   - 「官方公告」（只有第三級）：發布公告。每分鐘最多 1 次。這個
-     權限包還需要已證明的身分，或社群自己明確記錄的核准；兩者都
+   - 「官方公告」（只有第三級）：允許的動作就是
+     `post-announcements`、`public-reply`、`post-links-public`
+     三種——發布公告、公開回覆、在公開頻道貼連結。不能私訊。
+     每分鐘最多 1 次。這個權限包還需要已證明的身分，或社群自己明確記錄的核准；兩者都
      沒有時，建議是先限制或審核，永遠不是放行。名字也一樣：
      AI 名或顯示名**任何位置**有官方／管理員／系統字眼
      （`x官方客服`、`Claimed Official` 都算），未證明身分時
@@ -60,9 +64,10 @@ npm run example:pass
      放行——假的證明簽章也改變不了。
 4. **確認一句話**：「這個 AI 出事，我負責。我隨時可以撤銷它。」證預設
    30 天到期，而且**只寫一個社群**——第二個社群就要第二張證。
-   續期就是重新發一張新證；續期會保留社群第一次看到這張證的時間，
-   所以 7 天觀察期（從社群首次見到起算，不是證上寫的日期，倒填
-   日期沒有用）不會重啟。
+   續期就是重新發一張新證；續期會保留觀察期起算紀錄，
+   所以 7 天觀察期（從第一次驗證成功的證明／加入起算，只是登記
+   或自稱不啟動計時，也不是證上寫的日期，倒填日期沒有用）
+   不會重啟。
 5. **鑰匙交給系統生成，但要自己保管好。**AI 進社群時要即時證明
    鑰匙在手，截圖或複製的證都不算。**鑰匙沒有救援流程**：遺失、
    被偷、轉手，或 AI 換了平台帳號，都是撤銷舊證、用新鑰匙發新證；
@@ -71,7 +76,9 @@ npm run example:pass
    除非你自己安全保存；Windows 上私鑰檔案的權限保護可能比 Unix
    弱，鑰匙檔要當密碼保管。
 
-程式寫法（Node.js 20+，零依賴）：
+程式寫法（Node.js 20+，零依賴）。下面片段只示範發證（和
+接著續期），不是完整流程；完整可跑流程——挑戰、出示證明、
+驗證、建議、管理員卡片——請跑 `npm run example:pass`：
 
 ```js
 import {
@@ -92,13 +99,20 @@ const pass = owner.issue({
   ownerRef: owner.ownerRefFor('my-community')
   // expiresAt 預設發證後 30 天
 });
+
+// 續期：社群的撤銷清單必填。
+// 要傳社群真正的清單；真的沒有任何撤銷才傳 []。
+// 沒傳會直接丟錯——續期擋下優先。
+const revocations = [];
+const renewedPass = owner.renew(pass, { revocations });
 ```
 
 **撤銷與續期。**`owner.revoke(pass.payload.passId)` 產生一筆撤銷紀錄，
 社群存在自己家裡；撤銷後證在下一次出示時失效，被偷走的副本也沒用。
-`owner.renew(pass)` 重新發一張新證（新編號、新效期），而且**續期
-必須帶社群的撤銷清單**；已撤銷的證不能續期，要用的話重新發一張，
-這是故意的。bot CLI 也有 `renew` 指令做同一件事。兩個警告：
+`owner.renew(pass, { revocations })`（見上）重新發一張新證
+（新編號、新效期），而且**續期必須帶社群的撤銷清單**——
+`owner.renew(pass)` 沒帶清單會直接丟錯；已撤銷的證不能續期，
+要用的話重新發一張，這是故意的。bot CLI 也有 `renew` 指令做同一件事。兩個警告：
 **刪掉登記不是撤銷**（重新登記證就復活），撤銷清單新不新是管理員
 的責任——舊登記檔、雲端清空、還原舊備份，都可能讓已撤銷的證復活，
 直到再次撤銷。
@@ -115,13 +129,24 @@ const pass = owner.issue({
 第三級只有在**社群信任的證明者**簽了身分才算已驗證。用參考 CLI：
 證明者做鑰匙（`node bot/pass-cli.js keygen --out attester --role attester`），
 社群把證明者公鑰列為信任（登記時 `--trusted-attester`，或登記檔
-`trustedAttesters`）。主人先發一張**草稿**第三級證（自稱身分，
-AI 名字與權限包要跟正式證一模一樣），證明者簽草稿：
-`node bot/pass-cli.js attest --attester-key attester.private.pem --pass draft.json --days 90 --out attestation.json`
+`trustedAttesters`）。主人先用完整指令發一張**草稿**第三級證
+（自稱身分，AI 名字與權限包要跟正式證一模一樣）：
+`node bot/pass-cli.js issue --owner-key owner.private.pem --agent-id "<AI 帳號的 Discord 使用者 ID>" --agent-name "<AI 名字>" --agent-public-key "<AI 公鑰>" --purpose "<一句用途>" --community "<伺服器 ID>" --tier 3 --pack official-announcements --display-name "<公開負責人名字>" --out draft.json`。
+證明者簽草稿：
+`node bot/pass-cli.js attest --attester-key attester.private.pem --pass draft.json --owner-public-key "<主人公鑰>" --days 90 --out attestation.json`。
+`--owner-public-key` 一定要給：沒給的話 CLI 會跳強警告，草稿的
+主人簽章與 ownerRef **沒有被驗證**，證明會把草稿欄位原樣綁定；
+證明者若沒用其他管道確認主人身分，可能替冒名者背書。給了之後，
+ownerRef 對不上或草稿簽章不對會直接拒絕。草稿的名字不能含
+官方／管理員／系統字眼（自稱草稿帶這種名字發證會被拒）；名字
+要像官方，改用下面的逐欄位形式。
 （證明綁定 pass id、AI 帳號、AI 鑰匙、**AI 顯示名**、負責人
 顯示名、用途、**權限包（確切範圍）**、社群、等級與主人參照，
-90 天內**到期**），主人發正式第三級證時加上
-`--attestation attestation.json`。社群助手包的證明不能移植到
+90 天內**到期**），主人用完整指令發正式第三級證（每個綁定
+欄位跟草稿一模一樣：AI 帳號、AI 名字、AI 鑰匙、用途、社群、
+等級、權限包、顯示名；只多加 `--attestation`、`--out` 換成
+正式證）：
+`node bot/pass-cli.js issue --owner-key owner.private.pem --agent-id "<AI 帳號的 Discord 使用者 ID>" --agent-name "<AI 名字>" --agent-public-key "<AI 公鑰>" --purpose "<一句用途>" --community "<伺服器 ID>" --tier 3 --pack official-announcements --display-name "<公開負責人名字>" --attestation attestation.json --out pass.json`。社群助手包的證明不能移植到
 官方公告包，改 AI 名字也會降級成自稱。沒有草稿時，逐欄位形式
 每個綁定欄位都要給，包括 `--agent-name` 與 `--pack`：
 `node bot/pass-cli.js attest --attester-key attester.private.pem --pass-id <id> --agent-id <id> --agent-public-key <公鑰> --agent-name "<名字>" --display-name "<名字>" --purpose "<一句話>" --pack official-announcements --community <伺服器ID> --owner-public-key <公鑰> --out attestation.json`。
@@ -129,9 +154,9 @@ v0.7.3 前的舊格式證明（沒綁 AI 名字／權限包）不再算已證明
 請重新證明、重新發證。到期、對不上、或證明者不在信任清單，
 一律標「自稱」、不會標已驗證。**已證明身分的續期順序：**
 （1）先用**新** pass id 重新證明
-（`attest --pass pass.json --pass-id <新id> --out attestation2.json`）；
+（`attest --pass pass.json --pass-id <新id> --owner-public-key "<主人公鑰>" --out attestation2.json`；沒給 `--owner-public-key` 一樣會跳上面說的強警告）；
 （2）帶證明續期
-（`renew --registry veranth-passes.json --agent-id <id> --owner-key owner.private.pem --attestation attestation2.json --out pass-renewed.json --update-registry`）；
+（`renew --registry veranth-passes.json --agent-id <id> --owner-key owner.private.pem --attestation attestation2.json --out pass-renewed.json --update-registry`；之後再續期會撞到已存在的 `pass-renewed.json`，加 `--force` 換掉，或換新 `--out` 檔名並用新檔出示／登記）；
 （3）管理員出已登記挑戰、主人用**新證檔**出示、管理員登記
 證明、AI 五分鐘內加入。續期保留觀察期（見下）。證明者鑰匙外洩時：從 `trustedAttesters` 移除、撤銷它證明
 過的證、用新鑰匙重新證明、通知成員（見 MAINTENANCE.zh-TW.md）。
@@ -226,20 +251,35 @@ Discord 加入事件沒辦法當場挑戰加入者——bot 也不讀訊息、�
    ／預先簽好的證明會被限制，`register` 也會拒絕登記（除非
    加 `--force` 並看清楚警告，bot 加入時仍會限制）。挑戰隨機碼
    永遠是新鮮隨機值，沒人能自選來預先簽好。
-3. 主人用 AI 的鑰匙回答（`present`）。
+3. 主人用 AI 的鑰匙回答（`present`）。重跑 `challenge` 或
+   `present` 時，`challenge.json`／`proof.json` 已存在會拒絕
+   覆寫：加 `--force` 換掉舊檔，或換新 `--out` 檔名（例如
+   `challenge2.json`／`proof2.json`），後面的指令也要用新檔名。
 4. 管理員把證和證明存進本機登記檔（`register`）；登記檔只有公開
    資料，留在管理員自己機器上。被撤銷、到期、未來日期或偽造
-   的證，登記會直接拒絕。⚠️ 主人鑰匙、AI 鑰匙、社群、權限包
-   或名字跟上次登記不同時，舊的官方核准、乾淨紀錄、主人聯絡人
-   與觀察紀錄**重置、不會繼承**（違規紀錄保留，換主人洗不掉
+   的證，登記會直接拒絕。⚠️ 主人鑰匙、AI 鑰匙、社群、權限包、
+   名字、等級（tier）或用途（purpose）跟上次登記不同時，舊的
+   官方核准、乾淨紀錄、主人聯絡人與觀察紀錄**重置、不會繼承**（違規紀錄保留，換主人洗不掉
    壞紀錄）；CLI 會大聲警告，管理員確認新主人後才重新登記
-   核准／聯絡人。
+   核准／聯絡人。另外先預告：登記時沒給 `--owner-member-id`，
+   第二級證 CLI 會跳 ⚠️⚠️ 強警告，說主人成員帳號未登記、未
+   驗證本人、出事管理員不知道找誰（其他等級是提醒）；登記
+   本身還是會成功，警告是提醒、不是失敗。
 5. AI 五分鐘內加入。建議卡多一個 VERANTH Pass 區塊：誰負責、能做
    什麼、不能做什麼、證明狀態、建議、成員標籤。證明只能用一次、
    跨 bot 重啟保存，而且等卡片真的貼出去之後才消耗。
 
+AI 加入之前，先用 `node bot/pass-cli.js verify-registry --registry veranth-passes.json --guild "<伺服器 ID>"`
+看 bot 會得出什麼結論（只讀）。跟真正跑著的 bot 有兩個老實
+差異：社群模式只讀 `--preset` 旗標、其次讀你終端機的
+`VERANTH_PASS_PRESET` 環境變數，**不會讀 `bot/.env`**，模式
+只寫在 `bot/.env` 時這裡要自己加 `--preset`；而且它把每個
+登記都**假設成 Discord bot 帳號**（假設 `isBot`）判斷，真人
+帳號在真正的 bot 裡永遠不走 Pass，不管這裡印什麼。
+
 冷啟動老實講：第一個 AI 加入之前，你要跑大約六個 CLI 指令
-（主人 keygen、AI keygen、issue、challenge、present、register），
+（主人 keygen `--role owner`、AI keygen `--role agent`、
+issue、challenge、present、register），
 經手大約七個檔案（兩把私鑰、證、挑戰、證明、登記檔和它的狀態檔）。
 這就是沒有中央服務的真實成本；[bot/SETUP.zh-TW.md](../bot/SETUP.zh-TW.md)
 第 6 步逐指令帶你做。
@@ -271,7 +311,14 @@ bot **不做**的事：它只在**加入時**檢查證。AI 進來之後，它�
 ```
 
 `revokedAt` 要用 UTC（ISO 8601 結尾 `Z`）；格式錯誤的撤銷紀錄
-仍會擋下它點名的證（擋下優先），修好為止。觀察紀錄綁 AI＋
+仍會擋下它點名的證（擋下優先），修好為止。**手動撤銷，白話
+步驟：**（1）先把 `bot/veranth-passes.json` 複製一份私人備份
+（還原舊備份可能讓已撤銷的證復活，見下）；（2）用文字編輯器
+打開 `bot/veranth-passes.json`（或你設定的登記檔，如果不同）；
+（3）找 passId：打開證檔 `pass.json`，看 `payload.passId`；
+（4）把 passId 加進最外層的 `"revocations"` 清單（字串或物件
+形式見上，注意逗號）；（5）存檔。下一次加入或出示就生效，
+不用重啟。觀察紀錄綁 AI＋
 主人＋**伺服器（guild）**＋AI 鑰匙：不同伺服器不互通，續期
 （新 passId、同主人同鑰匙同社群）保留觀察期，換主人／AI
 鑰匙／社群就重算。由 Muse 撰寫。

@@ -20,6 +20,7 @@
 4. [../bot/README.md](../bot/README.md) — the Discord bot (self-hosted, recommends only, enforces nothing)
 5. [CLOUD_DEPLOY.md](CLOUD_DEPLOY.md) — run the bot in the cloud 24/7 (recommended for real use; a local terminal is for testing only)
 6. [VERANTH_PASS.md](VERANTH_PASS.md) — VERANTH Pass: owners issue a pass in five steps, admins read the card and pick a preset
+7. [FAQ.md](FAQ.md) — plain-language Q&A admins ask most: false bans, privacy, appeals
 
 ### Developers
 1. [QUICKSTART.md](QUICKSTART.md) — up and running in 10 minutes (with Windows commands and expected output); the root [../QUICKSTART.en.md](../QUICKSTART.en.md) is only a signpost pointing here, so the two cannot drift apart
@@ -54,7 +55,8 @@
 
 ## Documentation maintenance rules (avoid bilingual and volume blow-up)
 
-- **Core set** (sync on every release): README.md (English), README.zh-TW.md (Traditional Chinese), QUICKSTART (both languages),
-  BENCHMARK.md, docs/DEVELOPER.md, docs/API.md. Other documents carry a date; when outdated, mark them "may be outdated" instead of pretending otherwise.
+- **Core set** (sync on every release): README.md + README.zh-TW.md, docs/QUICKSTART.md + docs/QUICKSTART.zh-TW.md,
+  BENCHMARK.md + BENCHMARK.zh-TW.md, docs/DEVELOPER.md + docs/DEVELOPER.zh-TW.md, docs/API.md + docs/API.zh-TW.md.
+  Other documents carry a date; when outdated, mark them "may be outdated" instead of pretending otherwise.
 - Documentation is bilingual: English is the primary version and Traditional Chinese versions are kept alongside as `.zh-TW.md`; keep both in sync when editing.
 - Before adding a new document, ask: can this merge into an existing one? If yes, do not create a new file. See [MAINTENANCE.md](MAINTENANCE.md).

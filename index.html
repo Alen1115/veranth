@@ -8,7 +8,7 @@
 <title>VERANTH — 帳號審核儀表板</title>
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='13' fill='%230a0a0a'/%3E%3Cpath d='M13 15 L32 51 L51 15' fill='none' stroke='%23f4f4f4' stroke-width='6' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='13' cy='15' r='5' fill='%23f4f4f4'/%3E%3Ccircle cx='51' cy='15' r='5' fill='%23f4f4f4'/%3E%3Ccircle cx='32' cy='51' r='5' fill='%23f4f4f4'/%3E%3Ccircle cx='32' cy='27' r='5.4' fill='%230a0a0a' stroke='%23f4f4f4' stroke-width='4'/%3E%3C/svg%3E">
-<meta name="description" content="VERANTH 帳號信任基礎建設（開源 Apache-2.0）。假帳號示範、完全離線、不上傳。">
+<meta name="description" content="VERANTH 帳號信任基礎建設（開源 Apache-2.0）。假帳號示範、完全離線、不上傳。由 Muse 撰寫（Built with Muse）。">
 <meta property="og:type" content="website">
 <meta property="og:title" content="VERANTH — 帳號審核儀表板">
 <meta property="og:description" content="VERANTH 帳號信任基礎建設（開源 Apache-2.0）。假帳號示範、完全離線、不上傳。">
@@ -1302,10 +1302,11 @@ function generateHeldOutDataset(seed){
 /* ===== BEGIN SYNCED ENGINE — generated from src/engine.js by `npm run sync:dashboard`; do not edit by hand ===== */
 // VERANTH core engine — extracted faithfully from the v0.3 internal dashboard
 // (index.html: Scoring Engine + Graph Engine + Policy Engine).
-// Deterministic, dependency-free, no network calls. Internal prototype only:
-// synthetic calibration, not production accuracy.
+// Deterministic, dependency-free, no network calls. Published as part of
+// the open-source `veranth` npm package (Apache-2.0); synthetic
+// calibration, not production accuracy.
 //
-// AUDIT FIXES (2026-12-27): H1/H2 trust boundary, H4 O(n) peer stats +
+// Audit fixes (2026-12-27, see internal/AUDIT.md): H1/H2 trust boundary, H4 O(n) peer stats +
 // batch cap, M5 completeness computed from actual fields, M16 safe-batch /
 // fallback / explain helpers for the SDK layer, L4 appeal offset cap.
 // NOTE: index.html carries a synced copy of this exact file between the

@@ -84,4 +84,5 @@ If you later want to practice on a real private server, set it up safely:
 ## Files
 
 - `index.html`: the simulator itself — a completely offline single file with no external resources.
-- `README.md`: this guide.
+- `README.md`: this guide (English).
+- `README.zh-TW.md`: Traditional Chinese guide.

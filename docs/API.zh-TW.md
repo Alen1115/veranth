@@ -92,8 +92,13 @@ JSON Schema 見 `../schemas/`。
 
 ## createVeranthClient(options)
 
+完整片段，`npm install veranth` 後可逐字跑（若是 clone 本倉庫，
+改從 `"./src/index.js"` import，相對路徑依你的腳本位置調整）：
+
 ```js
-createVeranthClient({
+import { createVeranthClient } from "veranth";
+
+const veranth = createVeranthClient({
   policy: 'balanced',  // 'conservative' | 'balanced' | 'high-recall'
   mode: 'shadow',      // 'shadow'（預設，只記錄）| 'enforce'（執行建議）
   failMode: 'closed'   // 註冊／獎勵／權限提升建議 'closed'（失敗送審核，永不自動阻擋）；'open' 僅限低風險、可用性優先流程
@@ -401,19 +406,22 @@ v0.7.4 新增：`agent-credential-shared`（同一已驗證憑證在一批裡
 `pass-revocations-missing`／`pass-issued-nonces-missing`；
 `allowSelfMintedUnsafe:true` 是僅針對 `issuedNonces` 的明示
 不安全例外。
-信任／中性（節錄）：`agent-verified`、`agent-scope-mismatch`、
+信任（節錄）：`agent-verified`、`shared-network-autoclear`、
+`sparse-benign`、`long-history`、`strong-verification`、
+`appeal-approved`、`no-anomaly`。
+中性（節錄）：`agent-verified-but-abused`、`agent-scope-mismatch`、
 `agent-verification-stale`、`shared-network-protected`、
-`shared-network-autoclear`、`sparse-benign`、`ai-assisted-context`、
-`agent-declared-only`、`agent-unverified-action`、`signal-conflict`、
-`long-history`、`strong-verification`、`new-account`、`low-data`、
-`stale-signals`、`no-anomaly`、`assessment-failed`。
+`ai-assisted-context`、`agent-declared-only`、
+`agent-unverified-action`、`signal-conflict`、`new-account`、
+`low-data`、`stale-signals`、`assessment-failed`。
+（上面的 `cluster-member` 一般是 risk；只有共用雜湊證據、或共用
+網路看起來良性時是 neutral。）
 完整凍結清單匯出為 `VERANTH_REASON_CODES`（agent 驗證：
 `AGENT_REASON_CODES`；Pass：`PASS_REASON_CODES`）。
 
 ## 錯誤與版本
 
 - 輸入錯誤：`VeranthValidationError`（`code: 'VERANTH_VALIDATION_FAILED'`），`errors[]` 逐欄位 `{path, message, code}`；欄位碼：`required`、`unknown_field`、`invalid_type`、`invalid_enum`、`invalid_value`、`out_of_range`、`too_large`、`duplicate`。設定錯誤（policy/mode/failMode/options 不合法）：`TypeError` 加 `code: 'VERANTH_INVALID_OPTION'`；其他穩定碼 `VERANTH_ASSESSMENT_FAILED`、`VERANTH_FEEDBACK_STORE_FULL`、`VERANTH_DUPLICATE_FEEDBACK`，完整清單匯出為 `VERANTH_ERROR_CODES`，用 `code` 判斷、不要看訊息文字。理由方向看每條 `reasons[].direction`（`risk`｜`trust`｜`neutral`），不要用代碼名猜——尤其 `agent-out-of-scope` 是 **risk** 不是 trust；完整清單匯出為 `VERANTH_REASON_CODES`。
-- 設定錯誤（policy/mode/failMode 不合法）：`TypeError`。
 - 版本 `0.7.4`（`VERANTH_VERSION`）：1.0 之前無相容性承諾；API 可能調整，棄用政策尚待定義。
 
 ## 處置與顯示提醒

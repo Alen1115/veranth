@@ -1,13 +1,13 @@
-// VERANTH developer integration prototype — public API.
+// VERANTH developer integration SDK — public API.
 //
-// Internal prototype only. Not published, no hosted API, synthetic
-// calibration (see BENCHMARK.md). Core is deterministic and makes no
-// network calls. Shadow mode is the intended starting point: record the
+// Open source (Apache-2.0), published on npm as `veranth`; no hosted
+// API, synthetic calibration (see BENCHMARK.md). The core is
+// deterministic and makes no network calls. Shadow mode is the intended starting point: record the
 // recommendation, enforce nothing, compare against human decisions.
 //
 // Trust boundary: account signals and agent authorization status must be
 // computed by the integrating platform's server. Never accept them from
-// the account holder / registrant (see AUDIT.md H1). This module adds
+// the account holder / registrant (see internal/AUDIT.md H1). This module adds
 // input-size/shape limits around the core validators; it does not make
 // client-supplied claims trustworthy.
 import { createHmac } from 'node:crypto';

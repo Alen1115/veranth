@@ -39,7 +39,7 @@ npm run examples    # expected output below and in ../examples/README.md
 npm run example:pass # VERANTH Pass demo (bot accounts only; guide: VERANTH_PASS.md)
 ```
 
-macOS/Linux: `cd` into the project folder in a terminal and run the same three commands.
+macOS/Linux: `cd` into the project folder in a terminal and run the same four commands.
 
 ### Expected output (excerpt, re-run 2026-12-28; batch lines verbatim below)
 
@@ -126,7 +126,8 @@ Read the boundaries in [DEVELOPER.md](DEVELOPER.md) before integrating, and do n
 The bot is a background worker, not a website (it opens no port). For a real community, do not keep an admin's terminal open:
 
 1. Follow steps 1-5 of [../bot/SETUP.md](../bot/SETUP.md): create the bot, get the token,
-   enable SERVER MEMBERS INTENT, invite it to the server, prepare the private
+   enable SERVER MEMBERS INTENT, turn **Public Bot** off (so only you can
+   add the bot to a server), invite it to the server, prepare the private
    admin channel (add the bot itself and your reviewer role with View + Send +
    Embed allowed; `@everyone` denied View), then copy the admin channel ID
    **and the server ID** (right-click the server name → Copy Server ID;

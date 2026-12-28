@@ -16,7 +16,7 @@
 它**不會踢人、不會封鎖、不會改身分組**，程式裡根本沒有這些功能。最後決定永遠是你。
 這叫只建議模式（shadow only）。分數是風險建議，不是「這個人是假帳號」的宣判。
 
-不用花錢、不用裝套件。需要：你的 Discord 帳號、一個你自己的私人伺服器、電腦有 Node.js（版本 22 以上）。
+本機測試不用花錢、不用裝套件。需要：你的 Discord 帳號、一個你自己的私人伺服器、電腦有 Node.js（版本 22 以上）。
 
 > ⚠️ **VERANTH Pass 只給 Discord bot 帳號**——AI 自己的 bot
 > 帳號（跟這支 VERANTH bot 是不同的帳號）。一般（真人）帳號
@@ -207,8 +207,8 @@ VERANTH_PASS_REGISTRY=./veranth-passes.json
 2. AI 主人做鑰匙、發證（預設第二級、30 天、預設權限包
    `public-qa`——AI 要貼連結的話，要明確選 `community-helper`）。
    一張證只寫一個社群：
-   `node bot/pass-cli.js keygen --out owner`、
-   `node bot/pass-cli.js keygen --out agent`，然後
+   `node bot/pass-cli.js keygen --out owner --role owner`、
+   `node bot/pass-cli.js keygen --out agent --role agent`，然後
    `node bot/pass-cli.js issue --owner-key owner.private.pem --agent-id "<AI 帳號的 Discord 使用者 ID>" --agent-name "<名字>" --agent-public-key "<印出的公鑰>" --purpose "<一句用途>" --community "<你的伺服器 ID>" --out pass.json`。
    私鑰檔留在主人／AI 手上，永遠不要分享或上傳。`--out` 沒有
    `--force` 就拒絕覆寫已存在的檔案（私鑰永遠不覆寫，連
@@ -221,18 +221,30 @@ VERANTH_PASS_REGISTRY=./veranth-passes.json
    證明者做鑰匙（`node bot/pass-cli.js keygen --out attester --role attester`），
    把公鑰給你；（2）登記時用 `--trusted-attester "<證明者公鑰>"`
    把它列為信任（第 5 步）；（3）主人先發一張**草稿**第三級證
-   （自稱身分，AI 名字與權限包跟正式證一模一樣），證明者簽
-   草稿：`node bot/pass-cli.js attest --attester-key attester.private.pem --pass draft.json --days 90 --out attestation.json`
+   （自稱身分，AI 名字與權限包跟正式證一模一樣），完整草稿
+   指令是：
+   `node bot/pass-cli.js issue --owner-key owner.private.pem --agent-id "<AI 帳號的 Discord 使用者 ID>" --agent-name "<AI 名字>" --agent-public-key "<AI 公鑰>" --purpose "<一句用途>" --community "<你的伺服器 ID>" --tier 3 --pack official-announcements --display-name "<公開負責人名字>" --out draft.json`
+   證明者簽草稿：
+   `node bot/pass-cli.js attest --attester-key attester.private.pem --pass draft.json --owner-public-key "<主人公鑰>" --days 90 --out attestation.json`
+   `--owner-public-key` 一定要給：沒給的話 CLI 會跳強警告，草稿的
+   主人簽章與 ownerRef **沒有被驗證**，證明會把草稿欄位原樣綁定；
+   證明者若沒用其他管道確認主人身分，可能替冒名者背書。給了之後，
+   ownerRef 對不上或草稿簽章不對會直接拒絕。草稿的名字不能含
+   官方／管理員／系統字眼（自稱草稿帶這種名字發證會被拒）；名字
+   要像官方，改用逐欄位 `attest` 形式（見
+   [docs/VERANTH_PASS.zh-TW.md](../docs/VERANTH_PASS.zh-TW.md)）。
    （綁定 pass id、AI 帳號、AI 鑰匙、**AI 名字**、顯示名、用途、
    **權限包（確切範圍）**、社群、等級、主人參照，90 天內
    **到期**——社群助手包的證明不能移植到官方公告包，改名也會
-   降級）；（4）主人發正式第三級證時加上
-   `--attestation attestation.json`。沒有草稿時，逐欄位形式每個
+   降級）；（4）主人用完整指令發正式第三級證（每個綁定欄位跟
+   草稿一模一樣：AI 帳號、AI 名字、AI 鑰匙、用途、社群、等級、
+   權限包、顯示名；只多加 `--attestation`、`--out` 換成正式證）：
+   `node bot/pass-cli.js issue --owner-key owner.private.pem --agent-id "<AI 帳號的 Discord 使用者 ID>" --agent-name "<AI 名字>" --agent-public-key "<AI 公鑰>" --purpose "<一句用途>" --community "<你的伺服器 ID>" --tier 3 --pack official-announcements --display-name "<公開負責人名字>" --attestation attestation.json --out pass.json`。沒有草稿時，逐欄位形式每個
    綁定欄位都要給，包括 `--agent-name` 與 `--pack`（看
    `node bot/pass-cli.js --help`）。垃圾或到期證明發證當場被拒。
    到期、對不上、或證明者不在信任清單的證明，一律標「自稱」、
    不會標已驗證。**已證明身分的續期順序：**先用新 pass id
-   重新證明（`attest --pass pass.json --pass-id <新id> --out attestation2.json`），
+   重新證明（`attest --pass pass.json --pass-id <新id> --owner-public-key "<主人公鑰>" --out attestation2.json`；沒給 `--owner-public-key` 一樣會跳上面說的強警告），
    再 `renew ... --attestation attestation2.json --update-registry`，
    然後已登記挑戰 → 用新證檔出示 → 登記 → 五分鐘內加入。
    自己證明自己什麼都不算，不要列為信任。
@@ -241,16 +253,24 @@ VERANTH_PASS_REGISTRY=./veranth-passes.json
    把 `challenge.json` 給主人。只有回答已登記、社群發出的挑戰
    的證明才可能放行；自己鑄的／預先簽好的證明會被限制，
    `register` 也拒絕登記。沒給 `--registry` 時 CLI 會大聲警告
-   ——那份挑戰沒登記，它的證明不會放行。
+   ——那份挑戰沒登記，它的證明不會放行。重跑 `challenge` 時
+   `challenge.json` 已存在會拒絕覆寫：加 `--force` 換掉舊檔，
+   或換新檔名（例如 `--out challenge2.json`），之後 `present`
+   指令也要用新檔名。
 4. 主人用 AI 的鑰匙回答：
    `node bot/pass-cli.js present --pass pass.json --challenge challenge.json --agent-key agent.private.pem --out proof.json`，
-   把 `proof.json` 給你。
+   把 `proof.json` 給你。同樣地，重跑 `present` 時
+   `proof.json` 已存在會拒絕覆寫：加 `--force` 換掉，或換新
+   檔名（例如 `--out proof2.json`），登記時改用那個檔案。
 5. 你存登記（只有公開資料）：
    `node bot/pass-cli.js register --registry veranth-passes.json --agent-id "<Discord 使用者 ID>" --owner-public-key "<主人公鑰>" --pass pass.json --proof proof.json`
    登記欄位注意：
    - `ownerMemberId`（主人的 Discord 使用者 ID）是**選填**。只有
      登記了它，卡片才寫「管理員知道出事找誰」；沒登記時，卡片只
-     說證綁在一位成員帳號上。
+     說證綁在一位成員帳號上。先預告：沒給 `--owner-member-id`
+     （上面指令就沒給）時，第二級證 CLI 會跳 ⚠️⚠️ 強警告，說主人
+     成員帳號未登記、未驗證本人、出事管理員不知道找誰（其他等級
+     是提醒）。登記本身還是會成功，警告是提醒你注意，不是失敗。
    - 行為紀錄乾淨是**你自己宣告的**，永遠不能從證推論，這份範例
      也不預先幫你填。只有 AI 紀錄真的乾淨時才加 `--clean-record`；
      它會帶時間戳、30 天後過期。
@@ -262,7 +282,8 @@ VERANTH_PASS_REGISTRY=./veranth-passes.json
      `--untrust-attester "<公鑰文字>"` 移除。別人寫好的登記指令
      不要直接貼上執行，先確認它信任的是誰的證明者鑰匙。
    - ⚠️ 被撤銷、到期、未來日期或偽造的證，登記直接拒絕。主人
-     鑰匙、AI 鑰匙、社群、權限包或名字跟上次不同時，舊核准／
+     鑰匙、AI 鑰匙、社群、權限包、名字、等級（tier）或用途
+     （purpose）跟上次不同時，舊核准／
      乾淨紀錄／主人聯絡人／觀察**重置並大聲警告**（違規保留）；
      確認新主人後才重新登記核准／聯絡人。
 6. AI 在證明做好後五分鐘內加入。建議卡會多一個 **VERANTH Pass**
@@ -282,7 +303,11 @@ VERANTH_PASS_REGISTRY=./veranth-passes.json
   ——倒填 `issuedAt` 沒有用。續期保留首次見到時間；用
   `node bot/pass-cli.js renew --registry veranth-passes.json --agent-id "<Discord 使用者 ID>" --owner-key owner.private.pem --update-registry`
   續期（它先讀登記檔的撤銷清單，已撤銷的證不能續期、續期永遠不能 undo 撤銷；
-  `--update-registry` 把登記換成新證）。續期順序：盡量在到期前
+  `--update-registry` 把登記換成新證）。新證預設寫到
+  `pass-renewed-<agentId>.json`（沒給 `--out` 時）；第二次續期
+  會撞到已存在的這個檔案、拒絕覆寫——加 `--force` 換掉，或給
+  新檔名（例如 `--out pass-renewed2.json`），之後挑戰／出示／
+  登記都用新檔。續期順序：盡量在到期前
   先續期，再挑戰 → 出示證明 → 登記新證明 → 五分鐘內加入。登記
   也有守門：登記已撤銷、已到期或對不上的證／證明會被拒絕，
   重新登記不能讓已撤銷的證復活。
@@ -291,6 +316,18 @@ VERANTH_PASS_REGISTRY=./veranth-passes.json
   新不新是你的責任：沒有中央服務，所以舊登記檔、雲端檔案系統
   清空、還原舊備份（登記檔或狀態檔），都可能讓已撤銷的證復活，
   直到你再次撤銷。還原之後，要重新檢查撤銷清單。
+  **手動撤銷，白話步驟：**（1）先把 `bot/veranth-passes.json`
+  複製一份私人備份（例如 `veranth-passes.json.bak`），打錯字
+  還能救；備份不要外傳，而且還原舊備份可能讓已撤銷的證復活
+  （見上）。（2）用文字編輯器打開 `bot/veranth-passes.json`
+  （如果你在 `bot/.env` 設了別的登記檔路徑，就開那個檔案）。
+  （3）找 passId：打開證檔（`pass.json`），看 `payload` 裡面的
+  `passId` 值，也就是 `payload.passId`。（4）在登記檔裡找最
+  外層的 `"revocations": [ ... ]` 清單，把 passId 加進去：
+  可以只寫字串（`"要擋的-pass-id"`），或寫成帶理由與 UTC
+  時間的物件（格式見下），注意條目之間的逗號。（5）存檔。
+  下一次加入或出示就生效，不用重啟；不要改成刪掉登記條目
+  （那不是撤銷，見上）。
 - 同主人加入在模式觸發後先限制——10 分鐘內 3 個以上——就算每張
   證都是真的。換鑰匙或分給不同主人，會被不看主人的同批速率加
   特徵標記（10 分鐘內帶已驗證證明的 bot 3 個以上、bot 帳號
@@ -316,6 +353,14 @@ VERANTH_PASS_REGISTRY=./veranth-passes.json
 `veranth-passes.json` 和它的狀態檔都已 gitignore）。AI 加入之前
 先檢查 bot 會得出什麼結論：
 `node bot/pass-cli.js verify-registry --registry veranth-passes.json --guild "<你的伺服器 ID>"`。
+跟真正跑著的 bot 有兩個老實差異：（a）`verify-registry` 的
+社群模式只讀 `--preset` 旗標、其次讀你終端機的
+`VERANTH_PASS_PRESET` **環境變數**，**不會讀 `bot/.env`**。
+如果你的模式只寫在 `bot/.env`，這裡要自己加
+`--preset open|general|strict`，不然檢查用的模式可能跟 bot
+不一樣。（b）它把每個登記都**假設成 Discord bot 帳號**
+（假設 `isBot`）來判斷，查不到真帳號是不是 bot；真人帳號在
+真正的 bot 裡永遠不走 Pass，不管這裡印什麼。
 雲端平台重新部署時檔案系統可能被清空——登記檔與狀態檔不見，
 撤銷、用過的證明、首次見到紀錄就都沒了——所以登記檔最適合放在
 自己電腦或有持久硬碟的 VPS 上。由 Muse 撰寫。
@@ -358,7 +403,7 @@ node bot/index.js
 node bot/mock-test.js
 ```
 
-假測試會示範**七種**情境：三種加入情境（老朋友加入放行、一群老朋友同時加入放行最多挑戰、極端 raid 湧入建議升到審核——純加入特徵最高審核，永遠不會阻擋），加三種 VERANTH Pass 情境（證明成立放行、只有登記自稱先限制、20 張同主人真證一起加入先限制），加一種湧入情境（一分鐘 30 人加入會聚合成摘要卡，不貼 30 張）。看到兩行「✅ …假測試跑完」就是成功。
+假測試會示範**七種**情境：三種加入情境（老朋友加入放行、一群老朋友同時加入放行最多挑戰、極端 raid 湧入建議升到審核——純加入特徵最高審核，永遠不會阻擋），加三種 VERANTH Pass 情境（證明成立放行、只有登記自稱先限制、20 張同主人真證一起加入先限制），加一種湧入情境（30 秒內 30 人加入會聚合成摘要卡，不貼 30 張）。看到兩行「✅ …假測試跑完」就是成功。
 
 ## 之後怎麼重啟（白話版）
 

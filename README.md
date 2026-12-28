@@ -29,15 +29,19 @@ the base-rate warning below). Brand assets and logo rules:
 ## 30-second example
 
 12 coordinated raid accounts + 2 real users on a shared dorm network join in one
-batch. Below is the **verbatim** output of `npm run example:discord`
-(the CLI prints Traditional Chinese with English action codes; the
-gloss after the block is ours, not program output):
+batch. Below is an **excerpt** of the output of
+`npm run example:discord` (from a clone of this repository —
+`npm install veranth` alone does not include the examples; the CLI
+prints Traditional Chinese with English action codes; the gloss after
+the block is ours, not program output). The cluster id is derived
+from the member account ids, so a different batch shows a different
+id:
 
 ```text
 批次摘要：共 14 個帳號 → 放行 2、先多驗證 0、管理員親自看 0、阻擋建議 12；群集 1 個，管理員只要看 1 個單位（不用逐個看 14 人）
-群集 cluster-1：14 人，群集風險 79.1（0–100，越高越危險），證據：共用裝置/IP 雜湊、同步活動、內容相似、共同目標/任務窗口、長時間一起行動；群內處置：放行 2、先多驗證 0、管理員親自看 0、阻擋建議 12（逐帳號算，不整群連坐）
+群集 cluster-f530f672c53ee8e5bfe5e5da84a7fb5a：14 人，群集風險 79.1（0–100，越高越危險），證據：內容相似、共同目標/任務窗口、共用裝置/IP 雜湊、同步活動、長時間一起行動；群內處置：放行 2、先多驗證 0、管理員親自看 0、阻擋建議 12（逐帳號算，不整群連坐）
 批次審核佇列（管理員看單位，不逐帳號看）：
-  群集單位 cluster-1（14 人，審核優先序 51.8，越高越先看）
+  群集單位 cluster-f530f672c53ee8e5bfe5e5da84a7fb5a（14 人，審核優先序 51.8，越高越先看）
 共用網路真人處置（不連坐）： dorm-real-1＝放行（allow）、dorm-real-2＝放行（allow）
 ```
 
@@ -51,7 +55,7 @@ into the Discord bot** — you can practice them in the offline
 dashboard (`index.html`) and record decisions through the SDK
 feedback API, but your community must provide its own appeal channel
 (a form or a moderator people can message). Run it yourself:
-`npm run example:discord` (the last lines are a "✅ done" confirmation
+`npm run example:discord` (from a clone of this repository; the last lines are a "✅ done" confirmation
 plus a next step, in Chinese — that means it worked; CLI messages
 print in Traditional Chinese, config/pass-cli errors also carry an
 English `EN:` sentence) (expected output:
@@ -162,7 +166,9 @@ console.log(explain(assessment).join('\n'));
 ```
 
 That prints `allow` twice (recommended allow; in shadow mode effectively
-allow too), then plain-language reasons. Full API:
+allow too), then plain-language reasons — note the reason lines print in
+Traditional Chinese, with the English reason code in parentheses; the
+action codes themselves are English. Full API:
 [docs/API.md](https://github.com/Alen1115/veranth/blob/main/docs/API.md); batch scoring and agent credentials:
 [docs/DEVELOPER.md](https://github.com/Alen1115/veranth/blob/main/docs/DEVELOPER.md).
 
@@ -178,7 +184,7 @@ npm run benchmark   # re-run the synthetic benchmark (see BENCHMARK.md)
 npm run examples    # web signup / Discord join (mock) / agent authorization / signal pipeline / VERANTH Pass
 ```
 
-Same three commands on macOS/Linux. Expected output and troubleshooting:
+Same four commands on macOS/Linux. Expected output and troubleshooting:
 [docs/QUICKSTART.md](https://github.com/Alen1115/veranth/blob/main/docs/QUICKSTART.md) and [examples/README.md](https://github.com/Alen1115/veranth/blob/main/examples/README.md).
 
 ## Positioning: one wedge first
@@ -235,7 +241,7 @@ each community. The Discord bot checks passes **at join time only**
 (optional local registry, off by default; proof flow via
 `bot/pass-cli.js` — a registered pass without fresh live proof never
 earns allow, and the pack/rate limit are not enforced after joining).
-Run the demo (`npm run example:pass`): one evening, three AIs try to
+Run the demo (`npm run example:pass`, from a clone of this repository): one evening, three AIs try to
 enter a Discord community, then a separate pass verifies on a web
 forum.
 Tier-3 identity is attested with the `attest` command in
