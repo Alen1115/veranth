@@ -3,6 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { generateKeyPairSync } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import {
   createPassOwner, createPassAgent, createPassAttester, issuePass,
   renewPass, revokePass, createPassChallenge, presentPass,
@@ -38,6 +39,7 @@ function setup({ tier = 2, pack = 'community-helper', issuedDaysAgo = 14,
     const expiresAt = new Date(Date.now() + 88 * DAY).toISOString();
     input.attestationIssuedAt = issuedAt;
     input.attestationExpiresAt = expiresAt;
+    input.attesterPublicKey = attester.publicKeyText;
     input.attestationSignature = attester.sign({
       passId: input.passId, agentId: input.agentId,
       agentPublicKey: agent.publicKeyText,
@@ -55,15 +57,21 @@ function setup({ tier = 2, pack = 'community-helper', issuedDaysAgo = 14,
 }
 function present(owner, agent, pass, {
   communityId = COMMUNITY, action = 'public-reply', now,
-  expectedAgentId = 'helper-1', revocations,
+  expectedAgentId = 'helper-1', revocations = [],
   consumedNonces = new Set(),
   firstSeenAt = pass?.payload?.issuedAt,
-  trustedAttesters, communityApprovedOfficial, allowReplayUnsafe
+  trustedAttesters, communityApprovedOfficial, allowReplayUnsafe,
+  issuedNonces, allowSelfMintedUnsafe
 } = {}) {
   const challenge = createPassChallenge({ communityId, action, now });
   const proof = agent.present(pass, challenge, { now });
   return verifyPassPresentation(pass, proof, {
     expectedAgentId, communityId, action, now, revocations,
+    // Audit round 4 (written by Muse): revocations/issuedNonces
+    // are required; the helper supplies the legitimately issued
+    // challenge unless a test overrides it.
+    issuedNonces: issuedNonces ?? new Set([challenge.nonce]),
+    allowSelfMintedUnsafe,
     consumedNonces, firstSeenAt: firstSeenAt ?? undefined, trustedAttesters,
     communityApprovedOfficial, allowReplayUnsafe,
     ownerPublicKey: owner.publicKey
@@ -83,7 +91,8 @@ test('pass defaults: tier 2, 30-day expiry, public-qa pack', () => {
   assert.equal(pass.payload.permissionPack, 'public-qa');
   const life = Date.parse(pass.payload.expiresAt) - Date.parse(pass.payload.issuedAt);
   assert.equal(life, 30 * DAY);
-  assert.equal(VERANTH_VERSION, '0.7.3');
+  assert.equal(VERANTH_VERSION,
+    JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version);
 });
 
 test('permission packs: allowed, prohibited, rate limit, minimum tier', () => {
@@ -257,7 +266,8 @@ test('expired challenge and replayed proof fail', () => {
   const opts = {
     expectedAgentId: 'helper-1', communityId: COMMUNITY,
     action: 'public-reply', ownerPublicKey: owner.publicKey,
-    consumedNonces: consumed
+    consumedNonces: consumed, revocations: [],
+    issuedNonces: new Set([challenge2.nonce])
   };
   assert.equal(verifyPassPresentation(pass, proof2, opts).status, 'verified');
   const replay = verifyPassPresentation(pass, proof2, opts);
@@ -399,7 +409,8 @@ test('coordinated same-owner passes restrict despite valid passes', () => {
     const res = verifyPassPresentation(pass, agent.present(pass, challenge), {
       expectedAgentId: `farm-${i}`, communityId: COMMUNITY,
       action: 'public-reply', ownerPublicKey: owner.publicKey,
-      consumedNonces: new Set(),
+      consumedNonces: new Set(), revocations: [],
+      issuedNonces: new Set([challenge.nonce]),
       firstSeenAt: pass.payload.issuedAt
     });
     assert.equal(res.ownerFingerprint, ownerKeyFingerprint(owner.publicKey));
@@ -443,7 +454,7 @@ test('admin card states facts in both languages, no character labels', () => {
     assert.doesNotMatch(card, /\btrusted\b|\bsafe\b|\bcertified\b/i);
     assert.doesNotMatch(card, /可信|安全|認證通過/);
   }
-  assert.match(formatPassMemberLabel(res), /授權 AI，由一位社群成員負責/);
+  assert.match(formatPassMemberLabel(res), /授權 AI，綁定這個社群；主人成員帳號未登記、未驗證本人/);
   assert.match(formatPassMemberLabel(res, 'en'), /Authorized AI/);
   assert.equal(formatPassMemberLabel(pass), 'AI（授權未證明）');
 });
@@ -770,7 +781,8 @@ test('proof binding: payload hash, replay opt-in, challenge window', () => {
   assert.match(proof.passPayloadHash, /^[0-9a-f]{64}$/);
   const base = {
     expectedAgentId: 'helper-1', communityId: COMMUNITY,
-    action: 'public-reply', ownerPublicKey: owner.publicKey
+    action: 'public-reply', ownerPublicKey: owner.publicKey,
+    revocations: [], issuedNonces: new Set([challenge.nonce])
   };
   const noReplayGuard = verifyPassPresentation(pass, proof, { ...base });
   assert.equal(noReplayGuard.status, 'invalid');
@@ -877,7 +889,8 @@ test('key types: only Ed25519 private keys sign; owner key forms checked', () =>
   const proof = agent.present(pass, challenge);
   const base = {
     expectedAgentId: 'helper-1', communityId: COMMUNITY,
-    action: 'public-reply', consumedNonces: new Set()
+    action: 'public-reply', consumedNonces: new Set(),
+    revocations: [], issuedNonces: new Set([challenge.nonce])
   };
   for (const key of [ec.publicKey, rsa.publicKey,
       { key: owner.publicKey, dsaEncoding: 'ieee-p1363' },

@@ -39,6 +39,8 @@ function demo() {
   // And this set of challenges THE COMMUNITY issued: proofs
   // answering self-minted/pre-signed challenges are refused.
   const issuedNonces = new Set();
+  // revocations is required too (pass [] when none): omitting it
+  // fails closed instead of silently trusting a revoked pass.
   const communityChallenge = input => {
     const challenge = createPassChallenge(input);
     issuedNonces.add(challenge.nonce);
@@ -68,7 +70,7 @@ function demo() {
     helperPass, helper.present(helperPass, challenge1), {
       expectedAgentId: 'helper-1', communityId: DISCORD,
       action: 'public-reply', ownerPublicKey: owner.publicKey,
-      consumedNonces, issuedNonces,
+      consumedNonces, issuedNonces, revocations: [],
       firstSeenAt: NOW - 14 * DAY // community saw it 14 days ago
     });
   // cleanRecord is declared by an admin (timestamped, expires in 30
@@ -121,7 +123,7 @@ function demo() {
       pass, agent.present(pass, challenge), {
         expectedAgentId: `farm-${i}`, communityId: DISCORD,
         action: 'public-reply', ownerPublicKey: farmOwner.publicKey,
-        consumedNonces, issuedNonces
+        consumedNonces, issuedNonces, revocations: []
       });
     if (result.status === 'verified') verifiedCount += 1;
     firstFarmResult ??= result;
@@ -167,7 +169,7 @@ function demo() {
     selfClaimedPass, announcer.present(selfClaimedPass, challenge5a), {
       expectedAgentId: 'announcer-1', communityId: DISCORD,
       action: 'post-announcements', ownerPublicKey: owner.publicKey,
-      consumedNonces, issuedNonces, firstSeenAt: NOW - 14 * DAY
+      consumedNonces, issuedNonces, revocations: [], firstSeenAt: NOW - 14 * DAY
     });
   const rec5a = recommendPassAction(
     result5a, { cleanRecord: true, preset: 'general' });
@@ -216,7 +218,7 @@ function demo() {
     attestedPass, announcer.present(attestedPass, challenge5b), {
       expectedAgentId: 'announcer-1', communityId: DISCORD,
       action: 'post-announcements', ownerPublicKey: owner.publicKey,
-      consumedNonces, issuedNonces, firstSeenAt: NOW - 14 * DAY,
+      consumedNonces, issuedNonces, revocations: [], firstSeenAt: NOW - 14 * DAY,
       trustedAttesters: [attester.publicKey]
     });
   const rec5b = recommendPassAction(
@@ -249,7 +251,7 @@ function demo() {
     forumPass, forumAgent.present(forumPass, challenge6), {
       expectedAgentId: 'forum-helper-1', communityId: FORUM,
       action: 'public-reply', ownerPublicKey: owner.publicKey,
-      consumedNonces, issuedNonces, firstSeenAt: NOW - 14 * DAY
+      consumedNonces, issuedNonces, revocations: [], firstSeenAt: NOW - 14 * DAY
     });
   const rec6 = recommendPassAction(
     result6, { cleanRecord: true, preset: 'open' });

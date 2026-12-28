@@ -1,5 +1,7 @@
 # VERANTH 自己伺服器模擬
 
+> 由 Muse 撰寫（Built with Muse）。
+
 > [文件總覽](../docs/INDEX.zh-TW.md) · [README](../README.zh-TW.md)
 
 這是一個**完全離線**的練習模擬器。假裝這是你自己的私人 Discord 伺服器，你是管理員，事件一波一波進來，VERANTH 只給建議和理由，最後由你決定。

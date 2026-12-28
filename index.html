@@ -1374,7 +1374,23 @@ const VERANTH_API_VERSION = '1';
    verifiedAt/credentialId are dashboard synthetic demo agents only
    (never produced by the credential path, which always stamps
    both); they keep the pre-existing behaviour so the synthetic
-   dashboard/benchmark do not decay while the page sits open. */
+   dashboard/benchmark do not decay while the page sits open.
+
+   BEARER BOUNDARY (audit round 4): a branded agent object is a
+   bearer token inside its 5-minute freshness window. The engine
+   cannot tell which platform account the caller *meant* it for —
+   account.id and brand.agentId live in different namespaces for
+   some integrators (platform user id vs agent name), so equality
+   is NOT required. What the engine does enforce: within one batch,
+   the same credential (same credentialId, or the same branded
+   object for synthetic brands) protects only ONE account — the
+   account whose id equals brand.agentId when present, otherwise
+   the first account using it. Every other account in the batch is
+   downgraded to 'declared' with an 'agent-credential-shared'
+   reason. Across separate calls the caller owns the binding:
+   verify per account/action, pass expectedAgentId from your own
+   session state (never from the credential), and never cache one
+   verified object across accounts. */
 const AGENT_VERIFICATION_TTL_MS = 5 * 60 * 1000;
 const AGENT_VERIFICATION_CLOCK_SKEW_MS = 60 * 1000;
 const agentBrand = new WeakMap();
@@ -1393,8 +1409,10 @@ function __isCredentialRevoked(credentialId){
     revokedCredentialIds.has(credentialId);
 }
 function brandSnapshot(info){
+  // Slice BEFORE filter (audit round 4): filtering a hostile
+  // million-entry scopes array allocated before the cap applied.
   const scopes = Array.isArray(info?.scopes)
-    ? info.scopes.filter(s => typeof s === 'string' && s.length > 0).slice(0, 32) : [];
+    ? info.scopes.slice(0, 32).filter(s => typeof s === 'string' && s.length > 0) : [];
   const requestedScope = typeof info?.requestedScope === 'string' &&
       info.requestedScope.length > 0 && info.requestedScope.length <= 64
     ? info.requestedScope
@@ -1503,7 +1521,11 @@ function agentAuthorizationDetail(account, nowMs){
   const a = account?.agent;
   const requestedRaw = account?.requestedScope;
   if (!a || typeof a !== 'object' || Array.isArray(a)) {
-    return { status: 'none', brand: null, requestedScope: null };
+    // A self-declared agent with no agent object is still an
+    // unproven agent (audit round 4): 'declared', not 'none', so
+    // the unverified-agent automation guard applies to it.
+    return { status: account?.declaredType === 'agent' ? 'declared' : 'none',
+      brand: null, requestedScope: null };
   }
   // Snapshot fields once: a getter must not present one status to the
   // expiry check and another to the brand check.
@@ -1512,7 +1534,7 @@ function agentAuthorizationDetail(account, nowMs){
   const expiresAt = a.expiresAt;
   const claimed = a.authorizationStatus;
   const claimedScopes = Array.isArray(a.scopes)
-    ? a.scopes.filter(s => typeof s === 'string' && s.length > 0).slice(0, 32)
+    ? a.scopes.slice(0, 32).filter(s => typeof s === 'string' && s.length > 0)
     : [];
   // Branded (really verified) credentials: the frozen brand snapshot is
   // authoritative for expiry, scope and freshness. Mutating the agent
@@ -1607,7 +1629,11 @@ function agentAuthorizationDetail(account, nowMs){
       return { status: 'out-of-scope', brand: null, requestedScope: requestedRaw };
     }
   }
-  return { status: claimed === 'none' ? 'none' : 'declared', brand: null,
+  // An agent object claiming authorizationStatus:'none' does not
+  // erase itself (audit round 4): that self-report used to bypass
+  // the unverified-agent automation guard entirely. Any present
+  // agent object without proof is 'declared'.
+  return { status: 'declared', brand: null,
     requestedScope: typeof requestedRaw === 'string' ? requestedRaw : null };
 }
 function agentAuthorizationStatus(account, nowMs){
@@ -1618,15 +1644,6 @@ const AGENT_STATUS_LABEL = Object.freeze({
   expired: '授權已過期', revoked: '授權已撤銷', 'out-of-scope': '授權範圍外'
 });
 
-const SIGNAL_SNAPSHOT_FIELDS = [
-  'accountAgeDays','activeDays','cadenceRegularity','contentSimilarity',
-  'sharedHashClusterSize','networkClustering','verificationLevel',
-  'behaviorEntropy','syncScore','reportsUpheld','appealsApproved',
-  'appealsRejected','dataCompleteness','dataFreshness','behaviorChangeScore',
-  'scopeViolationScore','signalConflictScore','goalCoordinationScore',
-  'longWindowCoordination','beneficiaryConcentration','templateFamilyScore',
-  'lifecycleSyncScore'
-];
 function snapshotSignals(signals){
   if (!signals || typeof signals !== 'object' || Array.isArray(signals)) return {};
   // Unrolled field reads (hot path: every account in every batch).
@@ -1763,8 +1780,13 @@ function scoreAccount(account, clusterInfo){
   const agentRef = account.agent;
   const requestedScope = account.requestedScope;
   const authDetail = agentAuthorizationDetail(
-    { agent: agentRef, requestedScope });
-  const authStatus = authDetail.status;
+    { agent: agentRef, requestedScope, declaredType: account.declaredType });
+  // Batch credential-reuse guard (audit round 4): assessAll marks
+  // every non-owner account sharing one branded credential in the
+  // batch; protection is withheld (downgraded to 'declared') there.
+  const credentialShared = clusterInfo?.agentCredentialShared === true;
+  const authStatus = credentialShared && authDetail.status === 'verified'
+    ? 'declared' : authDetail.status;
   const verifiedAgent = authStatus === 'verified';
   /* 授權保護只涵蓋範圍內行為；越界時保護逐步失效 */
   let effectiveAutomation = automationRisk;
@@ -1810,13 +1832,19 @@ function scoreAccount(account, clusterInfo){
   /* 資料稀疏但乾淨的新用戶：有些基本訊號（完整度 ≥0.15，全空或偽造
      完整度不算），且協同/濫用/突變/越界五軸皆無風險證據，傾向放行
      並持續觀察。老帳號資料稀疏不適用（那是訊號衝突情境，另行挑戰）。 */
-  const sparseClean = completeness >= 0.15 && completeness < 0.62
+  const sparseCleanBase = completeness >= 0.15 && completeness < 0.62
     && cumulativeEvidence < 10 && goalCoordination < 0.20 && longWindow < 0.25
     && behaviorChange < 0.25 && takeoverRisk < 40 && abuseRisk < 20
     && scopeViolation < 0.15 && trustScore >= 58 && coordinationRisk < 35
     && ageDays <= 90 && authStatus === 'none'
     && conflict < 0.85 && freshness >= 0.2
     && (verif > 0 || ageDays >= 3);
+  /* 大群集稀疏帳號不適用 sparseClean（audit round 4）：1000 個同
+     hashGroup 的稀疏新帳號各自看都乾淨，合起來就是農場型態。
+     cluster 或共用雜湊群 ≥20 時降為挑戰；小群集維持原行為。 */
+  const largeCluster = clusterSize >= 20 || hashSize >= 20;
+  const sparseClean = sparseCleanBase && !largeCluster;
+  const sparseLargeCluster = sparseCleanBase && largeCluster;
   /* 疑似被盜：身分已建立的老帳號行為突變，應進帳號復原/重新驗證
      （人工審核），不是只給軟挑戰。身分未建立者突變不單獨送審核。 */
   const takeoverRecovery = behaviorChange >= 0.55 && identityAssurance >= 60;
@@ -1871,18 +1899,21 @@ function scoreAccount(account, clusterInfo){
     '內容屬於同一模板家族（' + templateFamily.toFixed(2) + '），即使單篇文字不完全相同。');
   if (benignShared) add('shared-network-autoclear', 'trust', 0.62,
     '共用網路但共同目標與長窗證據低、無濫用紀錄，符合宿舍／公司出口的正常型態，自動降級處理。');
-  if (sparseBenign) add('sparse-benign', 'trust', 0.5,
+  if (sparseBenign && !sparseLargeCluster) add('sparse-benign', 'trust', 0.5,
     '資料不多，但沒有一起行動、濫用或行為突變的證據；不要為難新用戶，傾向放行並持續觀察。');
   if (residentShared) add('shared-network-resident', 'trust', 0.6,
     '共用網路的常駐帳號：身分穩定、行為多樣，沒有假帳號群的證據，不因為共用網路就多驗證他。');
   if (sparseClean) add('sparse-clean-allow', 'trust', 0.55,
     '資料不多（完整度 ' + Math.round(completeness * 100) + '%），但沒有一起行動、濫用、突變或越界證據；放行並持續觀察，不因為資料少就為難新用戶。');
+  if (sparseLargeCluster) add('sparse-large-cluster', 'neutral', 0.65,
+    '資料不多且單看沒有風險證據，但屬於 ' + Math.max(clusterSize, hashSize)
+    + ' 個帳號的大群集／共用出口；整批稀疏新帳號是農場型態，先多驗證，不直接放行也不阻擋。');
   if (jointCoordination) add('joint-coordination-evidence', 'risk', 0.5,
     '屬於 ' + clusterSize + ' 個一起行動的帳號，共同目標、長時間同步、名字模板等跡象同時出現；單看一項不強，合起來就是一起行動的證據，先多驗證。');
   if (joinOnlyEvidence && !harmEvidence
       && (coordinationRisk >= 48 || cumulativeEvidence >= 55))
     add('join-only-evidence-cap', 'neutral', 0.6,
-      '目前只有加入當下的公開特徵（帳號年齡、名字模板、頭像、加入速度），還沒有實際危害證據（檢舉成立、越界行為、誰受益、裝置／網路雜湊都量不到）。班級、迎新、粉絲活動整批加入也會長這樣，所以最高送管理員親自看，不直接建議阻擋；之後出現危害證據可再重新評估。');
+      '目前只有加入當下的公開特徵（帳號年齡、名字模板、頭像、加入速度），還沒有實際危害證據（檢舉成立、越界行為、行為突變、誰受益、裝置／網路雜湊都量不到）。班級、迎新、粉絲活動整批加入也會長這樣，所以最高送管理員親自看，不直接建議阻擋；之後出現危害證據可再重新評估。');
   if (clusterSize >= 4){
     const evidenceScore = typeof clusterInfo.evidenceScore === 'number'
       && Number.isFinite(clusterInfo.evidenceScore)
@@ -1914,7 +1945,8 @@ function scoreAccount(account, clusterInfo){
   const agentPrincipal = displayText(agentBrandInfo?.principalId
     ?? (typeof agentRef?.principalId === 'string' ? agentRef.principalId : 'unknown'), 64);
   const rawScopes = agentBrandInfo?.scopes
-    ?? (Array.isArray(agentRef?.scopes) ? agentRef.scopes.filter(x => typeof x === 'string') : []);
+    ?? (Array.isArray(agentRef?.scopes)
+      ? agentRef.scopes.slice(0, 32).filter(x => typeof x === 'string') : []);
   const agentScopes = rawScopes.slice(0, 3).map(x => displayText(x, 64));
   if (rawScopes.length > 3) agentScopes.push('+' + (rawScopes.length - 3));
   const assessedScopeText = typeof authDetail.requestedScope === 'string'
@@ -1928,6 +1960,9 @@ function scoreAccount(account, clusterInfo){
     '此動作超出授權範圍（要求範圍 ' + (assessedScopeText || '未明')
     + '，授權者 ' + agentPrincipal
     + '，授權範圍 ' + (agentScopes.join('/') || '無') + '）；越界動作不享有授權保護，不得直接放行。');
+  if (credentialShared && authDetail.status === 'verified')
+    add('agent-credential-shared', 'risk', 0.75,
+      '同一張已驗證的 AI 代理憑證在這一批被多個不同帳號共用；授權保護只給其中一個帳號，這個帳號以未證明處理。請逐帳號重新驗證，不要跨帳號快取驗證結果。');
   if (authDetail.stale) add('agent-verification-stale', 'neutral', 0.7,
     'AI 代理授權驗證已超過 5 分鐘新鮮度上限，保護失效；請重新驗證憑證，不要快取舊的驗證結果。');
   if (authDetail.scopeMismatch) add('agent-scope-mismatch', 'neutral', 0.7,
@@ -1944,7 +1979,8 @@ function scoreAccount(account, clusterInfo){
   if (!verifiedAgent && automationRisk >= 62 && coordinationRisk < 35 && abuseRisk < 20 && identityAssurance >= 55)
     add('ai-assisted-context', 'neutral', 0.55,
       '像機器人的線索偏高，但沒有一起行動或濫用證據、身分穩定，可能是真人用 AI 輔助；不因為像機器人就定罪。');
-  if (authStatus === 'declared' && !authDetail.stale && !authDetail.scopeMismatch)
+  if (authStatus === 'declared' && !authDetail.stale && !authDetail.scopeMismatch
+      && !(credentialShared && authDetail.status === 'verified'))
     add('agent-declared-only', 'neutral', 0.6, '僅宣稱經授權、未提出證明，不享有授權保護。');
   if (authStatus === 'expired') add('agent-expired', 'risk', 0.7, 'AI 代理授權已過期，失去授權保護。');
   if (authStatus === 'revoked') add('agent-revoked', 'risk', 0.85, 'AI 代理授權已被撤銷，失去授權保護。');
@@ -2031,7 +2067,9 @@ function buildGraph(accounts){
       throw new TypeError('every account requires a non-empty string id');
     }
     const snap = { id: a.id, signals: snapshotSignals(a.signals), agent: a.agent,
-      requestedScope: a.requestedScope };
+      requestedScope: a.requestedScope,
+      declaredType: a.declaredType === 'agent' ? 'agent'
+        : (a.declaredType === 'human' ? 'human' : 'unknown') };
     for (const t of EDGE_TYPES) {
       const g = a[t.key];
       snap[t.key] = typeof g === 'string' && g.length > 0 ? normalizeNfc(g) : null;
@@ -2403,7 +2441,14 @@ function recommendAction(assessment, thresholds){
   if (!verifiedAgent && a.uncertaintyProfile && a.trustScore < 76
       && a.scopeViolationRisk < 62 && a.takeoverRisk < 78) return 'challenge';
   const autoClearContext = a.benignShared || a.aiAssistedContext || a.sparseBenign;
-  if (autoClearContext && !a.jointCoordination && completeness >= 0.35 && a.trustScore >= 60 && a.coordinationRisk < 56
+  /* 大群集稀疏帳號（audit round 4）：sparseClean 已排除 ≥20 群集，
+     autoClear 的 sparseBenign 路徑也要堵，否則整批稀疏農場仍放行。
+     常駐真人（residentShared）與共用網路自動清除（benignShared，
+     身分已建立）不受影響。 */
+  const largeClusterSparse = !verifiedAgent
+    && ((a.clusterSize || 0) >= 20 || (a.sharedHashClusterSize || 0) >= 20)
+    && completeness < 0.62 && !a.residentShared && !a.benignShared;
+  if (autoClearContext && !largeClusterSparse && !a.jointCoordination && completeness >= 0.35 && a.trustScore >= 60 && a.coordinationRisk < 56
       && cumulative < 54 && a.abuseRisk < 12 && a.takeoverRisk < 52
       && (a.signalConflict < 58 || a.trustScore >= 68) && a.scopeViolationRisk < 38
       && !(a.sparseBenign && !a.benignShared && !a.aiAssistedContext && (a.signalConflict >= 70 || a.identityAssurance >= 45))) return 'allow';
@@ -2434,17 +2479,49 @@ function recommendAction(assessment, thresholds){
   /* 聯合協同證據：大群集五訊號同時中等等級（知規則稀釋型態），
      即使信任分數好看也先挑戰；軟處置，永不因此阻擋。 */
   if (a.jointCoordination) return 'challenge';
+  /* 大群集稀疏帳號最後防線：不因單看乾淨就放行（見上方定義）。 */
+  if (largeClusterSparse) return 'challenge';
   return 'allow';
 }
 
 function assessAll(accounts, thresholds){
   const graph = buildGraph(accounts); // enforces array shape + batch cap
   const results = new Map();
+  /* Credential-reuse guard (audit round 4): one branded credential
+     protects only one account per batch. Group accounts by
+     credentialId (validateAccount re-brands a fresh object per
+     account, so object identity alone would miss reuse through
+     the SDK client); synthetic dashboard brands without a
+     credentialId group by object identity. Owner = the account
+     whose id equals brand.agentId when present (the common
+     integration), else the first account using the credential —
+     account.id is NOT required to equal agentId, so integrators
+     with different id namespaces keep working for one account. */
+  const credentialUsers = new Map(); // key -> [{id, agentId}]
+  for (const account of graph.accounts){
+    const brand = __getAgentAuthorizationBrand(account.agent);
+    if (!brand || brand.status !== 'verified') continue;
+    const key = brand.credentialId
+      ? 'cred:' + brand.credentialId : account.agent;
+    if (!credentialUsers.has(key)) credentialUsers.set(key, []);
+    credentialUsers.get(key).push({ id: account.id, agentId: brand.agentId });
+  }
+  const sharedCredentialAccounts = new Set();
+  for (const users of credentialUsers.values()){
+    if (users.length < 2) continue;
+    const owner = users.find(u => u.id === u.agentId) ?? users[0];
+    for (const u of users) {
+      if (u.id !== owner.id) sharedCredentialAccounts.add(u.id);
+    }
+  }
   // Score the exact snapshots the graph saw (getter-backed caller
   // objects cannot change identity/signals between the two phases).
   for (const account of graph.accounts){
     const cluster = graph.clusterByAccount.get(account.id);
-    const clusterInfo = Object.assign({}, cluster || {}, { peer: graph.peerByAccount.get(account.id) });
+    const clusterInfo = Object.assign({}, cluster || {}, {
+      peer: graph.peerByAccount.get(account.id),
+      agentCredentialShared: sharedCredentialAccounts.has(account.id)
+    });
     const scored = scoreAccount(account, clusterInfo);
     scored.clusterId = cluster ? cluster.id : null;
     scored.recommendedAction = recommendAction(scored, thresholds);
@@ -2460,11 +2537,11 @@ function assessAll(accounts, thresholds){
 /* ============================================================
    5. Safe-batch / fallback / explain helpers (audit M16)
    ============================================================
-   These live in the engine so the SDK layer (src/index.js, owned by the
-   integrator) can wire them into createVeranthClient as
-   assessBatchSafe / assessAccountSafe / explain without duplicating
-   logic. Until that wiring lands, the public client still uses its
-   older fail-open fallback — see the audit-fix report. */
+   These live in the engine so the dashboard and tests share the
+   exact safe-batch / fallback / explain semantics. The SDK layer
+   (src/index.js) has its own client-facing versions with chunking
+   and review queues; the fallback assessment shape is kept
+   field-for-field identical between the two (audit round 4). */
 
 function safeAccountId(id){
   if (typeof id === 'string' && id.length > 0) {
@@ -2482,18 +2559,37 @@ function fallbackAssessment(accountId, error, config = {}){
   const mode = config.mode === 'enforce' ? 'enforce' : 'shadow';
   const policy = typeof config.policy === 'string' ? config.policy : 'balanced';
   const failMode = config.failMode === 'closed' ? 'closed' : 'open';
-  let errName; let errMessage; let errErrors;
+  let errName; let errMessage; let errErrors; let errCode;
   try {
-    errName = error?.name; errMessage = error?.message; errErrors = error?.errors;
+    errName = error?.name; errMessage = error?.message;
+    errErrors = error?.errors; errCode = error?.code;
   } catch { /* hostile error object: fall through with defaults */ }
   const isValidation = errName === 'VeranthValidationError' || Array.isArray(errErrors);
   const recommendedAction = (isValidation || failMode === 'closed') ? 'review' : 'allow';
+  // Field-for-field the same shape as the SDK fallback in
+  // src/index.js and schemas/assessment.schema.json (audit round 4:
+  // this dual-track fallback used to omit a dozen required fields,
+  // report dataCompleteness 0 instead of null, and echo unbounded
+  // error items without stable codes).
+  const clean = (v, max) => String(v ?? '').slice(0, max).replace(UNSAFE_TEXT_RE, ' ');
+  let errors = null;
+  if (Array.isArray(errErrors)) {
+    try {
+      errors = errErrors.slice(0, 50).map(e => ({
+        path: clean(e?.path, 256),
+        message: clean(e?.message, 500),
+        code: typeof e?.code === 'string' ? e.code : 'invalid_value'
+      }));
+    } catch { errors = null; }
+  }
   return {
     apiVersion: VERANTH_API_VERSION,
     accountId: safeAccountId(accountId),
     trustScore: null, riskScore: null, automationRisk: null,
-    coordinationRisk: null, identityAssurance: null, confidence: 0,
-    dataCompleteness: 0,
+    effectiveAutomation: null, coordinationRisk: null, identityAssurance: null,
+    abuseRisk: null, takeoverRisk: null, scopeViolationRisk: null,
+    signalConflict: null, cumulativeEvidence: null, clusterRisk: null,
+    beneficiaryConcentration: null, templateFamily: null, lifecycleSync: null,
     behaviorChange: null, goalCoordination: null, longWindowCoordination: null,
     behaviorEntropy: null, contentSimilarity: null,
     sharedHashClusterSize: null, accountAgeDays: null, clusterSize: 0,
@@ -2501,17 +2597,19 @@ function fallbackAssessment(accountId, error, config = {}){
     residentShared: false, sparseClean: false, jointCoordination: false,
     takeoverRecovery: false, agentScopeAnomaly: false,
     joinOnlyEvidence: false, harmEvidence: false,
-    agentAuthorization: 'none', clusterId: null,
-    reviewPriority: recommendedAction === 'review' ? 50 : 0,
+    uncertaintyProfile: false, riskBand: null, confidence: 0,
+    agentAuthorization: 'none', dataCompleteness: null, clusterId: null,
+    reviewPriority: recommendedAction === 'review' ? 50 : 0, strongEvidence: 0,
     policy, mode, recommendedAction,
     effectiveAction: mode === 'shadow' ? 'allow' : recommendedAction,
     shadow: mode === 'shadow',
     failMode,
     error: {
-      code: isValidation ? 'VERANTH_VALIDATION_FAILED' : 'VERANTH_ASSESSMENT_FAILED',
-      name: typeof errName === 'string' ? displayText(errName, 128) : 'Error',
-      message: typeof errMessage === 'string' ? displayText(errMessage, 500) : 'assessment failed',
-      errors: Array.isArray(errErrors) ? errErrors.slice(0, 50) : null
+      code: typeof errCode === 'string' ? errCode
+        : (isValidation ? 'VERANTH_VALIDATION_FAILED' : 'VERANTH_ASSESSMENT_FAILED'),
+      name: typeof errName === 'string' ? clean(errName, 128) : 'Error',
+      message: typeof errMessage === 'string' ? clean(errMessage, 500) : 'assessment failed',
+      errors
     },
     reasons: [{
       code: 'assessment-failed', direction: 'neutral', strength: 1,
@@ -2553,7 +2651,12 @@ function applySdkGuards(assessment, account){
  *  inputs get a review fallback in-place and an entry in `errors`.
  *  options: { thresholds, validateAccount, mode, policy, failMode }
  *  validateAccount is injected by the SDK layer to avoid an import
- *  cycle; without it, inputs are assumed already validated. */
+ *  cycle; without it, inputs are assumed already validated.
+ *  MEMORY: the whole input list, every assessment (with reasons)
+ *  and the cluster graph are retained until return; this core caps
+ *  at MAX_BATCH_ACCOUNTS (10000). The SDK assessBatchSafe accepts
+ *  up to 100000 by chunking assessment, but still retains all
+ *  inputs + assessments + clusters in memory — see its JSDoc. */
 function assessBatchSafeCore(inputs, options = {}){
   if (!Array.isArray(inputs)) {
     throw new TypeError('assessBatchSafe requires an accounts array');

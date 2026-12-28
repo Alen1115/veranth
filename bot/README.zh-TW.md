@@ -1,5 +1,7 @@
 # VERANTH Discord bot（自架、只建議）
 
+> 由 Muse 撰寫（Built with Muse）。
+
 真 bot 程式，零依賴（不用裝任何套件）：Node ≥22 內建 WebSocket
 （即時連線）直連 Discord Gateway（Discord 的即時事件通道），
 fetch（內建網路請求）貼建議卡。不用 discord.js、不用 npm install。

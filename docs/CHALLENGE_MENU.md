@@ -1,5 +1,7 @@
 # What "challenge" actually means: the action menu
 
+> Written by Muse (Built with Muse).
+
 > [Documentation index](INDEX.md) · [README](../README.md) · [Quickstart](QUICKSTART.md) · [繁體中文](CHALLENGE_MENU.zh-TW.md)
 
 Status: product definition (2026-12-27). VERANTH only recommends actions;

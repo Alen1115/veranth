@@ -1,5 +1,7 @@
 # 「挑戰」（challenge）到底要做什麼：處置選單
 
+> 由 Muse 撰寫（Built with Muse）。
+
 > [文件總覽](INDEX.zh-TW.md) · [README（繁中）](../README.zh-TW.md) · [快速開始](QUICKSTART.zh-TW.md)
 
 狀態：產品定義（2026-12-27）。VERANTH 只給建議處置；

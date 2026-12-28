@@ -2,7 +2,7 @@
 
 > [Documentation index](INDEX.md) · [VERANTH Pass guide](VERANTH_PASS.md) ·
 > [繁體中文](PASS_SPEC.zh-TW.md)
-> Status: open specification draft implemented by VERANTH Pass v0.7.3
+> Status: open specification draft implemented by VERANTH Pass v0.7.4
 > (Apache-2.0). English is the primary version. Written by **Muse**
 > (Built with Muse).
 
@@ -87,6 +87,15 @@ Rules:
   community's own registry records `ownerMemberId` for the entry. It
   is optional; when absent, cards must not claim admins know whom to
   contact — only that the pass is bound to a member account.
+
+
+- Tier-2 member labels must not overclaim: a tier-2 pass *claims*
+  binding to the owner's community account, but the pass alone does
+  not prove that binding. Unless the community itself verified it
+  (for example it recorded `ownerMemberId` through its own process),
+  cards and member labels must show that member as **unverified**
+  ("accountable to a community member — member not verified"), never
+  as a verified owner identity.
 
 ## 2. Permission packs
 
@@ -255,6 +264,21 @@ reason codes (`pass-verified`, `pass-proof-missing`,
 `pass-challenge-replayed`, `pass-out-of-scope`, and so on; see
 `PASS_REASON_CODES` in the reference implementation).
 
+
+Required verification inputs: `revocations` and `issuedNonces` are
+**required** on every verification, together with `consumedNonces`.
+An implementation that is not given the community's current revocation
+list and issued-challenge set must fail closed (never allow): without
+them, a revoked pass and a self-minted/pre-signed proof are
+indistinguishable from genuine ones. Passing an empty list/set is the
+explicit "none"; omitting the input is an error, not a shortcut.
+The reference implementation returns `pass-revocations-missing` /
+`pass-issued-nonces-missing`; `allowSelfMintedUnsafe:true` is the
+explicit unsafe opt-out for `issuedNonces` only.
+Clock skew: a pass `issuedAt` up to 5 minutes in the future is
+tolerated as clock skew between issuer and verifier; further in the
+future is invalid. Sync clocks (NTP) instead of widening the window.
+
 ## 6. Revocation and renewal
 
 Revocation is a community-held list of pass ids (or `{passId}` records).
@@ -283,6 +307,21 @@ over:
   the passes work again until re-revoked. Keep the registry and its
   state file backed up together, and re-check revocations after any
   restore.
+
+
+- **Restoring an old state backup reopens replay.** The state file
+  holds consumed nonces, issued challenges, and first-seen times.
+  Restoring an older copy forgets which proofs were already consumed,
+  so a captured proof can be replayed inside its challenge window,
+  observation clocks roll back, and revocations recorded after the
+  backup disappear. Treat a restore as a security event: re-check
+  revocations, re-issue fresh challenges, and do not restore state
+  casually just to "fix" a file.
+- **Run exactly one bot/verifier instance per community.** Two
+  instances do not share consumed-nonce state: each can accept the
+  same proof, cards duplicate, and state writes race (last writer
+  wins, silently losing the other's records). Local + cloud at the
+  same time counts as two.
 
 ## 7. Recommendation layer
 

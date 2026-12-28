@@ -1,5 +1,7 @@
 # 貢獻指南
 
+> 由 Muse 撰寫（Built with Muse）。
+
 > [文件總覽](docs/INDEX.zh-TW.md) · [README（繁中）](README.zh-TW.md) · [維護／版本／停更政策](docs/MAINTENANCE.zh-TW.md) · [安全政策](SECURITY.zh-TW.md)
 
 狀態：生效中（2026-12-27）。本專案以 Apache-2.0 開源（見 [LICENSE](LICENSE)），
@@ -20,7 +22,7 @@
    agent 授權只能後端驗證；每個處置有理由與申訴路徑。改動這些需附測試與說明。
 4. **命名**：指標用 Flagged／Human Review／Batch Review Burden 定義（見 [BENCHMARK.md](BENCHMARK.zh-TW.md)），
    不用含糊的「Review Burden」。
-5. **測試**：`npm test` 全過（目前 388 個，388/388）；改權重／門檻用 `npm run benchmark` 重跑固定與 held-out 基準，
+5. **測試**：`npm test` 全過（目前 425 個，425/425）；改權重／門檻用 `npm run benchmark` 重跑固定與 held-out 基準，
    並在 PR 報告指標交換。CI 會自動跑測試與範例（`.github/workflows/ci.yml`）。
 6. **文件**：改行為就同步文件核心集（清單見 [docs/MAINTENANCE.md](docs/MAINTENANCE.zh-TW.md)）；
    文件雙語並行：英文為準（canonical），每份 *.zh-TW.md 是繁體中文對照版，改動時中英一起同步。

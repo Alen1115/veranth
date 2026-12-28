@@ -72,11 +72,23 @@ function makeEntry({ owner = createPassOwner(), withProof = true } = {}) {
 }
 const seededState = entries => ({
   version: 1, consumedNonces: [], recentJoins: [],
+  // Audit round 4 (written by Muse): proofs answer recorded
+  // community challenges; self-minted proofs no longer verify.
+  issuedChallenges: entries.filter(e => e.proof).map(entry => ({
+    nonce: entry.proof.nonce, communityId: entry.proof.communityId,
+    action: entry.proof.action, agentId: entry.agentId,
+    issuedAtMs: Date.parse(entry.proof.challengeIssuedAt),
+    expiresAtMs: Date.parse(entry.proof.challengeExpiresAt)
+  })),
   firstSeen: entries.map(entry => ({
     agentId: entry.agentId,
     passId: entry.pass.payload.passId,
     ownerFingerprint: passOwnerFingerprint(entry.ownerPublicKey),
-    firstSeenAtMs: NOW - 10 * 86400000
+    firstSeenAtMs: NOW - 10 * 86400000,
+    communityId: entry.pass.payload.communities[0],
+    agentPublicKey: entry.pass.payload.agentPublicKey,
+    permissionPack: entry.pass.payload.permissionPack,
+    agentDisplayName: entry.pass.payload.agentDisplayName
   }))
 });
 const trackerWith = (entries, logs = []) => createJoinTracker({

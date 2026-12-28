@@ -9,6 +9,9 @@
 // markdown links, bare URLs, and bidi/zero-width spoofing — on top of
 // allowed_mentions: { parse: [] }, which stops pings but not links.
 
+import { isOfficialImpersonationName } from '../src/pass.js';
+export { isOfficialImpersonationName };
+
 export const ACTION_ZH = {
   allow: '✅ 建議放行',
   challenge: '🟡 建議先多驗證（不封鎖）',
@@ -64,6 +67,7 @@ export function sanitize(value, max = 100) {
   const raw = typeof value === 'string' ? value
     : (typeof value === 'number' || typeof value === 'bigint' ? String(value) : '');
   return sliceCodePoints(raw, limit)
+    .replace(/[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g, ' ')
     // control chars, line separators, bidi overrides, zero-width spoofing
     .replace(/[\u0000-\u001f\u007f\u2028\u2029\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/g, ' ')
     .replace(/<(?=[@#])/g, '<\u200b') // break <@id> / <#id> mention syntax entirely
@@ -159,36 +163,13 @@ const PASS_REC_EN = {
   review: 'Admin review', block: 'Block'
 };
 
-/**
- * Official-impersonation name check for the Discord account itself
- * (username / display name), written by Muse. NFKC-fold, fold common
- * look-alike letters, strip symbols/spaces, then look for an official
- * claim. "非官方 / unofficial" is an explicit disclaimer, not a claim.
- * A bare "admin" substring inside an ordinary word (badminton) is not
- * a claim either: English terms must start the name or follow a
- * separator in the original. Chinese official terms are unambiguous
- * enough to match anywhere (官方公告小幫手, Discord官方支援).
- */
-const NAME_CONFUSABLE_FOLD = {
-  '\u0430': 'a', '\u0435': 'e', '\u043e': 'o', '\u0440': 'p',
-  '\u0441': 'c', '\u0445': 'x', '\u0456': 'i', '\u0458': 'j',
-  '\u04bb': 'h', '\u0455': 's', '\u0443': 'y', '0': 'o',
-  '1': 'l', '3': 'e', '4': 'a', '5': 's'
-};
-export function isOfficialImpersonationName(name) {
-  if (typeof name !== 'string' || !name) return false;
-  const folded = name.normalize('NFKC').toLowerCase()
-    .replace(/[\u0430\u0435\u043e\u0440\u0441\u0445\u0456\u0458\u04bb\u0455\u044301345]/g,
-      ch => NAME_CONFUSABLE_FOLD[ch] ?? ch);
-  if (/非官方|unofficial|not[\s._-]*official/.test(folded)) return false;
-  if (/官方|系統公告|管理員|管理者/.test(folded)) return true;
-  const stripped = folded.replace(/[^\p{L}\p{N}]+/gu, '');
-  if (/^(official|system|admin|administrator|moderator)/.test(stripped)) {
-    return true;
-  }
-  return /(^|[\s._\-()[\]【】])(official|admin|administrator|moderator)(?=$|[\s._\-()[\]【】\d])/
-    .test(folded);
-}
+// Official-impersonation name check: ONE shared normalization in
+// src/pass.js (isOfficialImpersonationName, imported above and
+// re-exported here), so the Discord account name check and the
+// pass display-name check can never disagree (audit round 4,
+// written by Muse). Disclaimers (unofficial / 非官方) only clear
+// a name when nothing official remains besides the disclaimer;
+// badminton/systematic are the ordinary-word exceptions.
 
 /**
  * Rewrite the recommendation lines of composed Pass card text so they
@@ -253,14 +234,24 @@ function passField(passResult) {
   // never renders as allow and never carries the authorized label,
   // whatever text/label the registry composed before downgrading.
   const proven = passResult.status === 'verified'
+    && passResult.proofVerified !== false
     && passResult.degraded !== true;
   const effectiveRec = proven
     || passResult.recommendation !== 'allow'
     ? passResult.recommendation : 'review';
-  const lines = alignPassCardText(
+  let lines = alignPassCardText(
     honestPassCardText(passResult.cardTextZh ?? '', 'zh-TW'),
     effectiveRec, 'zh-TW')
     .split('\n').map(line => sanitize(line, 300)).filter(Boolean);
+  if ((passResult.degraded || passResult.officialNameWarning) &&
+      lines.length && /是授權 AI|is an authorized AI/.test(lines[0])) {
+    // Degraded / official-name-warning cards must not open by
+    // calling the account authorized and then contradict
+    // themselves below (audit round 4, written by Muse).
+    lines[0] = passResult.degraded
+      ? '⚠️ Pass 登記檔降級中：這張證的授權暫時不能當已證明，先讓管理員審核，不要套用「授權 AI」標籤。'
+      : '⚠️ 這個帳號的名字像官方，但授權沒有被證明，不要當官方帳號，也不要套用「授權 AI」標籤。';
+  }
   if (passResult.officialNameWarning) {
     lines.push('警告：這個帳號的名字像官方，但授權沒有被證明（或身分未經第三方證明）。' +
       '不要把它當官方帳號，不要套用「授權 AI」標籤，先讓管理員親自確認。');
@@ -322,6 +313,7 @@ export function buildCard(member, account, assessment, nowMs = Date.now(), passR
     || isOfficialImpersonationName(user.global_name)
     || isOfficialImpersonationName(safeAccount.displayName);
   const passProven = pass?.status === 'verified' && pass?.degraded !== true
+    && pass?.proofVerified !== false
     && pass?.officialNameWarning !== true;
   const officialUnproven = officialName && !passProven;
   if (officialUnproven) {

@@ -28,18 +28,28 @@
 // protection, new-pass observation, and coordination survive bot
 // restarts. Writes are atomic (tmp file + rename, mode 0600). The
 // state file is re-read on every evaluation and again at proof
-// commit time, so two bot instances sharing one file do not both
-// burn/allow the same proof (best effort: there is no lock, the
-// last writer wins a simultaneous race). A corrupt state file
+// commit time, and every save merges issuedChallenges/
+// consumedNonces already on disk, so two bot instances sharing
+// one file do not both burn/allow the same proof (best effort:
+// there is no lock, an exact-simultaneous evaluate in two
+// processes can still race the reservation write). A corrupt state file
 // fails closed with a plain-language review result — the bot keeps
 // running, no verified wording is shown, and the corrupt file is
 // never overwritten, so the admin can inspect and fix it.
 //
-// Proof burning: evaluateJoin never consumes a proof. It returns
-// `pendingProof` and the caller calls commitProof(result) only
-// after the suggestion card was actually posted; a failed post
-// leaves the proof usable for the retry. This holds for allow,
-// restrict (including coordinated), review, and block outcomes.
+// Proof reservation (audit round 4, written by Muse):
+// evaluateJoin RESERVES the proof nonce immediately — in an
+// in-flight set and in persisted state.consumedNonces — so the
+// same proof cannot produce two allow cards while the first card
+// is still posting (leave/rejoin race, second instance sharing
+// the state file). The caller calls commitProof(result) only
+// after the suggestion card was actually posted (the reservation
+// stays consumed), or releaseProof(result) when the post failed
+// (the proof becomes usable for the retry). This holds for
+// allow, restrict (including coordinated), review, and block
+// outcomes. Aggregated/overflow cards commit only when their
+// summary card actually posts (bot/index.js carries the pending
+// proof through the overflow bucket).
 //
 // Registry reload: the file's content hash is the stamp. If the
 // registry is deleted or corrupt at runtime, the last good copy is
@@ -70,7 +80,8 @@
 // join restricted by association.
 //
 // firstSeen (new-pass observation anchor) is bound to agent +
-// owner + guild/community + agent key and is stamped ONLY on a
+// owner + guild/community + agent key + permission pack + agent/
+// display name and is stamped ONLY on a
 // verified, community-challenged proof presentation at join time —
 // never on register or registry load, so registering early and
 // waiting cannot skip the observation window. Renewal (new passId,
@@ -221,6 +232,89 @@ function rawJsonDepth(text) {
   return max;
 }
 
+/** Duplicate JSON key scan (audit round 4, written by Muse),
+ *  shared by the registry loader, the state loader, and
+ *  bot/pass-cli.js. JSON.parse silently keeps the LAST of
+ *  duplicate keys, so {"preset":"strict","preset":"open"} or a
+ *  duplicated consumedNonces must be refused, not half-read.
+ *  Returns the duplicated key (decoded, so a unicode-escaped
+ *  spelling of the same key counts), or null when there is none
+ *  / the text is malformed
+ *  (JSON.parse then reports the syntax error itself). */
+export function duplicateJsonKey(text) {
+  if (typeof text !== 'string') return null;
+  let i = 0;
+  const skipWs = () => {
+    while (i < text.length && ' \t\n\r'.includes(text[i])) i++;
+  };
+  const readString = () => {
+    if (text[i] !== '"') throw new Error('malformed');
+    const start = i;
+    i++;
+    while (i < text.length) {
+      if (text[i] === '\\') { i += 2; continue; }
+      if (text[i] === '"') {
+        i++;
+        return JSON.parse(text.slice(start, i));
+      }
+      i++;
+    }
+    throw new Error('malformed');
+  };
+  const readValue = depth => {
+    if (depth > 64) throw new Error('too deep');
+    skipWs();
+    const ch = text[i];
+    if (ch === '{') {
+      i++;
+      const keys = new Set();
+      skipWs();
+      if (text[i] === '}') { i++; return null; }
+      for (;;) {
+        skipWs();
+        const key = readString();
+        if (keys.has(key)) return key;
+        keys.add(key);
+        skipWs();
+        if (text[i] !== ':') throw new Error('malformed');
+        i++;
+        const dup = readValue(depth + 1);
+        if (dup !== null) return dup;
+        skipWs();
+        if (text[i] === ',') { i++; continue; }
+        if (text[i] === '}') { i++; return null; }
+        throw new Error('malformed');
+      }
+    }
+    if (ch === '[') {
+      i++;
+      skipWs();
+      if (text[i] === ']') { i++; return null; }
+      for (;;) {
+        const dup = readValue(depth + 1);
+        if (dup !== null) return dup;
+        skipWs();
+        if (text[i] === ',') { i++; continue; }
+        if (text[i] === ']') { i++; return null; }
+        throw new Error('malformed');
+      }
+    }
+    if (ch === '"') { readString(); return null; }
+    const match = /^-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|^true|^false|^null/
+      .exec(text.slice(i, i + 64));
+    if (!match) throw new Error('malformed');
+    i += match[0].length;
+    return null;
+  };
+  try {
+    const dup = readValue(0);
+    if (dup !== null) return dup;
+    skipWs();
+    if (i !== text.length) return null; // trailing junk: parse reports it
+    return null;
+  } catch { return null; }
+}
+
 function ownerKeyFromText(text) {
   if (typeof text !== 'string' || text.length < 40 || text.length > 200 ||
       !/^[A-Za-z0-9_-]+$/.test(text)) return null;
@@ -320,6 +414,14 @@ export function parsePassRegistry(data, { preset: presetOverride, rawText } = {}
       'the file is not a JSON object; rewrite it following the bot/SETUP.md example.');
   }
   assertJsonDepth(data);
+  if (typeof rawText === 'string') {
+    const dup = duplicateJsonKey(rawText);
+    if (dup !== null) {
+      throw registryError(
+        `登記檔有重複的欄位「${String(dup).slice(0, 64)}」，拒絕讀取（重複欄位會讓人看錯內容，後面的值會蓋掉前面的）。請刪掉重複的那一行。`,
+        `the registry has a duplicate key "${String(dup).slice(0, 64)}"; refusing to read it (the later value would silently win). Remove the duplicate line.`);
+    }
+  }
   assertNoPrivateMaterial(data, 'registry', rawText);
   for (const key of Object.keys(data)) {
     if (!TOP_FIELDS.includes(key)) {
@@ -578,6 +680,17 @@ export function parsePassState(data) {
         (f.agentPublicKey !== undefined &&
           (typeof f.agentPublicKey !== 'string' ||
             !/^[A-Za-z0-9_-]{40,200}$/.test(f.agentPublicKey))) ||
+        (f.permissionPack !== undefined &&
+          (typeof f.permissionPack !== 'string' ||
+            !SAFE_ID_RE.test(f.permissionPack))) ||
+        (f.agentDisplayName !== undefined &&
+          (typeof f.agentDisplayName !== 'string' ||
+            f.agentDisplayName.length === 0 ||
+            f.agentDisplayName.length > 200)) ||
+        (f.displayName !== undefined &&
+          (typeof f.displayName !== 'string' ||
+            f.displayName.length === 0 ||
+            f.displayName.length > 200)) ||
         !validTimeMs(f.firstSeenAtMs)) bad();
   }
   for (const c of issuedChallenges) {
@@ -610,7 +723,13 @@ export function parsePassState(data) {
       ownerFingerprint: f.ownerFingerprint, firstSeenAtMs: f.firstSeenAtMs,
       ...(f.communityId !== undefined ? { communityId: f.communityId } : {}),
       ...(f.agentPublicKey !== undefined
-        ? { agentPublicKey: f.agentPublicKey } : {})
+        ? { agentPublicKey: f.agentPublicKey } : {}),
+      ...(f.permissionPack !== undefined
+        ? { permissionPack: f.permissionPack } : {}),
+      ...(f.agentDisplayName !== undefined
+        ? { agentDisplayName: f.agentDisplayName } : {}),
+      ...(f.displayName !== undefined
+        ? { displayName: f.displayName } : {})
     })),
     recentJoins: recentJoins.map(j => ({
       agentId: j.agentId, ownerFingerprint: j.ownerFingerprint,
@@ -642,6 +761,16 @@ export function loadPassStateFile(filePath) {
     throw stateError('讀不到狀態檔，請檢查 bot 對登記檔資料夾的讀寫權限。',
       'cannot read the state file; check the bot can read/write the registry folder.');
   }
+  if (rawJsonDepth(text) > MAX_JSON_DEPTH) {
+    throw stateError('狀態檔巢狀太深，不像狀態檔。',
+      'the state file is nested too deeply to be a state file.');
+  }
+  const dup = duplicateJsonKey(text);
+  if (dup !== null) {
+    throw stateError(
+      `狀態檔有重複的欄位「${String(dup).slice(0, 64)}」，拒絕讀取（重複欄位會讓證明是否用過無法確認）。請刪掉重複的那一行。`,
+      `the state file has a duplicate key "${String(dup).slice(0, 64)}"; refusing to read it (proof reuse could not be ruled out). Remove the duplicate line.`);
+  }
   let data;
   try { data = JSON.parse(text); } catch {
     throw stateError(
@@ -651,8 +780,52 @@ export function loadPassStateFile(filePath) {
   return parsePassState(data);
 }
 
-export function savePassStateFile(filePath, state) {
-  writePassJsonAtomic(filePath, parsePassState(state));
+/** Save state, merging issuedChallenges/consumedNonces already on
+ *  disk first (audit round 4, written by Muse): the bot and the
+ *  CLI (or two bot instances) share this file, and a whole-file
+ *  overwrite from a stale snapshot must not resurrect a consumed
+ *  proof or drop a recorded challenge. Union by nonce; the later
+ *  expiry wins. `releasedNonces` names reservations the caller is
+ *  deliberately releasing (failed card post), which the merge
+ *  must not resurrect. A corrupt existing file is never
+ *  overwritten: the load error propagates and the caller fails
+ *  closed. There is still no lock — two writers in the exact same
+ *  instant can race the rename — but the merge narrows the loss
+ *  window to that instant instead of a whole evaluate/post cycle. */
+export function savePassStateFile(filePath, state, { releasedNonces, now = Date.now() } = {}) {
+  const next = parsePassState(state);
+  if (existsSync(filePath)) {
+    const disk = loadPassStateFile(filePath);
+    const released = releasedNonces instanceof Set
+      ? releasedNonces : new Set(releasedNonces ?? []);
+    const consumed = new Map(
+      next.consumedNonces.map(n => [n.nonce, n]));
+    for (const n of disk.consumedNonces) {
+      if (released.has(n.nonce)) continue;
+      if (n.expiresAtMs + NONCE_SKEW_MS <= now) continue; // pruned stays pruned
+      const prev = consumed.get(n.nonce);
+      if (!prev || n.expiresAtMs > prev.expiresAtMs) {
+        consumed.set(n.nonce, n);
+      }
+    }
+    next.consumedNonces = [...consumed.values()]
+      .filter(n => !released.has(n.nonce));
+    const issued = new Map(
+      next.issuedChallenges.map(c => [c.nonce, c]));
+    for (const c of disk.issuedChallenges) {
+      if (c.expiresAtMs + NONCE_SKEW_MS <= now) continue;
+      const prev = issued.get(c.nonce);
+      if (!prev || c.expiresAtMs > prev.expiresAtMs) {
+        issued.set(c.nonce, c);
+      }
+    }
+    next.issuedChallenges = [...issued.values()];
+  }
+  writePassJsonAtomic(filePath, parsePassState(next));
+  // Reflect the merged view back into the caller's object so its
+  // in-memory state matches what is on disk.
+  state.consumedNonces = next.consumedNonces;
+  state.issuedChallenges = next.issuedChallenges;
 }
 
 /** Drop expired records. Unexpired consumed/issued nonces and
@@ -727,7 +900,8 @@ export function hasIssuedChallenge(state, {
  *    a new owner, agent key, or community never inherits it, and
  *    sightings never cross communities. */
 export function lookupFirstSeen(state, {
-  agentId, passId, ownerFingerprint, communityId, agentPublicKey
+  agentId, passId, ownerFingerprint, communityId, agentPublicKey,
+  permissionPack, agentDisplayName, displayName
 } = {}) {
   let best = null;
   const wantedPassId = normalizePassId(passId);
@@ -737,10 +911,32 @@ export function lookupFirstSeen(state, {
     const exactPass = normalizePassId(f.passId) === wantedPassId;
     const boundCommunity = f.communityId !== undefined;
     const boundKey = f.agentPublicKey !== undefined;
-    if (communityId !== undefined && boundCommunity &&
-        f.communityId !== String(communityId)) continue;
+    // Legacy records without a community never count for a
+    // specific guild (audit round 4, written by Muse): a sighting
+    // that cannot be proven to be in THIS guild must not shorten
+    // observation here — sightings never cross guilds, legacy
+    // included. Observation simply restarts (restrict, fail-safe).
+    if (communityId !== undefined &&
+        (!boundCommunity || f.communityId !== String(communityId))) {
+      continue;
+    }
     if (agentPublicKey !== undefined && boundKey &&
         f.agentPublicKey !== agentPublicKey) continue;
+    // Permission-pack / name continuity (audit round 4, written
+    // by Muse): upgrading the pack or renaming the agent resets
+    // observation. Records stamped before this binding existed
+    // carry no pack/name; they count only until the next stamp
+    // upgrades them (stampFirstSeen), and registry reload / CLI
+    // register delete firstSeen on identity change regardless.
+    if (permissionPack !== undefined && f.permissionPack !== undefined &&
+        f.permissionPack !== permissionPack) continue;
+    if (agentDisplayName !== undefined &&
+        f.agentDisplayName !== undefined &&
+        f.agentDisplayName.normalize('NFC') !==
+          String(agentDisplayName).normalize('NFC')) continue;
+    if (displayName !== undefined && f.displayName !== undefined &&
+        f.displayName.normalize('NFC') !==
+          String(displayName).normalize('NFC')) continue;
     if (!exactPass) {
       // Renewal continuity requires a fully bound record matching
       // this community and agent key; legacy unbound records never
@@ -758,42 +954,68 @@ export function lookupFirstSeen(state, {
  *  callers must pass verifiedProof:true, which only the bot's join
  *  evaluation does after verification succeeds. Register/load paths
  *  calling this without it are a no-op, so registering a pass early
- *  and waiting can never skip the observation window.
+ *  and waiting can never skip the observation window. The record
+ *  binds permissionPack + agent/display name so a later pack
+ *  upgrade or rename cannot inherit the old observation window
+ *  (audit round 4, written by Muse).
  *  Returns true when the state changed. */
 export function stampFirstSeen(state, {
   agentId, passId, ownerFingerprint, now, verifiedProof,
-  communityId, agentPublicKey
+  communityId, agentPublicKey, permissionPack, agentDisplayName,
+  displayName
 } = {}) {
   if (verifiedProof !== true) return false;
+  const cleanName = v => v === undefined ||
+    (typeof v === 'string' && v.length > 0 && v.length <= 200);
   if (!isPassId(passId) ||
       !FINGERPRINT_RE.test(String(ownerFingerprint ?? '')) ||
       !/^\d{1,20}$/.test(String(agentId ?? '')) || !validTimeMs(now) ||
       (communityId !== undefined &&
         !SAFE_ID_RE.test(String(communityId))) ||
       (agentPublicKey !== undefined &&
-        !/^[A-Za-z0-9_-]{40,200}$/.test(String(agentPublicKey)))) {
+        !/^[A-Za-z0-9_-]{40,200}$/.test(String(agentPublicKey))) ||
+      (permissionPack !== undefined &&
+        !SAFE_ID_RE.test(String(permissionPack))) ||
+      !cleanName(agentDisplayName) || !cleanName(displayName)) {
     return false;
   }
+  const identity = {
+    ...(permissionPack !== undefined ? { permissionPack } : {}),
+    ...(agentDisplayName !== undefined
+      ? { agentDisplayName: String(agentDisplayName).normalize('NFC') }
+      : {}),
+    ...(displayName !== undefined
+      ? { displayName: String(displayName).normalize('NFC') } : {})
+  };
   const existing = lookupFirstSeen(state, {
-    agentId, passId, ownerFingerprint, communityId, agentPublicKey
+    agentId, passId, ownerFingerprint, communityId, agentPublicKey,
+    permissionPack, agentDisplayName, displayName
   });
   if (existing !== null && existing <= now) {
-    // Still record a bound record for this exact pass/community/key
-    // when only a legacy/continuity record exists, so future
-    // renewals can inherit through the bound path. Earliest wins.
+    // Still record a fully bound record for this exact
+    // pass/community/key/pack/name when only a legacy/continuity
+    // record exists, so future renewals inherit through the bound
+    // path and future pack/name changes are detected. Earliest wins.
     const hasBound = (state.firstSeen ?? []).some(f =>
       f.agentId === String(agentId) &&
       normalizePassId(f.passId) === normalizePassId(passId) &&
       f.ownerFingerprint === ownerFingerprint &&
       f.communityId === (communityId === undefined
         ? undefined : String(communityId)) &&
-      f.agentPublicKey === agentPublicKey);
+      f.agentPublicKey === agentPublicKey &&
+      (permissionPack === undefined ||
+        f.permissionPack === permissionPack) &&
+      (agentDisplayName === undefined ||
+        f.agentDisplayName === identity.agentDisplayName) &&
+      (displayName === undefined ||
+        f.displayName === identity.displayName));
     if (hasBound || communityId === undefined) return false;
     state.firstSeen.push({
       agentId: String(agentId), passId: normalizePassId(passId),
       ownerFingerprint, firstSeenAtMs: existing,
       communityId: String(communityId),
-      ...(agentPublicKey !== undefined ? { agentPublicKey } : {})
+      ...(agentPublicKey !== undefined ? { agentPublicKey } : {}),
+      ...identity
     });
     return true;
   }
@@ -802,7 +1024,8 @@ export function stampFirstSeen(state, {
     ownerFingerprint, firstSeenAtMs: now,
     ...(communityId !== undefined
       ? { communityId: String(communityId) } : {}),
-    ...(agentPublicKey !== undefined ? { agentPublicKey } : {})
+    ...(agentPublicKey !== undefined ? { agentPublicKey } : {}),
+    ...identity
   });
   return true;
 }
@@ -854,8 +1077,12 @@ const REC_LABEL = {
 function ownerContactLines(entry) {
   if (entry.ownerMemberId) {
     return {
-      zh: `出事找主人成員帳號：使用者 ID ${entry.ownerMemberId}（純文字，不會標記他；管理員自行聯絡）`,
-      en: `Accountable owner member account: user ID ${entry.ownerMemberId} (plain text, no ping; contact them manually)`
+      // Admin-recorded, never verified (audit round 4, written
+      // by Muse): anyone with registry write access could record
+      // an innocent member's id, so the card must not present it
+      // as proven ownership.
+      zh: `出事找主人成員帳號：使用者 ID ${entry.ownerMemberId}（管理員登記、未驗證本人，可能是登記錯誤，不要直接認定是他；純文字，不會標記他，先確認再聯絡）`,
+      en: `Owner member account recorded by an admin: user ID ${entry.ownerMemberId} (admin-recorded, not verified as the owner — it could be recorded wrongly, do not assume it is them; plain text, no ping, confirm before contacting)`
     };
   }
   return {
@@ -867,10 +1094,10 @@ function ownerContactLines(entry) {
 /** Compose admin card text from the core formatter, then replace its
  *  recommendation/buttons lines with the bot's actual recommendation
  *  and honest text-only suggested-action wording. */
-function composeCardText({ verification, recommendation, pass, entry, now, extraZh, extraEn }, locale) {
+function composeCardText({ verification, recommendation, pass, entry, now, extraZh, extraEn, behavior }, locale) {
   const en = locale === 'en';
   const raw = formatPassAdminCard(
-    { verification, recommendation, pass, now }, locale);
+    { verification, recommendation, pass, now, behavior }, locale);
   const lines = honestPassCardText(raw, locale).split('\n').filter(line =>
     !/^\s*(建議[:：]|Recommendation:|建議動作|Suggested action)/.test(line));
   for (const reason of recommendation.reasons ?? []) {
@@ -979,14 +1206,24 @@ export function evaluateJoinPass(registry, {
 
   const agentPublicKey = typeof entry.pass?.payload?.agentPublicKey ===
       'string' ? entry.pass.payload.agentPublicKey : undefined;
+  const permissionPack = typeof entry.pass?.payload?.permissionPack ===
+      'string' ? entry.pass.payload.permissionPack : undefined;
+  const agentDisplayName = typeof entry.pass?.payload?.agentDisplayName ===
+      'string' ? entry.pass.payload.agentDisplayName : undefined;
+  const displayName =
+    typeof entry.pass?.payload?.accountability?.displayName === 'string'
+      ? entry.pass.payload.accountability.displayName : undefined;
   const firstSeenExisting = lookupFirstSeen(state, {
     agentId, passId, ownerFingerprint,
-    communityId: String(guildId), agentPublicKey
+    communityId: String(guildId), agentPublicKey,
+    permissionPack, agentDisplayName, displayName
   });
   const firstSeenAt = firstSeenExisting ?? at;
 
-  // Scratch nonce set: core checks membership and adds on success,
-  // but nothing is persisted until commitProof after the card post.
+  // Scratch nonce set: core checks membership and adds on success.
+  // The handle reserves the nonce in persisted state at evaluate
+  // time (see createBotPassRegistry) so the same proof cannot
+  // produce two allow cards while the first card is posting.
   const scratchNonces = new Set();
   for (const n of state?.consumedNonces ?? []) {
     if (n.expiresAtMs + NONCE_SKEW_MS > at) scratchNonces.add(n.nonce);
@@ -1003,6 +1240,13 @@ export function evaluateJoinPass(registry, {
     revocations: registry.revocations,
     ownerPublicKey: entry.ownerPublicKey,
     consumedNonces: scratchNonces,
+    // Core fail-closed gate (audit round 4): hand it the
+    // community-issued challenges from state, never an unsafe
+    // allowance. Self-minted proofs now fail in the core too.
+    issuedNonces: (state?.issuedChallenges ?? []).map(c => ({
+      nonce: c.nonce, communityId: c.communityId,
+      action: c.action, agentId: c.agentId
+    })),
     trustedAttesters: registry.trustedAttesters ?? [],
     communityApprovedOfficial: entry.communityApprovedOfficial === true,
     firstSeenAt
@@ -1011,13 +1255,20 @@ export function evaluateJoinPass(registry, {
   // answering a self-minted/pre-signed challenge this community
   // never issued earns no allow, no label, no observation stamp,
   // and no coordination credit — however good its signature is.
-  const challengeIssued = verification.status === 'verified' &&
-    hasIssuedChallenge(state, {
-      nonce: entry.proof?.nonce, communityId: String(guildId),
-      action: PASS_JOIN_ACTION, agentId, now: at
-    });
+  const challengeIssued = hasIssuedChallenge(state, {
+    nonce: entry.proof?.nonce, communityId: String(guildId),
+    action: PASS_JOIN_ACTION, agentId, now: at
+  });
   const proofVerified = verification.status === 'verified' &&
     challengeIssued;
+  // Self-minted/pre-signed proof: the core now refuses it
+  // (pass-challenge-not-issued), or the state record is stale in
+  // a way the core record check cannot see. Either way it earns
+  // no allow/label/observation/coordination credit.
+  const selfMintedProof = Boolean(entry.proof) && !challengeIssued &&
+    (verification.status === 'verified' ||
+      verification.reasons.some(r =>
+        r.code === 'pass-challenge-not-issued'));
   finalizeCoordination(proofVerified);
   // Expired proof is stated plainly on the card, whatever wording
   // the core verifier used: an admin must know to ask for a fresh
@@ -1036,16 +1287,17 @@ export function evaluateJoinPass(registry, {
     at - cleanAtMs <= CLEAN_RECORD_TTL_MS;
   const cleanRecordStale = entry.cleanRecord === true && !cleanRecordEffective;
 
+  const behavior = {
+    cleanRecord: cleanRecordEffective,
+    violations: entry.violations ?? 0,
+    coordinatedRisk,
+    coordinatedCount,
+    preset: registry.preset,
+    now: at
+  };
   let recommendation;
   if (verification.status === 'verified') {
-    recommendation = recommendPassAction(verification, {
-      cleanRecord: cleanRecordEffective,
-      violations: entry.violations ?? 0,
-      coordinatedRisk,
-      coordinatedCount,
-      preset: registry.preset,
-      now: at
-    });
+    recommendation = recommendPassAction(verification, behavior);
   } else if (verification.reasons.some(r => r.code === 'pass-proof-missing')) {
     // Registered but no live proof: never allow on pass grounds.
     recommendation = {
@@ -1065,7 +1317,7 @@ export function evaluateJoinPass(registry, {
     }
   }
 
-  if (verification.status === 'verified' && !challengeIssued) {
+  if (selfMintedProof) {
     recommendation = {
       recommendation: registry.preset === 'strict' ? 'review' : 'restrict',
       reasons: [{
@@ -1107,7 +1359,7 @@ export function evaluateJoinPass(registry, {
       };
     }
   }
-  if (verification.status === 'verified' && !challengeIssued) {
+  if (selfMintedProof) {
     extraZh.push('⚠️ 注意：這份證明不是回答社群發出的挑戰，不能放行，也不會開始觀察期。請管理員重新出挑戰（pass-cli challenge --registry --agent-id）。');
     extraEn.push('⚠️ Note: this proof does not answer a community-issued challenge; it cannot allow and does not start observation. Admin: issue a fresh challenge (pass-cli challenge --registry --agent-id).');
   }
@@ -1126,7 +1378,7 @@ export function evaluateJoinPass(registry, {
 
   const cardInput = {
     verification, recommendation, pass: entry.pass, entry, now: at,
-    extraZh, extraEn
+    extraZh, extraEn, behavior
   };
   return {
     status: verification.status,
@@ -1151,9 +1403,11 @@ export function evaluateJoinPass(registry, {
     cardTextZh: composeCardText(cardInput, 'zh-TW'),
     cardTextEn: composeCardText(cardInput, 'en'),
     memberLabelZh: proofVerified
-      ? formatPassMemberLabel(verification, 'zh-TW', { now: at }) : null,
+      ? formatPassMemberLabel(verification, 'zh-TW',
+          { now: at, ownerMemberId: entry.ownerMemberId }) : null,
     memberLabelEn: proofVerified
-      ? formatPassMemberLabel(verification, 'en', { now: at }) : null,
+      ? formatPassMemberLabel(verification, 'en',
+          { now: at, ownerMemberId: entry.ownerMemberId }) : null,
     stateUpdates: {
       // First proven sighting starts the observation clock; a
       // proof-pending join does not age the pass. Stamped only here,
@@ -1162,7 +1416,8 @@ export function evaluateJoinPass(registry, {
         ? {
             agentId: String(agentId), passId, ownerFingerprint,
             now: at, verifiedProof: true,
-            communityId: String(guildId), agentPublicKey
+            communityId: String(guildId), agentPublicKey,
+            permissionPack, agentDisplayName, displayName
           }
         : null,
       // Only verified, community-challenged joins enter the
@@ -1279,6 +1534,19 @@ export function createBotPassRegistry({
   // inherited approval/clean-record/contact are stripped in memory
   // and the warning rides every card for that agent (Muse).
   const identityChangeWarnings = new Map();
+  // Agents whose firstSeen must be deleted after the next state
+  // refresh (identity changed on reload; audit round 4).
+  const pendingFirstSeenInvalidations = new Set();
+  // Proof nonces reserved at evaluate time, nonce -> expiresAtMs
+  // (audit round 4, written by Muse): the same proof cannot
+  // produce a second allow card while the first card is still
+  // posting. The reservation is also written into persisted
+  // state.consumedNonces, so a second bot instance sharing the
+  // state file sees it on its next refresh; only an exact-
+  // simultaneous evaluate in two processes can still race (no
+  // lock file — see savePassStateFile). Released when the card
+  // post fails; committed (kept consumed) when it posts.
+  const inFlightReservations = new Map();
   let lastUnregisteredNoticeAtMs = null;
 
   let memoryState = stateData
@@ -1334,25 +1602,35 @@ export function createBotPassRegistry({
                 newP.accountability?.displayName) {
             changed.push('display name');
           }
-          if (changed.length &&
-              (entry.communityApprovedOfficial === true ||
-               entry.cleanRecord === true || entry.ownerMemberId)) {
-            // Never inherit approval / clean record / contact across
-            // an identity change (written by Muse). Violations are
-            // kept: resetting them would launder a bad record.
+          if (oldP.accountability?.tier !==
+              newP.accountability?.tier) {
+            changed.push('tier');
+          }
+          if (oldP.purpose !== newP.purpose) {
+            changed.push('purpose');
+          }
+          if (changed.length) {
+            // Never inherit approval / clean record / contact /
+            // observation across an identity change (audit round
+            // 4, written by Muse) — unconditionally, not only
+            // when the new entry happens to carry inheritable
+            // fields: a pack upgrade or rename alone must restart
+            // the observation window. Violations are kept:
+            // resetting them would launder a bad record.
             entry.communityApprovedOfficial = false;
             entry.cleanRecord = false;
             delete entry.cleanRecordAt;
             delete entry.ownerMemberId;
+            pendingFirstSeenInvalidations.add(entry.agentId);
             const warning =
               `⚠️ 帳號 ${entry.agentId} 的${changed.join('/')}變了，` +
-              '舊的官方核准、乾淨紀錄與主人聯絡人已重置、不會繼承；' +
+              '舊的官方核准、乾淨紀錄、主人聯絡人與觀察期已重置、不會繼承；' +
               '違規紀錄保留。管理員確認新主人後再重新登記核准／聯絡人。' +
               ` (EN: WARNING: ${changed.join('/')} changed for agent ` +
               `${entry.agentId}; inherited official approval, clean ` +
-              'record, and owner contact were reset and do not carry ' +
-              'over. Violations are kept. Re-register approval/contact ' +
-              'only after confirming the new owner.)';
+              'record, owner contact, and observation were reset and ' +
+              'do not carry over. Violations are kept. Re-register ' +
+              'approval/contact only after confirming the new owner.)';
             identityChangeWarnings.set(entry.agentId, warning);
             safeErrorLog(warning);
           }
@@ -1395,19 +1673,39 @@ export function createBotPassRegistry({
     return state;
   }
 
-  function persistState(now) {
+  function persistState(now, options = {}) {
     prunePassState(state, now);
     if (!statePath) {
       memoryState = state;
       return true;
     }
     try {
-      savePassStateFile(statePath, state);
+      savePassStateFile(statePath, state, { ...options, now });
       memoryState = state;
       return true;
     } catch {
       return false;
     }
+  }
+
+  /** Degraded cards must not open by calling the account
+   *  authorized and then contradict themselves (audit round 4,
+   *  written by Muse): rewrite the first line of both card texts
+   *  to the unproven wording. */
+  function downgradeCardFirstLine(result, zhLine, enLine) {
+    const rewrite = (text, line) => {
+      const lines = String(text ?? '').split('\n');
+      if (lines.length && /是授權 AI|is an authorized AI/.test(lines[0])) {
+        lines[0] = line;
+      }
+      return lines.join('\n');
+    };
+    result.cardTextZh = rewrite(result.cardTextZh, zhLine ??
+      '⚠️ Pass 登記檔降級中：這張證的授權暫時不能當已證明，先讓管理員審核，不要套用「授權 AI」標籤。');
+    result.cardTextEn = rewrite(result.cardTextEn, enLine ??
+      '⚠️ Pass registry degraded: this pass authorization cannot ' +
+      'be treated as proven right now; admin review first, do not ' +
+      'apply the authorized-AI label.');
   }
 
   function unregisteredNotice(now, degraded) {
@@ -1460,6 +1758,19 @@ export function createBotPassRegistry({
         });
       }
 
+      if (pendingFirstSeenInvalidations.size) {
+        // Identity changed on reload: observation restarts for
+        // those agents before this join is judged, and the
+        // deletion is persisted so a restart cannot resurrect it.
+        state.firstSeen = (state.firstSeen ?? []).filter(
+          f => !pendingFirstSeenInvalidations.has(f.agentId));
+        if (persistState(at)) pendingFirstSeenInvalidations.clear();
+      }
+      for (const [nonce, expiresAtMs] of inFlightReservations) {
+        if (expiresAtMs + NONCE_SKEW_MS <= at) {
+          inFlightReservations.delete(nonce);
+        }
+      }
       const result = evaluateJoinPass(registry, {
         agentId, guildId, now: at, recentJoins, state, isBot
       });
@@ -1469,9 +1780,49 @@ export function createBotPassRegistry({
         return degraded ? unregisteredNotice(at, degraded) : null;
       }
 
-      // Persist firstSeen + join window now (they describe what was
-      // seen); the proof nonce is burned only by commitProof after
-      // the card is posted.
+      // Reserve the proof nonce NOW, at evaluate time (audit
+      // round 4, written by Muse): leaving and rejoining (or a
+      // second instance) while the first card is still posting
+      // must not produce a second allow card from the same proof.
+      // The reservation is written into persisted consumedNonces
+      // below; commitProof keeps it consumed once the card posts,
+      // releaseProof removes it when the post fails.
+      if (result.pendingProof) {
+        const { nonce, expiresAtMs } = result.pendingProof;
+        let conflict = inFlightReservations.has(nonce);
+        if (!conflict && statePath) {
+          try {
+            conflict = loadPassStateFile(statePath).consumedNonces
+              .some(n => n.nonce === nonce);
+          } catch { conflict = false; /* persist below fails closed */ }
+        }
+        if (conflict) {
+          result.recommendation = 'review';
+          result.memberLabelZh = null;
+          result.memberLabelEn = null;
+          result.proofVerified = false;
+          result.pendingProof = null;
+          result.reasons = [...result.reasons, {
+            code: 'pass-challenge-replayed',
+            textZh: '這份即時證明已經在處理中（同一份證明不能產生兩張放行卡），先讓管理員審核。',
+            textEn: 'This proof is already in flight (one proof cannot produce two allow cards); admin review first.'
+          }];
+          downgradeCardFirstLine(result,
+            '⚠️ 這份即時證明已經在處理中，同一份證明不能產生兩張放行卡，先讓管理員審核。',
+            '⚠️ This proof is already in flight; one proof cannot ' +
+            'produce two allow cards. Admin review first.');
+          result.cardTextZh += '\n注意：這份證明已預留給先前那張卡，這次不放行。';
+          result.cardTextEn += '\nNote: this proof is reserved for the earlier card; this join is not allowed on it.';
+        } else {
+          inFlightReservations.set(nonce, expiresAtMs);
+          if (!state.consumedNonces.some(n => n.nonce === nonce)) {
+            state.consumedNonces.push({ nonce, expiresAtMs });
+          }
+          result.proofReserved = true;
+        }
+      }
+      // Persist firstSeen + join window + the proof reservation
+      // now (they describe what was seen/reserved).
       let changed = false;
       if (result.stateUpdates?.firstSeenRecord) {
         changed = stampFirstSeen(state, result.stateUpdates.firstSeenRecord) || changed;
@@ -1490,7 +1841,10 @@ export function createBotPassRegistry({
         }];
         result.cardTextZh += '\n注意：Pass 狀態檔寫不進去，請檢查 bot 對登記檔資料夾的寫入權限。';
         result.cardTextEn += '\nNote: the pass state file could not be written; check the bot can write the registry folder.';
+        result.memberLabelZh = null;
+        result.memberLabelEn = null;
         result.degraded = true;
+        downgradeCardFirstLine(result);
       }
 
       const identityWarning = identityChangeWarnings.get(String(agentId));
@@ -1518,14 +1872,19 @@ export function createBotPassRegistry({
         }];
         result.cardTextZh += '\n注意：登記檔目前讀不到或內容有問題（寬限期內用上一份正常資料，判斷已降級），請修好登記檔再確認。';
         result.cardTextEn += '\nNote: the registry is currently unreadable or malformed (last good data inside the grace period, judgment downgraded); fix the file and re-check.';
+        downgradeCardFirstLine(result);
       }
       return result;
     },
 
     /**
-     * Burn the proof after its card was posted. Re-reads the state
-     * file first so a second instance that already consumed the
-     * same nonce is detected. Returns { ok } and never throws.
+     * Commit the proof after its card was actually posted: the
+     * evaluate-time reservation stays consumed. A pending proof
+     * with no reservation (direct evaluateJoinPass caller) is
+     * burned here as before. Re-reads the state file first so a
+     * second instance that already consumed the same nonce is
+     * detected. Returns { ok } and never throws. (Audit round 4,
+     * written by Muse.)
      */
     commitProof(resultOrPending, now = Date.now()) {
       const pending = resultOrPending?.pendingProof ?? resultOrPending;
@@ -1537,6 +1896,7 @@ export function createBotPassRegistry({
           message: '沒有待燒掉的證明（這次加入沒有通過即時證明）。(EN: no pending proof to commit.)'
         };
       }
+      const reservedHere = inFlightReservations.has(pending.nonce);
       refreshState();
       if (stateErr) {
         return {
@@ -1545,17 +1905,22 @@ export function createBotPassRegistry({
         };
       }
       prunePassState(state, at);
-      if (state.consumedNonces.length >= MAX_CONSUMED_NONCES &&
-          !state.consumedNonces.some(n => n.nonce === pending.nonce)) {
-        return {
-          ok: false, reason: 'state-full',
-          message: 'Pass 狀態檔的已用證明已達上限，未過期的紀錄不會被淘汰洗掉單次使用；證明沒有燒掉，先降級等管理員處理。(EN: the consumed-nonce store is full; unexpired records are never evicted to wash single-use, so the proof was not burned — downgrade for admin review.)'
-        };
-      }
       if (state.consumedNonces.some(n => n.nonce === pending.nonce)) {
+        if (reservedHere) {
+          // Our own evaluate-time reservation: the card posted,
+          // so it simply stays consumed.
+          inFlightReservations.delete(pending.nonce);
+          return { ok: true };
+        }
         return {
           ok: false, reason: 'already-consumed',
           message: '這個即時證明已經被用過了（可能是另一個 bot 實例先燒掉），請管理員留意。(EN: this proof was already consumed, possibly by another bot instance.)'
+        };
+      }
+      if (state.consumedNonces.length >= MAX_CONSUMED_NONCES) {
+        return {
+          ok: false, reason: 'state-full',
+          message: 'Pass 狀態檔的已用證明已達上限，未過期的紀錄不會被淘汰洗掉單次使用；證明沒有燒掉，先降級等管理員處理。(EN: the consumed-nonce store is full; unexpired records are never evicted to wash single-use, so the proof was not burned — downgrade for admin review.)'
         };
       }
       const expiresAtMs = Number.isFinite(pending.expiresAtMs)
@@ -1568,6 +1933,34 @@ export function createBotPassRegistry({
           ok: false, reason: 'state-write-failed',
           message: 'Pass 狀態檔寫不進去，證明沒有燒掉，請檢查寫入權限。(EN: the pass state file could not be written; the proof was not burned.)'
         };
+      }
+      inFlightReservations.delete(pending.nonce);
+      return { ok: true };
+    },
+
+    /**
+     * Release an evaluate-time reservation when its card did NOT
+     * post, so the retry can use the same proof (audit round 4,
+     * written by Muse). Only reservations this handle made can
+     * be released; a committed proof can never be un-burned here.
+     * Returns { ok } and never throws.
+     */
+    releaseProof(resultOrPending, now = Date.now()) {
+      const pending = resultOrPending?.pendingProof ?? resultOrPending;
+      const at = Number.isFinite(now) ? now : Date.now();
+      if (!pending || typeof pending.nonce !== 'string' ||
+          !inFlightReservations.has(pending.nonce)) {
+        return { ok: false, reason: 'no-reservation' };
+      }
+      inFlightReservations.delete(pending.nonce);
+      refreshState();
+      if (stateErr) return { ok: false, reason: 'state-corrupt' };
+      state.consumedNonces = (state.consumedNonces ?? [])
+        .filter(n => n.nonce !== pending.nonce);
+      if (!persistState(at, {
+        releasedNonces: new Set([pending.nonce])
+      })) {
+        return { ok: false, reason: 'state-write-failed' };
       }
       return { ok: true };
     }

@@ -169,17 +169,34 @@ export function applyAppealOutcome(rawAssessment, appealOutcome) {
     throw new VeranthValidationError(
       [err('appealOutcome', `must be one of ${APPEAL_OUTCOMES.join('|')}`)]);
   }
+  // reasons must be an array within the assessment schema cap
+  // (maxItems 100) when present (audit round 4): a non-array used
+  // to be silently dropped on approval and passed through garbage
+  // on rejection.
   const approved = appealOutcome === 'approved';
+  if (assessment.reasons !== undefined &&
+      (!Array.isArray(assessment.reasons) ||
+       assessment.reasons.length > (approved ? 99 : 100))) {
+    throw new VeranthValidationError([err('assessment.reasons',
+      'must be an array of at most 100 reasons (99 when an approved appeal appends its reason)')]);
+  }
+  const finalAction = approved ? 'allow' : assessment.recommendedAction;
   return {
     ...assessment,
     appealOutcome,
-    finalAction: approved ? 'allow' : assessment.recommendedAction,
+    finalAction,
+    // Approved appeal: effectiveAction follows finalAction (audit
+    // round 4) so enforcers reading effectiveAction do not keep
+    // enforcing the overruled recommendation. Non-approved outcomes
+    // keep the original effectiveAction (shadow stays shadow).
+    ...(approved ? { effectiveAction: finalAction } : {}),
     reasons: approved
-      ? [...(Array.isArray(assessment.reasons) ? assessment.reasons : []), {
+      ? [...(assessment.reasons ?? []), {
           code: 'appeal-approved', direction: 'trust', strength: 1,
           text: '申訴成立：人工複核推翻原建議，改為放行；原建議與理由保留供校準。'
         }]
-      : assessment.reasons
+      : (assessment.reasons === undefined
+          ? assessment.reasons : [...assessment.reasons])
   };
 }
 
@@ -210,6 +227,7 @@ function normalizeFeedbackRecords(records) {
       [err('records', 'input could not be read (getter/proxy threw)')]);
   }
   const seenIds = new Set();
+  const seenAppeals = new Set();
   return list.map((record, i) => {
     const r = validateFeedbackRecord(record);
     if (!r.ok) {
@@ -223,6 +241,21 @@ function normalizeFeedbackRecords(records) {
           [err(`records[${i}].id`, 'duplicate feedback id')]);
       }
       seenIds.add(key);
+    } else if (r.value.decidedAt !== null &&
+        (r.value.appealOutcome === 'approved' ||
+         r.value.appealOutcome === 'rejected')) {
+      // No-id decided appeals dedupe on accountId+decidedAt+outcome
+      // (audit round 4): replaying the same appeal record used to
+      // inflate appeal rates and appealsApproved signals. Records
+      // with caller ids are distinct decisions by assertion; label
+      // records without a decided appeal are not deduped here.
+      const key = normalizeNfc(r.value.accountId) + '\0' +
+        r.value.decidedAt + '\0' + r.value.appealOutcome;
+      if (seenAppeals.has(key)) {
+        throw new VeranthValidationError([err(`records[${i}]`,
+          'duplicate feedback record (same accountId + decidedAt + appealOutcome with no id); give distinct decisions distinct ids')]);
+      }
+      seenAppeals.add(key);
     }
     return r.value;
   });
@@ -334,11 +367,27 @@ export function createFeedbackStore(rawOptions = {}) {
   }
   const records = [];
   const ids = new Set();
+  const appealKeys = new Set();
   let seq = 0;
   return {
     record(input) {
       const r = validateFeedbackRecord(input);
       if (!r.ok) throw new VeranthValidationError(r.errors);
+      // No-id decided-appeal dedupe (audit round 4), checked before
+      // an auto id is assigned so replays cannot mint fresh ids.
+      let appealKey = null;
+      if (r.value.id === null && r.value.decidedAt !== null &&
+          (r.value.appealOutcome === 'approved' ||
+           r.value.appealOutcome === 'rejected')) {
+        appealKey = normalizeNfc(r.value.accountId) + '\0' +
+          r.value.decidedAt + '\0' + r.value.appealOutcome;
+        if (appealKeys.has(appealKey)) {
+          const e = new VeranthValidationError([err('record',
+            'duplicate feedback record (same accountId + decidedAt + appealOutcome with no id); give distinct decisions distinct ids')]);
+          e.code = 'VERANTH_DUPLICATE_FEEDBACK';
+          throw e;
+        }
+      }
       if (records.length >= maxRecords) {
         const e = new VeranthValidationError([err('records',
           `feedback store is full (${maxRecords}); export and clear before recording more`)]);
@@ -362,13 +411,14 @@ export function createFeedbackStore(rawOptions = {}) {
         throw e;
       }
       ids.add(normalizeNfc(value.id));
+      if (appealKey !== null) appealKeys.add(appealKey);
       records.push(value);
       return { ...value };
     },
     list() { return records.map(r => ({ ...r })); },
     summarize() { return summarizeFeedback(records); },
     toEvents() { return feedbackToEvents(records); },
-    clear() { records.length = 0; ids.clear(); },
+    clear() { records.length = 0; ids.clear(); appealKeys.clear(); },
     get size() { return records.length; }
   };
 }

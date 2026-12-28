@@ -1,5 +1,7 @@
 # Code of Conduct
 
+> Written by Muse (Built with Muse).
+
 > [Documentation index](docs/INDEX.md) · [README](README.md) · [Contributing](CONTRIBUTING.md) · [Security policy](SECURITY.md) · [繁體中文](CODE_OF_CONDUCT.zh-TW.md)
 
 Status: in effect (2026-12-27). Applies to issues, pull requests, and

@@ -1,8 +1,10 @@
 # VERANTH Developer Integration
 
+> Written by Muse (Built with Muse).
+
 > [Documentation index](INDEX.md) · [README (English)](../README.md) · [Quickstart](QUICKSTART.md) · [Traditional Chinese](DEVELOPER.zh-TW.md)
 
-> Open source (Apache-2.0, v0.7.3): published on npm as `veranth` (`npm install veranth`), no hosted API, calibrated on synthetic data.
+> Open source (Apache-2.0, v0.7.4): published on npm as `veranth` (`npm install veranth`), no hosted API, calibrated on synthetic data.
 > The goal is to prove that "an external developer can integrate locally in 10 minutes and get explainable scores",
 > not to claim production readiness. Start with **shadow mode (recommendations only: record them, enforce nothing)**; do not start by banning people.
 >
@@ -49,8 +51,12 @@ Full guide: [VERANTH_PASS.md](VERANTH_PASS.md).
 
 Save this as an `.mjs` file in the project root and run it (`./src/index.js` is relative to the project root):
 
+Using the npm package in your own project instead? Run `npm install veranth`
+and change only the import line to `from "veranth"` — everything else in
+this example is identical:
+
 ```js
-import { createVeranthClient, explain } from './src/index.js';
+import { createVeranthClient, explain } from './src/index.js'; // npm: from "veranth"
 
 const veranth = createVeranthClient({
   policy: 'balanced',   // conservative | balanced | high-recall
@@ -102,6 +108,21 @@ import { hashIdentifier } from './src/index.js';
 const hashGroup = hashIdentifier(rawIp, { salt: process.env.VERANTH_HASH_SALT, purpose: 'ip' }); // HMAC-SHA256, purpose domain-separates ip/device/email hashes
 ```
 
+
+Two batch semantics to get right:
+
+- **Join-only cap**: when none of `reportsUpheld`,
+  `scopeViolationScore`, `behaviorChangeScore`,
+  `beneficiaryConcentration`, `sharedHashClusterSize` is present, the
+  evidence is join-time traits only and recommendations cap at review.
+  Supplying any one of them — **including a measured 0** — counts as
+  "measured beyond join" and can unlock block. Never fill an
+  unmeasured beyond-join field with a default 0; omit it.
+- **`assessBatchSafe` memory**: chunking (1,000/chunk, 100,000 total)
+  bounds per-chunk cluster work, not memory — inputs, validated
+  accounts, and all assessments live in memory at once. Split very
+  large imports yourself and stream results out in slices.
+
 ## 4. Events to signals (prototype)
 
 If your platform already has an event stream, the prototype aggregator converts single-account events into signals;
@@ -136,6 +157,11 @@ Hard caps apply during the scan: 32 MiB text, 50,000 rows, 1,000
 accounts, 4,096 chars/field, fields/row capped at the known
 columns (`too_large`); window bigger exports. Expected output and error cases:
 example 4 in `../examples/README.md`.
+
+
+Per-account cap: `aggregateEvents` takes at most 10,000 events for
+one account per call (`VERANTH_LIMITS.maxEventsPerAggregate`); window
+long histories (e.g. last 30-90 days) before aggregating.
 
 ## 5. Agent authorization
 
@@ -207,6 +233,8 @@ Full example: `node examples/agent-authorization/index.js`.
 - Duplicate ids / bad records failing the whole batch -> `assessBatch` is all-or-nothing;
   for per-record fallback (bad records go to review, never random bans), use `assessBatchSafe` and inspect `errors[]`.
 - Seeing recommended block but effective allow and assuming it is broken -> that is shadow mode;
+- Attaching the `agentFromVerification()` object to a different account, accepting one from the client, or caching it -> it is a bearer object: protection follows the object. Bind it server-side to the exact verified account/agent, one scope, 5 minutes.
+- Exporting assessments/reasons to CSV without escaping -> display names/reason text can start with `=`, `+`, `-`, `@` (formula injection in spreadsheets) or contain commas/quotes/newlines. Quote cells and prefix formula-leading text with a single quote.
   compare against admin decisions with `recordFeedback` first; do not rush to enforce.
 
 More: `API.md`, `PRIVACY_SECURITY.md`, `../schemas/`.

@@ -150,7 +150,7 @@ test('valid tier-2 pass + fresh proof + clean record recommends allow', async ()
   const field = passField(card);
   assert.match(field.value, /授權 AI/);
   assert.match(field.value,
-    /建議標籤（管理員自行套用，bot 不會改暱稱\/身分組）：授權 AI，由一位社群成員負責/);
+    /建議標籤（管理員自行套用，bot 不會改暱稱\/身分組）：授權 AI，綁定這個社群；主人成員帳號未登記、未驗證本人/);
   assert.match(field.value, /建議動作（文字，管理員在 Discord 自行操作/);
   assert.doesNotMatch(field.value, /按鈕/);
   assert.match(field.value, /登記檔沒有主人成員帳號，管理員需自行確認找誰/);
@@ -278,12 +278,15 @@ test('registry file reload picks up a fresh proof while bot runs', async () => {
   });
   assert.equal(after.status, 'verified');
   assert.equal(after.recommendation, 'allow');
-  // Proof is not burned by evaluation: still usable until commit.
+  // Audit round 4 (written by Muse): evaluation reserves the
+  // nonce, so the same proof cannot mint a second allow card
+  // before commit; commit keeps it consumed.
   const again = registry.evaluateJoin({
     agentId: entry.agentId, guildId: GUILD, now: NOW, recentJoins: [],
     isBot: true
   });
-  assert.equal(again.status, 'verified');
+  assert.notEqual(again.status, 'verified');
+  assert.notEqual(again.recommendation, 'allow');
   assert.deepEqual(registry.commitProof(after, NOW), { ok: true });
   // Same proof after commit: single-use nonce, replay refused, and
   // the consumed nonce is persisted in the state file.
@@ -531,7 +534,8 @@ test('state survives restart: nonces, firstSeen, coordination window', async () 
   const rcAgain = second.evaluateJoin({
     agentId: c.entry.agentId, guildId: GUILD, now: NOW + 4000, isBot: true
   });
-  assert.equal(rcAgain.status, 'verified');
+  // Audit round 4: the first evaluation reserved the nonce.
+  assert.notEqual(rcAgain.status, 'verified');
   assert.deepEqual(second.commitProof(rc, NOW + 4000), { ok: true });
   assert.equal(second.commitProof(rc, NOW + 5000).ok, false);
   const state = loadPassStateFile(passStateFilePath(file));

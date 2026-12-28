@@ -1,5 +1,7 @@
 # VERANTH 品牌資產（logo 使用說明）
 
+
+> Built with Muse（由 Muse 撰寫）。
 > [專案 README](../README.zh-TW.md) · [品牌頁（瀏覽器開啟）](logo-preview.html) ·
 > [常見問題](../docs/FAQ.zh-TW.md)
 

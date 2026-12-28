@@ -1,5 +1,7 @@
 # Security Policy
 
+> Written by Muse (Built with Muse).
+
 > [Documentation index](docs/INDEX.md) · [README](README.md) · [Maintenance policy](docs/MAINTENANCE.md) · [Privacy and security](docs/PRIVACY_SECURITY.md) · [繁體中文](SECURITY.zh-TW.md)
 
 Status: in effect (2026-12-27). This project is open source (Apache-2.0),

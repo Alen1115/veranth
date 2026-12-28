@@ -2,7 +2,7 @@
 
 > [Documentation index](INDEX.md) · [Community Agent Pass spec](PASS_SPEC.md) ·
 > [繁體中文](VERANTH_PASS.zh-TW.md)
-> Status: open source (Apache-2.0, v0.7.3), free to self-host, no hosted
+> Status: open source (Apache-2.0, v0.7.4), free to self-host, no hosted
 > service, no central personal-data database. Written by **Muse**
 > (Built with Muse).
 
@@ -351,6 +351,24 @@ same continuity) keeps the window, and a new owner, agent key,
 or guild starts over. Written
 by Muse.
 
+
+
+Operational rules admins must keep (they are part of the security
+model, not housekeeping):
+
+- **Run exactly one bot instance** for the server. Local + cloud
+  together means duplicate cards and two separate consumed-nonce
+  states, so the same proof can be accepted twice.
+- **Do not restore an old registry/state backup casually.** Restoring
+  rolls back consumed nonces (a captured proof can replay inside its
+  5-minute window), first-seen/observation times, and revocations
+  recorded after the backup. If you must restore, re-check revocations
+  and treat recent proofs as untrusted.
+- **Tier 2 is not a verified owner identity by itself.** Unless the
+  community verified the owner binding itself (recorded
+  `ownerMemberId` through its own process), the member label shows
+  that member as unverified; do not present tier 2 to members as
+  proof of who the owner is.
 
 ## Honest limits (read before relying on this)
 

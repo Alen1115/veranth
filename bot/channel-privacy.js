@@ -20,12 +20,13 @@
 //
 // Results are cached for a short TTL (default 60s for startup /
 // periodic checks) so a raid does not turn into one permission lookup
-// per join. Card posting is stricter (audit round 3, written by
-// Muse): the post path uses POSTING_PRIVACY_CACHE_TTL_MS (2s) and
-// every POST retry re-checks with forcePrivacyCheck, so a channel
-// made public stops receiving cards within seconds and a retry after
-// backoff can never post on a pre-public verdict. A stale result
-// that resolves after a newer check is void (sequence guard below).
+// per join. Card posting is stricter (audit round 4, written by
+// Muse): the post path forces a fresh check with cache TTL 0
+// before every post and every POST retry, so a channel made
+// public stops receiving cards on the very next post and a retry
+// after backoff can never post on a pre-public verdict. A stale
+// result that resolves after a newer check is void (sequence
+// guard below).
 // fetch and now are injectable for tests. The token is only ever sent
 // to discord.com in the Authorization header and is never logged.
 import { validateBotConfig } from './config.js';
@@ -34,9 +35,11 @@ const API = 'https://discord.com/api/v10';
 export const VIEW_CHANNEL = 1n << 10n;
 const ADMINISTRATOR = 1n << 3n;
 export const PRIVACY_CACHE_TTL_MS = 60000;
-/** Posting-path cache: extremely short, and retries force a fresh
- *  check regardless (see bot/index.js enqueueCardPost). */
-export const POSTING_PRIVACY_CACHE_TTL_MS = 2000;
+/** Posting-path cache TTL: zero. Every card post forces a fresh
+ *  privacy check (see bot/index.js enqueueCardPost); the constant
+ *  stays exported so callers/tests can assert the posting path
+ *  never caches. Written by Muse. */
+export const POSTING_PRIVACY_CACHE_TTL_MS = 0;
 
 const SNOWFLAKE_RE = /^[1-9]\d{16,19}$/;
 const DECIMAL_RE = /^\d{1,20}$/;

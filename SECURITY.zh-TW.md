@@ -1,5 +1,7 @@
 # 安全政策
 
+> 由 Muse 撰寫（Built with Muse）。
+
 > [文件總覽](docs/INDEX.zh-TW.md) · [README（繁中）](README.zh-TW.md) · [維護政策](docs/MAINTENANCE.zh-TW.md) · [隱私與安全](docs/PRIVACY_SECURITY.zh-TW.md)
 
 狀態：生效中（2026-12-27）。本專案開源（Apache-2.0）、無託管服務、

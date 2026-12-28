@@ -13,6 +13,112 @@ a more realistic 1% share, only about 34.7% of flagged people are actually
 problem accounts (see "base rates first" in [BENCHMARK.md](BENCHMARK.md)).
 That is why the default is shadow mode: suggestions only, no enforcement.
 
+## v0.7.4 — 2026-12-28 (fourth audit fixes: every claim attacked again)
+
+A fourth adversarial audit (Pass/bot, engine/SDK, docs/fresh install)
+attacked every claim again. The core cryptography held; the holes
+were races, fail-open defaults, guard bypasses, and docs that
+promised more than the code. All fixed with regression tests.
+Written by Muse.
+
+- **One proof, one card**: the bot reserves a proof nonce at
+  evaluation time and releases it only if the card fails to post;
+  aggregated summary cards commit only when the summary actually
+  posts. Leaving and rejoining can no longer turn one proof into
+  two allow cards.
+- **Observation resets on identity change**: changing pack, name,
+  owner/agent key, community, tier, or purpose invalidates the
+  first-seen observation record on every path (CLI and registry
+  reload), not only when there was approval to strip.
+- **Official-name check unified**: core and card share one
+  normalization (NFKC, confusables, leet 1→i/l, simplified Chinese
+  and Japanese terms, admin/system as substrings with
+  badminton/systematic exceptions). A disclaimer only counts when
+  no official word remains outside it; honest "unofficial" names
+  can be issued.
+- **Tier-2 labels tell the truth**: without a recorded owner member
+  account the label says the member account is unregistered /
+  unverified; a recorded one is shown as admin-registered and not
+  verified to be the owner, so nobody is framed as accountable.
+- **Verification fails closed**: `revocations` and `issuedNonces`
+  are required (pass `[]` / an empty set when none); omitting them
+  returns invalid instead of silently trusting revoked passes or
+  self-minted proofs. `allowSelfMintedUnsafe:true` is the explicit
+  opt-out. Renewal must use a fresh passId; garbage attestations
+  cannot issue official-name tier-3 passes; owner key must differ
+  from agent key.
+- **Bot hardening**: self-minted proofs no longer pollute
+  coordination counts; duplicate JSON keys in registry/state are
+  refused; the private-channel check is forced fresh (no cache) on
+  the posting path; state saves re-read and merge; CLI warns loudly
+  on `--trusted-attester` (new `--untrust-attester` removes trust),
+  verifies attestation drafts when it can, and requires
+  `--agent-id` for recorded challenges.
+- **Engine guards**: a verified agent credential protects only one
+  account per batch (others downgrade with
+  `agent-credential-shared`); claiming `authorizationStatus:'none'`
+  or `declaredType:'agent'` no longer bypasses the unverified-agent
+  guard; sparse-clean allow no longer applies inside large
+  clusters (≥20, `sparse-large-cluster`).
+- **Event pipeline self-consistent**: aggregation age uses calendar
+  days so output always passes its own validation; similarity /
+  goal / beneficiary shares use honest denominators with a coverage
+  floor (3 template events in 10,000 no longer read as 1.0);
+  group attribution needs a minimum share; single accounts over
+  10,000 events are windowed instead of throwing.
+- **Feedback/appeals**: duplicate no-id feedback is rejected;
+  approved appeals sync `effectiveAction` with `finalAction`;
+  reasons are validated and capped.
+- **Input hardening**: nested/oversized unknown event metadata is
+  rejected instead of silently stripped; oversized arrays cannot
+  amplify validation; displayName/scope formula-leading characters
+  are refused; duplicate scopes in a signed credential are invalid.
+- Tests: **425 total, 425/425 passing** (`npm test`, 2026-12-28;
+  37 new audit regression tests). Benchmark numbers unchanged.
+  Still untested: real Discord + real Pass end to end, real phone /
+  screen reader, real cloud deployment.
+
+- **npm README links**: links to files outside the npm tarball
+  (assets/, docs/, bot/, simulation/, examples/, and other repo-only
+  docs) now point at GitHub, so they work from the npm package page;
+  images load from the repository. Links to files inside the tarball
+  stay relative.
+- **npm quick example**: README (English and Traditional Chinese) now
+  shows a complete minimal `npm install veranth` + client example;
+  QUICKSTART/DEVELOPER examples note the npm import line.
+- **API export list**: docs/API.md and docs/API.zh-TW.md list every
+  public export with its purpose and detail section; the Chinese
+  reason-code section now matches the English one
+  (`AGENT_REASON_CODES` / `PASS_REASON_CODES`, `agent-out-of-scope`
+  is risk).
+- **One English quickstart**: root `QUICKSTART.en.md` is now a short
+  signpost to the canonical `docs/QUICKSTART.md`, so the two cannot
+  drift apart.
+- **Warnings before the action**: bot setup warns before you copy the
+  token; cloud deploy warns about shell history before the
+  `fly secrets set` command; the systemd example puts
+  `StartLimitIntervalSec`/`StartLimitBurst` in `[Unit]`, where systemd
+  reads them.
+- **Honesty additions**: Pass verification requires `revocations` and
+  `issuedNonces` (omitting them fails closed), tier-2 member labels
+  show unverified members as unverified, pass `issuedAt` allows 5
+  minutes of clock skew, restoring old state backups can replay
+  proofs/revive revocations, run exactly one bot instance, join-only
+  semantics (any measured beyond-join field, including 0, ends
+  join-only), `assessBatchSafe` memory cost at large batch sizes,
+  the 10,000-event per-account aggregation cap, the agent object as
+  a bearer object the integrator must bind to the account, and CSV
+  export escaping (formula injection).
+- **Schemas aligned with the runtime**: group-id patterns, no
+  leading/trailing whitespace in ids, displayName control characters,
+  feedback id patterns and the `decidedAt` +48h allowance, event
+  metadata stripping explained; agent scopes `uniqueItems` confirmed.
+- **Attribution and sync**: public docs carry a "Built with Muse"
+  line at the top; FAQ Q13-Q17 have their own headings in Traditional
+  Chinese; the duplicated English summary in the Chinese cloud-deploy
+  guide was removed (the English guide is canonical); v0.7.2
+  supplements are now in both languages.
+
 ## v0.7.3 — 2026-12-28 (third audit fixes: proofs must answer the community)
 
 A third adversarial audit found proofs could be pre-signed,

@@ -54,10 +54,19 @@
 //   explicitly passes allowReplayUnsafe:true), and challenges live
 //   at most five minutes. Challenge nonces are always fresh 32-byte
 //   random values minted by createPassChallenge (never caller-
-//   chosen); communities should also pass `issuedNonces` (the
-//   challenges THEY issued) so self-minted/pre-signed proofs are
-//   refused. passIds support Chinese/special characters end to end
-//   (issue, revocation, registry, state) with NFC matching.
+//   chosen). Verification is fail-closed by default (audit round 4,
+//   written by Muse): `revocations` is REQUIRED (pass an empty
+//   array when the community has none) and `issuedNonces` (the
+//   challenges the community issued) is REQUIRED unless the caller
+//   explicitly passes allowSelfMintedUnsafe:true; omitting either
+//   can never produce a verified/allow result. passIds support
+//   Chinese/special characters end to end (issue, revocation,
+//   registry, state) with NFC matching.
+// - Clock skew: a pass issuedAt up to 5 minutes in the future is
+//   accepted (CLOCK_SKEW_MS) so a slightly fast owner clock does
+//   not brick a fresh pass; anything further future is refused.
+//   This 5-minute issuedAt skew needs documenting wherever pass
+//   timestamps are explained (docs follow-up, written by Muse).
 //
 // PROTOTYPE KEY MANAGEMENT (same warning as src/agent.js): keys are
 // generated and held by the caller. There is no issuer registry, key
@@ -167,7 +176,8 @@ export const PASS_REASON_CODES = Object.freeze([
   'pass-attestation-expired', 'pass-attestation-not-yet-valid',
   'pass-attester-key-invalid', 'pass-behavior-malformed',
   'pass-official-name-unattested', 'pass-challenge-not-issued',
-  'pass-attestation-scope-unbound'
+  'pass-attestation-scope-unbound', 'pass-revocations-missing',
+  'pass-issued-nonces-missing'
 ]);
 
 const ACTION_LABELS = {
@@ -198,54 +208,94 @@ function payloadHash(payload) {
 const EXTRA_UNSAFE_RE =
   /[\u061c\u202a-\u202e\u2066-\u2069\ufe00-\ufe0f\u{e0000}-\u{e007f}\u{e0100}-\u{e01ef}]/u;
 const EMAIL_RE = /[^\s@]+@[^\s@]+\.[^\s@]+/;
-const OBFUSCATED_EMAIL_RE = /\uff20|\[\s*at\s*\]|\(\s*at\s*\)/i;
+// Obfuscated email / contact leaks (audit round 4, written by
+// Muse): bob [at] example, bob (at) example, and the spelled-out
+// "bob at example dot com" form are contact details too.
+const OBFUSCATED_EMAIL_RE =
+  /\uff20|\[\s*at\s*\]|\(\s*at\s*\)|\[\s*dot\s*\]|\(\s*dot\s*\)|\b[^\s@]+\s+at\s+[^\s@]+\s+(?:dot|\.)\s*[a-z]{2,}\b/i;
 const MARKDOWN_RE = /[*_`~|<>[\]]/;
-// Official-name impersonation check (written by Muse): NFKC-fold
-// (fullwidth Ｏｆｆｉｃｉａｌ -> Official), fold common look-alike
-// letters, then strip every symbol/punctuation/space, so （官方）,
-// ★官方 and [ Official ] all reduce to the bare official term
-// before the prefix check. Decorating an official name does not
-// launder it.
+// PII shapes that must never ride in a name or purpose (audit
+// round 4, written by Muse): dotted IPv4 (1.2.3.4, spaces around
+// the dots included), dotted/spaced/dashed phone groups
+// (0912.345.678), long digit runs, and email forms above.
+const IPV4_RE = /\b\d{1,3}(?:\s*\.\s*\d{1,3}){3}\b/;
+const PHONE_GROUP_RE = /\d{3,4}[\s.-]\d{3,4}[\s.-]\d{3,4}/;
+function hasPiiText(v) {
+  return EMAIL_RE.test(v) || OBFUSCATED_EMAIL_RE.test(v) ||
+    IPV4_RE.test(v) || PHONE_GROUP_RE.test(v) || /\d{7,}/.test(v);
+}
+// Lone surrogates are not valid text: they render as replacement
+// glyphs, break Discord payloads, and split one identity into
+// look-alikes. Refused everywhere pass text is accepted.
+const LONE_SURROGATE_RE =
+  /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;
+const hasLoneSurrogate = v =>
+  typeof v === 'string' && LONE_SURROGATE_RE.test(v);
+
+// Official-name impersonation check — ONE shared normalization for
+// the core and the bot card (audit round 4, written by Muse;
+// bot/card.js imports isOfficialImpersonationName from here so the
+// two can never disagree again). NFKC-fold (fullwidth
+// Ｏｆｆｉｃｉａｌ -> Official), fold look-alike letters and leet
+// digits, then strip every symbol/punctuation/space, so （官方）,
+// ★官方 and [ Official ] all reduce to the bare official term.
+// Decorating an official name does not launder it. Leet "1" folds
+// BOTH ways (off1cial -> official with 1=i, adm1n -> admin with
+// 1=i, he1per-style 1=l is also tried): every variant is checked.
 const CONFUSABLE_FOLD = {
   '\u0430': 'a', '\u0435': 'e', '\u043e': 'o', '\u0440': 'p',
   '\u0441': 'c', '\u0445': 'x', '\u0456': 'i', '\u0458': 'j',
   '\u04bb': 'h', '\u0455': 's', '\u0443': 'y', '0': 'o',
-  '1': 'l', '3': 'e', '4': 'a', '5': 's'
+  '3': 'e', '4': 'a', '5': 's', '7': 't', '!': 'i', '$': 's',
+  '@': 'a'
 };
-function normalizeNameForImpersonation(name) {
-  if (typeof name !== 'string') return '';
-  return name.normalize('NFKC').toLowerCase()
-    .replace(/[\u0430\u0435\u043e\u0440\u0441\u0445\u0456\u0458\u04bb\u0455\u044301345]/g,
-      ch => CONFUSABLE_FOLD[ch] ?? ch)
-    .replace(/[^\p{L}\p{N}]+/gu, '');
+function normalizeNameVariants(name) {
+  if (typeof name !== 'string') return [];
+  const folded = name.normalize('NFKC').toLowerCase()
+    .replace(/[\u0430\u0435\u043e\u0440\u0441\u0445\u0456\u0458\u04bb\u0455\u044303457!$@]/g,
+      ch => CONFUSABLE_FOLD[ch] ?? ch);
+  // "1" is ambiguous leet (i or l): check both readings.
+  return [...new Set(['i', 'l'].map(one =>
+    folded.replace(/1/g, one).replace(/[^\p{L}\p{N}]+/gu, '')))];
 }
 // Impersonation terms ANYWHERE in the name count, not only as a
-// prefix (written by Muse): x官方客服, 我的官方小幫手, Theofficialbot
-// and HelperAdmin are all official-looking. CJK terms and the long
-// English terms match as substrings; the short English terms
-// (admin/system) must start or end a token so "badminton" is fine.
-const IMPERSONATION_SUBSTRING_TERMS = [
-  '系統', '管理員', '管理者', '官方', 'administrator', 'official',
-  'moderator'
+// prefix (written by Muse): xAdminx, myadminbot, thesystembot,
+// helperadmin, Discord System, x官方客服, 系统管理员助手 (simplified
+// Chinese) and 公式サポート (Japanese) are all official-looking.
+// The only ordinary-word exceptions are badminton (contains
+// "admin") and systematic/systematically (contains "system");
+// removing the exception word first means badmintonadmin and
+// systematicadmin still flag on what remains.
+const IMPERSONATION_TERMS = [
+  '系統', '系统', '管理員', '管理员', '管理者', '管理人', '官方',
+  'administrator', 'official', 'moderator', 'admin', 'system',
+  'システム', '公式サポート', '公式アカウント', '公式支援',
+  '公式運営', '運営チーム'
 ];
-const IMPERSONATION_EDGE_TERMS = ['system', 'admin'];
-function isImpersonationName(name) {
-  if (typeof name !== 'string') return false;
-  const normalized = normalizeNameForImpersonation(name)
-    .replace(/systematic(?:ally)?/g, '');
-  if (IMPERSONATION_SUBSTRING_TERMS.some(term => normalized.includes(term))) {
-    return true;
-  }
-  const tokens = name.normalize('NFKC').toLowerCase()
-    .replace(/[\u0430\u0435\u043e\u0440\u0441\u0445\u0456\u0458\u04bb\u0455\u044301345]/g,
-      ch => CONFUSABLE_FOLD[ch] ?? ch)
-    .split(/[^\p{L}\p{N}]+/u).filter(Boolean);
-  // Also split glued forms: helperadmin / adminhelper / xadmin.
-  return IMPERSONATION_EDGE_TERMS.some(term =>
-    normalized.startsWith(term) || normalized.endsWith(term) ||
-    tokens.some(token => token === term || token.startsWith(term) ||
-      token.endsWith(term)));
+// Explicit disclaimers (unofficial / 非官方 / 非公式 / not official)
+// only clear a name when NOTHING official remains besides the
+// disclaimer itself (audit round 4, written by Muse):
+// "unofficial helper" and 非官方小幫手 are honest disclaimer names
+// and may be issued; "Official Support (unofficial)" and
+// 官方客服（非官方） still claim official status and flag.
+const DISCLAIMER_PHRASES = [
+  'unofficial', 'notanofficial', 'notofficial', 'nonofficial',
+  '不是官方', '非官方', '非公式'
+];
+export function isOfficialImpersonationName(name) {
+  if (typeof name !== 'string' || !name) return false;
+  return normalizeNameVariants(name).some(variant => {
+    let rest = variant
+      .replace(/systematically/g, '')
+      .replace(/systematic/g, '')
+      .replace(/badminton/g, '');
+    for (const phrase of DISCLAIMER_PHRASES) {
+      rest = rest.split(phrase).join('');
+    }
+    return IMPERSONATION_TERMS.some(term => rest.includes(term));
+  });
 }
+const isImpersonationName = isOfficialImpersonationName;
 // Mass mentions, user/role/channel mention syntax, and Discord
 // invite links never belong in a display/agent name (NFKC first, so
 // fullwidth ＠ｅｖｅｒｙｏｎｅ is caught too). Written by Muse.
@@ -256,7 +306,7 @@ function hasMentionOrInvite(value) {
     /discord\s*\.\s*gg\b|discord(?:app)?\.com\/invite\b/i.test(folded);
 }
 const isId = v => isSafeIdentifier(v, MAX_ID) && !EXTRA_UNSAFE_RE.test(v) &&
-  !EMAIL_RE.test(v);
+  !EMAIL_RE.test(v) && !hasLoneSurrogate(v);
 // passId full-character support (written by Muse): Chinese and other
 // scripts, punctuation, internal spaces, and leading symbols such as
 // -, @, %, = are all valid passIds. Only invisible/control/bidi/tag
@@ -269,7 +319,8 @@ export const normalizePassId = v => (typeof v === 'string' ? v.normalize('NFC') 
 export function isPassId(v, { forIssue = false } = {}) {
   if (typeof v !== 'string' || v.length === 0 || v.length > 512 ||
       [...v].length > MAX_ID || v.trim() !== v ||
-      hasUnsafeTextChars(v) || EXTRA_UNSAFE_RE.test(v)) return false;
+      hasUnsafeTextChars(v) || EXTRA_UNSAFE_RE.test(v) ||
+      hasLoneSurrogate(v)) return false;
   if (forIssue && (EMAIL_RE.test(v) || OBFUSCATED_EMAIL_RE.test(v))) {
     return false;
   }
@@ -281,18 +332,15 @@ const isChallengeNonce = v => typeof v === 'string' &&
   Buffer.from(v, 'base64url').toString('base64url') === v;
 const isText = v => typeof v === 'string' && v.length > 0 &&
   v.length <= MAX_TEXT && v.trim() === v && !hasUnsafeTextChars(v) &&
-  !EXTRA_UNSAFE_RE.test(v);
+  !EXTRA_UNSAFE_RE.test(v) && !hasLoneSurrogate(v);
 /** Display names: plain text only, no markdown/HTML that could render
  *  as a link, badge or fake system notice in community clients. */
 const isCleanName = v => isText(v) && !MARKDOWN_RE.test(v) &&
-  !EMAIL_RE.test(v) && !OBFUSCATED_EMAIL_RE.test(v) &&
-  !hasMentionOrInvite(v);
+  !hasPiiText(v) && !hasMentionOrInvite(v);
 function isCleanPurpose(v) {
-  if (!isText(v) || EMAIL_RE.test(v) || OBFUSCATED_EMAIL_RE.test(v)) return false;
+  if (!isText(v) || hasPiiText(v)) return false; // email/IP/phone leaks
   if (hasMentionOrInvite(v)) return false; // no pings / invites in purpose
   if (/https?:\/\/|www\./i.test(v)) return false; // no links in purpose
-  if (/\d{7,}/.test(v)) return false; // phone / account-number-like runs
-  if (/\d{3,4}[\s-]\d{3,4}[\s-]\d{3,4}/.test(v)) return false; // phone shape
   if (/[A-Za-z0-9+/=_-]{32,}/.test(v)) return false; // token-like blob
   return true;
 }
@@ -927,6 +975,17 @@ export function issuePass(rawInput, ownerPrivateKey) {
   if (!agentKey) {
     throw new TypeError('issuePass requires the agent Ed25519 public key');
   }
+  if (agentKey.text === owner.publicKeyText) {
+    // Owner key == agent key collapses the two roles into one key
+    // (audit round 4, written by Muse): whoever holds the agent
+    // key could then issue/renew/revoke as the owner. Refused at
+    // issuance, not merely warned about; generate a separate agent
+    // keypair (createPassAgent / pass-cli keygen --role agent).
+    throw new TypeError(
+      'issuePass agentPublicKey must not be the owner public key: ' +
+      'the agent key and the owner key must be different keys, or ' +
+      'the agent could issue passes as its own owner');
+  }
   const communities = snapshotArray(input.communities, 1);
   if (!communities || communities.length !== 1 || !isId(communities[0])) {
     throw new TypeError(
@@ -1008,13 +1067,29 @@ export function issuePass(rawInput, ownerPrivateKey) {
       'issuePass attestation fields require identityVerified:true');
   }
   const attestedTier3 = tier === 3 && identityVerified;
-  if (!attestedTier3 &&
-      (isImpersonationName(input.agentDisplayName) ||
-       (tier === 3 && isImpersonationName(input.displayName)))) {
+  const officialLikeName = isImpersonationName(input.agentDisplayName) ||
+    (tier === 3 && isImpersonationName(input.displayName));
+  if (!attestedTier3 && officialLikeName) {
     throw new TypeError(
       'issuePass display names must not contain 系統/管理員/官方/System/' +
       'Admin/Official anywhere (x官方客服 counts) unless the tier-3 ' +
       'identity is attested');
+  }
+  if (attestedTier3 && officialLikeName &&
+      input.attesterPublicKey === undefined) {
+    // A garbage attestation signature must not mint an
+    // official-looking tier-3 pass (audit round 4, written by
+    // Muse): an official-like name is issued only when the
+    // attestation signature is verified against a supplied
+    // attesterPublicKey right here (the check below). Without the
+    // key, the claim stays unverifiable at issuance and the
+    // official name is refused; a non-official attested claim may
+    // still issue and is judged by each verifier's trusted list.
+    throw new TypeError(
+      'issuePass an official-looking name with identityVerified:true ' +
+      'requires attesterPublicKey so the attestation signature can ' +
+      'be verified at issue time; a garbage attestation cannot mint ' +
+      'an official-looking pass');
   }
   const appealRoute = input.appealRoute ?? 'community-admin';
   if (!isCleanAppealRoute(appealRoute)) {
@@ -1220,6 +1295,18 @@ export function renewPass(pass, rawOptions = {}) {
   }
   if (Date.parse(p.issuedAt) > now + CLOCK_SKEW_MS) {
     throw new TypeError('renewPass pass is not yet valid');
+  }
+  if (options.passId !== undefined &&
+      normalizePassId(options.passId) === normalizePassId(p.passId)) {
+    // Renewal is reissue under a FRESH passId (audit round 4,
+    // written by Muse): reusing the old passId would let the old
+    // attestation signature (which binds the passId) ride along as
+    // if freshly attested, and would blur revocation/first-seen
+    // identity between the old and new pass. Refused outright.
+    throw new TypeError(
+      'renewPass passId must be a fresh id, not the old passId: ' +
+      'renewal is reissue, and reusing the old passId would carry ' +
+      'the old attestation over without re-attesting');
   }
   return issuePass({
     // Attested passes need an explicit passId at issue; renewal
@@ -1558,7 +1645,7 @@ function verifyOwnerSignature(payload, signature, ownerPublicKey) {
  */
 const REVOCATION_FIELDS = ['passId', 'ownerFingerprint', 'revokedAt', 'reason'];
 function snapshotRevocations(revocations, nowMs = Date.now()) {
-  if (revocations === undefined) return { entries: [], warnings: [] };
+  if (revocations === undefined) return null; // required: fail closed
   const rawEntries = snapshotArray(revocations, MAX_REVOCATIONS);
   if (!rawEntries) return null;
   const entries = [];
@@ -1754,7 +1841,7 @@ const VERIFY_OPTION_FIELDS = [
   'expectedAgentId', 'communityId', 'action', 'now', 'revocations',
   'ownerPublicKey', 'consumedNonces', 'allowReplayUnsafe',
   'trustedAttesters', 'communityApprovedOfficial', 'firstSeenAt',
-  'issuedNonces'
+  'issuedNonces', 'allowSelfMintedUnsafe'
 ];
 
 /**
@@ -1770,15 +1857,23 @@ const VERIFY_OPTION_FIELDS = [
  * - consumedNonces (required Set kept until challenges expire, so
  *   each proof is single-use) — or allowReplayUnsafe:true to
  *   explicitly accept replay inside the 5-minute window
- * - issuedNonces (strongly recommended Set of nonce strings, or
- *   array of {nonce, communityId?, action?, agentId?} records the
- *   COMMUNITY issued): when supplied, a proof answering a
- *   self-minted / pre-signed challenge the community never issued
- *   is refused (pass-challenge-not-issued) and its nonce is not
- *   consumed. Without it, any fresh proof from the agent key holder
- *   verifies — the community cannot tell who minted the challenge.
- * - revocations: array of passId strings or
- *   {passId, ownerFingerprint?, revokedAt?, reason?}
+ * - issuedNonces (REQUIRED Set of nonce strings, or array of
+ *   {nonce, communityId?, action?, agentId?} records the COMMUNITY
+ *   issued): a proof answering a self-minted / pre-signed
+ *   challenge the community never issued is refused
+ *   (pass-challenge-not-issued) and its nonce is not consumed.
+ *   Omitting it fails closed (pass-issued-nonces-missing, never
+ *   verified) unless the caller explicitly passes
+ *   allowSelfMintedUnsafe:true and accepts that any fresh proof
+ *   from the agent key holder verifies — the community then
+ *   cannot tell who minted the challenge. (Audit round 4,
+ *   written by Muse.)
+ * - revocations (REQUIRED, may be an empty array): array of
+ *   passId strings or {passId, ownerFingerprint?, revokedAt?,
+ *   reason?}. Omitting it fails closed
+ *   (pass-revocations-missing, never verified): a caller that
+ *   forgot the revocation list must not silently un-revoke every
+ *   pass. (Audit round 4, written by Muse.)
  * - trustedAttesters: array (max 32) of Ed25519 public keys
  *   (KeyObject or base64url SPKI text) whose identity attestations
  *   this community trusts
@@ -1893,6 +1988,19 @@ export function verifyPassPresentation(pass, proof, rawOptions = {}) {
       return fail('invalid', 'pass-options-malformed',
         'allowReplayUnsafe must be a boolean.');
     }
+    if (options.allowSelfMintedUnsafe !== undefined &&
+        typeof options.allowSelfMintedUnsafe !== 'boolean') {
+      return fail('invalid', 'pass-options-malformed',
+        'allowSelfMintedUnsafe must be a boolean.');
+    }
+    // Fail-closed defaults (audit round 4, written by Muse):
+    // omitting revocations or issuedNonces can never verify. The
+    // gate itself sits just before success (below) so a tampered /
+    // expired / declared presentation still reports its own precise
+    // reason; only a would-be verified result is refused here.
+    const revocationsMissing = options.revocations === undefined;
+    const issuedNoncesMissing = options.issuedNonces === undefined &&
+      options.allowSelfMintedUnsafe !== true;
     if (options.consumedNonces !== undefined &&
         !(options.consumedNonces instanceof Set)) {
       return fail('invalid', 'pass-options-malformed',
@@ -1931,7 +2039,9 @@ export function verifyPassPresentation(pass, proof, rawOptions = {}) {
           '{nonce, communityId?, action?, agentId?} records the community issued.');
       }
     }
-    const revoked = snapshotRevocations(options.revocations, now);
+    const revoked = revocationsMissing
+      ? { entries: [], warnings: [] }
+      : snapshotRevocations(options.revocations, now);
     if (revoked === null) {
       return fail('invalid', 'pass-options-malformed',
         'revocations must be an array of pass ids or ' +
@@ -1994,6 +2104,13 @@ export function verifyPassPresentation(pass, proof, rawOptions = {}) {
         'base64url SPKI text).', payload);
     }
     meta.ownerFingerprint = ownerKeyFingerprint(ownerPublic.key);
+    if (ownerPublic.text === payload.agentPublicKey) {
+      // Hand-crafted owner==agent pass (issuePass refuses these):
+      // one key holding both roles is never verified (Muse).
+      return fail('invalid', 'pass-malformed',
+        'Pass agentPublicKey is the owner public key; the agent and ' +
+        'owner keys must be different keys.', payload);
+    }
     if (!verifyOwnerSignature(payload, checked.signature, ownerPublic.key)) {
       return fail('invalid', 'pass-signature-invalid',
         'Pass signature does not verify (tampered pass or wrong owner key).', payload);
@@ -2142,6 +2259,23 @@ export function verifyPassPresentation(pass, proof, rawOptions = {}) {
       return fail('invalid', 'pass-proof-invalid',
         '即時證明失敗：出示者沒有這張證的鑰匙。' +
         ' (Real-time proof failed; the presenter does not hold the agent key.)', payload);
+    }
+    if (revocationsMissing) {
+      return fail('invalid', 'pass-revocations-missing',
+        '沒有給撤銷名單（revocations），驗證失敗關閉：忘了給名單不能讓被撤銷的證復活。' +
+        '請傳入社群的撤銷名單，沒有撤銷就傳空陣列 []。' +
+        ' (revocations is required — pass the community revocation ' +
+        'list, or an empty array when there are none; omitting it ' +
+        'never verifies.)', payload);
+    }
+    if (issuedNoncesMissing) {
+      return fail('invalid', 'pass-issued-nonces-missing',
+        '沒有給社群發出的挑戰名單（issuedNonces），驗證失敗關閉：自己鑄的證明不能算數。' +
+        '請傳入社群發出的挑戰，或明示 allowSelfMintedUnsafe:true 接受風險。' +
+        ' (issuedNonces is required — pass the challenges this ' +
+        'community issued, or explicitly accept self-minted proofs ' +
+        'with allowSelfMintedUnsafe:true; omitting it never verifies.)',
+        payload);
     }
     options.consumedNonces?.add(proofSnap.nonce);
     // Identity attestation: only a signature from an attester THIS
@@ -2518,9 +2652,16 @@ function accountabilityText(payload, locale, identityAttested) {
           : `負責人自稱是：${shown}（未經第三方證明）`);
   }
   if (a.tier === 2) {
+    // Honest tier-2 wording (audit round 4, written by Muse):
+    // the pass binds to this community, but NO member binding is
+    // verified — an ownerMemberId in a registry is whatever an
+    // admin recorded, never proof that account is the owner.
     return locale === 'en'
-      ? 'bound to one community; a recorded ownerMemberId in the registry tells admins whom to contact'
-      : '綁定這個社群；登記檔有寫主人成員帳號時，管理員才知道出事找誰';
+      ? 'bound to one community; the owner member account is not ' +
+        'verified (any ownerMemberId in the registry was recorded ' +
+        'by an admin, not proven to be the owner)'
+      : '綁定這個社群；主人成員帳號未驗證本人（登記檔若有寫，' +
+        '是管理員登記的，未證明那個帳號就是主人）';
   }
   if (a.tier === 1) {
     return locale === 'en'
@@ -2548,6 +2689,7 @@ function actionList(actions, locale) {
 function sanitizeCardText(value, locale, max = 200) {
   if (typeof value !== 'string') return '';
   let text = value
+    .replace(/[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g, ' ')
     .replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
@@ -2590,10 +2732,16 @@ const RECOMMENDATION_LABELS = {
  * agent may and may not do, behavior, recommendation, buttons.
  * "Authorized AI" wording appears only for a branded, fresh, verified
  * result; anything else is shown as an unproven claim and the
- * recommendation is downgraded accordingly (a supplied
- * recommendation is ignored when the verification is not branded
- * fresh). input: { verification, recommendation?, behavior?, pass?,
- * now? }. locale: 'zh-TW' (default) or 'en'.
+ * recommendation is downgraded accordingly. A supplied
+ * recommendation is never trusted (audit round 4, written by
+ * Muse): the recommendation is recomputed from the verification
+ * + behavior, and when the supplied one disagrees the card uses
+ * the more restrictive of the two — a caller may add context that
+ * restricts further (e.g. the bot's unrecorded-challenge gate),
+ * but no caller can talk the card into a laxer recommendation
+ * than recomputation allows. input: { verification,
+ * recommendation?, behavior?, pass?, now? }.
+ * locale: 'zh-TW' (default) or 'en'.
  */
 export function formatPassAdminCard(input, locale = 'zh-TW') {
   const lang = locale === 'en' ? 'en' : 'zh';
@@ -2609,10 +2757,13 @@ export function formatPassAdminCard(input, locale = 'zh-TW') {
     Object.prototype.hasOwnProperty.call(
       RECOMMENDATION_LABELS, supplied.recommendation) &&
     (supplied.reasons === undefined || Array.isArray(supplied.reasons));
-  const recommendation = suppliedUsable
+  const recomputed = recommendPassAction(verification,
+    nowValue === undefined ? behavior : { ...behavior, now: nowValue });
+  const REC_RANK = { allow: 0, restrict: 1, review: 2, block: 3 };
+  const recommendation = suppliedUsable &&
+      REC_RANK[supplied.recommendation] > REC_RANK[recomputed.recommendation]
     ? supplied
-    : recommendPassAction(verification,
-        nowValue === undefined ? behavior : { ...behavior, now: nowValue });
+    : recomputed;
   const payload = verification.payload ?? input?.pass?.payload ?? null;
   const identityAttested = proven && brand.identityAttested;
   const name = guardedName(payload?.agentDisplayName, lang, identityAttested);
@@ -2669,7 +2820,10 @@ export function formatPassAdminCard(input, locale = 'zh-TW') {
  * Member-facing label shown next to the agent's name. Only a branded,
  * fresh, verified result earns the authorized label; a plain pass
  * object (or anything unverified/stale) is "AI（授權未證明）".
- * options: { now } overrides the freshness clock.
+ * options: { now, ownerMemberId } — now overrides the freshness
+ * clock; ownerMemberId (from the community registry, recorded by
+ * an admin) only changes the tier-2 wording to say a member
+ * account was recorded, never that it was verified as the owner.
  */
 export function formatPassMemberLabel(verificationOrPass, locale = 'zh-TW', options) {
   const lang = locale === 'en' ? 'en' : 'zh';
@@ -2692,9 +2846,22 @@ export function formatPassMemberLabel(verificationOrPass, locale = 'zh-TW', opti
           : `授權 AI，負責人自稱：${guardedName(a.displayName, lang, false)}`);
   }
   if (a.tier === 2) {
+    // No verified member binding exists at tier 2 (audit round 4,
+    // written by Muse): never claim a community member is
+    // accountable. With a recorded ownerMemberId, say exactly
+    // that — admin-recorded, not verified as the owner.
+    const recorded = typeof options?.ownerMemberId === 'string' &&
+      options.ownerMemberId.length > 0;
+    if (recorded) {
+      return lang === 'en'
+        ? 'Authorized AI, owner member account recorded by an admin ' +
+          '(not verified as the owner)'
+        : '授權 AI，主人成員帳號由管理員登記（未驗證本人）';
+    }
     return lang === 'en'
-      ? 'Authorized AI, accountable to a community member'
-      : '授權 AI，由一位社群成員負責';
+      ? 'Authorized AI, bound to this community; owner member ' +
+        'account not recorded or verified'
+      : '授權 AI，綁定這個社群；主人成員帳號未登記、未驗證本人';
   }
   return lang === 'en'
     ? 'Authorized AI, an accountable owner exists'

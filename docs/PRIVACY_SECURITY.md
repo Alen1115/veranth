@@ -1,5 +1,7 @@
 # VERANTH Privacy and Security
 
+> Written by Muse (Built with Muse).
+
 > [Documentation index](INDEX.md) · [README (English)](../README.md) · [Quickstart](QUICKSTART.md) · [Traditional Chinese](PRIVACY_SECURITY.zh-TW.md)
 
 VERANTH is a risk-recommendation system, not a verdict of fact. Collecting data
@@ -101,6 +103,22 @@ An appeal process must at minimum do the following (write it before the trial; d
 - **Data-breach liability**: collect less, hash identifiers, retain briefly —
   the first line of defense for legal and trust risk.
 
+
+- **Agent objects are bearer objects**: the verified-agent object
+  carries protection to whichever account it is attached to. Bind it
+  server-side to the exact verified account/agent; never accept one
+  from the client or move it between accounts.
+- **One bot instance, careful state restores**: run exactly one bot
+  instance per community (two instances accept the same proof twice
+  and race state writes). Restoring an old registry/state backup
+  rolls back consumed nonces, observation times, and revocations —
+  a captured proof can replay and a revoked pass can revive. Treat
+  restores as security events and re-check revocations afterwards.
+- **CSV exports need escaping**: display names and reason text are
+  user-influenced; quote CSV cells and neutralize formula-leading
+  characters (`= + - @`, tab/CR, even after leading whitespace) or a
+  spreadsheet may execute the cell as a formula.
+
 ## Remaining gaps (before a production trial)
 
 - Real labeled calibration and per-slice false-positive rates (currently synthetic benchmark only)
@@ -117,3 +135,11 @@ An appeal process must at minimum do the following (write it before the trial; d
 - After the source is public, attackers will know the weights and thresholds and probe for bypasses (known-rules attacker floor measured: diluting coordination to about 0.38 or splitting into cells of ≤5 still passes; see `../BENCHMARK.md`);
   licensed under Apache-2.0, see `../LICENSE` and `../NOTICE`.
 - Security reporting process: see `../SECURITY.md`.
+
+Supplement (v0.7.2): "memory only" needs correcting — by default join
+clusters live in RAM and are forgotten on restart, but suggestion cards
+stay in your Discord admin channel until you delete them, logs keep what
+was printed, and the optional memory file and Pass registry + state file
+(off by default) persist on the admin's machine. Appeal/override are
+dashboard practice plus SDK feedback, not Discord-bot built-ins; the
+community runs its own appeal channel.

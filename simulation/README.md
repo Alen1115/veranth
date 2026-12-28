@@ -1,5 +1,7 @@
 # VERANTH "Your Own Server" Simulation
 
+> Written by Muse (Built with Muse).
+
 > [Documentation index](../docs/INDEX.md) · [README](../README.md) · [繁體中文](README.zh-TW.md)
 
 This is a **completely offline** practice simulator. Pretend this is your own

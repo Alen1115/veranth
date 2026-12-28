@@ -7,6 +7,8 @@ import { validateConfig } from '../bot/config.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (rel) => readFileSync(join(root, rel), 'utf8');
+const PKG_VERSION = JSON.parse(read('package.json')).version;
+const versionRe = new RegExp(PKG_VERSION.replaceAll('.', '\\.'));
 
 // Directories owned by other workstreams / historical snapshots are excluded:
 // bot/ (bot workstream), versions/ (frozen old releases).
@@ -93,7 +95,7 @@ test('open source decided: Apache-2.0 LICENSE, NOTICE attribution, package publi
   assert.match(notice, /Apache License, Version 2\.0/);
   const pkg = JSON.parse(read('package.json'));
   assert.equal(pkg.license, 'Apache-2.0');
-  assert.equal(pkg.version, '0.7.3');
+  assert.match(pkg.version, /^\d+\.\d+\.\d+$/);
   assert.equal(pkg.name, 'veranth');
   assert.notEqual(pkg.private, true, 'package is published on npm, so private must not block publishing');
   assert.equal(pkg.publishConfig?.access, 'public');
@@ -126,7 +128,7 @@ test('user-facing docs explain jargon and do not claim the bot does not exist', 
   // count does not change when guards are added)
   for (const doc of ['CONTRIBUTING.md', 'CONTRIBUTING.zh-TW.md',
     '.github/PULL_REQUEST_TEMPLATE.md']) {
-    assert.match(read(doc), /388/, `${doc}: current test count`);
+    assert.match(read(doc), /425/, `${doc}: current test count`);
     assert.doesNotMatch(read(doc), /\b209\b|\b243\b/, `${doc}: stale test count`);
   }
   for (const doc of ['SECURITY.md', 'SECURITY.zh-TW.md']) {
@@ -231,7 +233,7 @@ test('user-facing docs explain jargon and do not claim the bot does not exist', 
     /還沒填管理員頻道 ID.*EN:/s);
   assert.match(read('bot/SETUP.md'), /Language note/);
   // --- v0.7.2 second-audit docs guards (inside existing test) ---
-  assert.match(read('README.md'), /v0\.7\.3/);
+  assert.match(read('README.md'), new RegExp('v' + versionRe.source));
   assert.match(read('CHANGELOG.md'), /## v0\.7\.2/);
   assert.match(read('CHANGELOG.zh-TW.md'), /## v0\.7\.2/);
   for (const doc of ['bot/SETUP.md', 'bot/SETUP.zh-TW.md', 'launch.html']) {
@@ -247,7 +249,7 @@ test('user-facing docs explain jargon and do not claim the bot does not exist', 
   for (const page of ['home.html', 'index.html', 'launch.html']) {
     assert.match(read(page), /property="og:image" content="assets\/og-image\.svg"/, `${page}: OG image wired`);
   }
-  assert.match(read('.github/ISSUE_TEMPLATE/bug_report.yml'), /0\.7\.3/);
+  assert.match(read('.github/ISSUE_TEMPLATE/bug_report.yml'), versionRe);
   assert.match(read('.github/ISSUE_TEMPLATE/bug_report.yml'), /VERANTH Pass/);
   for (const pat of ['*passes*.json', '*.state.json', '*memory*.json']) {
     assert.ok(read('.gitignore').includes(pat), `.gitignore covers ${pat}`);

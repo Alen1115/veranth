@@ -323,8 +323,10 @@ function verifyInner(credential, rawOptions, reasons, done, invalid, meta) {
       }
       if (Array.isArray(rawPayload.scopes)) {
         try {
-          p.scopes = Array.from(rawPayload.scopes)
-            .filter(x => typeof x === 'string').slice(0, MAX_SCOPES);
+          // Slice before filter/Array.from (audit round 4): a huge
+          // scopes array must not amplify before the cap applies.
+          p.scopes = rawPayload.scopes.slice(0, MAX_SCOPES)
+            .filter(x => typeof x === 'string');
         } catch { p.scopes = []; }
       }
     }
@@ -375,6 +377,11 @@ function verifyInner(credential, rawOptions, reasons, done, invalid, meta) {
       !isNonEmptyString(payload.principalId, MAX_ID_LENGTH) ||
       !isNonEmptyString(payload.agentId, MAX_ID_LENGTH) ||
       !validScopes(payload.scopes) ||
+      // Hand-crafted signed credentials with duplicate scopes are
+      // malformed (schema uniqueItems; audit round 4). Issuance
+      // dedupes its input, so only foreign/hand-made payloads hit
+      // this. Checked before signature verification, fail closed.
+      new Set(payload.scopes).size !== payload.scopes.length ||
       !isIsoTimestampString(payload.issuedAt) ||
       !isIsoTimestampString(payload.expiresAt) ||
       signature.alg !== 'Ed25519' ||
@@ -457,7 +464,18 @@ function verifyInner(credential, rawOptions, reasons, done, invalid, meta) {
  *  being performed: the brand protects only its bound scope and only
  *  for 5 minutes after verification, and a revocation discovered in
  *  this process invalidates it immediately. The returned
- *  authorizationStatus already reflects that live judgment. */
+ *  authorizationStatus already reflects that live judgment.
+ *  BEARER BOUNDARY (audit round 4): the returned object is a bearer
+ *  token inside that window — whoever presents it in an assessment
+ *  gets the protection. Within one assessBatch, the same credential
+ *  protects only one account (the account whose id equals the
+ *  credential agentId when present, otherwise the first user; other
+ *  accounts are downgraded with reason 'agent-credential-shared').
+ *  Across separate calls the engine cannot detect reuse, so bind
+ *  verification to your own session/account state: verify per
+ *  account and action with expectedAgentId from your server, never
+ *  cache one verified object across accounts. account.id is not
+ *  required to equal agentId (different id namespaces are fine). */
 export function agentFromVerification(result, fallback = {}) {
   let fb = {};
   try {
@@ -510,7 +528,8 @@ export function agentFromVerification(result, fallback = {}) {
       : (isNonEmptyString(fb.agentId, MAX_ID_LENGTH) ? fb.agentId : 'unknown'),
     scopes: validScopes(payload.scopes) ? payload.scopes.slice()
       : (Array.isArray(fb.scopes)
-        ? fb.scopes.filter(s => isNonEmptyString(s, MAX_SCOPE_LENGTH)).slice(0, MAX_SCOPES)
+        ? fb.scopes.slice(0, MAX_SCOPES)
+            .filter(s => isNonEmptyString(s, MAX_SCOPE_LENGTH))
         : []),
     proofLevel: 'self-declared',
     expiresAt: typeof payload.expiresAt === 'string' &&

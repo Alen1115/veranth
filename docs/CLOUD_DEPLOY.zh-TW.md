@@ -1,5 +1,7 @@
 # 把 VERANTH bot 放到雲端跑（24 小時，不用開終端機）
 
+> 由 Muse 撰寫（Built with Muse）。
+
 > [文件總覽](INDEX.zh-TW.md) · [README（繁中）](../README.zh-TW.md) · [bot 設定指南](../bot/SETUP.zh-TW.md)
 > 狀態：開源（Apache-2.0）。預設 shadow mode：只建議、不執行。
 > 價格與免費額度是 2026-12 整理的大概數字，**以各平台官網為準**，隨時可能變。
@@ -109,7 +111,11 @@ bot 本身很輕（零依賴、記憶體用量小），最小規格的機器就�
    （名字全站唯一、只能用小寫英文字母／數字／連字號，例如 `veranth-bot-mygroup`），
    地區 `nrt`（東京）離台灣近。然後先建立這個 app（沒建就存密鑰會失敗）：
    `fly apps create 你取的名字`（名字要和 `fly.toml` 裡一致）。
-3. 把鑰匙存進 Fly 的密鑰庫（不會進程式碼）。在專案資料夾跑，
+3. ⚠️ **跑下一行指令之前先看**：你等一下打的那行含有鑰匙本身，
+   終端機的指令歷史（shell history）會把它留下來，畫面捲動紀錄／
+   截圖也可能拍到。跑完要清掉那段歷史、不要截圖傳給別人；
+   若外洩，立刻 Reset Token 換新鑰匙。
+   把鑰匙存進 Fly 的密鑰庫（不會進程式碼）。在專案資料夾跑，
    把值換成你自己的（三個變數放同一行，只會重啟一次）：
 
    ```text
@@ -167,6 +173,8 @@ bot 本身很輕（零依賴、記憶體用量小），最小規格的機器就�
    Description=VERANTH Discord bot (shadow only)
    After=network-online.target
    Wants=network-online.target
+   StartLimitIntervalSec=300
+   StartLimitBurst=5
 
    [Service]
    User=ubuntu
@@ -175,8 +183,6 @@ bot 本身很輕（零依賴、記憶體用量小），最小規格的機器就�
    ExecStart=/usr/bin/node bot/index.js
    Restart=on-failure
    RestartSec=10
-   StartLimitIntervalSec=300
-   StartLimitBurst=5
 
    [Install]
    WantedBy=multi-user.target
@@ -252,33 +258,3 @@ bot 本身很輕（零依賴、記憶體用量小），最小規格的機器就�
   見 [bot/SETUP.md](../bot/SETUP.zh-TW.md) 第 6 步。
 - 只裝在你自己有權管理的伺服器；成員加入前先公告這是只建議的測試、隨時可退出。
 
----
-
-## English summary
-
-VERANTH's Discord bot is a **background worker, not a website**: it opens no
-port and only posts suggestion cards (shadow mode — no kick/ban/role APIs).
-For real community use, run it in the cloud 24/7 instead of keeping a local
-terminal open; local terminal runs are for testing only.
-
-- **Pick a worker, not a web service.** Free web tiers sleep when idle and
-  require a port; the bot would sleep through raids. Options: Railway
-  (easiest, ~US$5/mo after trial), Render Background Worker (paid, ~US$7/mo;
-  the free web tier is unsuitable), Fly.io (cheap, CLI-based, ~US$2–5/mo),
-  Oracle Always Free VM (US$0 but card verification, scarce capacity, idle
-  reclaim), or your own VPS (~€4–5/mo, you maintain it). Prices as of
-  2026-12; check each platform. There is no free + effortless + always-on
-  option.
-- **Secrets go in environment variables**, never in code or the repo:
-  `DISCORD_BOT_TOKEN`, `VERANTH_ADMIN_CHANNEL_ID`, `VERANTH_GUILD_ID`
-  (all three required; the guild id binds the bot to one server, and
-  Public Bot must be off). The bot reads env vars first and only falls
-  back to a local
-  `bot/.env` for testing. Never upload `.env`.
-- **Start command:** `node bot/index.js` on Node.js 22+. Zero dependencies,
-  nothing to install. Example configs are included: `Dockerfile`,
-  `Procfile`, `render.yaml`, `fly.toml` (rename the app), plus a systemd
-  unit example above for VMs.
-- **Run exactly one instance** — local + cloud together means duplicate
-  cards. After deploying, stop the local copy and check the platform logs
-  for `✅ VERANTH bot 上線`.

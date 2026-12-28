@@ -10,6 +10,83 @@ VERANTH 以 **Apache-2.0** 開源（見 [LICENSE](LICENSE)、[NOTICE](NOTICE)）
 被標記的人裡真的有問題的只剩約 34.7%（見 [BENCHMARK.md](BENCHMARK.zh-TW.md)
 「先講比例」）。這也是為什麼預設是只建議模式：只給建議、不執行。
 
+## v0.7.4 — 2026-12-28（第四次稽核修復：每個宣稱再打一遍）
+
+第四次對抗稽核（Pass/bot、引擎/SDK、文件與陌生人安裝）把每個
+宣稱再攻擊一遍。核心密碼學守住了；洞在競態、預設 fail-open、
+守衛繞過、文件講得比程式多。全部修復並加回歸測試。由 Muse 撰寫。
+
+- **一份證明、一張卡**：bot 在評估時就預留 proof nonce，卡貼
+  失敗才釋放；聚合摘要卡等摘要真的貼出才消耗。離開重進不能再
+  把一份證明變兩張放行卡。
+- **身分變更重置觀察期**：換權限包、改名、換主人/agent 鑰匙、
+  換社群/級別/用途，在所有路徑（CLI 與登記檔 reload）都失效
+  firstSeen 觀察紀錄，不再只在有核准可剝時才處理。
+- **官方名檢查統一**：核心與卡片共用同一正規化（NFKC、混淆字、
+  leet 1→i/l、簡體與日文詞、admin/system 子字串含
+  badminton/systematic 例外）。免責詞僅在除免責外無官方詞時
+  成立；誠實的「非官方」名稱可發證。
+- **第二級標籤講真話**：沒登記主人成員帳號時標籤明講未登記/
+  未驗證；有登記也標示管理員登記、未驗證本人，不栽贓任何人
+  當負責人。
+- **驗證失敗關閉**：`revocations` 與 `issuedNonces` 必填（沒有
+  就傳 `[]`/空集合）；省略回 invalid，不再默默信任已撤銷的證
+  或自鑄證明。`allowSelfMintedUnsafe:true` 是明示的例外。
+  續期必須新 passId；垃圾 attestation 發不出官方名第三級證；
+  主人鑰匙必須與 agent 鑰匙不同。
+- **bot 硬化**：自鑄證明不再污染協同計數；登記檔/狀態檔重複
+  JSON key 拒絕；私人頻道檢查在貼卡路徑每次強制新查（無快取）；
+  狀態存檔先重讀合併；CLI 對 `--trusted-attester` 大聲警告
+  （新增 `--untrust-attester` 移除信任）、能驗就驗 attestation
+  草稿、記錄挑戰必須 `--agent-id`。
+- **引擎守衛**：已驗證 agent 憑證一批只保護一個帳號（其餘降級
+  並標 `agent-credential-shared`）；自稱
+  `authorizationStatus:'none'` 或 `declaredType:'agent'` 不再
+  繞過未證明 agent 守衛；稀疏乾淨放行在大群集（≥20）不適用
+  （`sparse-large-cluster`）。
+- **事件管線自洽**：聚合年齡用日曆日，輸出必過自家驗證；
+  相似/目標/受益者占比用誠實分母加覆蓋率下限（10000 筆裡
+  3 筆模板不再讀成 1.0）；群歸屬要最低占比；單帳號超過
+  10000 筆事件改分窗不再拋錯。
+- **回饋/申訴**：無 id 重複回饋拒絕；申訴核准時
+  `effectiveAction` 與 `finalAction` 同步；reasons 驗證並設上限。
+- **輸入硬化**：巢狀/超大未知事件 metadata 拒絕而非靜默剝除；
+  超大陣列不能放大驗證成本；displayName/scope 公式首字元拒絕；
+  已簽憑證 scopes 重複視為 invalid。
+- 測試：**共 425，425/425 通過**（`npm test`，2026-12-28；
+  新增 37 個稽核回歸測試）。benchmark 數字不變。仍未測：
+  真 Discord＋真 Pass 端到端、真機手機/螢幕閱讀器、真雲端部署。
+
+- **npm README 連結**：指向 npm 套裝外檔案（assets/、docs/、bot/、
+  simulation/、examples/ 與其他只在倉庫的文件）的連結改指 GitHub，
+  從 npm 套裝頁也打得開；圖片從倉庫載入。套裝內檔案的連結維持相對。
+- **npm 最小範例**：README 中英都補上完整的 `npm install veranth`
+  ＋建立 client 評分範例；QUICKSTART／DEVELOPER 範例加 npm 版
+  import 註記。
+- **API 匯出清單**：docs/API.md 與 docs/API.zh-TW.md 列出全部公開
+  匯出、用途與詳細章節；中文理由代碼段與英文同步
+  （`AGENT_REASON_CODES`／`PASS_REASON_CODES`，
+  `agent-out-of-scope` 是 risk）。
+- **英文快速開始只留一份正本**：根目錄 `QUICKSTART.en.md` 改成指向
+  正本 `docs/QUICKSTART.md` 的短轉址頁，兩份不再漂移。
+- **警告移到動作前**：bot 設定在複製鑰匙前先警告；雲端部署在
+  `fly secrets set` 指令前先警告 shell history；systemd 範例把
+  `StartLimitIntervalSec`／`StartLimitBurst` 移到 systemd 真正會讀的
+  `[Unit]` 段。
+- **誠實補強**：Pass 驗證必填 `revocations` 與 `issuedNonces`
+  （省略就失敗關閉）、第二級成員標籤把未驗證成員標示為未驗證、
+  證 `issuedAt` 容忍 5 分鐘時鐘偏差、還原舊狀態備份可重播證明／
+  復活撤銷、只能跑一個 bot 實例、join-only 語意（任一量到的
+  beyond-join 欄位含 0 即非 join-only）、`assessBatchSafe`
+  大批次記憶體代價、單帳號聚合 10,000 筆事件上限、agent 物件是
+  bearer 物件須由整合者綁帳號、CSV 匯出跳脫（公式注入）。
+- **schema 對齊 runtime**：群組 id pattern、id 前後空白、
+  displayName 控制字元、feedback id pattern 與 `decidedAt` +48h
+  容忍、event metadata 剝除說明；agent scopes `uniqueItems` 已確認。
+- **署名與同步**：公開文件首部加 Built with Muse 一行；FAQ 繁中
+  Q13–Q17 各自獨立標題；中文雲端部署指南裡重複的 English summary
+  已移除（英文版為正本）；v0.7.2 補充中英都有。
+
 ## v0.7.3 — 2026-12-28（第三次稽核修復：證明必須回答社群的挑戰）
 
 第三次對抗稽核發現證明可以預先簽、可以移植、可以跨主人繼承，

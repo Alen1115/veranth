@@ -1,5 +1,7 @@
 # 行為準則
 
+> 由 Muse 撰寫（Built with Muse）。
+
 > [文件總覽](docs/INDEX.zh-TW.md) · [README（繁中）](README.zh-TW.md) · [貢獻指南](CONTRIBUTING.zh-TW.md) · [安全政策](SECURITY.zh-TW.md)
 
 狀態：生效中（2026-12-27）。適用於本 repo 的 issue、PR 與討論。

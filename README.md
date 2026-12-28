@@ -1,8 +1,8 @@
 # VERANTH
 
-<img src="assets/logo.svg" alt="VERANTH — Account Trust Infrastructure (logo A: a person inside the network)" width="320">
+<img src="https://raw.githubusercontent.com/Alen1115/veranth/main/assets/logo.svg" alt="VERANTH — Account Trust Infrastructure (logo A: a person inside the network)" width="320">
 
-`Open source · Apache-2.0` `Recommend-only (shadow)` `Offline demo` `Free self-hosted (cloud may cost)` `388 tests passing` `Built with Muse`
+`Open source · Apache-2.0` `Recommend-only (shadow)` `Offline demo` `Free self-hosted (cloud may cost)` `425 tests passing` `Built with Muse`
 
 **When a mid-sized Discord community gets flooded by a raid or a fake-account
 farm, moderators should not have to review accounts one by one.**
@@ -11,20 +11,20 @@ reasons, and lets moderators review cluster *units* instead. A human always make
 the final call. It also recognizes authorized AI agents, so legitimate automation
 is not treated as a farm.
 
-> Status: **open source (Apache-2.0), free to self-host** (v0.7.3; running
-> the bot on a cloud platform may cost money — see docs/CLOUD_DEPLOY.md).
+> Status: **open source (Apache-2.0), free to self-host** (v0.7.4; running
+> the bot on a cloud platform may cost money — see [docs/CLOUD_DEPLOY.md](https://github.com/Alen1115/veranth/blob/main/docs/CLOUD_DEPLOY.md)).
 > Practice data is synthetic, the demo pages run offline, there is no hosted
 > service, no payment, and no contracts. See [LICENSE](LICENSE) and [NOTICE](NOTICE). 繁體中文版：[README.zh-TW.md](README.zh-TW.md)
 > Attribution: VERANTH was written by **Muse** (Built with Muse).
 
-![VERANTH product showcase illustration: 14 accounts join in one batch, the moderator reviews 1 cluster unit, 2 shared-network real users are allowed](assets/showcase.svg)
+![VERANTH product showcase illustration: 14 accounts join in one batch, the moderator reviews 1 cluster unit, 2 shared-network real users are allowed](https://raw.githubusercontent.com/Alen1115/veranth/main/assets/showcase.svg)
 
 *The image above is an **illustration drawn from the example run below, not a
 screenshot**, and the data is synthetic practice data. Synthetic metrics do not
 represent real-world accuracy (about 34.7% precision at a 1% problem rate; see
 the base-rate warning below). Brand assets and logo rules:
-[assets/README.md](assets/README.md). FAQ:
-[docs/FAQ.md](docs/FAQ.md).*
+[assets/README.md](https://github.com/Alen1115/veranth/blob/main/assets/README.md). FAQ:
+[docs/FAQ.md](https://github.com/Alen1115/veranth/blob/main/docs/FAQ.md).*
 
 ## 30-second example
 
@@ -55,7 +55,7 @@ feedback API, but your community must provide its own appeal channel
 plus a next step, in Chinese — that means it worked; CLI messages
 print in Traditional Chinese, config/pass-cli errors also carry an
 English `EN:` sentence) (expected output:
-[examples/README.md](examples/README.md)).
+[examples/README.md](https://github.com/Alen1115/veranth/blob/main/examples/README.md)).
 
 ## ⚠️ Read the base-rate warning before any accuracy number
 
@@ -70,15 +70,15 @@ at a **1%** problem rate, only about **34.7%** of flagged accounts are actually
 problem accounts, and about **19 of every 1,000 normal newcomers get challenged**
 (a soft action — delayed permissions / extra verification / rate limit /
 observation; not a ban, not a CAPTCHA; see
-[docs/CHALLENGE_MENU.md](docs/CHALLENGE_MENU.md)).
+[docs/CHALLENGE_MENU.md](https://github.com/Alen1115/veranth/blob/main/docs/CHALLENGE_MENU.md)).
 At 0.1% the precision is about 5.0%. **Synthetic metrics do not represent
-real-world accuracy.** Full math: [BENCHMARK.md](BENCHMARK.md).
+real-world accuracy.** Full math: [BENCHMARK.md](https://github.com/Alen1115/veranth/blob/main/BENCHMARK.md).
 This is why the default is shadow mode: recommend only, never enforce.
 Known-rules floor: a farm that reads the rules and dilutes coordination
 signals to about 0.38 or below, or splits into groups of 5 or fewer, can
 still be allowed through — publishing the rules will reduce detection, so
 never claim it catches every fake account
-(see [BENCHMARK.md](BENCHMARK.md)).
+(see [BENCHMARK.md](https://github.com/Alen1115/veranth/blob/main/BENCHMARK.md)).
 
 ## Who are you? Start here
 
@@ -87,7 +87,7 @@ never claim it catches every fake account
 > the suggestion channel is a private, moderators-only channel that
 > `@everyone` cannot see. If either is missing, the bot will refuse to post
 > cards — that is the safety guard working, not a bug. Details:
-> [bot/SETUP.md](bot/SETUP.md) and [CHANGELOG.md](CHANGELOG.md).
+> [bot/SETUP.md](https://github.com/Alen1115/veranth/blob/main/bot/SETUP.md) and [CHANGELOG.md](CHANGELOG.md).
 
 For moderators: once the bot is connected, only people who join **after**
 that point appear on suggestion cards, under their real names from your own
@@ -101,16 +101,16 @@ stored. That is not "nothing is kept anywhere": suggestion cards stay
 in your Discord admin channel until you delete them, terminal/cloud
 logs keep what the bot printed, and the optional Pass registry + its
 state file persist on the admin's machine. Details:
-[bot/SETUP.md](bot/SETUP.md) Step 6 and [docs/FAQ.md](docs/FAQ.md) Q4.
+[bot/SETUP.md](https://github.com/Alen1115/veranth/blob/main/bot/SETUP.md) Step 6 and [docs/FAQ.md](https://github.com/Alen1115/veranth/blob/main/docs/FAQ.md) Q4.
 
 | You are | Start with |
 |---|---|
-| A community moderator | [simulation/README.md](simulation/README.md) (play the simulation) → [bot/SETUP.md](bot/SETUP.md) (self-host the bot); for real use run the bot in the cloud 24/7: [docs/CLOUD_DEPLOY.md](docs/CLOUD_DEPLOY.md) |
-| A developer integrating the SDK | [QUICKSTART.en.md](QUICKSTART.en.md) → [docs/DEVELOPER.md](docs/DEVELOPER.md) → [docs/API.md](docs/API.md) |
+| A community moderator | [simulation/README.md](https://github.com/Alen1115/veranth/blob/main/simulation/README.md) (play the simulation) → [bot/SETUP.md](https://github.com/Alen1115/veranth/blob/main/bot/SETUP.md) (self-host the bot); for real use run the bot in the cloud 24/7: [docs/CLOUD_DEPLOY.md](https://github.com/Alen1115/veranth/blob/main/docs/CLOUD_DEPLOY.md) |
+| A developer integrating the SDK | [docs/QUICKSTART.md](https://github.com/Alen1115/veranth/blob/main/docs/QUICKSTART.md) → [docs/DEVELOPER.md](https://github.com/Alen1115/veranth/blob/main/docs/DEVELOPER.md) → [docs/API.md](https://github.com/Alen1115/veranth/blob/main/docs/API.md) |
 | Just want to try it (no install) | Open `simulation/index.html` (10-min simulation) → then `index.html` (dashboard) |
-| Evaluating trust / privacy | [docs/FAQ.md](docs/FAQ.md) (plain-language Q&A) → [BENCHMARK.md](BENCHMARK.md), [docs/PRIVACY_SECURITY.md](docs/PRIVACY_SECURITY.md), [SECURITY.md](SECURITY.md) |
-| Contributing / maintenance pace | [CONTRIBUTING.md](CONTRIBUTING.md), [docs/MAINTENANCE.md](docs/MAINTENANCE.md) |
-| Full document map | [docs/INDEX.md](docs/INDEX.md) |
+| Evaluating trust / privacy | [docs/FAQ.md](https://github.com/Alen1115/veranth/blob/main/docs/FAQ.md) (plain-language Q&A) → [BENCHMARK.md](https://github.com/Alen1115/veranth/blob/main/BENCHMARK.md), [docs/PRIVACY_SECURITY.md](https://github.com/Alen1115/veranth/blob/main/docs/PRIVACY_SECURITY.md), [SECURITY.md](https://github.com/Alen1115/veranth/blob/main/SECURITY.md) |
+| Contributing / maintenance pace | [CONTRIBUTING.md](https://github.com/Alen1115/veranth/blob/main/CONTRIBUTING.md), [docs/MAINTENANCE.md](https://github.com/Alen1115/veranth/blob/main/docs/MAINTENANCE.md) |
+| Full document map | [docs/INDEX.md](https://github.com/Alen1115/veranth/blob/main/docs/INDEX.md) |
 
 Documentation is in English, with Traditional Chinese versions alongside
 (`*.zh-TW.md`). The offline demo pages (`home.html`, `index.html`,
@@ -125,7 +125,7 @@ Repository: https://github.com/Alen1115/veranth
 
 1. Open `home.html` (landing) or `index.html` (dashboard) in any modern browser. Both work fully offline.
 2. First time: play `simulation/index.html` (~10 minutes;
-   [simulation/README.md](simulation/README.md)). It is a simplified demo with
+   [simulation/README.md](https://github.com/Alen1115/veranth/blob/main/simulation/README.md)). It is a simplified demo with
    different formulas from the main engine — do not infer engine behavior from it.
 3. Works on phones; pair the relationship graph with the account list on small screens.
 
@@ -136,8 +136,33 @@ npm install veranth
 ```
 
 ```js
-import { createVeranthClient } from "veranth";
+import { createVeranthClient, explain } from "veranth";
+
+const veranth = createVeranthClient({
+  policy: 'balanced',   // conservative | balanced | high-recall
+  mode: 'shadow',       // start in shadow: record recommendations only
+  failMode: 'closed'    // assessment failure -> review, never auto-block
+});
+
+// Signals are computed by YOUR server from your own events — never
+// accept them from the registrant. Missing fields only lower confidence.
+const assessment = veranth.assessAccountSafe({
+  id: 'user-123', platform: 'web', declaredType: 'human',
+  signals: { accountAgeDays: 0, activeDays: 1, cadenceRegularity: 0.3,
+    contentSimilarity: 0.15, sharedHashClusterSize: 1, networkClustering: 0.2,
+    verificationLevel: 'email', behaviorEntropy: 0.75, syncScore: 0.1,
+    reportsUpheld: 0, dataCompleteness: 0.55, dataFreshness: 0.95 }
+});
+
+console.log(assessment.recommendedAction); // allow | challenge | review | block
+console.log(assessment.effectiveAction);   // always allow in shadow mode
+console.log(explain(assessment).join('\n'));
 ```
+
+That prints `allow` twice (recommended allow; in shadow mode effectively
+allow too), then plain-language reasons. Full API:
+[docs/API.md](https://github.com/Alen1115/veranth/blob/main/docs/API.md); batch scoring and agent credentials:
+[docs/DEVELOPER.md](https://github.com/Alen1115/veranth/blob/main/docs/DEVELOPER.md).
 
 Package page: https://www.npmjs.com/package/veranth
 
@@ -146,13 +171,13 @@ Developers working from this repository (Node.js 20+, zero external dependencies
 ```powershell
 # Windows PowerShell: Shift+right-click in the project folder -> "Open terminal here", or cd in
 node --version
-npm test            # 388 tests (388/388 passing as of 2026-12-28)
+npm test            # 425 tests (425/425 passing as of 2026-12-28)
 npm run benchmark   # re-run the synthetic benchmark (see BENCHMARK.md)
 npm run examples    # web signup / Discord join (mock) / agent authorization / signal pipeline / VERANTH Pass
 ```
 
 Same three commands on macOS/Linux. Expected output and troubleshooting:
-[QUICKSTART.en.md](QUICKSTART.en.md) and [examples/README.md](examples/README.md).
+[docs/QUICKSTART.md](https://github.com/Alen1115/veranth/blob/main/docs/QUICKSTART.md) and [examples/README.md](https://github.com/Alen1115/veranth/blob/main/examples/README.md).
 
 ## Positioning: one wedge first
 
@@ -180,7 +205,7 @@ this maintainable by one person.
 ## VERANTH Pass: authorized AI, with accountability
 
 **Let AI agents enter human communities with accountability.**
-VERANTH Pass (open spec: [Community Agent Pass](docs/PASS_SPEC.md)) is a
+VERANTH Pass (open spec: [Community Agent Pass](https://github.com/Alen1115/veranth/blob/main/docs/PASS_SPEC.md)) is a
 pass an owner issues to their own AI agent: who is accountable, the one
 community it may enter (one pass per community), what it may and may
 not do, how often, when it expires (30 days by default), and how to
@@ -234,8 +259,8 @@ rate + shared traits flag it, capped at review), but a slow drip,
 joins spaced over 10 minutes apart, or diverse old accounts can
 still evade detection, and the first one or two may be allowed
 before a pattern triggers.
-Guide: [docs/VERANTH_PASS.md](docs/VERANTH_PASS.md);
-spec: [docs/PASS_SPEC.md](docs/PASS_SPEC.md).
+Guide: [docs/VERANTH_PASS.md](https://github.com/Alen1115/veranth/blob/main/docs/VERANTH_PASS.md);
+spec: [docs/PASS_SPEC.md](https://github.com/Alen1115/veranth/blob/main/docs/PASS_SPEC.md).
 
 ## Synthetic benchmark (after the base-rate warning above)
 
@@ -249,7 +274,7 @@ Recall 100.0%, F1 99.1%, FPR 1.9%, Hard FP 0.0%, zero negative-example blocks
 (mostly challenge). Per-account human review burden 22.2%; batch review needs
 46 units (12.8%, including per-account takeover-recovery reviews). Held-out (different seeds + parameter perturbation,
 1,080 accounts): Precision 97.1%, Recall 98.6%. After this weakness-fix round only 3 false positives remain, all soft challenges (dorm/shared-network and sparse-new-user friction dropped sharply); Hard FP is still 0.0%, at the cost of higher human review burden (takeover cases now go to per-account recovery review). Re-run with `npm run benchmark`. Method, slices, calibration, ablation, and error
-analysis: [BENCHMARK.md](BENCHMARK.md).
+analysis: [BENCHMARK.md](https://github.com/Alen1115/veranth/blob/main/BENCHMARK.md).
 A risk score is not a probability; it only ranks.
 Scope of these numbers: full-signal synthetic engine only — not the bot
 (join-time public signals only), not real-world accuracy.
@@ -261,7 +286,7 @@ template, avatar/display-name presence, and join burst. It cannot see
 message content, IP/device, who benefits, upheld reports, or active days,
 and it omits those fields instead of inventing them. Two limits follow,
 measured by the bot join benchmark (`npm run benchmark`, `botJoin` section;
-details in [BENCHMARK.md](BENCHMARK.md)):
+details in [BENCHMARK.md](https://github.com/Alen1115/veranth/blob/main/BENCHMARK.md)):
 
 - **An aged-account farm may all be allowed.** 12 accounts aged 400+ days
   with avatars and diverse names, joining 1/min or dripping in 1 per
@@ -284,7 +309,7 @@ against the expected roster/source, and release as a batch. Event mode is
 a moderator procedure, not an auto-allow switch — it must never whitelist
 join traits, because a farm can time itself to your event. Anything with
 harm evidence (spam reports, scope abuse) leaves event handling
-immediately. See [docs/FAQ.md](docs/FAQ.md).
+immediately. See [docs/FAQ.md](https://github.com/Alen1115/veranth/blob/main/docs/FAQ.md).
 
 ## What's in this version
 
@@ -304,7 +329,7 @@ immediately. See [docs/FAQ.md](docs/FAQ.md).
   (never kicks/bans; see `bot/README.md`). It has not yet been validated
   long-term in a large real community — start in shadow mode and watch. Local terminal
   runs are for testing; for real use deploy it to the cloud 24/7
-  ([docs/CLOUD_DEPLOY.md](docs/CLOUD_DEPLOY.md); example configs
+  ([docs/CLOUD_DEPLOY.md](https://github.com/Alen1115/veranth/blob/main/docs/CLOUD_DEPLOY.md); example configs
   `Dockerfile` / `Procfile` / `render.yaml` / `fly.toml` are in the repo root).
 
 Bot reality check (cluster wording): the SDK/dashboard review
@@ -333,12 +358,12 @@ becomes unacceptable; what is still missing before relying on it in a large comm
 ## Getting started
 
 - Play the simulation first: `simulation/index.html` (10 minutes, offline, practice data).
-- Moderators: self-host the bot via [bot/SETUP.md](bot/SETUP.md), shadow mode first.
+- Moderators: self-host the bot via [bot/SETUP.md](https://github.com/Alen1115/veranth/blob/main/bot/SETUP.md), shadow mode first.
   ⚠️ Suggestion cards (member names, scores, reasons) must go to a private,
   moderators-only channel — never a public channel such as `#general`;
   confirm `@everyone` cannot see it before starting.
-  for real use deploy to the cloud: [docs/CLOUD_DEPLOY.md](docs/CLOUD_DEPLOY.md).
-- Developers: [QUICKSTART.en.md](QUICKSTART.en.md) → [docs/DEVELOPER.md](docs/DEVELOPER.md) → [docs/API.md](docs/API.md).
+  for real use deploy to the cloud: [docs/CLOUD_DEPLOY.md](https://github.com/Alen1115/veranth/blob/main/docs/CLOUD_DEPLOY.md).
+- Developers: [docs/QUICKSTART.md](https://github.com/Alen1115/veranth/blob/main/docs/QUICKSTART.md) → [docs/DEVELOPER.md](https://github.com/Alen1115/veranth/blob/main/docs/DEVELOPER.md) → [docs/API.md](https://github.com/Alen1115/veranth/blob/main/docs/API.md).
 
 ## License and maintenance
 
@@ -346,15 +371,15 @@ becomes unacceptable; what is still missing before relying on it in a large comm
 and commercial use are allowed with license and attribution kept; the VERANTH name
 and logo do not grant any right to imply official status.
 Maintenance pace, version policy, and pause policy (one maintainer, best-effort,
-forks welcome): [docs/MAINTENANCE.md](docs/MAINTENANCE.md).
-Security reporting: [SECURITY.md](SECURITY.md).
+forks welcome): [docs/MAINTENANCE.md](https://github.com/Alen1115/veranth/blob/main/docs/MAINTENANCE.md).
+Security reporting: [SECURITY.md](https://github.com/Alen1115/veranth/blob/main/SECURITY.md).
 No hosting, no payments, no contracts — contract, payment, and partnership
 offers are declined; this is purely open source.
 
 ## FAQ
 
 Full plain-language Q&A (false bans, privacy, where data lives, pricing,
-AI agents, appeals, cloud, open-source status): [docs/FAQ.md](docs/FAQ.md). The six most-asked, up front:
+AI agents, appeals, cloud, open-source status): [docs/FAQ.md](https://github.com/Alen1115/veranth/blob/main/docs/FAQ.md). The six most-asked, up front:
 
 - **Does it ban people automatically?** No. Shadow mode only posts
   recommendation cards with reasons; there is no kick/ban code path.
@@ -364,11 +389,11 @@ AI agents, appeals, cloud, open-source status): [docs/FAQ.md](docs/FAQ.md). The 
   imply about 34.7% precision (see the base-rate warning above).
 - **Does it cost money / need installs?** Viewing is free (open the HTML
   files). Examples need Node.js 20+ (the bot needs 22+), zero external
-  dependencies, no `npm install`. Self-hosting is free on your own machine;
+  dependencies, and no `npm install` when running from a cloned copy of this repository (installing the SDK into your own project is `npm install veranth`, above). Self-hosting is free on your own machine;
   a cloud platform for the bot may charge beyond its free tier.
 - **Must my computer stay on for the bot?** Local terminal runs are for
   testing; for real use deploy it to the cloud 24/7
-  ([docs/CLOUD_DEPLOY.md](docs/CLOUD_DEPLOY.md)).
+  ([docs/CLOUD_DEPLOY.md](https://github.com/Alen1115/veranth/blob/main/docs/CLOUD_DEPLOY.md)).
 - **What if a real user is flagged?** Challenge is a soft action (delayed
   permissions / extra verification, not a ban). Appeal/override are
   dashboard practice + SDK feedback, not bot built-ins — your
@@ -398,10 +423,10 @@ AI agents, appeals, cloud, open-source status): [docs/FAQ.md](docs/FAQ.md). The 
 ## Document and delivery status
 
 - Brand assets (logo A on dark/light, mono, transparent, share image,
-  showcase illustration, usage rules): [assets/README.md](assets/README.md)
+  showcase illustration, usage rules): [assets/README.md](https://github.com/Alen1115/veranth/blob/main/assets/README.md)
  ; open `assets/logo-preview.html` for the brand page.
 - Changelog: [CHANGELOG.md](CHANGELOG.md) (newest first).
-- Full document map: [docs/INDEX.md](docs/INDEX.md).
+- Full document map: [docs/INDEX.md](https://github.com/Alen1115/veranth/blob/main/docs/INDEX.md).
 - License: [LICENSE](LICENSE) (Apache-2.0) and [NOTICE](NOTICE) (attribution: Muse).
 
 ## Attribution

@@ -340,6 +340,14 @@ export function parseEventsJson(text) {
  * options.now: ISO string for age/freshness; defaults to the latest event.
  * Returns { accounts, report } where report lists per-account missing
  * signals so the operator sees what the export could not measure.
+ * Per-account windowing (audit round 4): the pipeline accepts up to
+ * MAX_SIGNAL_PIPELINE_EVENTS (50000) events total, but one
+ * aggregateEvents call caps at 10000. An account with more than
+ * 10000 events is windowed to its account.created event (when
+ * present, so account age stays honest) plus its most recent
+ * events up to 10000, instead of throwing mid-pipeline. Counts
+ * (reports/appeals) and shares then describe the window, not all
+ * history; report.windowed / report.originalEventCount say so.
  */
 export function eventsToAccounts(events, rawOptions = {}) {
   if (!rawOptions || typeof rawOptions !== 'object' || Array.isArray(rawOptions)) {
@@ -389,9 +397,33 @@ export function eventsToAccounts(events, rawOptions = {}) {
     throw new VeranthValidationError([err('events',
       `must cover at most ${MAX_SIGNAL_PIPELINE_ACCOUNTS} accounts per run; split the export`)]);
   }
+  const MAX_PER_ACCOUNT = 10000; // aggregateEvents cap
   const aggregated = new Map();
+  const windowInfo = new Map();
   for (const [accountId, accountEvents] of byAccount) {
-    aggregated.set(accountId, aggregateEvents(accountEvents, options));
+    let windowed = accountEvents;
+    if (accountEvents.length > MAX_PER_ACCOUNT) {
+      const tsOf = e => {
+        try {
+          const t = typeof e?.timestamp === 'number' ? e.timestamp
+            : Date.parse(e?.timestamp);
+          // Unparseable timestamps stay in the window so validation
+          // rejects them loudly instead of windowing hiding them.
+          return Number.isFinite(t) ? t : Number.POSITIVE_INFINITY;
+        } catch { return Number.POSITIVE_INFINITY; }
+      };
+      const sortedByTime = [...accountEvents]
+        .sort((a, b) => tsOf(a) - tsOf(b));
+      const created = sortedByTime.find(e => {
+        try { return e?.type === 'account.created'; } catch { return false; }
+      });
+      const recent = sortedByTime.slice(-MAX_PER_ACCOUNT);
+      windowed = created && !recent.includes(created)
+        ? [created, ...recent.slice(-(MAX_PER_ACCOUNT - 1))]
+        : recent;
+      windowInfo.set(accountId, accountEvents.length);
+    }
+    aggregated.set(accountId, aggregateEvents(windowed, options));
   }
   // Cross-account: distinct accounts per hashed network id.
   const networkAccounts = new Map();
@@ -425,7 +457,9 @@ export function eventsToAccounts(events, rawOptions = {}) {
       accountId,
       eventCount: agg.eventCount,
       missingSignals: missing,
-      sharedHashClusterSize: signals.sharedHashClusterSize ?? null
+      sharedHashClusterSize: signals.sharedHashClusterSize ?? null,
+      windowed: windowInfo.has(accountId),
+      originalEventCount: windowInfo.get(accountId) ?? agg.eventCount
     });
   }
   accounts.sort((a, b) => a.id.localeCompare(b.id));
@@ -436,7 +470,10 @@ export function eventsToAccounts(events, rawOptions = {}) {
     notes: [
       'Signals a flat export cannot measure are omitted (see report.missingSignals); omission lowers completeness/confidence, it is not evidence of innocence.',
       'sharedHashClusterSize counts distinct accounts sharing one hashedNetworkId in this export window only.',
-      'Run the result in shadow mode first and compare against human decisions (recordFeedback) before enforcing anything.'
+      'Run the result in shadow mode first and compare against human decisions (recordFeedback) before enforcing anything.',
+      ...(windowInfo.size > 0
+        ? [`${windowInfo.size} account(s) exceeded 10000 events and were windowed to account.created + most recent events; see report.windowed/originalEventCount.`]
+        : [])
     ]
   };
 }

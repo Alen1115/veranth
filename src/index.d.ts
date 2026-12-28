@@ -67,7 +67,8 @@ export interface AgentInfo {
   principalId?: string;
   /** At most 128 characters. */
   agentId?: string;
-  /** At most 32 scopes, each 1..64 characters. */
+  /** At most 32 unique scopes, each 1..64 characters, no
+   *  spreadsheet-formula leading character (= + @ | % -). */
   scopes?: string[];
   proofLevel?: ProofLevel;
   /** -3650..3650. */
@@ -103,14 +104,17 @@ export interface AccountGroups {
 export interface AccountInput {
   /** Required, 1..128 characters. */
   id: string;
-  /** At most 200 characters. */
+  /** At most 200 characters; no formula-leading character
+   *  (= + @ | % -, even after spaces) — CSV-export safety.
+   *  Empty/whitespace-only falls back to id when normalized. */
   displayName?: string;
   platform?: Platform;
   declaredType?: DeclaredType;
   signals?: AccountSignals;
   agent?: AgentInfo | null;
   /**
-   * Action scope under assessment (1..64 chars). The engine judges it
+   * Action scope under assessment (1..64 chars, no formula-leading
+   * character). The engine judges it
    * against the credential itself: outside the authorized scopes is
    * out-of-scope, and a verified brand protects only the one scope it
    * was verified for. Omit only when assessing the verified action.
@@ -332,8 +336,10 @@ export type EventType =
   | 'reward.claimed' | 'report.filed' | 'appeal.submitted' | 'agent.action';
 
 /**
- * Whitelisted event metadata. Unknown keys are stripped by
- * validateEvent; string values are at most 256 characters and must
+ * Whitelisted event metadata. Unknown scalar keys are stripped by
+ * validateEvent, but unknown nested objects/arrays are rejected
+ * (never silently stripped — a deeply nested private key must be a
+ * loud error); string values are at most 256 characters and must
  * already be minimized/hashed (never raw IP/device/email).
  */
 export interface EventMetadata {
@@ -511,6 +517,10 @@ export interface VeranthClient {
    * Never throws for per-item problems: invalid/duplicate items get
    * fallback assessments plus entries in `errors`; valid items are
    * assessed together, chunked at maxBatchSize.
+   * MEMORY: chunking does not bound total retention — all inputs,
+   * assessments, clusters and errors (up to maxBatchSafeSize =
+   * 100000 accounts, ~100 MB+ retained) are held until return. Slice
+   * large backfills and stream results out between calls.
    */
   assessBatchSafe(inputs: AccountInput[]): BatchResult;
   assessCluster(inputs: AccountInput[]): BatchResult;
@@ -606,6 +616,10 @@ export function verifyAgentAuthorization(
 export function createAgentIssuer(): AgentIssuer;
 /** Freshness window of a verification brand: 5 minutes in ms. */
 export const AGENT_VERIFICATION_TTL_MS: number;
+/** Bearer boundary: the returned object protects whoever presents
+ *  it for 5 minutes; within one batch the same credential protects
+ *  only one account (id == agentId when present, else first user).
+ *  Verify per account/action; never cache across accounts. */
 export function agentFromVerification(
   result: AgentVerificationResult, fallback?: AgentInfo
 ): AgentInfo & { authorizationStatus: AgentAuthorizationInputStatus };
@@ -619,6 +633,8 @@ export const APPEAL_OUTCOMES: readonly AppealOutcome[];
 export function validateFeedbackRecord(
   input: FeedbackRecordInput
 ): ValidationResult<FeedbackRecord>;
+/** Approved: finalAction and effectiveAction both become 'allow'.
+ *  assessment.reasons must be an array of at most 100 when present. */
 export function applyAppealOutcome(
   assessment: Assessment, appealOutcome: AppealOutcome
 ): Assessment & { appealOutcome: AppealOutcome; finalAction: Action };
@@ -634,6 +650,10 @@ export function eventsToAccounts(
   report: Array<{
     accountId: string; eventCount: number; missingSignals: string[];
     sharedHashClusterSize: number | null;
+    /** True when the account had >10000 events and was windowed to
+     *  account.created + most recent events. */
+    windowed: boolean;
+    originalEventCount: number;
   }>;
   notes: string[];
 };

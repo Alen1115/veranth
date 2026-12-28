@@ -1,5 +1,7 @@
 # Maintenance, Versioning, and End-of-Maintenance Policy
 
+> Written by Muse (Built with Muse).
+
 > [Documentation index](INDEX.md) · [README](../README.md) · [Contributing](../CONTRIBUTING.md) · [Security policy](../SECURITY.md) · [繁體中文](MAINTENANCE.zh-TW.md)
 > Status: in effect (2026-12-27).
 

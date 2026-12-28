@@ -66,7 +66,7 @@ export {
   formatPassAdminCard, formatPassMemberLabel
 };
 
-export const VERANTH_VERSION = '0.7.3';
+export const VERANTH_VERSION = '0.7.4';
 
 /** Every `reasons[].code` an assessment can carry. Branch on these
  *  stable codes in your UI/logs; `reasons[].text` is human wording and
@@ -77,11 +77,12 @@ export const VERANTH_REASON_CODES = Object.freeze([
   'cumulative-weak-evidence', 'goal-coordination', 'cumulative-evidence-v03',
   'beneficiary-concentration', 'template-family', 'shared-network-autoclear',
   'sparse-benign', 'shared-network-resident', 'sparse-clean-allow',
+  'sparse-large-cluster',
   'joint-coordination-evidence', 'join-only-evidence-cap', 'cluster-member', 'reports-upheld',
   'behavior-change', 'takeover-recovery-review', 'agent-scope-anomaly',
   'scope-violation', 'signal-conflict', 'agent-verified',
   'agent-verified-but-abused', 'agent-out-of-scope', 'agent-claim-untrusted',
-  'agent-verification-stale', 'agent-scope-mismatch',
+  'agent-verification-stale', 'agent-scope-mismatch', 'agent-credential-shared',
   'ai-assisted-context', 'agent-declared-only', 'agent-expired',
   'agent-revoked', 'long-history', 'strong-verification', 'new-account',
   'insufficient-data', 'low-data', 'stale-signals', 'no-anomaly',
@@ -108,7 +109,15 @@ export const POLICY_NAMES = Object.freeze(['conservative', 'balanced', 'high-rec
 export const VERANTH_LIMITS = Object.freeze({
   maxBatchSize: 1000,
   // assessBatchSafe chunks internally but the total is still capped so
-  // a hostile caller cannot force unbounded allocation.
+  // a hostile caller cannot force unbounded allocation. WARNING: the
+  // cap is not a memory guarantee — a 100000-account call retains
+  // every input, normalized account, assessment (with reasons),
+  // cluster and review-queue entry until it returns (audit round 4;
+  // measured ~1 KB retained per sparse account, ~100 MB at the
+  // cap, more with richer signals/reasons, plus transient chunk
+  // graphs). For large backfills, call assessBatchSafe in slices
+  // to hold (e.g. 1000-10000) and stream results out between calls;
+  // note clusters/credential-reuse spanning slices are not seen.
   maxBatchSafeSize: 100000,
   maxEventsPerAggregate: 10000,
   maxIdLength: 128,
@@ -228,9 +237,36 @@ export function validateEvent(event) {
           'private key material must never be sent in event metadata; remove it and rotate the key if it left your server')],
         warnings: [], value: null };
     }
+    // Unknown metadata values are depth/length-checked BEFORE
+    // stripping (audit round 4): a private key nested at any depth
+    // inside an unknown metadata object used to be silently
+    // stripped here, so the caller never learned their secret had
+    // leaked into the payload. Nested objects/arrays and oversized
+    // strings are loud errors; scalar unknown values are stripped.
     for (const key of Object.keys(md)) {
-      if (EVENT_METADATA_KEYS.has(key)) metadata[key] = md[key];
-      // unknown metadata keys are stripped, never stored
+      if (EVENT_METADATA_KEYS.has(key)) { metadata[key] = md[key]; continue; }
+      const v = md[key];
+      if (v !== null && !['string', 'number', 'boolean'].includes(typeof v)) {
+        return { ok: false,
+          errors: [err(`metadata.${String(key).slice(0, 64)}`,
+            'must be a string, number, boolean, or null; nested objects/arrays in metadata are rejected, not stripped (check for private key material)')],
+          warnings: [], value: null };
+      }
+      if (typeof v === 'string' &&
+          (v.length > VERANTH_LIMITS.maxMetadataStringLength ||
+           hasUnsafeTextChars(v))) {
+        return { ok: false,
+          errors: [err(`metadata.${String(key).slice(0, 64)}`,
+            `string too long (max ${VERANTH_LIMITS.maxMetadataStringLength} chars) or contains control/invisible characters`)],
+          warnings: [], value: null };
+      }
+      if (typeof v === 'number' && !Number.isFinite(v)) {
+        return { ok: false,
+          errors: [err(`metadata.${String(key).slice(0, 64)}`,
+            'must be a finite number')],
+          warnings: [], value: null };
+      }
+      // unknown scalar metadata keys are stripped, never stored
     }
   }
   const core = validateEventCore({
@@ -376,7 +412,7 @@ function resolveThresholds(policy, overrides) {
 
 /**
  * @example
- * const hashGroup = hashIdentifier(rawIp, { salt: process.env.VERANTH_SALT, purpose: 'ip' });
+ * const hashGroup = hashIdentifier(rawIp, { salt: process.env.VERANTH_HASH_SALT, purpose: 'ip' });
  * client.assessAccount({ id, signals, hashGroup });
  *
  * Hash an identifier (IP, device id, email...) before it ever reaches
@@ -735,6 +771,13 @@ export function createVeranthClient(rawOptions = {}) {
    * their original index plus an entry in `errors`. Fallbacks follow
    * failMode and never block. Clusters spanning chunk boundaries are
    * not detected; cluster ids are namespaced per chunk when chunking.
+   * MEMORY WARNING (audit round 4): chunking bounds the per-chunk
+   * graph, not total retention — all inputs, normalized accounts,
+   * assessments, clusters and errors for the whole call (up to
+   * maxBatchSafeSize = 100000) are held until return. Measured
+   * ~100 MB retained at the cap for sparse accounts (more with
+   * richer signals); slice large backfills yourself and
+   * stream results out between calls.
    */
   function assessBatchSafe(inputs) {
     let inputsLength;

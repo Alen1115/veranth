@@ -54,8 +54,8 @@ function presentCore({ owner, agent, pass, community }, {
     expectedAgentId: 'helper-1', communityId: community, action,
     ownerPublicKey: owner.publicKey, consumedNonces: new Set(),
     firstSeenAt: Date.now() - 14 * DAY,
-    ...(revocations !== undefined ? { revocations } : {}),
-    ...(issuedNonces !== undefined ? { issuedNonces } : {}),
+    revocations: revocations ?? [],
+    issuedNonces: issuedNonces ?? new Set([challenge.nonce]),
     ...(trustedAttesters ? { trustedAttesters } : {}),
     ...(communityApprovedOfficial !== undefined
       ? { communityApprovedOfficial } : {})
@@ -177,9 +177,9 @@ test('audit3-5/10: official-like name anywhere never allows unattested', () => {
   // Legit names still issue.
   assert.ok(corePass({ name: 'Badminton Helper' }).pass);
   assert.ok(corePass({ name: '攻略小幫手' }).pass);
-  // Fake attestation (garbage signature) + official name + helper
-  // pack + clean record: restrict, never allow.
-  const ctx = corePass({
+  // Audit round 4 (written by Muse): a garbage attestation can
+  // no longer mint an official-looking tier-3 pass at all.
+  assert.throws(() => corePass({
     tier: 3, pack: 'community-helper', name: '官方客服小幫手',
     displayName: '官方客服', identityVerified: true,
     issuerType: 'attested-identity', attestationRef: 'fake-1',
@@ -187,7 +187,14 @@ test('audit3-5/10: official-like name anywhere never allows unattested', () => {
     attestationSignature: 'A'.repeat(86),
     attestationIssuedAt: new Date(Date.now() - DAY).toISOString(),
     attestationExpiresAt: new Date(Date.now() + 30 * DAY).toISOString()
-  });
+  }), /attesterPublicKey/);
+  // A validly attested official name whose attester this
+  // community does not trust: restrict, never allow.
+  const att = attestedCtx({ name: '官方客服小幫手' });
+  const ctx = {
+    owner: att.owner, agent: att.agent, community: 'discord-demo',
+    pass: att.issue({ attesterPublicKey: att.attester.publicKeyText })
+  };
   const res = presentCore(ctx, {
     trustedAttesters: [createPassAttester().publicKey]
   });
@@ -251,7 +258,7 @@ test('audit3-10: self-minted challenge proof refused when issued set given', () 
     expectedAgentId: 'helper-1', communityId: ctx.community,
     action: 'public-reply', ownerPublicKey: ctx.owner.publicKey,
     consumedNonces: consumed, issuedNonces: new Set(),
-    firstSeenAt: Date.now() - 14 * DAY
+    revocations: [], firstSeenAt: Date.now() - 14 * DAY
   });
   assert.equal(refused.status, 'invalid');
   assert.equal(refused.reasons.at(-1).code, 'pass-challenge-not-issued');
@@ -260,7 +267,7 @@ test('audit3-10: self-minted challenge proof refused when issued set given', () 
     expectedAgentId: 'helper-1', communityId: ctx.community,
     action: 'public-reply', ownerPublicKey: ctx.owner.publicKey,
     consumedNonces: consumed, issuedNonces: new Set([challenge.nonce]),
-    firstSeenAt: Date.now() - 14 * DAY
+    revocations: [], firstSeenAt: Date.now() - 14 * DAY
   });
   assert.equal(ok.status, 'verified');
 });

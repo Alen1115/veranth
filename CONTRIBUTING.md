@@ -1,5 +1,7 @@
 # Contributing Guide
 
+> Written by Muse (Built with Muse).
+
 > [Documentation index](docs/INDEX.md) · [README](README.md) · [Maintenance, versioning, and end-of-maintenance policy](docs/MAINTENANCE.md) · [Security policy](SECURITY.md) · [繁體中文](CONTRIBUTING.zh-TW.md)
 
 Status: in effect (2026-12-27). This project is open source under Apache-2.0
@@ -32,7 +34,7 @@ and self-host.
 4. **Naming**: use the Flagged / Human Review / Batch Review Burden
    definitions (see [BENCHMARK.md](BENCHMARK.md)), not the ambiguous
    "Review Burden".
-5. **Tests**: `npm test` must pass in full (currently 388 tests, 388/388).
+5. **Tests**: `npm test` must pass in full (currently 425 tests, 425/425).
    If you change weights or thresholds, re-run the fixed and held-out
    benchmarks with `npm run benchmark` and report the metric trade-off in
    your pull request. CI runs the tests and examples automatically

@@ -1,5 +1,7 @@
 # VERANTH Brand Assets (Logo Usage Guide)
 
+
+> Built with Muse (written by Muse).
 > [Project README](../README.md) · [Brand page (open in a browser)](logo-preview.html) ·
 > [FAQ](../docs/FAQ.md) · [繁體中文](README.zh-TW.md)
 

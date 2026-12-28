@@ -13,11 +13,13 @@
       "type": "string",
       "minLength": 1,
       "maxLength": 128,
-      "pattern": "^(?![=+@|%-])[^\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2060\\ufeff]+$"
+      "pattern": "^(?![=+@|%-])[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2060\\ufeff](?:[^\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2060\\ufeff]*[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2060\\ufeff])?$"
     },
     "displayName": {
       "type": "string",
-      "maxLength": 200
+      "maxLength": 200,
+      "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2060\\ufeff]*$",
+      "description": "No control/invisible characters (runtime rejects them); may be empty, in which case normalization falls back to id."
     },
     "platform": {
       "type": "string",
@@ -51,13 +53,13 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 128,
-          "pattern": "^(?![=+@|%-])[^\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2060\\ufeff]+$"
+          "pattern": "^(?![=+@|%-])[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2060\\ufeff](?:[^\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2060\\ufeff]*[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2060\\ufeff])?$"
         },
         "agentId": {
           "type": "string",
           "minLength": 1,
           "maxLength": 128,
-          "pattern": "^(?![=+@|%-])[^\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2060\\ufeff]+$"
+          "pattern": "^(?![=+@|%-])[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2060\\ufeff](?:[^\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2060\\ufeff]*[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2060\\ufeff])?$"
         },
         "scopes": {
           "type": "array",
@@ -67,7 +69,8 @@
             "minLength": 1,
             "maxLength": 64
           },
-          "uniqueItems": true
+          "uniqueItems": true,
+          "description": "Unique scope names (uniqueItems); duplicates are rejected by the runtime."
         },
         "proofLevel": {
           "type": "string",
@@ -111,7 +114,7 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 128,
-          "pattern": "^(?![=+@|%-])[^\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2060\\ufeff]+$",
+          "pattern": "^(?![=+@|%-])[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2060\\ufeff](?:[^\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2060\\ufeff]*[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2060\\ufeff])?$",
           "description": "Credential id from agentFromVerification; only trusted on the branded object, dropped as a claim otherwise."
         },
         "requestedScope": {
@@ -142,35 +145,45 @@
         "string",
         "null"
       ],
-      "maxLength": 256
+      "maxLength": 256,
+      "pattern": "^(?![=+@|%-])[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2060\\ufeff](?:[^\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2060\\ufeff]*[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2060\\ufeff])?$",
+      "description": "Group id or null. Same identifier rules as id: no leading/trailing whitespace, no control/invisible characters, no formula-leading character (= + @ | % -). Empty string is treated as absent by the runtime and is not valid here; use null."
     },
     "contentGroup": {
       "type": [
         "string",
         "null"
       ],
-      "maxLength": 256
+      "maxLength": 256,
+      "pattern": "^(?![=+@|%-])[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2060\\ufeff](?:[^\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2060\\ufeff]*[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2060\\ufeff])?$",
+      "description": "Group id or null. Same identifier rules as id: no leading/trailing whitespace, no control/invisible characters, no formula-leading character (= + @ | % -). Empty string is treated as absent by the runtime and is not valid here; use null."
     },
     "syncGroup": {
       "type": [
         "string",
         "null"
       ],
-      "maxLength": 256
+      "maxLength": 256,
+      "pattern": "^(?![=+@|%-])[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2060\\ufeff](?:[^\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2060\\ufeff]*[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2060\\ufeff])?$",
+      "description": "Group id or null. Same identifier rules as id: no leading/trailing whitespace, no control/invisible characters, no formula-leading character (= + @ | % -). Empty string is treated as absent by the runtime and is not valid here; use null."
     },
     "goalGroup": {
       "type": [
         "string",
         "null"
       ],
-      "maxLength": 256
+      "maxLength": 256,
+      "pattern": "^(?![=+@|%-])[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2060\\ufeff](?:[^\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2060\\ufeff]*[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2060\\ufeff])?$",
+      "description": "Group id or null. Same identifier rules as id: no leading/trailing whitespace, no control/invisible characters, no formula-leading character (= + @ | % -). Empty string is treated as absent by the runtime and is not valid here; use null."
     },
     "longWindowGroup": {
       "type": [
         "string",
         "null"
       ],
-      "maxLength": 256
+      "maxLength": 256,
+      "pattern": "^(?![=+@|%-])[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2060\\ufeff](?:[^\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2060\\ufeff]*[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2060\\ufeff])?$",
+      "description": "Group id or null. Same identifier rules as id: no leading/trailing whitespace, no control/invisible characters, no formula-leading character (= + @ | % -). Empty string is treated as absent by the runtime and is not valid here; use null."
     },
     "groups": {
       "type": "object",
@@ -181,72 +194,83 @@
             "string",
             "null"
           ],
-          "maxLength": 256
+          "maxLength": 256,
+          "pattern": "^(?![=+@|%-])[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2060\\ufeff](?:[^\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2060\\ufeff]*[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2060\\ufeff])?$"
         },
         "content": {
           "type": [
             "string",
             "null"
           ],
-          "maxLength": 256
+          "maxLength": 256,
+          "pattern": "^(?![=+@|%-])[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2060\\ufeff](?:[^\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2060\\ufeff]*[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2060\\ufeff])?$"
         },
         "sync": {
           "type": [
             "string",
             "null"
           ],
-          "maxLength": 256
+          "maxLength": 256,
+          "pattern": "^(?![=+@|%-])[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2060\\ufeff](?:[^\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2060\\ufeff]*[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2060\\ufeff])?$"
         },
         "goal": {
           "type": [
             "string",
             "null"
           ],
-          "maxLength": 256
+          "maxLength": 256,
+          "pattern": "^(?![=+@|%-])[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2060\\ufeff](?:[^\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2060\\ufeff]*[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2060\\ufeff])?$"
         },
         "longWindow": {
           "type": [
             "string",
             "null"
           ],
-          "maxLength": 256
+          "maxLength": 256,
+          "pattern": "^(?![=+@|%-])[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2060\\ufeff](?:[^\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2060\\ufeff]*[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2060\\ufeff])?$"
         },
         "hashGroup": {
           "type": [
             "string",
             "null"
           ],
-          "maxLength": 256
+          "maxLength": 256,
+          "pattern": "^(?![=+@|%-])[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2060\\ufeff](?:[^\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2060\\ufeff]*[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2060\\ufeff])?$"
         },
         "contentGroup": {
           "type": [
             "string",
             "null"
           ],
-          "maxLength": 256
+          "maxLength": 256,
+          "pattern": "^(?![=+@|%-])[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2060\\ufeff](?:[^\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2060\\ufeff]*[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2060\\ufeff])?$"
         },
         "syncGroup": {
           "type": [
             "string",
             "null"
           ],
-          "maxLength": 256
+          "maxLength": 256,
+          "pattern": "^(?![=+@|%-])[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2060\\ufeff](?:[^\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2060\\ufeff]*[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2060\\ufeff])?$"
         },
         "goalGroup": {
           "type": [
             "string",
             "null"
           ],
-          "maxLength": 256
+          "maxLength": 256,
+          "pattern": "^(?![=+@|%-])[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2060\\ufeff](?:[^\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2060\\ufeff]*[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2060\\ufeff])?$"
         },
         "longWindowGroup": {
           "type": [
             "string",
             "null"
           ],
-          "maxLength": 256
+          "maxLength": 256,
+          "pattern": "^(?![=+@|%-])[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2060\\ufeff](?:[^\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2060\\ufeff]*[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2060\\ufeff])?$"
         }
-      }
+      },
+      "description": "Alternative spelling of the *Group fields; values follow the same group-id pattern (null = absent)."
     }
   }
 }

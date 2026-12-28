@@ -1,8 +1,10 @@
 # VERANTH 開發者接入
 
+> 由 Muse 撰寫（Built with Muse）。
+
 > [文件總覽](INDEX.zh-TW.md) · [README（繁中）](../README.zh-TW.md) · [快速開始](QUICKSTART.zh-TW.md)
 
-> 開源專案（Apache-2.0，v0.7.3）：已發布到 npm（`npm install veranth`）、沒有託管 API、合成資料校準。
+> 開源專案（Apache-2.0，v0.7.4）：已發布到 npm（`npm install veranth`）、沒有託管 API、合成資料校準。
 > 目標是證明「外部開發者 10 分鐘能在本機接上並得到可解釋分數」，
 > 不是宣稱可直接上線。先用 **shadow mode（只建議模式：只記錄建議、不執行處置）**，不要一開始就封人。
 >
@@ -47,8 +49,11 @@ VERANTH Pass（三個 AI 進社群；`npm run example:pass`）。
 
 把下面這段存成專案根目錄的 `.mjs` 檔再跑（`./src/index.js` 相對專案根目錄）：
 
+在自己的專案用 npm 套裝的話，先 `npm install veranth`，再把 import
+那行換成 `from "veranth"` 就好——範例其餘部分完全相同：
+
 ```js
-import { createVeranthClient, explain } from './src/index.js';
+import { createVeranthClient, explain } from './src/index.js'; // npm 版：from "veranth"
 
 const veranth = createVeranthClient({
   policy: 'balanced',   // conservative | balanced | high-recall
@@ -100,6 +105,19 @@ import { hashIdentifier } from './src/index.js';
 const hashGroup = hashIdentifier(rawIp, { salt: process.env.VERANTH_HASH_SALT });
 ```
 
+
+兩個批次語意要弄對：
+
+- **join-only 上限**：`reportsUpheld`、`scopeViolationScore`、
+  `behaviorChangeScore`、`beneficiaryConcentration`、
+  `sharedHashClusterSize` 一個都沒填時，證據只有加入當下特徵，
+  建議最高到管理員親自看。只要填了其中任一欄——**包含量到的 0**——
+  就算「量過加入之後的證據」，可能解鎖阻擋。沒量到的欄位絕對不要
+  填預設 0；省略它。
+- **`assessBatchSafe` 記憶體**：分塊（每塊 1,000、總上限 100,000）
+  只限制每塊群集計算，不限制記憶體——輸入、驗證後帳號、全部評估
+  結果同時留在記憶體。大量匯入請自己切分、分段串流輸出。
+
 ## 4. 事件轉訊號（原型）
 
 平台已有事件流時，可先用原型聚合器把單帳號事件轉成訊號；
@@ -133,6 +151,11 @@ const assessment = veranth.assessAccountSafe({ id: 'user-123', signals, groups }
 50,000 列、1,000 帳號、每欄 4,096 字元、每列欄位數不超過已知
 欄位（`too_large`）；更大的匯出先切窗。預期輸出與錯誤情境見
 `../examples/README.zh-TW.md` 範例 4。
+
+
+單帳號上限：`aggregateEvents` 一次最多吃一個帳號 10,000 筆事件
+（`VERANTH_LIMITS.maxEventsPerAggregate`）；歷史很長先切時間窗
+（例如最近 30–90 天）再聚合。
 
 ## 5. Agent 授權
 
@@ -202,5 +225,8 @@ const assessment = veranth.assessAccount({
   想要壞的單獨 fallback（備援處置：壞資料送審核、不亂封）、用 `assessBatchSafe` 並看 `errors[]`。
 - 看到建議 block 但實際 allow 以為壞掉 → 那是 shadow mode；
   先用 `recordFeedback` 比對管理員決定，不要急著切 enforce。
+
+- 把 `agentFromVerification()` 物件掛到別的帳號、接受用戶端送來的、或快取它 → 它是 bearer 物件：保護跟著物件走。只能在伺服器端綁你驗證過的那個帳號／agent、單一範圍、5 分鐘。
+- 匯出 CSV 沒跳脫 → 顯示名稱／理由文字可能以 `=`、`+`、`-`、`@` 開頭（試算表公式注入），或含逗號／引號／換行。格子要加引號，公式開頭文字前面加單引號。
 
 更多：`API.zh-TW.md`、`PRIVACY_SECURITY.zh-TW.md`、`../schemas/`。

@@ -63,7 +63,8 @@ import {
   parsePassRegistry, loadPassRegistryFile, evaluateJoinPass,
   passStateFilePath, loadPassStateFile, savePassStateFile,
   stampFirstSeen, lookupFirstSeen, recordIssuedChallenge,
-  hasIssuedChallenge, prunePassState, writePassJsonAtomic
+  hasIssuedChallenge, prunePassState, writePassJsonAtomic,
+  duplicateJsonKey
 } from './pass-registry.js';
 import { resolvePassRegistryPath } from './config.js';
 
@@ -136,7 +137,8 @@ const HELP = `VERANTH Pass helper / VERANTH Pass 小工具 (written by Muse)
            --owner-public-key <text> --pass pass.json [--proof proof.json]
            [--clean-record] [--owner-member-id <discordUserId>]
            [--community-approved-official] [--preset open|general|strict]
-           [--trusted-attester <publicKeyText>] [--violations <n>] [--force]
+           [--trusted-attester <publicKeyText>]
+           [--untrust-attester <publicKeyText>] [--violations <n>] [--force]
       Admin saves/updates one registry entry (public material only).
       Revoked, expired, future-dated, or forged passes are refused,
       as are proofs answering unrecorded challenges (unless
@@ -148,6 +150,9 @@ const HELP = `VERANTH Pass helper / VERANTH Pass 小工具 (written by Muse)
       The agent account must be a Discord BOT account. Registering a
       pass issued EARLIER than the existing entry is refused (it
       would undo a renewal) unless --force, which warns loudly.
+      --trusted-attester trusts that attester key GLOBALLY and
+      PERMANENTLY for every entry in this registry (loud warning
+      at register time); remove it later with --untrust-attester.
       --registry relative paths resolve from the bot folder; a
       symlinked registry file is refused.
       管理員把一筆登記存進登記檔（只有公開資料）。被撤銷、到期、
@@ -233,7 +238,7 @@ const FLAG_SPECS = {
       'no-community-approved-official', 'force'],
     value: ['registry', 'agent-id', 'owner-public-key', 'pass', 'proof',
       'owner-member-id', 'preset', 'violations', 'clean-record-at'],
-    repeat: ['trusted-attester']
+    repeat: ['trusted-attester', 'untrust-attester']
   },
   renew: {
     bool: ['force', 'update-registry'],
@@ -304,81 +309,35 @@ const need = (flags, name) => {
 const MAX_JSON_BYTES = 16 * 1024 * 1024;
 const MAX_JSON_DEPTH = 64;
 function assertNoDuplicateJsonKeys(text, path) {
-  let i = 0;
-  const fail = () => {
-    throw cliError(`看不懂 JSON 檔：${path}（內容要是完整 JSON）。`,
-      `cannot parse JSON file: ${path} (it must be complete JSON).`);
-  };
-  const skipWs = () => {
-    while (i < text.length && ' \t\n\r'.includes(text[i])) i++;
-  };
-  const readString = () => {
-    if (text[i] !== '"') fail();
-    const start = i;
-    i++;
-    while (i < text.length) {
-      if (text[i] === '\\') { i += 2; continue; }
-      if (text[i] === '"') {
-        i++;
-        try { return JSON.parse(text.slice(start, i)); } catch { fail(); }
-      }
-      i++;
+  // Shared scanner with the registry/state loaders (audit round
+  // 4, written by Muse): one duplicate-key rule everywhere.
+  let depth = 0;
+  let maxDepth = 0;
+  let inString = false;
+  let escaped = false;
+  for (const ch of text) {
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (ch === '\\') escaped = true;
+      else if (ch === '"') inString = false;
+      continue;
     }
-    fail();
-  };
-  const readValue = depth => {
-    if (depth > MAX_JSON_DEPTH) {
-      throw cliError(`JSON 檔 ${path} 巢狀太深（超過 ${MAX_JSON_DEPTH} 層），拒絕讀取。`,
-        `JSON file ${path} is nested too deeply (over ${MAX_JSON_DEPTH} levels); refusing to read it.`);
-    }
-    skipWs();
-    const ch = text[i];
-    if (ch === '{') {
-      i++;
-      const keys = new Set();
-      skipWs();
-      if (text[i] === '}') { i++; return; }
-      for (;;) {
-        skipWs();
-        const key = readString();
-        if (keys.has(key)) {
-          throw cliError(
-            `JSON 檔 ${path} 有重複的欄位「${key.slice(0, 64)}」，拒絕讀取（重複欄位會讓人看錯內容）。請刪掉重複的那一行。`,
-            `JSON file ${path} has a duplicate key "${key.slice(0, 64)}"; refusing to read it. Remove the duplicate line.`);
-        }
-        keys.add(key);
-        skipWs();
-        if (text[i] !== ':') fail();
-        i++;
-        readValue(depth + 1);
-        skipWs();
-        if (text[i] === ',') { i++; continue; }
-        if (text[i] === '}') { i++; return; }
-        fail();
-      }
-    } else if (ch === '[') {
-      i++;
-      skipWs();
-      if (text[i] === ']') { i++; return; }
-      for (;;) {
-        readValue(depth + 1);
-        skipWs();
-        if (text[i] === ',') { i++; continue; }
-        if (text[i] === ']') { i++; return; }
-        fail();
-      }
-    } else if (ch === '"') {
-      readString();
-    } else {
-      const match = /^-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|^true|^false|^null/
-        .exec(text.slice(i, i + 64));
-      if (!match) fail();
-      i += match[0].length;
-    }
-  };
-  readValue(0);
-  skipWs();
-  if (i !== text.length) fail();
+    if (ch === '"') inString = true;
+    else if (ch === '{' || ch === '[') {
+      depth++;
+      if (depth > maxDepth) maxDepth = depth;
+    } else if (ch === '}' || ch === ']') depth--;
+  }
+  if (maxDepth > MAX_JSON_DEPTH) {
+    throw cliError(`JSON 檔 ${path} 巢狀太深（超過 ${MAX_JSON_DEPTH} 層），拒絕讀取。`,
+      `JSON file ${path} is nested too deeply (over ${MAX_JSON_DEPTH} levels); refusing to read it.`);
+  }
+  const dup = duplicateJsonKey(text);
+  if (dup !== null) {
+    throw cliError(
+      `JSON 檔 ${path} 有重複的欄位「${String(dup).slice(0, 64)}」，拒絕讀取（重複欄位會讓人看錯內容）。請刪掉重複的那一行。`,
+      `JSON file ${path} has a duplicate key "${String(dup).slice(0, 64)}"; refusing to read it. Remove the duplicate line.`);
+  }
 }
 
 const readJson = path => {
@@ -637,16 +596,17 @@ function writeRegistryFile(registryPath, data, log, platform) {
  *  verified, community-challenged proof. Returns earliest or null. */
 function migrateFirstSeen(state, {
   agentId, oldPassId, newPassId, ownerFingerprint, communityId,
-  agentPublicKey
+  agentPublicKey, permissionPack, agentDisplayName, displayName
 }) {
   const earliest = lookupFirstSeen(state, {
     agentId, passId: oldPassId, ownerFingerprint, communityId,
-    agentPublicKey
+    agentPublicKey, permissionPack, agentDisplayName, displayName
   });
   if (earliest === null) return null;
   stampFirstSeen(state, {
     agentId, passId: newPassId, ownerFingerprint, now: earliest,
-    verifiedProof: true, communityId, agentPublicKey
+    verifiedProof: true, communityId, agentPublicKey,
+    permissionPack, agentDisplayName, displayName
   });
   return earliest;
 }
@@ -778,6 +738,30 @@ export function runPassCli(argv, {
               throw cliError('--owner-public-key 跟草稿證上的 ownerRef 對不上，拒絕證明。',
                 '--owner-public-key does not bind to the draft pass ownerRef; refusing to attest.');
             }
+            // Verify the draft's owner signature too (audit round
+            // 4, written by Muse): attesting a forged draft would
+            // bind the attester's name to fields no owner signed.
+            const draftCheck = verifyPassPresentation(draft, null, {
+              expectedAgentId: fields.agentId,
+              communityId: fields.communityId,
+              action: 'public-reply', now,
+              revocations: [], issuedNonces: [],
+              ownerPublicKey: ownerKey,
+              consumedNonces: new Set(), firstSeenAt: now
+            });
+            const signatureOnlyMissingProof =
+              draftCheck.status === 'declared' &&
+              draftCheck.reasons.some(r =>
+                r.code === 'pass-proof-missing');
+            if (!signatureOnlyMissingProof) {
+              const codes = draftCheck.reasons.map(r => r.code).join(', ');
+              throw cliError(
+                `⚠️ 草稿證的主人簽章驗不過（${draftCheck.status}: ${codes}），拒絕證明。請主人重新發一張正確的草稿證。`,
+                `the draft pass owner signature does not verify (${draftCheck.status}: ${codes}); refusing to attest. Ask the owner to re-issue a correct draft.`);
+            }
+          } else {
+            log('⚠️⚠️ 警告：沒有給 --owner-public-key，草稿證的主人簽章與 ownerRef 沒有被驗證；這份證明會把草稿上的欄位（包含 ownerRef）原樣綁定。證明者必須自己用其他管道確認主人身分與這張草稿是主人發的，否則可能替冒名者背書。建議加上 --owner-public-key <主人公鑰> 當場驗簽。' +
+              ' (EN: WARNING: without --owner-public-key the draft pass owner signature and ownerRef are NOT verified; this attestation binds the draft fields as-is. The attester must confirm the owner identity out of band, or add --owner-public-key to verify the signature here.)');
           }
         } else {
           const community = checkCommunity(need(flags, 'community'));
@@ -799,6 +783,10 @@ export function runPassCli(argv, {
             throw cliError(
               `attest 要給 --pack（${PACKS.join('、')}）：證明綁定確切權限包，不能事後升級。`,
               `attest requires --pack (${PACKS.join(', ')}): the attestation binds the exact permission pack and cannot be upgraded later.`);
+          }
+          if (!flags['owner-public-key']) {
+            log('⚠️⚠️ 警告：只給了 --owner-ref、沒有 --owner-public-key，ownerRef 沒有被驗證是否綁定主人鑰匙；證明者必須自己確認這個 ownerRef 真的是這位主人的，否則可能替冒名者背書。' +
+              ' (EN: WARNING: --owner-ref without --owner-public-key is not verified against the owner key; the attester must confirm it really belongs to this owner.)');
           }
           fields = {
             passId: need(flags, 'pass-id'),
@@ -932,6 +920,18 @@ export function runPassCli(argv, {
           throw cliError('--agent-id 必須是 AI 帳號的 Discord 使用者 ID（一串數字）。',
             '--agent-id must be the agent account\'s Discord user ID (digits).');
         }
+        if (flags.registry && flags['agent-id'] === undefined) {
+          // A recorded challenge must bind the agent it was issued
+          // for (audit round 4, written by Muse); an unbound
+          // recorded challenge matches any agent presenting it.
+          throw cliError(
+            '⚠️ 用 --registry 出挑戰必須同時給 --agent-id <AI帳號ID>：挑戰要綁定它發給哪個 AI 帳號，沒綁定的挑戰誰拿去用都算數。',
+            'challenge with --registry requires --agent-id <agentId>: a recorded challenge must bind the agent it was issued for.');
+        }
+        if (!flags.registry && flags['agent-id'] === undefined) {
+          log('⚠️ 警告：沒有給 --agent-id，這份挑戰沒有綁定 AI 帳號；正式流程請加 --registry <登記檔> --agent-id <AI帳號ID>。' +
+            ' (EN: WARNING: without --agent-id this challenge is not bound to an agent account; use --registry <registry> --agent-id <agentId>.)');
+        }
         // Preflight --out before recording anything in state.
         if (flags.out) preflightWriteOut(flags.out, flags.force);
         const challenge = wrapCore('出挑戰失敗', () => createPassChallenge({
@@ -958,7 +958,7 @@ export function runPassCli(argv, {
               'the challenge could not be recorded in the state file (it may be full); refusing to issue it. Check the .state.json next to the registry.');
           }
           prunePassState(state, now);
-          savePassStateFile(statePath, state);
+          savePassStateFile(statePath, state, { now });
           log(`挑戰已登記在 ${statePath}（社群發出的挑戰，證明才算數）。`);
         } else {
           log('⚠️ 警告：沒有給 --registry，這份挑戰沒有登記進狀態檔；bot 和 register 會拒絕回答未登記挑戰的證明（自己鑄的／預先簽好的證明不算數）。正式流程請加 --registry <登記檔> --agent-id <AI帳號ID>。' +
@@ -1039,11 +1039,34 @@ export function runPassCli(argv, {
         }
         if (presetFlag) data.preset = presetFlag;
         if (flags['trusted-attester']?.length) {
+          for (const keyText of flags['trusted-attester']) {
+            parsePublicKeyText(keyText, '--trusted-attester');
+            // Loud, every time (audit round 4, written by Muse):
+            // this is global, permanent trust for the whole
+            // registry, not a per-entry or per-pass decision.
+            log('⚠️⚠️⚠️ 警告：--trusted-attester 會把這把證明者公鑰加入整個登記檔的信任名單：全域、永久，對所有登記與未來所有證都有效，不是只對這一筆。這把鑰匙簽過的身分證明，bot 都會當成第三方已證明。只信任你親自確認過的證明者；要移除，之後 register 時加 --untrust-attester <同一把公鑰>。' +
+              ' (EN: WARNING: --trusted-attester adds this attester key to the WHOLE registry trust list: global and permanent, for every entry and every future pass, not just this one. Only trust an attester you have confirmed yourself; remove it later with --untrust-attester <same key>.)');
+          }
           const merged = new Set([
             ...(Array.isArray(data.trustedAttesters) ? data.trustedAttesters : []),
             ...flags['trusted-attester']
           ]);
           data.trustedAttesters = [...merged];
+        }
+        if (flags['untrust-attester']?.length) {
+          const conflict = flags['untrust-attester'].filter(k =>
+            flags['trusted-attester']?.includes(k));
+          if (conflict.length) {
+            throw cliError(
+              '同一把公鑰不能同時 --trusted-attester 又 --untrust-attester，請只留一個。',
+              'the same key cannot be both --trusted-attester and --untrust-attester; keep one.');
+          }
+          const before = Array.isArray(data.trustedAttesters)
+            ? data.trustedAttesters : [];
+          data.trustedAttesters = before.filter(
+            k => !flags['untrust-attester'].includes(k));
+          log(`已從信任名單移除 ${before.length - data.trustedAttesters.length} 把證明者公鑰（--untrust-attester）；之後這把鑰匙簽的身分證明只會算自稱。` +
+            ' (EN: removed attester key(s) from the trust list; attestations from that key now count as self-claimed.)');
         }
         const existingIndex = (Array.isArray(data.entries) ? data.entries : [])
           .findIndex(e => String(e?.agentId) === agentId);
@@ -1096,6 +1119,13 @@ export function runPassCli(argv, {
               oldPayload.accountability?.displayName !==
                 payload.accountability?.displayName) {
             identityChanges.push('名字 display name');
+          }
+          if (oldPayload.accountability?.tier !==
+              payload.accountability?.tier) {
+            identityChanges.push('等級 tier');
+          }
+          if (oldPayload.purpose !== payload.purpose) {
+            identityChanges.push('用途 purpose');
           }
         }
         const identityChanged = identityChanges.length > 0;
@@ -1172,6 +1202,11 @@ export function runPassCli(argv, {
             action: proof.action,
             now: checkAt,
             revocations: parsedExisting.revocations,
+            // Correspondence check only; the recorded-challenge
+            // gate right below enforces community issuance (or
+            // --force with a loud warning). Explicit unsafe flag,
+            // never an omission. (Audit round 4, Muse.)
+            allowSelfMintedUnsafe: true,
             ownerPublicKey,
             consumedNonces: new Set(),
             trustedAttesters: parsedExisting.trustedAttesters,
@@ -1215,6 +1250,7 @@ export function runPassCli(argv, {
             action: 'public-reply',
             now,
             revocations: parsedExisting.revocations,
+            issuedNonces: [],
             ownerPublicKey,
             consumedNonces: new Set(),
             trustedAttesters: parsedExisting.trustedAttesters,
@@ -1302,11 +1338,18 @@ export function runPassCli(argv, {
           log(`⚠️ 登記檔有 ${parsed.revocationWarnings} 筆撤銷紀錄格式不對，請修好（格式不對的撤銷紀錄不應被當成沒事，相關的證會被擋下）。` +
             ` (EN: ${parsed.revocationWarnings} malformed revocation entries; please fix them — malformed revocations must not be treated as nothing, the passes they name are blocked.)`);
         }
-        writeRegistryFile(registryPath, data, log, platform);
         // Observation continuity (written by Muse): same
         // agent/owner/community/agent key (renewal) keeps the
         // earliest firstSeen; identity change resets it. Register
         // itself never starts observation for a new pass.
+        // Write order (audit round 4, written by Muse): state
+        // FIRST, registry second. If the registry write then
+        // fails, the state change is fail-safe (observation reset
+        // or a harmless migrated record) and re-running register
+        // recovers. The old order could leave the new registry
+        // entry paired with a stale firstSeen that inherits
+        // observation across an identity change.
+        let observationKept = false;
         if (identityChanged) {
           state.firstSeen = (state.firstSeen ?? [])
             .filter(f => f.agentId !== agentId);
@@ -1315,21 +1358,34 @@ export function runPassCli(argv, {
             agentId, oldPassId: oldPayload.passId,
             newPassId: payload.passId, ownerFingerprint,
             communityId: communities[0],
-            agentPublicKey: payload.agentPublicKey
+            agentPublicKey: payload.agentPublicKey,
+            permissionPack: payload.permissionPack,
+            agentDisplayName: payload.agentDisplayName,
+            displayName: payload.accountability?.displayName
           });
-          if (earliest !== null) {
-            log('觀察期保留：續期／重新登記同主人同鑰匙，第一次被社群看到的時間不重算。' +
-              ' (EN: observation kept: renewal/re-register with the same owner and key does not restart the observation window.)');
-          }
+          observationKept = earliest !== null;
         }
         prunePassState(state, now);
-        savePassStateFile(statePath, state);
+        savePassStateFile(statePath, state, { now });
+        writeRegistryFile(registryPath, data, log, platform);
+        if (observationKept) {
+          log('觀察期保留：續期／重新登記同主人同鑰匙，第一次被社群看到的時間不重算。' +
+            ' (EN: observation kept: renewal/re-register with the same owner and key does not restart the observation window.)');
+        }
         log(`登記好了：${registryPath}（agentId ${agentId}，preset ${parsed.preset}）` +
           '。登記檔是管理員私人設定，不要上傳、不要推 GitHub。');
         log('提醒：登記的 AI 帳號必須是 Discord bot 帳號；真人帳號不會走 Pass 判斷，也不會被當成授權 AI。' +
           ' (EN: the registered agent account must be a Discord bot account; a human account never takes the pass path.)');
         if (!entry.ownerMemberId) {
-          log('提醒：沒有登記主人成員帳號（--owner-member-id），卡片會寫「管理員需自行確認找誰」。');
+          if (payload.accountability?.tier === 2) {
+            log('⚠️⚠️ 警告：這是第二級證，但沒有登記主人成員帳號（--owner-member-id）。第二級不驗證主人成員綁定，標籤只會寫「主人成員帳號未登記、未驗證本人」，出事時管理員不知道找誰。建議補登記 --owner-member-id <主人成員帳號ID>（那仍是管理員登記、未驗證本人）。' +
+              ' (EN: WARNING: tier-2 pass registered without --owner-member-id. Tier 2 does not verify the owner member binding; the label will say the owner member account is not recorded or verified, and admins will not know whom to contact.)');
+          } else {
+            log('提醒：沒有登記主人成員帳號（--owner-member-id），卡片會寫「管理員需自行確認找誰」。');
+          }
+        } else {
+          log('提醒：主人成員帳號是管理員登記、未驗證本人，卡片會這樣標明；填錯會冤枉到別人，登記前請親自確認那個帳號真的是主人。' +
+            ' (EN: the owner member account is admin-recorded and not verified as the owner; the card says so. Confirm it really is the owner before registering it.)');
         }
         if (entry.cleanRecord === true && !entry.cleanRecordAt) {
           log('提醒：cleanRecord 沒有日期（cleanRecordAt），bot 不會把它算成乾淨紀錄；用 --clean-record 重新登記可補日期。');
@@ -1391,6 +1447,17 @@ export function runPassCli(argv, {
               ownerRef: oldPayload.accountability?.ownerRef
             }, now)
           : null;
+        const requestedPassId = flags['pass-id'] ?? attestation?.passId;
+        if (requestedPassId !== undefined &&
+            normalizePassId(requestedPassId) ===
+              normalizePassId(oldPayload?.passId)) {
+          // Renewal is reissue under a fresh passId (audit round
+          // 4, written by Muse); reusing the old one would carry
+          // the old attestation over without re-attesting.
+          throw cliError(
+            '⚠️ 續期不能沿用舊 passId：續期是重新發證，要用新的 passId（舊證明綁定舊 passId，沿用等於免重新證明）。請換一個新的 --pass-id，並請證明者照新 passId 重新 attest。',
+            'renewal must not reuse the old passId: renewal is reissue under a fresh passId, or the old attestation would carry over without re-attesting. Pick a new --pass-id and re-attest for it.');
+        }
         const statePath = passStateFilePath(registryPath);
         const state = flags['update-registry']
           ? loadPassStateFile(statePath) : null;
@@ -1424,16 +1491,24 @@ export function runPassCli(argv, {
           const { proof: _oldProof, ...rest } = data.entries[idx];
           data.entries[idx] = { ...rest, pass: renewed };
           parsePassRegistry(data);
-          writeRegistryFile(registryPath, data, log, platform);
+          // State first, registry second (audit round 4): if the
+          // registry write fails, the migrated firstSeen record
+          // is harmless and re-running renew/register recovers;
+          // the reverse order could pair the new pass with a
+          // stale observation record.
           const earliest = migrateFirstSeen(state, {
             agentId, oldPassId: oldPayload.passId,
             newPassId: renewed.payload.passId,
             ownerFingerprint: entry.ownerFingerprint,
             communityId: renewed.payload.communities[0],
-            agentPublicKey: renewed.payload.agentPublicKey
+            agentPublicKey: renewed.payload.agentPublicKey,
+            permissionPack: renewed.payload.permissionPack,
+            agentDisplayName: renewed.payload.agentDisplayName,
+            displayName: renewed.payload.accountability?.displayName
           });
           prunePassState(state, now);
-          savePassStateFile(statePath, state);
+          savePassStateFile(statePath, state, { now });
+          writeRegistryFile(registryPath, data, log, platform);
           log(`登記檔已更新為續期後的新證：${registryPath}（舊證明已移除，需要新的即時證明）。` +
             (earliest !== null
               ? '觀察期保留，不重算。(EN: observation window kept.)'

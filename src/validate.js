@@ -163,6 +163,16 @@ const isNonEmptyString = (v, max) =>
  *  strict string plus no spreadsheet-formula leading character. */
 export const isSafeIdentifier = (v, max) =>
   isNonEmptyString(v, max) && !'=+@|%-'.includes(v[0]);
+/** Spreadsheet-formula leading character, ignoring leading spaces
+ *  (audit round 4): "=cmd", " =cmd" and "  @SUM(...)" all execute or
+ *  misparse when a display name / scope is exported to CSV. Applied
+ *  to free-text-ish fields (displayName, scopes, requestedScope)
+ *  that are not strict identifiers. */
+export const hasFormulaLeadingChar = v => {
+  if (typeof v !== 'string') return false;
+  const t = v.replace(/^ +/, '');
+  return t.length > 0 && '=+@|%-'.includes(t[0]);
+};
 const ISO_TIMESTAMP_RE =
   /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,9})?)?(Z|[+-]\d{2}:?\d{2})$/;
 /** Strict ISO-8601 timestamp check. Date.parse alone silently
@@ -206,9 +216,25 @@ export function findPrivateKeyField(value, maxDepth = 8) {
     }
     if (seen.has(v)) return null;
     seen.add(v);
-    let keys;
-    try { keys = Object.keys(v); } catch { return null; }
-    for (const key of keys.slice(0, 128)) {
+    // Enumerate with an early stop instead of Object.keys(): a hostile
+    // object/array with millions of keys must not amplify into a huge
+    // key array before the 128-key scan cap applies (audit round 4).
+    // Arrays are scanned by index up to the same cap, without ever
+    // materializing their key list.
+    const keys = [];
+    try {
+      if (Array.isArray(v)) {
+        const n = Math.min(v.length, 128);
+        for (let i = 0; i < n; i++) keys.push(String(i));
+      } else {
+        for (const key in v) {
+          if (!Object.prototype.hasOwnProperty.call(v, key)) continue;
+          keys.push(key);
+          if (keys.length >= 128) break;
+        }
+      }
+    } catch { return null; }
+    for (const key of keys) {
       const childPath = path ? `${path}.${key}` : key;
       if (PRIVATE_KEY_FIELD_RE.test(key)) return childPath.slice(0, 256);
       let child;
@@ -225,8 +251,20 @@ export function findPrivateKeyField(value, maxDepth = 8) {
  *  callers convert that into a validation error. */
 export function snapshotObject(obj, maxKeys = 64, knownFields = [],
     { knownOnly = false } = {}) {
-  const keys = knownOnly ? [] : Object.keys(obj);
-  if (keys.length > maxKeys) return null;
+  // Length/enumeration caps BEFORE materializing a key list (audit
+  // round 4): Object.keys() on a million-element array/object
+  // amplified memory before the maxKeys check ever ran. Arrays are
+  // rejected on length alone; plain objects are enumerated with an
+  // early stop at maxKeys + 1 own enumerable keys.
+  if (Array.isArray(obj) && obj.length > maxKeys) return null;
+  const keys = [];
+  if (!knownOnly) {
+    for (const key in obj) {
+      if (!Object.prototype.hasOwnProperty.call(obj, key)) continue;
+      keys.push(key);
+      if (keys.length > maxKeys) return null;
+    }
+  }
   // Known fields are read explicitly even when non-enumerable (class
   // getters live on the prototype): enumerability must not decide
   // whether e.g. a revocation flag exists.
@@ -366,9 +404,10 @@ function validateAccountInner(rawInput) {
   if (input.displayName !== undefined &&
       (typeof input.displayName !== 'string' ||
        input.displayName.length > MAX_DISPLAY_NAME_LENGTH ||
-       UNSAFE_TEXT_RE.test(input.displayName))) {
+       UNSAFE_TEXT_RE.test(input.displayName) ||
+       hasFormulaLeadingChar(input.displayName))) {
     errors.push({ path: 'displayName',
-      message: `must be a string (max ${MAX_DISPLAY_NAME_LENGTH} chars, no control/invisible characters)` });
+      message: `must be a string (max ${MAX_DISPLAY_NAME_LENGTH} chars, no control/invisible characters, no spreadsheet-formula leading character = + @ | % - even after spaces)` });
   }
   if (input.platform !== undefined && !['web','discord','forum','marketplace','other'].includes(input.platform)) {
     errors.push({ path: 'platform', message: 'must be web|discord|forum|marketplace|other' });
@@ -377,9 +416,10 @@ function validateAccountInner(rawInput) {
     errors.push({ path: 'declaredType', message: 'must be human|agent|unknown' });
   }
   if (input.requestedScope !== undefined && input.requestedScope !== null &&
-      !isNonEmptyString(input.requestedScope, MAX_SCOPE_LENGTH)) {
+      (!isNonEmptyString(input.requestedScope, MAX_SCOPE_LENGTH) ||
+       hasFormulaLeadingChar(input.requestedScope))) {
     errors.push({ path: 'requestedScope',
-      message: `must be a non-empty string (max ${MAX_SCOPE_LENGTH} chars) naming the action scope under assessment` });
+      message: `must be a non-empty string (max ${MAX_SCOPE_LENGTH} chars, no formula-leading character) naming the action scope under assessment` });
   }
   const sig = validateAccountSignals(input.signals ?? {});
   errors.push(...sig.errors);
@@ -412,9 +452,14 @@ function validateAccountInner(rawInput) {
       }
       if (a.scopes !== undefined &&
           (!Array.isArray(a.scopes) || a.scopes.length > MAX_SCOPES ||
-           a.scopes.some(s => !isNonEmptyString(s, MAX_SCOPE_LENGTH)))) {
+           a.scopes.some(s => !isNonEmptyString(s, MAX_SCOPE_LENGTH) ||
+             hasFormulaLeadingChar(s)) ||
+           new Set(a.scopes).size !== a.scopes.length)) {
+        // Duplicate scopes are rejected, not silently deduped: the
+        // account/credential schemas declare uniqueItems, and the
+        // runtime now actually enforces it (audit round 4).
         errors.push({ path: 'agent.scopes',
-          message: `must be an array of at most ${MAX_SCOPES} non-empty strings (max ${MAX_SCOPE_LENGTH} chars each)` });
+          message: `must be an array of at most ${MAX_SCOPES} unique non-empty strings (max ${MAX_SCOPE_LENGTH} chars each, no formula-leading character)` });
       }
       if (a.proofLevel !== undefined && !PROOF_LEVELS.includes(a.proofLevel)) {
         errors.push({ path: 'agent.proofLevel', message: 'must be self-declared|platform-verified|signed|cryptographically-signed' });
@@ -442,9 +487,10 @@ function validateAccountInner(rawInput) {
         errors.push({ path: 'agent.credentialId', message: `must be a non-empty string (max ${MAX_ID_LENGTH} chars)` });
       }
       if (a.requestedScope !== undefined &&
-          !isNonEmptyString(a.requestedScope, MAX_SCOPE_LENGTH)) {
+          (!isNonEmptyString(a.requestedScope, MAX_SCOPE_LENGTH) ||
+           hasFormulaLeadingChar(a.requestedScope))) {
         errors.push({ path: 'agent.requestedScope',
-          message: `must be a non-empty string (max ${MAX_SCOPE_LENGTH} chars)` });
+          message: `must be a non-empty string (max ${MAX_SCOPE_LENGTH} chars, no formula-leading character)` });
       }
       if (a.verifiedAt !== undefined && !isIsoTimestampString(a.verifiedAt)) {
         errors.push({ path: 'agent.verifiedAt', message: 'must be a valid ISO-8601 timestamp string' });
@@ -493,7 +539,11 @@ function validateAccountInner(rawInput) {
           expiresInDays: typeof a.expiresInDays === 'number' ? a.expiresInDays : undefined,
           expiresAt: typeof a.expiresAt === 'string' ? a.expiresAt : undefined,
           revoked: a.revoked === true,
-          authorizationStatus: a.authorizationStatus === 'verified'
+          // An agent object exists, so claiming 'none' does not erase
+          // it (audit round 4): normalize to 'declared' so the
+          // unverified-agent guard cannot be bypassed by self-report.
+          authorizationStatus: a.authorizationStatus === 'verified' ||
+              a.authorizationStatus === 'none'
             ? 'declared'
             : (typeof a.authorizationStatus === 'string' ? a.authorizationStatus : undefined),
           untrustedClaim: a.untrustedClaim === true ||
@@ -554,7 +604,10 @@ function validateAccountInner(rawInput) {
     warnings,
     value: {
       id: input.id,
-      displayName: typeof input.displayName === 'string' ? input.displayName : input.id,
+      // Empty/whitespace-only displayName falls back to id (the
+      // account schema already promised this; runtime kept '').
+      displayName: typeof input.displayName === 'string' &&
+          input.displayName.trim().length > 0 ? input.displayName : input.id,
       platform: input.platform ?? 'web',
       declaredType: input.declaredType ?? (agent ? 'agent' : 'unknown'),
       signals: sig.value,
@@ -572,7 +625,9 @@ const METADATA_STRING_FIELDS = [
 ];
 const METADATA_BOOLEAN_FIELDS = ['inScope','reportUpheld','appealApproved'];
 const MAX_METADATA_KEYS = 32;
-const MAX_METADATA_STRING_LENGTH = 512;
+// Aligned with VERANTH_LIMITS.maxMetadataStringLength (was 512 here,
+// 256 there — audit round 4 schema/limits inconsistency).
+const MAX_METADATA_STRING_LENGTH = 256;
 // 2100-01-01: rejects absurd timestamps (e.g. 1e20) as validation
 // errors instead of letting Date throw a RangeError downstream.
 const MAX_EVENT_TIMESTAMP_MS = 4102444800000;
@@ -657,11 +712,15 @@ function validateEventInner(rawEvent) {
       // Unknown metadata is dropped by the allowlist above; it is
       // still type-bounded here so a nested/unbounded payload is a
       // loud validation error instead of silently riding through
-      // aggregation. The returned metadata is our snapshot copy,
-      // never the caller's object.
+      // aggregation (audit round 4: a private key nested at any
+      // depth inside an unknown metadata object must error, never
+      // be silently stripped — the depth check is simply "no
+      // nested objects/arrays at all"). The returned metadata is
+      // our snapshot copy, never the caller's object.
       for (const [key, v] of Object.entries(md)) {
         if (v !== null && !['string','number','boolean'].includes(typeof v)) {
-          errors.push({ path: `metadata.${key}`, message: 'must be a string, number, boolean, or null' });
+          errors.push({ path: `metadata.${key}`,
+            message: 'must be a string, number, boolean, or null; nested objects/arrays in metadata are rejected, not stripped (check for private key material)' });
         } else if (typeof v === 'string' &&
             (v.length > MAX_METADATA_STRING_LENGTH || UNSAFE_TEXT_RE.test(v))) {
           errors.push({ path: `metadata.${key}`, message: `string too long (max ${MAX_METADATA_STRING_LENGTH} chars) or contains control/invisible characters` });

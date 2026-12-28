@@ -22,7 +22,7 @@
 6. [VERANTH_PASS.md](VERANTH_PASS.zh-TW.md) — VERANTH Pass：主人五步發證、管理員讀卡片選模式
 
 ### 開發者
-1. [QUICKSTART.zh-TW.md](QUICKSTART.zh-TW.md) / [../QUICKSTART.en.md](../QUICKSTART.en.md) — 10 分鐘跑起來（含 Windows 指令與預期輸出）
+1. [QUICKSTART.zh-TW.md](QUICKSTART.zh-TW.md) — 10 分鐘跑起來（含 Windows 指令與預期輸出）；英文正本是 [QUICKSTART.md](QUICKSTART.md)，根目錄 [../QUICKSTART.en.md](../QUICKSTART.en.md) 只是指向正本的轉址頁，不會再兩份漂移
 2. [../examples/README.zh-TW.md](../examples/README.zh-TW.md) — 五個範例的預期輸出與訊號來源
 3. [DEVELOPER.zh-TW.md](DEVELOPER.zh-TW.md) — 接入指南：訊號、批次、事件、Agent 憑證
 4. [API.zh-TW.md](API.zh-TW.md) — API 參考

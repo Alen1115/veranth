@@ -1,4 +1,6 @@
-# VERANTH API 參考（v0.7.3）
+# VERANTH API 參考（v0.7.4）
+
+> 由 Muse 撰寫（Built with Muse）。
 
 > [文件總覽](INDEX.zh-TW.md) · [README（繁中）](../README.zh-TW.md) · [快速開始](QUICKSTART.zh-TW.md)
 
@@ -13,6 +15,80 @@ JSON Schema 見 `../schemas/`。
 > 把註冊者 POST 的 JSON 直接餵進評估，等於讓對方自己宣稱「已授權」或自己填低風險訊號。
 > Agent 保護只來自後端驗證函式（簽章、範圍、到期、撤銷）的結果；宣稱不算數。
 > 完整度等訊號同理：由後端依實際欄位計算，不要相信自報值。
+
+## 公開匯出清單（完整）
+
+`import ... from "veranth"`（或倉庫內的 `./src/index.js`）露出的全部
+東西。不在這張表裡的就不是公開 API；每項細節見最後一欄指的章節。
+
+| 匯出 | 用途 | 詳細章節 |
+|---|---|---|
+| `createVeranthClient` | 建立 SDK client（policy／mode／failMode） | createVeranthClient |
+| `explain` | 把評估結果轉成白話理由行 | explain |
+| `hashIdentifier` | 把識別碼 HMAC 雜湊成群組 id | hashIdentifier |
+| `validateAccount` | 驗證／正規化單一帳號輸入 | 驗證函式 |
+| `validateAccountSignals` | 驗證 signals 物件 | 驗證函式 |
+| `validateEvent` | 驗證單一事件（metadata 白名單／剝除） | 驗證函式 |
+| `aggregateEvents` | 把單一帳號事件聚合成訊號／群組 | aggregateEvents |
+| `parseEventsCsv` | 解析事件 CSV 匯出（有上限） | 事件匯出轉帳號 |
+| `parseEventsJson` | 解析事件 JSON 匯出（有上限） | 事件匯出轉帳號 |
+| `eventsToAccounts` | 把解析後事件轉成可評估帳號 | 事件匯出轉帳號 |
+| `validateFeedbackRecord` | 驗證單筆人工回饋紀錄 | 人工回饋 |
+| `applyAppealOutcome` | 依申訴結果調整評估處置 | 人工回饋 |
+| `summarizeFeedback` | 由回饋紀錄算觀察到的精確率／召回 | 人工回饋 |
+| `feedbackToEvents` | 把已決申訴轉成可餵 aggregateEvents 的事件 | 人工回饋 |
+| `createFeedbackStore` | client 用的記憶體回饋儲存 | 人工回饋 |
+| `createAgentIssuer` | 記憶體 Ed25519 Agent 憑證發行者 | Agent 授權 |
+| `issueAgentCredential` | 簽發 Agent 授權憑證 | Agent 授權 |
+| `verifyAgentAuthorization` | 驗證憑證（單一範圍＋預期 agent） | Agent 授權 |
+| `agentFromVerification` | 把驗證結果轉成 account.agent 形狀 | Agent 授權 |
+| `createPassOwner` | 主人鑰匙助手；owner.issue／revoke／renew | VERANTH Pass |
+| `createPassAgent` | AI 鑰匙助手；agent.present（證，挑戰） | VERANTH Pass |
+| `createPassAttester` | 第三級身分證明者鑰匙助手 | VERANTH Pass |
+| `issuePass` | 簽發通行證（owner.issue 的獨立函式版） | VERANTH Pass |
+| `renewPass` | 續期通行證（必填撤銷清單） | VERANTH Pass |
+| `revokePass` | 建立通行證撤銷紀錄 | VERANTH Pass |
+| `createPassChallenge` | 發出新的 5 分鐘社群挑戰 | VERANTH Pass |
+| `presentPass` | 簽即時證明回答挑戰 | VERANTH Pass |
+| `verifyPassPresentation` | 驗證證＋證明，失敗一律關閉 | VERANTH Pass |
+| `recommendPassAction` | 把驗證＋行為合成處置建議 | VERANTH Pass |
+| `evaluatePassPreset` | 用社群模式檢查通行證 | VERANTH Pass |
+| `derivePairwiseOwnerRef` | 由主人公鑰算該社群專用主人參照 | VERANTH Pass |
+| `ownerKeyFingerprint` | 主人公鑰的穩定 sha256 分組鍵（同一把鑰匙到處同指紋；社群用它分組同主人證，不用 ownerRef） | VERANTH Pass |
+| `signIdentityAttestation` | 簽第三級身分證明（綁確切名字＋權限包） | VERANTH Pass |
+| `createIdentityAttestation` | 建立身分證明物件 | VERANTH Pass |
+| `verifyIdentityAttestation` | 驗證身分證明簽章／有效窗 | VERANTH Pass |
+| `formatPassAdminCard` | 由驗證結果產生只講事實的管理員卡片文字 | VERANTH Pass |
+| `formatPassMemberLabel` | 由驗證結果產生成員標籤文字 | VERANTH Pass |
+| `VeranthValidationError` | 驗證錯誤類別（用 error.code 判斷） | 錯誤與版本 |
+| `VERANTH_VERSION` | 套裝版本字串 | 錯誤與版本 |
+| `VERANTH_API_VERSION` | API 合約版本字串 | 錯誤與版本 |
+| `VERANTH_ERROR_CODES` | 穩定錯誤碼凍結清單 | 錯誤與版本 |
+| `VERANTH_REASON_CODES` | 評估理由代碼凍結清單 | 理由代碼 |
+| `AGENT_REASON_CODES` | Agent 驗證理由代碼凍結清單 | 理由代碼 |
+| `PASS_REASON_CODES` | Pass 驗證理由代碼凍結清單 | 理由代碼 |
+| `VERANTH_LIMITS` | SDK 強制執行的輸入硬上限 | client.assessBatch |
+| `POLICY_NAMES` | 政策預設名稱 | createVeranthClient |
+| `THRESHOLD_KEYS` | 門檻欄位名稱 | createVeranthClient |
+| `ACTION_LABEL` | 每個處置的白話標籤 | 處置與顯示提醒 |
+| `SIGNAL_FIELDS` | 全部訊號欄位名稱 | client.assessAccount |
+| `UNIT_FIELDS` | 0–1 比例訊號欄位 | client.assessAccount |
+| `COUNT_FIELDS` | 計數／天數訊號欄位 | client.assessAccount |
+| `EVENT_TYPES` | 接受的事件類型名稱 | 驗證函式 |
+| `FEEDBACK_SOURCES` | 回饋來源列舉值 | 人工回饋 |
+| `HUMAN_LABELS` | 人工標籤列舉值 | 人工回饋 |
+| `APPEAL_OUTCOMES` | 申訴結果列舉值 | 人工回饋 |
+| `AGENT_VERIFICATION_TTL_MS` | Agent 驗證新鮮度窗（5 分鐘） | Agent 授權 |
+| `PERMISSION_PACKS` | Pass 權限包定義 | VERANTH Pass |
+| `COMMUNITY_PRESETS` | 社群模式定義（open／general／strict） | VERANTH Pass |
+| `PASS_TYPE` | Pass 類型識別字串 | VERANTH Pass |
+| `PASS_VERSION` | Pass 格式版本 | VERANTH Pass |
+| `PASS_DEFAULT_TTL_DAYS` | Pass 預設有效天數（30） | VERANTH Pass |
+| `PASS_MAX_TTL_DAYS` | Pass 最長有效天數（90） | VERANTH Pass |
+| `PASS_CHALLENGE_TTL_MS` | 挑戰／證明新鮮度窗（5 分鐘） | VERANTH Pass |
+| `PASS_NEW_OBSERVATION_DAYS` | 新證觀察期天數（7） | VERANTH Pass |
+| `PASS_ATTESTATION_MAX_TTL_DAYS` | 身分證明最長有效天數（90） | VERANTH Pass |
+| `PASS_ATTESTATION_FIELDS` | 身分證明簽章涵蓋的欄位 | VERANTH Pass |
 
 ## createVeranthClient(options)
 
@@ -77,6 +153,16 @@ createVeranthClient({
 授權範圍內 agent **不因自動化被重罰——這不是保證放行**：協同、濫用、越界或行為突變證據仍可把已驗證 agent 送 challenge/review/block（`agent-verified-but-abused`）；越界失去保護；模稜兩可進 challenge/review。
 未證明／過期／撤銷 agent 執行自動化動作時至少 challenge（SDK 政策守衛）。
 
+
+**join-only（只有加入特徵）語意**：若加入之後的證據軸一個都沒量到——
+`reportsUpheld`、`scopeViolationScore`、`behaviorChangeScore`、
+`beneficiaryConcentration`、`sharedHashClusterSize` 全部缺席——證據就
+只有加入當下特徵，建議最高到管理員親自看（`join-only-evidence-cap`），
+再像 raid 也不直接阻擋。欄位「有值」代表「你的平台真的量了這一軸」：
+只要填了其中任一欄，**包含量到的 0**，就不再是 join-only。所以沒量到
+的欄位絕對不要填預設值（預設 0 也算量到，可能因此解鎖阻擋）；
+沒量到就省略該欄位。
+
 ## client.assessAccountSafe(input) → Assessment
 
 同上，但不丟例外：失敗時依 `failMode`（出錯時的預設做法）回傳 fallback（備援）assessment
@@ -98,6 +184,13 @@ createVeranthClient({
 訊號管線範例（`examples/signal-pipeline/`）用的就是它。
 代價：分塊邊界兩側的群集看不到，raid 批次請盡量同一批送。
 
+
+記憶體代價：分塊只限制每一塊的群集計算，**不**限制總記憶體。整個輸入
+陣列、每筆驗證後帳號、每筆評估結果都同時留在記憶體裡，所以一次餵
+100,000 個帳號就需要約 100,000 筆帳號＋評估結果的記憶體。大量匯入時
+請自己切分輸入、分段處理／串流輸出，不要靠一次巨大的
+`assessBatchSafe` 呼叫。
+
 ## 驗證函式
 
 - `validateAccountSignals(signalsOrAccount)` → `{ok, errors, value}`
@@ -113,6 +206,12 @@ createVeranthClient({
 跨帳號訊號（共用雜湊群集大小、網絡聚集、同步）仍由平台計算。
 metadata 只放已最小化／已雜湊的值（`hashedNetworkId`、`templateId`、
 `targetId`、`verificationLevel`、`inScope`、`reportUpheld`、`appealApproved` 等）。
+
+
+單帳號事件上限：一次 `aggregateEvents` 最多接受 10,000 筆事件
+（`VERANTH_LIMITS.maxEventsPerAggregate`），且全部事件必須同一個
+`accountId`。歷史很長時先切時間窗（例如最近 30–90 天）再聚合，
+不要把一輩子的事件一次送進來。
 
 ## 事件匯出轉帳號（訊號管線原型）
 
@@ -217,6 +316,19 @@ metadata 只放已最小化／已雜湊的值（`hashedNetworkId`、`templateId`
   與 `derivePairwiseOwnerRef(ownerPublicKey, communityId)` 處理社群
   模式與每社群不同的代號
 
+
+驗證時**必填、不是選填**的輸入：每次 `verifyPassPresentation` 都必須
+傳 `revocations`（社群目前的撤銷清單）與 `issuedNonces`（你的社群
+實際發出過的挑戰），連同 `consumedNonces`。缺任何一個都失敗關閉——
+結果永遠拿不到放行——因為沒有它們，分不出撤銷的證、自己鑄的／
+預先簽好的證明跟真的差在哪。空清單／空集合是合法的「明確表示沒有」；
+把選項整個省略不是。時鐘偏差：證的 `issuedAt` 在未來 5 分鐘內視為
+時鐘偏差容忍；超過就拒絕。發證與驗證端請用 NTP 同步時鐘，不要靠
+這個容忍額度。第二級標籤：第二級證宣稱綁主人在社群的帳號，但除非
+你的社群自己驗證過這個綁定（例如用自己的流程登記了
+`ownerMemberId`），成員標籤／卡片必須把該成員標示為**未驗證**——
+不要把第二級顯示成「已證明主人是誰」。
+
 ## Agent 授權
 
 - `createAgentIssuer()` → 記憶體 Ed25519（簽章演算法）金鑰對 + `issue` / `verify`（原型）
@@ -250,6 +362,15 @@ payload 裡的 `agentId`——絕不能從憑證本身抄，否則別人憑證�
 保護，之後沒帶名單再驗也仍是 `revoked`。跨程序時，5 分鐘新鮮度上限
 限制了快取結果能比撤銷多活多久。
 
+
+**agent 物件是 bearer（持有者即受保護）物件——必須綁帳號。**
+`agentFromVerification()` 回傳的物件帶著保護；它被掛到誰的評估上，
+誰就拿到保護。你的伺服器只能把它掛到你驗證過的那個確切帳號／agent
+（`expectedAgentId` 來自你自己的紀錄），只留在伺服器端，永遠不要接受
+用戶端送來的 agent 物件（或它的序列化副本）、不要在帳號之間搬移、
+不要跨動作／時間快取（5 分鐘新鮮度、單一範圍）。複製／序列化會讓
+品牌與保護一起消失——這是刻意的，不要改去信任純欄位來繞過。
+
 ## explain(assessment) → string[]
 
 給管理員介面／稽核紀錄的人類可讀說明行。
@@ -267,23 +388,33 @@ HMAC-SHA256 雜湊群組 id（`h_` 加 32 個 hex 字元），用 salt 當金鑰
 
 ## 理由代碼（節錄）
 
-風險：`cadence-regular`、`low-entropy`、`content-similar`、`shared-hash`、
+方向看每條理由的 `reasons[].direction`（`risk`｜`trust`｜`neutral`），
+不要用代碼名猜——尤其 `agent-out-of-scope` 是 **risk**，不是 trust。
+風險（節錄）：`cadence-regular`、`low-entropy`、`content-similar`、`shared-hash`、
 `sync-activity`、`network-cluster`、`cumulative-weak-evidence`、
 `cumulative-evidence-v03`、`beneficiary-concentration`、`template-family`、
 `cluster-member`、`reports-upheld`、`behavior-change`、`scope-violation`、
-`agent-expired`、`agent-revoked`。
-信任／中性：`agent-verified`、`agent-out-of-scope`、`agent-scope-mismatch`、
+`agent-out-of-scope`、`agent-expired`、`agent-revoked`。
+v0.7.4 新增：`agent-credential-shared`（同一已驗證憑證在一批裡
+用在多個帳號，只有一個保留保護）、`sparse-large-cluster`
+（大群集內不給稀疏乾淨放行）。Pass 驗證缺必填輸入回
+`pass-revocations-missing`／`pass-issued-nonces-missing`；
+`allowSelfMintedUnsafe:true` 是僅針對 `issuedNonces` 的明示
+不安全例外。
+信任／中性（節錄）：`agent-verified`、`agent-scope-mismatch`、
 `agent-verification-stale`、`shared-network-protected`、
 `shared-network-autoclear`、`sparse-benign`、`ai-assisted-context`、
 `agent-declared-only`、`agent-unverified-action`、`signal-conflict`、
 `long-history`、`strong-verification`、`new-account`、`low-data`、
 `stale-signals`、`no-anomaly`、`assessment-failed`。
+完整凍結清單匯出為 `VERANTH_REASON_CODES`（agent 驗證：
+`AGENT_REASON_CODES`；Pass：`PASS_REASON_CODES`）。
 
 ## 錯誤與版本
 
 - 輸入錯誤：`VeranthValidationError`（`code: 'VERANTH_VALIDATION_FAILED'`），`errors[]` 逐欄位 `{path, message, code}`；欄位碼：`required`、`unknown_field`、`invalid_type`、`invalid_enum`、`invalid_value`、`out_of_range`、`too_large`、`duplicate`。設定錯誤（policy/mode/failMode/options 不合法）：`TypeError` 加 `code: 'VERANTH_INVALID_OPTION'`；其他穩定碼 `VERANTH_ASSESSMENT_FAILED`、`VERANTH_FEEDBACK_STORE_FULL`、`VERANTH_DUPLICATE_FEEDBACK`，完整清單匯出為 `VERANTH_ERROR_CODES`，用 `code` 判斷、不要看訊息文字。理由方向看每條 `reasons[].direction`（`risk`｜`trust`｜`neutral`），不要用代碼名猜——尤其 `agent-out-of-scope` 是 **risk** 不是 trust；完整清單匯出為 `VERANTH_REASON_CODES`。
 - 設定錯誤（policy/mode/failMode 不合法）：`TypeError`。
-- 版本 `0.7.3`（`VERANTH_VERSION`）：1.0 之前無相容性承諾；API 可能調整，棄用政策尚待定義。
+- 版本 `0.7.4`（`VERANTH_VERSION`）：1.0 之前無相容性承諾；API 可能調整，棄用政策尚待定義。
 
 ## 處置與顯示提醒
 
@@ -293,6 +424,12 @@ HMAC-SHA256 雜湊群組 id（`h_` 加 32 個 hex 字元），用 salt 當金鑰
   避免攻擊者故意送壞資料繞過；`'open'` 只用於低風險且可用性優先的流程，並監控錯誤率。
 - `explain()` 與 `reasons[].text` 顯示到網頁時一律用 `textContent`，**不要用 `innerHTML`**：
   理由文字可能含帳號名稱等用戶輸入，innerHTML 會變成 XSS（把用戶輸入當程式碼執行）入口。
+- 把評估／理由匯出成 CSV（你自己的匯出程式，或要進試算表的報告）時，
+  每個文字格都要跳脫：含逗號／引號／換行的格子要加引號（內部引號
+  加倍），**而且**要中和試算表公式開頭字元（`=`、`+`、`-`、`@`、
+  Tab／CR，含前置空白之後的）——在前面加單引號。帳號 id 本來就拒絕
+  公式開頭字元，但顯示名稱與理由文字受使用者影響、可能以公式字元
+  開頭；沒跳脫的匯出檔在試算表打開可能被當公式執行。
 - 合成指標比例提醒：Precision 98.3% 是問題帳號佔**有標籤帳號** 52% 時的合成數字（共 360、有標籤 330、模稜 30 不進精確率／召回且全部被標記為挑戰），
   不代表真實準確率；1% 時換算約 34.7%，每 1000 名新成員約 24 人被挑戰
   （其中約 19 人是正常人，即每 1000 名正常新成員約 19 人被軟挑戰）。

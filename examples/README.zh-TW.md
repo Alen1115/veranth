@@ -1,5 +1,7 @@
 # 範例：跑法與預期輸出
 
+> 由 Muse 撰寫（Built with Muse）。
+
 > [文件總覽](../docs/INDEX.zh-TW.md) · [快速開始](../docs/QUICKSTART.zh-TW.md) · [開發者接入](../docs/DEVELOPER.zh-TW.md)
 > 全部 mock（假資料示範）／合成資料，無 token（鑰匙）、不連網、不真的封任何人。預設 shadow mode（只建議、不執行）。
 > 輸出以白話為主，括號裡的英文是給開發者對照的代碼（allow＝放行、challenge＝先多驗證、review＝管理員親自看、block＝阻擋建議），一般讀者不用管。跑完每個範例最後都會有一行「✅ 跑完了」加下一步，看到就是成功。

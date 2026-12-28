@@ -213,11 +213,12 @@ test('audit1: postToAdminChannel posts only when private, never when public', as
   assert.equal(okRes.ok, true);
   assert.equal(priv.posts().length, 1);
   assert.match(priv.posts()[0].url, new RegExp(`/channels/${CHANNEL_ID}/messages$`));
-  // second card inside the TTL reuses the cached privacy result
+  // Audit round 4 (written by Muse): posting always re-checks
+  // privacy fresh (TTL 0), so the second card fetches again.
   const getsBefore = priv.calls.filter(c => c.method === 'GET').length;
   await postToAdminChannel(cfg, { embeds: [{ title: 't' }] },
     { fetchImpl: priv.fetchImpl, errorLog: () => {}, sleep: async () => {} });
-  assert.equal(priv.calls.filter(c => c.method === 'GET').length, getsBefore);
+  assert.ok(priv.calls.filter(c => c.method === 'GET').length > getsBefore);
   assert.equal(priv.posts().length, 2);
 
   resetCardPostState();

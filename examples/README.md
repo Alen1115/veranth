@@ -1,5 +1,7 @@
 # Examples: How to Run Them and What to Expect
 
+> Written by Muse (Built with Muse).
+
 > [Documentation index](../docs/INDEX.md) · [Quickstart](../docs/QUICKSTART.md) · [Developer integration](../docs/DEVELOPER.md) · [繁體中文](README.zh-TW.md)
 > Everything here is mock / synthetic data: no tokens, no network, and nobody
 > actually gets banned. The default is shadow mode (recommend only, never
@@ -183,3 +185,9 @@ compare against moderator decisions, then talk about enforce.
 For field definitions and estimation guidance, see
 [../docs/DEVELOPER.md](../docs/DEVELOPER.md) and
 [../schemas/account-signals.schema.json](../schemas/account-signals.schema.json).
+
+Supplement (v0.7.2): 98.3% is the synthetic figure at a 52% problem-account
+rate **among labeled accounts** (360 total, 330 labeled, 30 ambiguous
+excluded from precision/recall and all flagged as challenges); program
+output is Traditional Chinese with English action codes, and
+configuration/pass-cli errors also carry an English `EN:` sentence.

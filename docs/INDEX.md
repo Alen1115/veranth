@@ -22,7 +22,7 @@
 6. [VERANTH_PASS.md](VERANTH_PASS.md) — VERANTH Pass: owners issue a pass in five steps, admins read the card and pick a preset
 
 ### Developers
-1. [QUICKSTART.md](QUICKSTART.md) / [../QUICKSTART.en.md](../QUICKSTART.en.md) — up and running in 10 minutes (with Windows commands and expected output)
+1. [QUICKSTART.md](QUICKSTART.md) — up and running in 10 minutes (with Windows commands and expected output); the root [../QUICKSTART.en.md](../QUICKSTART.en.md) is only a signpost pointing here, so the two cannot drift apart
 2. [../examples/README.md](../examples/README.md) — expected output and signal sources for the five examples
 3. [DEVELOPER.md](DEVELOPER.md) — integration guide: signals, batches, events, agent credentials
 4. [API.md](API.md) — API reference

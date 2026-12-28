@@ -26,11 +26,12 @@
 //    pre-check and ONE summary card per 25 aggregated joins instead
 //    of a full assessment + card per join (raid CPU/backpressure)
 //  - the admin channel must pass the privacy guard immediately
-//    before every card posts (channel-privacy.js, 2s posting cache,
-//    a forced fresh check before every POST retry, plus a sequence
-//    guard so a stale "private" can never overwrite a newer
-//    "public"): @everyone explicitly denied View Channel, channel
-//    inside the bound guild, or no card at all
+//    before every card posts (channel-privacy.js: a FORCED fresh
+//    check, cache TTL 0, before every post and every POST retry —
+//    audit round 4 removed the 2s posting cache race — plus a
+//    sequence guard so a stale "private" can never overwrite a
+//    newer "public"): @everyone explicitly denied View Channel,
+//    channel inside the bound guild, or no card at all
 //  - bot-layer guards (audit round 3, written by Muse): a human
 //    account never takes the Pass path and the card/log say so; an
 //    official-looking name without proven authorization warns and
@@ -50,8 +51,7 @@ import {
   isOfficialImpersonationName, alignPassCardText
 } from './card.js';
 import {
-  checkAdminChannelPrivacy, resetChannelPrivacyCache,
-  POSTING_PRIVACY_CACHE_TTL_MS
+  checkAdminChannelPrivacy, resetChannelPrivacyCache
 } from './channel-privacy.js';
 import { createMemoryStore } from './memory.js';
 import { createBotPassRegistry } from './pass-registry.js';
@@ -145,7 +145,8 @@ function mergePassAction(assessment, passResult) {
   // A forged/expired/degraded result that somehow says "allow" is
   // treated as review here, whatever the registry composed.
   if (passResult.recommendation === 'allow'
-      && (passResult.status !== 'verified' || passResult.degraded === true)) {
+      && (passResult.status !== 'verified' || passResult.degraded === true
+        || passResult.proofVerified === false)) {
     return ACTION_RANK.review > ACTION_RANK[engine] ? 'review' : engine;
   }
   if (passResult.recommendation === 'allow') {
@@ -274,7 +275,11 @@ export function createJoinTracker({
   // warning label instead.
   function passSection(passResult, { officialNameWarning = false } = {}) {
     const degraded = passResult.degraded === true;
+    // proofVerified (community-challenged proof), not bare status:
+    // a self-minted proof can verify cryptographically yet earn
+    // nothing (audit round 4, written by Muse).
     const proven = passResult.status === 'verified' && !degraded
+      && passResult.proofVerified !== false
       && !officialNameWarning;
     const recommendation = !proven
         && passResult.recommendation === 'allow'
@@ -324,6 +329,7 @@ export function createJoinTracker({
     const isBot = member?.user?.bot === true;
     const officialName = officialNameOf(member);
     const passProven = passResult?.status === 'verified'
+      && passResult?.proofVerified !== false
       && passResult?.degraded !== true
       && (passResult?.identityAttested === true
         || passResult?.verification?.communityApprovedOfficial === true
@@ -355,7 +361,7 @@ export function createJoinTracker({
       };
     }
     const batch = batchCoordinationFlag(member, joins, now, {
-      selfPassVerified: passResult?.status === 'verified'
+      selfPassVerified: passResult?.proofVerified === true
     });
     return { isBot, officialName, officialNameWarning, passNotice, batch };
   }
@@ -420,6 +426,35 @@ export function createJoinTracker({
     } catch {
       safeLog('[VERANTH] Pass 證明沒有燒掉：狀態檔寫入失敗，請檢查權限。');
     }
+  }
+  /** Release the evaluate-time proof reservation when its card
+   *  did not post, so the retry can use the same proof. */
+  function releasePassProof(passResult, now) {
+    if (!passResult?.pendingProof) return;
+    try { passRegistry.releaseProof?.(passResult, now); } catch { /* reservation expires with the proof */ }
+  }
+  /** Carry pending proofs through queue-overflow aggregation
+   *  (audit round 4, written by Muse): when a card is aggregated
+   *  into an overflow summary instead of posting, the proof is
+   *  committed only when that summary actually posts, and
+   *  released if the summary ultimately fails. The callbacks ride
+   *  on non-enumerable card properties, so they never reach
+   *  Discord or card-shape assertions. */
+  function attachProofCallbacks(card, passResults, now) {
+    const pending = (Array.isArray(passResults) ? passResults : [passResults])
+      .filter(r => r?.pendingProof);
+    if (!pending.length || !card || typeof card !== 'object') return card;
+    try {
+      Object.defineProperty(card, '__veranthOnPosted', {
+        value: () => { for (const r of pending) commitPassProof(r, now); },
+        enumerable: false
+      });
+      Object.defineProperty(card, '__veranthOnFailed', {
+        value: () => { for (const r of pending) releasePassProof(r, now); },
+        enumerable: false
+      });
+    } catch { /* frozen card: reservation stays consumed, fail-safe */ }
+    return card;
   }
   async function postRetroAlert(passResult, postCard, now, guards = null,
       currentId = null) {
@@ -490,6 +525,8 @@ export function createJoinTracker({
     const items = bucket.items.splice(0, bucket.items.length);
     const overflowCount = bucket.overflowCount ?? 0;
     bucket.overflowCount = 0;
+    const overflowPassResults = bucket.overflowPassResults ?? [];
+    bucket.overflowPassResults = [];
     const now = effectiveNow(nowMs ?? bucket.lastAtMs ?? Date.now());
     bucket.flushing = (async () => {
       try {
@@ -540,13 +577,26 @@ export function createJoinTracker({
           windowSeconds: Math.max(1, Math.round(
             ((bucket.lastAtMs ?? now) - (bucket.firstAtMs ?? now)) / 1000))
         }, now);
+        // Aggregated into the post-queue overflow summary is NOT
+        // posted yet (audit round 4): carry the pending proofs on
+        // the summary card so they commit only when that summary
+        // actually posts, and release if it ultimately fails.
+        attachProofCallbacks(card,
+          [...items.map(i => i.passResult), ...overflowPassResults], now);
         const result = await postCard(card);
         if (postSucceeded(result) || postAggregated(result)) {
           stats.summariesPosted++;
           for (const item of items) {
             item.entry.cardState = postAggregated(result)
               ? 'aggregated' : 'posted';
-            commitPassProof(item.passResult, now);
+            if (!postAggregated(result)) {
+              commitPassProof(item.passResult, now);
+            }
+          }
+          if (!postAggregated(result)) {
+            for (const r of overflowPassResults) {
+              commitPassProof(r, now);
+            }
           }
           for (const item of items) {
             await postRetroAlert(
@@ -560,6 +610,8 @@ export function createJoinTracker({
         for (const item of items) item.entry.cardState = 'failed';
         bucket.items.unshift(...items);
         bucket.overflowCount = (bucket.overflowCount ?? 0) + overflowCount;
+        bucket.overflowPassResults = [
+          ...overflowPassResults, ...(bucket.overflowPassResults ?? [])];
         scheduleMemorySave(now);
         scheduleBurstTimer(guildKey, bucket);
         safeLog('[VERANTH] 加入爆量摘要沒有貼成功，已保留這批人稍後重貼，不會默默丟掉。');
@@ -568,6 +620,8 @@ export function createJoinTracker({
         for (const item of items) item.entry.cardState = 'failed';
         bucket.items.unshift(...items);
         bucket.overflowCount = (bucket.overflowCount ?? 0) + overflowCount;
+        bucket.overflowPassResults = [
+          ...overflowPassResults, ...(bucket.overflowPassResults ?? [])];
         scheduleMemorySave(now);
         scheduleBurstTimer(guildKey, bucket);
         return { ok: false, total: items.length };
@@ -808,7 +862,7 @@ export function createJoinTracker({
         || queueDepth >= BURST_QUEUE_DEPTH;
       if (bursting) {
         const passResult = evaluatePass(member, userId, guildKey, now, joins);
-        entry.passVerified = passResult?.status === 'verified';
+        entry.passVerified = passResult?.proofVerified === true;
         const guards = joinGuards(member, joins, now, passResult);
         const provisional = {
           accountId: userId,
@@ -846,8 +900,15 @@ export function createJoinTracker({
         if (bucket.items.length >= BURST_BUCKET_MAX_ITEMS) {
           // Summary posting is failing while the raid continues:
           // count overflow instead of growing memory without bound.
-          // The count lands in the next summary as unknown.
+          // The count lands in the next summary as unknown. The
+          // pending proof still rides along (capped) so it commits
+          // only when that summary actually posts.
           bucket.overflowCount = (bucket.overflowCount ?? 0) + 1;
+          if (passResult?.pendingProof &&
+              (bucket.overflowPassResults ??= []).length < 1000) {
+            bucket.overflowPassResults.push(
+              { pendingProof: passResult.pendingProof });
+          }
         } else {
           bucket.items.push({
             entry, displayName: precheck.displayName,
@@ -879,7 +940,7 @@ export function createJoinTracker({
         ?? batch.assessments[batch.assessments.length - 1]
         ?? fallbackAssessment(userId);
       const passResult = evaluatePass(member, userId, guildKey, now, joins);
-      entry.passVerified = passResult?.status === 'verified';
+      entry.passVerified = passResult?.proofVerified === true;
       const guards = joinGuards(member, joins, now, passResult);
       const extraReasons = guardReasons(guards);
       let finalAssessment = {
@@ -897,11 +958,22 @@ export function createJoinTracker({
           })
         } : {})
       };
-      const result = await postCard(buildCard(member, account, finalAssessment, now));
+      const card = attachProofCallbacks(
+        buildCard(member, account, finalAssessment, now), passResult, now);
+      let result;
+      try {
+        result = await postCard(card);
+      } catch (err) {
+        releasePassProof(passResult, now); // failed post: proof reusable
+        throw err;
+      }
       const posted = postSucceeded(result);
       const aggregated = postAggregated(result);
       entry.cardState = posted ? 'posted' : aggregated ? 'aggregated' : 'failed';
-      if (posted || aggregated) commitPassProof(passResult, now);
+      // Aggregated is not posted: the overflow summary commits the
+      // proof when it actually posts (attachProofCallbacks).
+      if (posted) commitPassProof(passResult, now);
+      else if (!aggregated) releasePassProof(passResult, now);
       await postRetroAlert(passResult, postCard, now, guards, userId);
       scheduleMemorySave(now);
       safeLog(`[VERANTH] ${sanitize(account.displayName)} → ${sanitize(finalAssessment.recommendedAction, 32)}` +
@@ -1037,6 +1109,7 @@ function maybePostOverflowSummary(channelId) {
   const samples = bucket.samples;
   const windowSeconds = Math.max(1, Math.round(
     ((bucket.lastAtMs ?? Date.now()) - (bucket.firstAtMs ?? Date.now())) / 1000));
+  const callbacks = bucket.callbacks ?? [];
   overflowBuckets.delete(channelId);
   const card = buildBurstSummaryCard({
     total, overflow: true, windowSeconds,
@@ -1045,6 +1118,14 @@ function maybePostOverflowSummary(channelId) {
   });
   enqueueCardPost(cfg, card, deps, { isOverflowSummary: true })
     .then(result => {
+      if (result.ok) {
+        // The summary actually posted: only now do the aggregated
+        // cards' pending proofs commit (audit round 4).
+        for (const cb of callbacks) {
+          try { cb.onPosted?.(); } catch { /* commit is best-effort */ }
+        }
+        return;
+      }
       if (!result.ok) {
         const errorLog = resolveLogger(deps.errorLog, console.error);
         errorLog(`⚠️ 貼卡排隊溢出的摘要卡（${total} 張合併）沒有貼成功：${result.message ?? ''}請管理員留意這段時間的加入。`);
@@ -1055,6 +1136,7 @@ function maybePostOverflowSummary(channelId) {
           scheduled: false
         };
         retry.count += total;
+        retry.callbacks = [...callbacks, ...(retry.callbacks ?? [])];
         retry.samples = [...samples, ...retry.samples].slice(0, 10);
         retry.scheduled = false;
         retry.retries = (bucket.retries ?? 0) + 1;
@@ -1065,6 +1147,11 @@ function maybePostOverflowSummary(channelId) {
           timer.unref?.();
         } else {
           errorLog(`⚠️ 貼卡排隊溢出的摘要卡（${total} 張合併）重試多次仍貼不出去，請管理員檢查管理員頻道權限與隱私設定。`);
+          // Summary will never post: release the aggregated
+          // proofs so a rejoin can present them again.
+          for (const cb of callbacks) {
+            try { cb.onFailed?.(); } catch { /* release is best-effort */ }
+          }
         }
       }
     })
@@ -1143,6 +1230,13 @@ function enqueueCardPost(cfg, card, deps, { isOverflowSummary = false } = {}) {
     bucket.lastAtMs = now;
     bucket.cfg = cfg;
     bucket.deps = deps;
+    if (typeof card.__veranthOnPosted === 'function' ||
+        typeof card.__veranthOnFailed === 'function') {
+      (bucket.callbacks ??= []).push({
+        onPosted: card.__veranthOnPosted,
+        onFailed: card.__veranthOnFailed
+      });
+    }
     if (bucket.samples.length < 10) bucket.samples.push(overflowSample(card));
     return Promise.resolve({
       ok: false, status: null, attempts: 0,
@@ -1157,11 +1251,13 @@ function enqueueCardPost(cfg, card, deps, { isOverflowSummary = false } = {}) {
     try {
       const stillSuppressed = breakerResult();
       if (stillSuppressed) return stillSuppressed;
-      // Re-verify privacy immediately before posting: this check
-      // runs at post time inside the queue with an extremely short
-      // cache (2s, audit round 3), and waits for any newer in-flight
-      // verdict instead of trusting a stale cache entry. A caller
-      // asking for a longer cache cannot widen the posting window.
+      // Re-verify privacy immediately before posting: a FORCED
+      // fresh check with cache TTL 0 on every post (audit round
+      // 4, written by Muse — the old 2s posting cache let a
+      // channel turned public keep receiving cards inside the
+      // cache window). A caller asking for a cache cannot widen
+      // the posting window; the sequence guard in
+      // channel-privacy.js still voids stale verdicts.
       const logPrivacyBlock = privacy => {
         // Fail closed, but do not spam the log on every join in a raid:
         // repeat the same warning at most once a minute per channel.
@@ -1175,11 +1271,7 @@ function enqueueCardPost(cfg, card, deps, { isOverflowSummary = false } = {}) {
         }
       };
       const privacy = await checkAdminChannelPrivacy(cfg, {
-        ...deps,
-        privacyCacheTtlMs: Math.min(
-          clampOption(deps.privacyCacheTtlMs, 0, 300000,
-            POSTING_PRIVACY_CACHE_TTL_MS),
-          POSTING_PRIVACY_CACHE_TTL_MS)
+        ...deps, forcePrivacyCheck: true, privacyCacheTtlMs: 0
       });
       if (!privacy.ok) {
         logPrivacyBlock(privacy);
@@ -1595,7 +1687,7 @@ export function createBot(config, deps = {}) {
    * roles allowed to see the channel, so the admin can confirm the
    * cards go to the right private place. A failed check does not stop
    * the bot; it only refuses cards (postToAdminChannel re-checks,
-   * 2s posting cache, forced re-check on retry) until the channel is private again. Repeat results
+   * forced fresh check, TTL 0, on every post and retry) until the channel is private again. Repeat results
    * are not re-logged every period; changes always are.
    */
   async function runPrivacyCheck(force = false) {

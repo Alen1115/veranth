@@ -158,9 +158,18 @@ export function aggregateValidatedEvents(validatedAll, now) {
     throw new VeranthValidationError([{ path: 'events',
       message: 'events must not precede account.created' }]);
   }
+  // Calendar-day age (audit round 4): activeDays counts distinct UTC
+  // calendar days, so age must use the same unit. Elapsed-24h floor
+  // age let activeDays exceed accountAgeDays + 1 (created 23:59,
+  // active three calendar days within 25 hours), and the aggregate
+  // output was then rejected by our own validateAccountSignals.
+  const dayOf = ts => Math.floor(ts / 86400000);
   const accountAgeDays = Math.min(36525,
-    Math.max(0, Math.floor((effectiveNow - firstTs) / 86400000)));
-  const activeDays = new Set(sortedTs.map(ts => Math.floor(ts / 86400000))).size;
+    Math.max(0, dayOf(effectiveNow) - dayOf(firstTs)));
+  // Clamp as a belt-and-braces invariant (future-event clock skew
+  // across midnight): aggregate output must always pass validation.
+  const activeDays = Math.min(accountAgeDays + 1,
+    new Set(sortedTs.map(dayOf)).size);
 
   const signals = { accountAgeDays, activeDays };
   const missingSignals = [];
@@ -192,18 +201,39 @@ export function aggregateValidatedEvents(validatedAll, now) {
     omit('behaviorEntropy');
   }
 
+  /* Share denominators (audit round 4): a mode share over only the
+     metadata-bearing events is dilution-blind — 3 template events
+     among 10000 posts read as contentSimilarity 1.0. Shares are now
+     mode count / relevant events (events of the types that could
+     carry the metadata, plus any event actually carrying it), and
+     the signal is omitted when metadata coverage of relevant events
+     is under 10% (too sparse to measure; omission lowers
+     completeness instead of inventing a 1.0). */
+  const relevantCount = (field, types) => sorted.filter(
+    e => types.includes(e.type) || e.metadata[field]).length;
+  const shareSignal = (values, relevant) => {
+    if (values.length < 3 || relevant === 0 ||
+        values.length / relevant < 0.1) return null;
+    return round2(modeOf(values).count / relevant);
+  };
+  const GOAL_TYPES = ['content.posted', 'invite.sent', 'reward.claimed',
+    'agent.action'];
+
   const templates = sorted.map(e => e.metadata.templateId).filter(Boolean);
   const templateMode = modeOf(templates);
-  if (templates.length >= 3) {
-    signals.contentSimilarity = round2(templateMode.share);
+  const contentSimilarity = shareSignal(
+    templates, relevantCount('templateId', ['content.posted']));
+  if (contentSimilarity !== null) {
+    signals.contentSimilarity = contentSimilarity;
   } else {
     omit('contentSimilarity');
   }
 
   const targets = sorted.map(e => e.metadata.targetId).filter(Boolean);
-  const targetMode = modeOf(targets);
-  if (targets.length >= 3) {
-    signals.goalCoordinationScore = round2(targetMode.share);
+  const goalCoordination = shareSignal(
+    targets, relevantCount('targetId', GOAL_TYPES));
+  if (goalCoordination !== null) {
+    signals.goalCoordinationScore = goalCoordination;
   } else {
     omit('goalCoordinationScore');
   }
@@ -211,8 +241,10 @@ export function aggregateValidatedEvents(validatedAll, now) {
   // it is only computed from explicit beneficiaryId metadata so the
   // same targetId share is not double-counted as two signals.
   const beneficiaries = sorted.map(e => e.metadata.beneficiaryId).filter(Boolean);
-  if (beneficiaries.length >= 3) {
-    signals.beneficiaryConcentration = round2(modeOf(beneficiaries).share);
+  const beneficiaryConcentration = shareSignal(
+    beneficiaries, relevantCount('beneficiaryId', GOAL_TYPES));
+  if (beneficiaryConcentration !== null) {
+    signals.beneficiaryConcentration = beneficiaryConcentration;
   } else {
     omit('beneficiaryConcentration');
   }
@@ -255,10 +287,35 @@ export function aggregateValidatedEvents(validatedAll, now) {
   signals.dataCompleteness = round2(Math.min(
     computeDataCompleteness(signals), Math.min(1, sorted.length / 40)));
 
-  const groupMode = field => {
+  /* Group assignment minimum share (audit round 4): one stray
+     group id among 100 events used to assign cluster membership.
+     Activity groups (sync/goal/long-window/content) now require
+     the modal value on at least 10% of all events, at least 25% of
+     field-bearing events, and at least 2 occurrences (3 for
+     content templates). hashGroup is an identity attribute, not an
+     activity share — exports commonly stamp hashedNetworkId only
+     on account.created — so it requires a strict majority of
+     hash-bearing observations instead of a share of all events;
+     a single signup observation still assigns, but 1 farm-hash
+     observation among many own-network observations does not. */
+  const groupMode = (field, { minCount = 2, minTotalShare = 0.1,
+      minBearingShare = 0.25 } = {}) => {
     const values = sorted.map(e => e.metadata[field]).filter(Boolean);
-    return values.length > 0 ? modeOf(values).value : null;
+    if (values.length === 0) return null;
+    const mode = modeOf(values);
+    if (mode.count < minCount ||
+        mode.count / sorted.length < minTotalShare ||
+        mode.count / values.length < minBearingShare) return null;
+    return mode.value;
   };
+  const hashValues = sorted.map(e => e.metadata.hashedNetworkId).filter(Boolean);
+  const hashMode = modeOf(hashValues);
+  const hashGroup = hashMode && hashMode.count / hashValues.length > 0.5
+    ? hashMode.value : null;
+  const contentGroupValue = templateMode && templateMode.count >= 3 &&
+      templateMode.count / sorted.length >= 0.1 &&
+      templateMode.count / templates.length >= 0.25
+    ? `template:${templateMode.value}` : null;
 
   return {
     accountId,
@@ -266,11 +323,11 @@ export function aggregateValidatedEvents(validatedAll, now) {
     signals,
     missingSignals,
     groups: {
-      hashGroup: groupMode('hashedNetworkId'),
-      // Content group only when one template actually repeats (>=3),
-      // and it is the most frequent template, not merely the first.
-      contentGroup: templateMode && templateMode.count >= 3
-        ? `template:${templateMode.value}` : null,
+      hashGroup,
+      // Content group only when one template actually repeats (>=3)
+      // at a meaningful share, and it is the most frequent template,
+      // not merely the first.
+      contentGroup: contentGroupValue,
       syncGroup: groupMode('syncGroupId'),
       goalGroup: groupMode('goalGroupId'),
       longWindowGroup: groupMode('longWindowGroupId')
@@ -281,7 +338,8 @@ export function aggregateValidatedEvents(validatedAll, now) {
         : []),
       'Prototype aggregation only; cross-account signals remain platform-supplied.',
       'Unmeasurable signals are omitted (see missingSignals) and lower completeness; they are not filled with benign defaults.',
-      'beneficiaryConcentration requires beneficiaryId metadata; targetId alone only feeds goalCoordinationScore.'
+      'beneficiaryConcentration requires beneficiaryId metadata; targetId alone only feeds goalCoordinationScore.',
+      'accountAgeDays/activeDays are UTC calendar days; template/target/beneficiary shares use relevant-event denominators and are omitted below 10% metadata coverage; group ids require a minimum share (hashGroup: majority of hash observations).'
     ]
   };
 }

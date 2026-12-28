@@ -38,19 +38,19 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 128,
-          "pattern": "^(?![=+@|%-])[^\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2060\\ufeff]+$"
+          "pattern": "^(?![=+@|%-])[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2060\\ufeff](?:[^\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2060\\ufeff]*[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2060\\ufeff])?$"
         },
         "principalId": {
           "type": "string",
           "minLength": 1,
           "maxLength": 128,
-          "pattern": "^(?![=+@|%-])[^\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2060\\ufeff]+$"
+          "pattern": "^(?![=+@|%-])[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2060\\ufeff](?:[^\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2060\\ufeff]*[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2060\\ufeff])?$"
         },
         "agentId": {
           "type": "string",
           "minLength": 1,
           "maxLength": 128,
-          "pattern": "^(?![=+@|%-])[^\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2060\\ufeff]+$"
+          "pattern": "^(?![=+@|%-])[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2060\\ufeff](?:[^\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2060\\ufeff]*[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2060\\ufeff])?$"
         },
         "scopes": {
           "type": "array",
@@ -61,7 +61,8 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 64
-          }
+          },
+          "description": "Unique scope names (uniqueItems); duplicates are rejected by the runtime."
         },
         "issuedAt": {
           "type": "string",

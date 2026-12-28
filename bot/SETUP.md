@@ -1,5 +1,7 @@
 # VERANTH bot setup guide (plain language)
 
+> Written by Muse (Built with Muse).
+
 > ⚠️ **Upgrading from v0.4.x?** Since v0.5.0, `VERANTH_GUILD_ID` (your
 > server ID) is required in the config, and the suggestion channel must be
 > a private, moderators-only channel that `@everyone` cannot see. If either
@@ -70,10 +72,14 @@ either way; only where the bot runs and where the token goes differ.
 
 ## Step 2: Get the token (the bot's key)
 
-1. On the Bot page, find **Reset Token**, click it, and copy the token that
+1. ⚠️ **Before you copy anything: the token you are about to see is the
+   bot's password.** Anyone holding it can impersonate the bot until you
+   reset it. Never share it with anyone, and never paste it into a chat,
+   a screenshot, or GitHub.
+2. On the Bot page, find **Reset Token**, click it, and copy the token that
    appears.
    - 📸 Where it is: the upper half of the Bot page, under the bot's name.
-2. ⚠️ **This token is the bot's password.**
+3. ⚠️ **This token is the bot's password.**
    - Never share it with anyone (including us — never share with anyone, period)
    - Never paste it into a chat, a screenshot, or GitHub
    - If it leaks, come back and click Reset Token; the old token stops
@@ -349,6 +355,10 @@ VERANTH_PASS_REGISTRY=./veranth-passes.json
      tier-3 identity; `--community-approved-official` records your
      explicit approval for an official-announcements pass whose
      identity is not attested.
+   - ⚠️ `--trusted-attester` trust is community-wide and permanent
+     until removed with `--untrust-attester "<public key text>"`.
+     Never paste a register command someone else wrote without
+     checking whose attester key it trusts.
    - ⚠️ Registering a revoked, expired, future-dated, or forged
      pass is refused outright. If owner key, agent key, community,
      pack, or name changed since the last registration, inherited

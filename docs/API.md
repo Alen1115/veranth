@@ -1,4 +1,6 @@
-# VERANTH API Reference (v0.7.3)
+# VERANTH API Reference (v0.7.4)
+
+> Written by Muse (Built with Muse).
 
 > [Documentation index](INDEX.md) · [README (English)](../README.md) · [Quickstart](QUICKSTART.md) · [Traditional Chinese](API.zh-TW.md)
 
@@ -15,6 +17,81 @@ JSON Schema: `../schemas/`.
 > Feeding the JSON a registrant POSTs straight into assessment lets them declare themselves "authorized" or fill in low-risk signals.
 > Agent protection comes only from backend verification functions (signature, scope, expiry, revocation); declarations do not count.
 > The same applies to completeness and similar signals: compute them in the backend from actual fields; do not trust self-reported values.
+
+## Public exports (complete list)
+
+Everything `import ... from "veranth"` (or `./src/index.js` in this
+repository) exposes. If it is not in this table, it is not public API.
+Detail for each entry is in the section named in the last column.
+
+| Export | What it is for | Detail |
+|---|---|---|
+| `createVeranthClient` | Create the SDK client (policy/mode/failMode) | createVeranthClient |
+| `explain` | Human-readable reason lines for an assessment | explain |
+| `hashIdentifier` | HMAC-hash an identifier into a group id | hashIdentifier |
+| `validateAccount` | Validate/normalize one account input | Validation functions |
+| `validateAccountSignals` | Validate a signals object | Validation functions |
+| `validateEvent` | Validate one event (metadata whitelist/strip) | Validation functions |
+| `aggregateEvents` | Aggregate one account's events into signals/groups | aggregateEvents |
+| `parseEventsCsv` | Parse an event CSV export (capped) | Event export to accounts |
+| `parseEventsJson` | Parse an event JSON export (capped) | Event export to accounts |
+| `eventsToAccounts` | Turn parsed events into assessable accounts | Event export to accounts |
+| `validateFeedbackRecord` | Validate one human-feedback record | Human feedback |
+| `applyAppealOutcome` | Resolve an assessment against an appeal outcome | Human feedback |
+| `summarizeFeedback` | Observed precision/recall from feedback records | Human feedback |
+| `feedbackToEvents` | Convert decided appeals into aggregateEvents-ready events | Human feedback |
+| `createFeedbackStore` | In-memory feedback store used by the client | Human feedback |
+| `createAgentIssuer` | In-memory Ed25519 issuer for agent credentials | Agent authorization |
+| `issueAgentCredential` | Sign an agent authorization credential | Agent authorization |
+| `verifyAgentAuthorization` | Verify a credential for one scope + expected agent | Agent authorization |
+| `agentFromVerification` | Convert a verification result into account.agent | Agent authorization |
+| `createPassOwner` | Owner key helper; owner.issue/revoke/renew | VERANTH Pass |
+| `createPassAgent` | Agent key helper; agent.present(pass, challenge) | VERANTH Pass |
+| `createPassAttester` | Attester key helper for tier-3 identity | VERANTH Pass |
+| `issuePass` | Issue a signed pass (standalone form of owner.issue) | VERANTH Pass |
+| `renewPass` | Renew a pass (revocation list required) | VERANTH Pass |
+| `revokePass` | Build a revocation record for a pass | VERANTH Pass |
+| `createPassChallenge` | Mint a fresh 5-minute community challenge | VERANTH Pass |
+| `presentPass` | Sign a real-time proof answering a challenge | VERANTH Pass |
+| `verifyPassPresentation` | Verify pass + proof, failing closed | VERANTH Pass |
+| `recommendPassAction` | Combine verification + behavior into a recommendation | VERANTH Pass |
+| `evaluatePassPreset` | Check a pass against a community preset | VERANTH Pass |
+| `derivePairwiseOwnerRef` | Per-community owner reference from owner public key | VERANTH Pass |
+| `ownerKeyFingerprint` | Stable sha256 grouping key for one owner public key (same key = same fingerprint everywhere; communities group same-owner passes by it, never by ownerRef) | VERANTH Pass |
+| `signIdentityAttestation` | Sign a tier-3 identity attestation (exact name+pack) | VERANTH Pass |
+| `createIdentityAttestation` | Build an identity attestation object | VERANTH Pass |
+| `verifyIdentityAttestation` | Verify an identity attestation signature/window | VERANTH Pass |
+| `formatPassAdminCard` | Fact-only admin card text from a verification | VERANTH Pass |
+| `formatPassMemberLabel` | Member label text from a verification | VERANTH Pass |
+| `VeranthValidationError` | Validation error class (branch on error.code) | Errors and versioning |
+| `VERANTH_VERSION` | Package version string | Errors and versioning |
+| `VERANTH_API_VERSION` | API contract version string | Errors and versioning |
+| `VERANTH_ERROR_CODES` | Frozen list of stable error codes | Errors and versioning |
+| `VERANTH_REASON_CODES` | Frozen list of assessment reason codes | Reason codes |
+| `AGENT_REASON_CODES` | Frozen list of agent-verification reason codes | Reason codes |
+| `PASS_REASON_CODES` | Frozen list of pass-verification reason codes | Reason codes |
+| `VERANTH_LIMITS` | Hard input limits enforced by the SDK | client.assessBatch |
+| `POLICY_NAMES` | Policy preset names | createVeranthClient |
+| `THRESHOLD_KEYS` | Threshold field names | createVeranthClient |
+| `ACTION_LABEL` | Plain-language label per action | Action and display reminders |
+| `SIGNAL_FIELDS` | All signal field names | client.assessAccount |
+| `UNIT_FIELDS` | Signal fields scaled 0-1 | client.assessAccount |
+| `COUNT_FIELDS` | Signal fields that are counts/days | client.assessAccount |
+| `EVENT_TYPES` | Accepted event type names | Validation functions |
+| `FEEDBACK_SOURCES` | Feedback source enum values | Human feedback |
+| `HUMAN_LABELS` | Human label enum values | Human feedback |
+| `APPEAL_OUTCOMES` | Appeal outcome enum values | Human feedback |
+| `AGENT_VERIFICATION_TTL_MS` | Freshness window of an agent verification (5 min) | Agent authorization |
+| `PERMISSION_PACKS` | Pass permission pack definitions | VERANTH Pass |
+| `COMMUNITY_PRESETS` | Community preset definitions (open/general/strict) | VERANTH Pass |
+| `PASS_TYPE` | Pass type identifier string | VERANTH Pass |
+| `PASS_VERSION` | Pass format version | VERANTH Pass |
+| `PASS_DEFAULT_TTL_DAYS` | Default pass lifetime in days (30) | VERANTH Pass |
+| `PASS_MAX_TTL_DAYS` | Maximum pass lifetime in days (90) | VERANTH Pass |
+| `PASS_CHALLENGE_TTL_MS` | Challenge/proof freshness window (5 min) | VERANTH Pass |
+| `PASS_NEW_OBSERVATION_DAYS` | New-pass observation window in days (7) | VERANTH Pass |
+| `PASS_ATTESTATION_MAX_TTL_DAYS` | Maximum identity-attestation lifetime in days (90) | VERANTH Pass |
+| `PASS_ATTESTATION_FIELDS` | Fields covered by an attestation signature | VERANTH Pass |
 
 ## createVeranthClient(options)
 
@@ -83,6 +160,18 @@ evidence can still challenge/review/block a verified agent
 (`agent-verified-but-abused`), and out-of-scope loses protection.
 Unproven/expired/revoked agents performing automated actions get at least challenge (SDK policy guard).
 
+
+**Join-only evidence semantics**: if none of the beyond-join axes is
+measured — `reportsUpheld`, `scopeViolationScore`, `behaviorChangeScore`,
+`beneficiaryConcentration`, `sharedHashClusterSize` all absent — the
+evidence is join-time traits only and the recommendation caps at review
+(`join-only-evidence-cap`), however raid-like the join pattern looks.
+Presence means "your platform actually measured this axis": supplying
+any one of those fields, **including a measured 0**, makes the account
+no longer join-only. So never fill in a beyond-join field you did not
+measure (a defaulted 0 counts as measured and can unlock block);
+omit unmeasured fields instead.
+
 ## client.assessAccountSafe(input) -> Assessment
 
 Same as above, but never throws: on failure it returns a fallback assessment per `failMode` (the default behavior on error)
@@ -104,6 +193,14 @@ Never throws for individual bad records: invalid/duplicate accounts get a fallba
 The signal-pipeline example (`examples/signal-pipeline/`) uses this.
 Cost: clusters spanning a chunk boundary are invisible; send raid batches in one batch where possible.
 
+
+Memory cost: chunking bounds the cluster computation per chunk, **not**
+total memory. The whole input array, every validated account, and every
+assessment are held in memory at once, so a 100,000-account call needs
+memory proportional to 100,000 accounts + assessments. For very large
+imports, split the input yourself and process/stream the results in
+slices instead of relying on one giant `assessBatchSafe` call.
+
 ## Validation functions
 
 - `validateAccountSignals(signalsOrAccount)` -> `{ok, errors, value}`
@@ -119,6 +216,13 @@ Aggregates single-account events into prototype signals and group ids. This is n
 cross-account signals (shared hash cluster size, network clustering, synchronization) are still computed by the platform.
 Metadata holds only already-minimized/hashed values (`hashedNetworkId`, `templateId`,
 `targetId`, `verificationLevel`, `inScope`, `reportUpheld`, `appealApproved`, etc.).
+
+
+Per-account event cap: one `aggregateEvents` call accepts at most
+10,000 events (`VERANTH_LIMITS.maxEventsPerAggregate`), and all events
+must share one `accountId`. Window longer histories (for example the
+most recent 30-90 days) before aggregating instead of sending a
+lifetime of events.
 
 ## Event export to accounts (signal-pipeline prototype)
 
@@ -239,6 +343,24 @@ open spec: [PASS_SPEC.md](PASS_SPEC.md).
   `derivePairwiseOwnerRef(ownerPublicKey, communityId)` for presets and
   per-community owner references
 
+
+Verification inputs that are **required, not optional**:
+`revocations` (the community's current revocation list) and
+`issuedNonces` (the challenges your community actually issued) must be
+passed on every `verifyPassPresentation` call, together with
+`consumedNonces`. Omitting any of them fails closed — the result never
+earns allow — because without them a revoked pass or a self-minted /
+pre-signed proof cannot be distinguished from a genuine one. An empty
+list/set is a valid explicit "none"; leaving the option out is not.
+Clock skew: a pass `issuedAt` up to 5 minutes in the future is
+tolerated as clock skew; further in the future is rejected. Keep
+issuer and verifier clocks NTP-synced rather than relying on the skew
+allowance. Tier-2 labels: a tier-2 pass claims binding to the owner's
+community account, but unless your community itself verified that
+binding (for example it recorded `ownerMemberId` through its own
+process), the member label/card must present that member as
+**unverified** — do not display tier 2 as proof of who the owner is.
+
 ## Agent authorization
 
 - `createAgentIssuer()` -> in-memory Ed25519 (signature algorithm) key pair + `issue` / `verify` (prototype)
@@ -275,6 +397,18 @@ this process discovers a credential is revoked, every earlier verification
 result/agent object for that `credentialId` stops protecting immediately, and
 later verifies stay `revoked` even without the list. Across processes, the
 5-minute TTL bounds how long a cached result can outlive a revocation.
+
+
+**The agent object is a bearer object — bind it to the account.**
+The object `agentFromVerification()` returns carries the protection;
+whoever's assessment it is attached to gets that protection. Your
+server must attach it only to the exact account/agent it verified
+(`expectedAgentId` from your own records), keep it server-side, and
+never accept an agent object (or a serialized copy of one) from the
+client, move it between accounts, or cache it across actions/time
+(5-minute freshness, one scope). Cloning/serializing drops the brand
+and the protection with it — that is deliberate, not a bug to work
+around by trusting the plain fields.
 
 ## explain(assessment) -> string[]
 
@@ -314,6 +448,13 @@ Neutral (examples): `agent-verified-but-abused`,
 `assessment-failed`. The full frozen list is exported as
 `VERANTH_REASON_CODES` (agent verification: `AGENT_REASON_CODES`,
 pass: `PASS_REASON_CODES`).
+New in v0.7.4: `agent-credential-shared` (one verified credential
+used for several accounts in a batch; only one keeps protection)
+and `sparse-large-cluster` (sparse-clean allow withheld inside a
+large cluster). Pass verification without the required inputs
+returns `pass-revocations-missing` / `pass-issued-nonces-missing`;
+`allowSelfMintedUnsafe:true` is the explicit, unsafe opt-out for
+`issuedNonces` only.
 
 ## Errors and versioning
 
@@ -327,7 +468,7 @@ pass: `PASS_REASON_CODES`).
   codes: `VERANTH_ASSESSMENT_FAILED`, `VERANTH_FEEDBACK_STORE_FULL`,
   `VERANTH_DUPLICATE_FEEDBACK`. The frozen list is exported as
   `VERANTH_ERROR_CODES`; branch on `code`, never on message text.
-- Version `0.7.3` (`VERANTH_VERSION`): no compatibility promise
+- Version `0.7.4` (`VERANTH_VERSION`): no compatibility promise
   before 1.0; the API may change. A deprecation policy is still to
   be defined.
 
@@ -339,6 +480,16 @@ pass: `PASS_REASON_CODES`).
   so attackers cannot bypass checks with deliberately bad data; `'open'` only for low-risk, availability-first flows, with error-rate monitoring.
 - Always render `explain()` and `reasons[].text` with `textContent`, **never `innerHTML`**:
   reason text may contain user input such as account names, and innerHTML becomes an XSS (executing user input as code) entry point.
+- Exporting assessments/reasons to CSV (your own export code, or a
+  spreadsheet-bound report): escape every text cell — quote cells
+  containing commas/quotes/newlines (doubling inner quotes) **and**
+  neutralize spreadsheet-formula leading characters (`=`, `+`, `-`,
+  `@`, tab/CR, including after leading whitespace) by prefixing a
+  single quote. Account ids already reject formula-leading characters,
+  but display names and reason text are user-influenced and can start
+  with one; an unescaped export opened in a spreadsheet can execute
+  as a formula.
+
 - Synthetic base-rate reminder: Precision 98.3% is the synthetic figure at a 52% problem-account rate **among labeled accounts** (360 total, 330 labeled, 30 ambiguous excluded from precision/recall and all flagged as challenges)
   and is not real-world accuracy; at 1% it converts to about 34.7%, with about 24 of every 1000 newcomers challenged
   (about 19 of them normal people, i.e. about 19 of every 1000 normal newcomers get a soft challenge).

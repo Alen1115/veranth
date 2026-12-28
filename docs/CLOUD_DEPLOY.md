@@ -1,5 +1,7 @@
 # Run the VERANTH bot in the cloud (24/7, no terminal to keep open)
 
+> Written by Muse (Built with Muse).
+
 > [Documentation index](INDEX.md) · [README](../README.md) · [Bot setup guide](../bot/SETUP.md) · [繁體中文](CLOUD_DEPLOY.zh-TW.md)
 > Status: open source (Apache-2.0). Shadow mode by default: suggestions only, no enforcement.
 > Prices and free-tier allowances are approximate figures gathered in 2026-12; **each platform's official site governs**, and they can change at any time.
@@ -145,7 +147,12 @@ first so it does not surprise you.
    create the app first — storing secrets before the app exists will fail —
    with `fly apps create your-chosen-name` (the name must match `fly.toml`).
    In other words, `fly apps create` must run before `fly secrets set`.
-3. Store the token in Fly's secret store (it never enters the code). Run
+3. ⚠️ **Before running the next command**: the line you are about to type
+   contains the token itself, and your shell will keep it in its command
+   history (and it may appear in terminal scrollback / screenshots).
+   Clear that history entry afterwards, never screenshot or send the
+   line to anyone, and if it leaks, reset the token immediately.
+   Store the token in Fly's secret store (it never enters the code). Run
    this in the project folder with your own values substituted (all three
    variables on one line, so it restarts only once):
 
@@ -218,6 +225,8 @@ monthly for stability.
    Description=VERANTH Discord bot (shadow only)
    After=network-online.target
    Wants=network-online.target
+   StartLimitIntervalSec=300
+   StartLimitBurst=5
 
    [Service]
    User=ubuntu
@@ -226,8 +235,6 @@ monthly for stability.
    ExecStart=/usr/bin/node bot/index.js
    Restart=on-failure
    RestartSec=10
-   StartLimitIntervalSec=300
-   StartLimitBurst=5
 
    [Install]
    WantedBy=multi-user.target

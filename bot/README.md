@@ -1,5 +1,7 @@
 # VERANTH Discord bot (self-hosted, suggestions only)
 
+> Written by Muse (Built with Muse).
+
 A real bot with zero dependencies (nothing to install): Node ≥22's built-in
 WebSocket connects straight to the Discord Gateway (Discord's real-time
 event channel), and built-in `fetch` posts the suggestion cards. No
