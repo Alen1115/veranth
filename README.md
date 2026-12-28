@@ -1,21 +1,26 @@
+English · [繁體中文](README.zh-TW.md)
+
 # VERANTH
 
 <img src="https://raw.githubusercontent.com/Alen1115/veranth/main/assets/logo.svg" alt="VERANTH — Account Trust Infrastructure (logo A: a person inside the network)" width="320">
 
 `Open source · Apache-2.0` `Recommend-only (shadow)` `Offline demo` `Free self-hosted (cloud may cost)` `425 tests passing` `Built with Muse`
 
-**When a mid-sized Discord community gets flooded by a raid or a fake-account
-farm, moderators should not have to review accounts one by one.**
-VERANTH clusters a batch of new accounts, recommends an action with plain-language
-reasons, and lets moderators review cluster *units* instead. A human always makes
-the final call. It also recognizes authorized AI agents, so legitimate automation
-is not treated as a farm.
+**For moderators of mid-sized Discord communities: when a raid or a
+fake-account farm floods in, you should not have to review accounts one by
+one.** VERANTH groups a batch of new accounts, so **14 accounts become
+1 unit to review** — with a plain-language recommendation and reasons for
+each account. It only recommends; it never bans anyone, and a moderator
+always makes the final call.
 
-> Status: **open source (Apache-2.0), free to self-host** (v0.7.5; running
-> the bot on a cloud platform may cost money — see [docs/CLOUD_DEPLOY.md](https://github.com/Alen1115/veranth/blob/main/docs/CLOUD_DEPLOY.md)).
-> Practice data is synthetic, the demo pages run offline, there is no hosted
-> service, no payment, and no contracts. See [LICENSE](LICENSE) and [NOTICE](NOTICE). 繁體中文版：[README.zh-TW.md](README.zh-TW.md)
-> Attribution: VERANTH was written by **Muse** (Built with Muse).
+**Start here:**
+
+- ▶ **See it first (no install):** [online demo](https://alen1115.github.io/veranth/home.html) — synthetic practice data, nothing to download.
+- 🛠 **Moderators:** [install the bot](bot/SETUP.md) in your own server (self-hosted, recommend-only).
+- 👩‍💻 **Developers:** [quickstart](docs/QUICKSTART.md) — SDK on npm, zero dependencies.
+
+**VERANTH Pass** lets an authorized AI agent enter a community with a named
+human accountable for it — [guide](docs/VERANTH_PASS.md).
 
 ![VERANTH product showcase illustration: 14 accounts join in one batch, the moderator reviews 1 cluster unit, 2 shared-network real users are allowed](https://raw.githubusercontent.com/Alen1115/veranth/main/assets/showcase.svg)
 
@@ -60,6 +65,14 @@ plus a next step, in Chinese — that means it worked; CLI messages
 print in Traditional Chinese, config/pass-cli errors also carry an
 English `EN:` sentence) (expected output:
 [examples/README.md](https://github.com/Alen1115/veranth/blob/main/examples/README.md)).
+
+## Status and honest limits
+
+> Status: **open source (Apache-2.0), free to self-host** (v0.7.5; running
+> the bot on a cloud platform may cost money — see [docs/CLOUD_DEPLOY.md](https://github.com/Alen1115/veranth/blob/main/docs/CLOUD_DEPLOY.md)).
+> Practice data is synthetic, the demo pages run offline, there is no hosted
+> service, no payment, and no contracts. See [LICENSE](LICENSE) and [NOTICE](NOTICE). 繁體中文版：[README.zh-TW.md](README.zh-TW.md)
+> Attribution: VERANTH was written by **Muse** (Built with Muse).
 
 ## ⚠️ Read the base-rate warning before any accuracy number
 
@@ -121,9 +134,12 @@ Documentation is in English, with Traditional Chinese versions alongside
 `simulation/index.html`, `launch.html`) are currently in Traditional Chinese;
 `home.html` carries an English summary at the top.
 
-## Open it (no install, no network)
+## Open it (no install)
 
-Get the code first (or download the ZIP from the same page):
+Fastest: the [online demo](https://alen1115.github.io/veranth/home.html)
+(synthetic practice data; the same pages as below, hosted on GitHub Pages).
+
+Offline instead? Get the code first (or download the ZIP from the same page):
 `git clone https://github.com/Alen1115/veranth.git`, then enter the `veranth` folder.
 Repository: https://github.com/Alen1115/veranth
 
@@ -365,7 +381,7 @@ becomes unacceptable; what is still missing before relying on it in a large comm
 
 ## Getting started
 
-- Play the simulation first: `simulation/index.html` (10 minutes, offline, practice data).
+- See the [online demo](https://alen1115.github.io/veranth/home.html) first (synthetic practice data), or play the simulation offline: `simulation/index.html` (10 minutes).
 - Moderators: self-host the bot via [bot/SETUP.md](https://github.com/Alen1115/veranth/blob/main/bot/SETUP.md), shadow mode first.
   ⚠️ Suggestion cards (member names, scores, reasons) must go to a private,
   moderators-only channel — never a public channel such as `#general`;

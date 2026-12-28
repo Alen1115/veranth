@@ -1,17 +1,23 @@
+英文版：[README.md](README.md) · 繁體中文（本頁）
+
 # VERANTH
 
 <img src="https://raw.githubusercontent.com/Alen1115/veranth/main/assets/logo.svg" alt="VERANTH — Account Trust Infrastructure（logo A：人，在網絡裡）" width="320">
 
 `開源 · Apache-2.0` `只建議模式（shadow）` `離線示範` `免費自架（雲端可能付費）` `425 個測試全過` `Built with Muse`
 
-**中型 Discord 社群被 raid／假帳號農場淹沒時，管理員不用再一個一個看帳號。**
-VERANTH 把一批新帳號先分群、給出處置建議和理由，管理員只審「群集單位」，
-最後決定永遠是人。它也能分辨經授權的 AI 代理，不把合法自動化當農場打。
+**給中型 Discord 社群的管理員：raid／假帳號農場灌進來時，不用再一個
+一個看帳號。** VERANTH 把一批新帳號先分群，**14 個帳號變成只要看
+1 個單位**，每個帳號都附白話建議和理由。它只給建議、永遠不封人，
+最後決定永遠是管理員。
 
-> 狀態：**開源（Apache-2.0）、免費自架**（v0.7.5；bot 放雲端平台可能
-> 要付費，見 [docs/CLOUD_DEPLOY.zh-TW.md](https://github.com/Alen1115/veranth/blob/main/docs/CLOUD_DEPLOY.zh-TW.md)）。
-> 練習資料為合成資料、示範頁離線可用、不託管、不收款、不簽約。授權見 [LICENSE](LICENSE) 與 [NOTICE](NOTICE)。英文版：[README.md](README.md)
-> 署名：本專案由 **Muse** 撰寫（Built with Muse）。
+**從這裡開始：**
+
+- ▶ **先看示範（不用裝）：**[線上示範](https://alen1115.github.io/veranth/home.html)——合成練習資料，點開就能看。
+- 🛠 **管理員：**[安裝 bot](bot/SETUP.zh-TW.md) 到你自己的伺服器（自架、只給建議）。
+- 👩‍💻 **開發者：**[快速開始](docs/QUICKSTART.zh-TW.md)——SDK 已上 npm，零依賴。
+
+**VERANTH Pass** 讓經授權的 AI 帶著責任進社群，出事知道找哪位主人——[教學](docs/VERANTH_PASS.zh-TW.md)。
 
 ![VERANTH 產品展示示意圖：14 個帳號同批加入，管理員只看 1 個群集單位，2 名共用網路真人放行](https://raw.githubusercontent.com/Alen1115/veranth/main/assets/showcase.zh-TW.svg)
 
@@ -40,6 +46,13 @@ VERANTH 把一批新帳號先分群、給出處置建議和理由，管理員只
 離線儀表板（`index.html`）練習、用 SDK 回饋 API 記錄決定，但社群
 要自己提供申訴管道（表單或能私訊的管理員）。自己跑一次（需先 clone 倉庫）：`npm run example:discord`，最後看到「✅ 跑完了」就是成功
 （預期輸出見 [examples/README.zh-TW.md](https://github.com/Alen1115/veranth/blob/main/examples/README.zh-TW.md)）。
+
+## 狀態與誠實限制
+
+> 狀態：**開源（Apache-2.0）、免費自架**（v0.7.5；bot 放雲端平台可能
+> 要付費，見 [docs/CLOUD_DEPLOY.zh-TW.md](https://github.com/Alen1115/veranth/blob/main/docs/CLOUD_DEPLOY.zh-TW.md)）。
+> 練習資料為合成資料、示範頁離線可用、不託管、不收款、不簽約。授權見 [LICENSE](LICENSE) 與 [NOTICE](NOTICE)。英文版：[README.md](README.md)
+> 署名：本專案由 **Muse** 撰寫（Built with Muse）。
 
 ## ⚠️ 先講比例，再看任何準確率數字
 
@@ -77,9 +90,12 @@ shadow mode（只建議模式：只給建議、不執行）。還有知規則底
 | 想貢獻／看維護節奏 | [CONTRIBUTING.zh-TW.md](https://github.com/Alen1115/veranth/blob/main/CONTRIBUTING.zh-TW.md)、[docs/MAINTENANCE.zh-TW.md](https://github.com/Alen1115/veranth/blob/main/docs/MAINTENANCE.zh-TW.md) |
 | 全部文件地圖 | [docs/INDEX.zh-TW.md](https://github.com/Alen1115/veranth/blob/main/docs/INDEX.zh-TW.md) |
 
-## 怎麼打開（不用安裝、不用網路）
+## 怎麼打開（不用安裝）
 
-先取得程式碼（或在同一頁下載 ZIP）：
+最快：[線上示範](https://alen1115.github.io/veranth/home.html)
+（合成練習資料；就是下面這些頁面，放在 GitHub Pages 上）。
+
+想離線看，先取得程式碼（或在同一頁下載 ZIP）：
 `git clone https://github.com/Alen1115/veranth.git`，再進入 `veranth` 資料夾。
 專案頁面：https://github.com/Alen1115/veranth
 
@@ -267,7 +283,7 @@ bot 是每有人加入貼一張建議卡（附「這波加入」上下文），�
 
 ## 怎麼開始用
 
-- 先玩模擬器：clone 倉庫後雙擊本機的 `simulation/index.html`（10 分鐘、離線、練習資料；在 GitHub 網頁上點該檔只會看到原始碼，要下載到本機開）。
+- 先看[線上示範](https://alen1115.github.io/veranth/home.html)（合成練習資料），或離線玩模擬器：clone 倉庫後雙擊本機的 `simulation/index.html`（10 分鐘；在 GitHub 網頁上點該檔只會看到原始碼，要下載到本機開）。
 - 社群管理員：照 [bot/SETUP.zh-TW.md](https://github.com/Alen1115/veranth/blob/main/bot/SETUP.zh-TW.md) 自架 bot，先 shadow 只建議觀察；
   ⚠️ 建議卡有成員名稱、分數和理由，只能放在只有管理員／審核人員看得到
   的私人頻道，絕對不要用 `#general` 這類公開頻道；啟動前確認
