@@ -13,6 +13,27 @@ a more realistic 1% share, only about 34.7% of flagged people are actually
 problem accounts (see "base rates first" in [BENCHMARK.md](BENCHMARK.md)).
 That is why the default is shadow mode: suggestions only, no enforcement.
 
+## v0.7.5 — 2026-12-29 (documentation walkthrough fixes)
+
+A stranger walkthrough followed every tutorial literally — npm
+install, GitHub clone, Discord bot setup, VERANTH Pass, and the API
+reference, in English and Traditional Chinese — and fixed every
+step where following the docs would get a reader stuck. No behavior
+changes. Written by Muse.
+
+- **npm path**: README examples that need a clone are now marked as
+  such; the 30-second example output matches a real run; readers are
+  told reason text prints in Traditional Chinese with English codes.
+- **GitHub path**: bilingual drift fixed (privacy wording, simulator
+  links, index/FAQ, command counts), English and Chinese in sync.
+- **Bot tutorial**: keygen/attest flags completed, re-run file
+  collisions warned about, revocation steps in plain words, Tier-3
+  full commands, cloud deploy first-run notes.
+- **Pass tutorial**: required `revocations` in renewal examples,
+  observation-period start clarified, permission packs completed.
+- **API reference**: the one JS example now runs verbatim (missing
+  import fixed); export list verified against the code (66 exports).
+
 ## v0.7.4 — 2026-12-28 (fourth audit fixes: every claim attacked again)
 
 A fourth adversarial audit (Pass/bot, engine/SDK, docs/fresh install)

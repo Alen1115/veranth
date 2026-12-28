@@ -1,7 +1,7 @@
 # VERANTH 快速開始（10 分鐘）
 
 > [文件總覽](INDEX.zh-TW.md) · [README（繁中）](../README.zh-TW.md) · English: [QUICKSTART.md](QUICKSTART.md)
-> 狀態：開源（Apache-2.0，v0.7.4）、合成練習資料。預設 shadow mode：只建議、不執行。
+> 狀態：開源（Apache-2.0，v0.7.5）、合成練習資料。預設 shadow mode：只建議、不執行。
 > 署名：本專案由 Muse 撰寫（Built with Muse）。
 >
 > **誠實限制（跑之前先懂）**：合成指標不代表真實準確率。合成精確率 98.3%

@@ -8,7 +8,7 @@
 VERANTH 把一批新帳號先分群、給出處置建議和理由，管理員只審「群集單位」，
 最後決定永遠是人。它也能分辨經授權的 AI 代理，不把合法自動化當農場打。
 
-> 狀態：**開源（Apache-2.0）、免費自架**（v0.7.4；bot 放雲端平台可能
+> 狀態：**開源（Apache-2.0）、免費自架**（v0.7.5；bot 放雲端平台可能
 > 要付費，見 [docs/CLOUD_DEPLOY.zh-TW.md](https://github.com/Alen1115/veranth/blob/main/docs/CLOUD_DEPLOY.zh-TW.md)）。
 > 練習資料為合成資料、示範頁離線可用、不託管、不收款、不簽約。授權見 [LICENSE](LICENSE) 與 [NOTICE](NOTICE)。英文版：[README.md](README.md)
 > 署名：本專案由 **Muse** 撰寫（Built with Muse）。

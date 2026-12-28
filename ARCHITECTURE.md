@@ -6,7 +6,7 @@
 
 > **Historical document.** This is the original planning record from
 > 2026-12-26. VERANTH has since been published as open source (Apache-2.0;
-> current release v0.7.4). For the current state, `README.md`,
+> current release v0.7.5). For the current state, `README.md`,
 > `BENCHMARK.md`, and `docs/API.md` govern — fields, scope, and status
 > statements below may lag the implementation, and on conflict those
 > documents and the code win. Ideas floated below such as a paid hosted

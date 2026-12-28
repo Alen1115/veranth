@@ -11,7 +11,7 @@ reasons, and lets moderators review cluster *units* instead. A human always make
 the final call. It also recognizes authorized AI agents, so legitimate automation
 is not treated as a farm.
 
-> Status: **open source (Apache-2.0), free to self-host** (v0.7.4; running
+> Status: **open source (Apache-2.0), free to self-host** (v0.7.5; running
 > the bot on a cloud platform may cost money — see [docs/CLOUD_DEPLOY.md](https://github.com/Alen1115/veranth/blob/main/docs/CLOUD_DEPLOY.md)).
 > Practice data is synthetic, the demo pages run offline, there is no hosted
 > service, no payment, and no contracts. See [LICENSE](LICENSE) and [NOTICE](NOTICE). 繁體中文版：[README.zh-TW.md](README.zh-TW.md)

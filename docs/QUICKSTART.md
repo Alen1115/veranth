@@ -1,7 +1,7 @@
 # VERANTH Quickstart (10 minutes)
 
 > [Documentation index](INDEX.md) · [README (English)](../README.md) · [Traditional Chinese](QUICKSTART.zh-TW.md)
-> Status: open source (Apache-2.0, v0.7.4), synthetic practice data. Default is shadow mode: recommend only, enforce nothing.
+> Status: open source (Apache-2.0, v0.7.5), synthetic practice data. Default is shadow mode: recommend only, enforce nothing.
 > Attribution: VERANTH was written by Muse (Built with Muse).
 > Note: CLI output prints Traditional Chinese with English action codes; configuration and pass-cli errors are bilingual (Chinese plus an English `EN:` sentence).
 >
