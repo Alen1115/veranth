@@ -93,6 +93,8 @@ shadow mode（只建議模式：只給建議、不執行）。還有知規則底
 npm install veranth
 ```
 
+之後每次發行（Release）都會透過 Trusted Publishing（OIDC）自動同步發布到 npm，不需要、也不儲存任何 npm token。
+
 ```js
 import { createVeranthClient, explain } from "veranth";
 

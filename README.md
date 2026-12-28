@@ -135,6 +135,8 @@ Use the SDK in your own project (Node.js 20+):
 npm install veranth
 ```
 
+Releases publish to npm automatically via Trusted Publishing (OIDC) — no npm token is stored anywhere.
+
 ```js
 import { createVeranthClient, explain } from "veranth";
 
