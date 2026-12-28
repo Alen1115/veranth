@@ -216,7 +216,7 @@ Discord bot 只量加入當下的公開特徵：帳號年齡、名字模板、�
   Discord bot 沒有內建申訴／改判，社群要自己跑申訴管道，決定可
   用 SDK 回饋 API 記錄）。
 - **匯入匯出**：本機貼 JSON 訊號評分；匯出 JSON／CSV 審核報告。
-- **SDK**：`src/` 零依賴引擎、`schemas/`、`examples/`（未發布 npm、無託管 API）。
+- **SDK**：`src/` 零依賴引擎、`schemas/`、`examples/`（已發布到 npm，套裝名 `veranth`；無託管 API）。
 - **Discord bot（自架）**：`bot/` 是自架、只建議不執行的 bot（不會踢人／封鎖），
   說明見 `bot/README.md`；尚未在真實大型社群長期驗證，先 shadow 觀察再談處置。
   本機終端機跑法只適合測試；正式用推薦放到雲端 24 小時跑（不用開終端機），

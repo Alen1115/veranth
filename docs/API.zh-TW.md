@@ -2,7 +2,7 @@
 
 > [文件總覽](INDEX.zh-TW.md) · [README（繁中）](../README.zh-TW.md) · [快速開始](QUICKSTART.zh-TW.md)
 
-已開源（Apache-2.0），但未發布到 npm、無託管 API（沒有雲端服務可呼叫）。
+已開源（Apache-2.0），已發布到 npm（`npm install veranth`），無託管 API（沒有雲端服務可呼叫）。
 以下為本機 SDK（接進自己程式的工具包）介面。這是 **pre-1.0（1.0 之前）**
 介面：名稱與欄位在次版本之間仍可能變動；不相容變更會記在
 `../CHANGELOG.zh-TW.md`。型別定義見 `../src/index.d.ts`，

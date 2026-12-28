@@ -83,7 +83,7 @@ test('README test count matches the actual number of tests', () => {
   );
 });
 
-test('open source decided: Apache-2.0 LICENSE, NOTICE attribution, package not on npm', () => {
+test('open source decided: Apache-2.0 LICENSE, NOTICE attribution, package published on npm', () => {
   const license = read('LICENSE');
   assert.match(license, /Apache License/);
   assert.match(license, /Version 2\.0, January 2004/);
@@ -94,7 +94,12 @@ test('open source decided: Apache-2.0 LICENSE, NOTICE attribution, package not o
   const pkg = JSON.parse(read('package.json'));
   assert.equal(pkg.license, 'Apache-2.0');
   assert.equal(pkg.version, '0.7.3');
-  assert.equal(pkg.private, true, 'private:true prevents accidental npm publish');
+  assert.equal(pkg.name, 'veranth');
+  assert.notEqual(pkg.private, true, 'package is published on npm, so private must not block publishing');
+  assert.equal(pkg.publishConfig?.access, 'public');
+  assert.match(read('README.md'), /npm install veranth/);
+  assert.doesNotMatch(read('README.md'), /not on npm/);
+  assert.doesNotMatch(read('README.zh-TW.md'), /未發布 npm/);
 });
 
 test('public docs carry the decided license and no private-process wording', () => {

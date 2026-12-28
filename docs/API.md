@@ -2,8 +2,9 @@
 
 > [Documentation index](INDEX.md) · [README (English)](../README.md) · [Quickstart](QUICKSTART.md) · [Traditional Chinese](API.zh-TW.md)
 
-Open source (Apache-2.0), but not published to npm and with no hosted API
-(there is no cloud service to call). The following is the local SDK (the
+Open source (Apache-2.0), published on npm as `veranth`
+(`npm install veranth`), with no hosted API (there is no cloud service
+to call). The following is the local SDK (the
 toolkit you embed in your own code) interface. This is a **pre-1.0**
 interface: names and fields may still change between minor versions;
 incompatible changes are recorded in `../CHANGELOG.md`. Type definitions: `../src/index.d.ts`;

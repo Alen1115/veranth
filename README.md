@@ -299,7 +299,7 @@ immediately. See [docs/FAQ.md](docs/FAQ.md).
   and can record decisions via the SDK feedback API).
 - **Import/export**: score pasted JSON signals locally; export JSON/CSV reports.
 - **SDK**: zero-dependency engine in `src/`, `schemas/`, `examples/`
-  (not on npm, no hosted API).
+  (published on npm as `veranth`; no hosted API).
 - **Discord bot (self-hosted)**: `bot/` is a self-hosted, recommend-only bot
   (never kicks/bans; see `bot/README.md`). It has not yet been validated
   long-term in a large real community — start in shadow mode and watch. Local terminal
