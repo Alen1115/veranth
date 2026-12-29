@@ -259,9 +259,15 @@ test('user-facing docs explain jargon and do not claim the bot does not exist', 
     assert.match(read(img), />76\.9</, `${img}: cluster risk matches example run`);
     assert.doesNotMatch(read(img), /79\.1/, `${img}: stale cluster risk`);
   }
-  assert.doesNotMatch(read('assets/real-card-example.en.svg'), /private test/i);
+  for (const card of ['assets/real-card-example.en.svg', 'assets/real-card-example.svg']) {
+    assert.doesNotMatch(read(card), /private test|私人測試/i, `${card}: no private-test footer`);
+    assert.doesNotMatch(read(card), /data:image/, `${card}: rendered text, not an embedded screenshot`);
+    assert.match(read(card), /width="590" height="1058"/, `${card}: same layout size`);
+  }
   assert.match(read('assets/real-card-example.en.svg'),
     /VERANTH · suggestion only, no action taken · public join signals only/);
+  assert.match(read('assets/real-card-example.svg'),
+    /VERANTH · 只建議不執行 · 資料只用公開加入訊號/);
   for (const doc of ['assets/README.md', 'assets/README.zh-TW.md']) {
     for (const f of ['og-image.png', 'real-card-example.en.svg', 'real-card-example.svg']) {
       assert.ok(read(doc).includes(f), `${doc}: file list includes ${f}`);

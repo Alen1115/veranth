@@ -10,26 +10,21 @@
 <text x="28" y="146" font-size="15" fill="#dbdee1">A moderator makes the final call. Scores are a risk</text>
 <text x="28" y="167" font-size="15" fill="#dbdee1">suggestion, not a verdict that &quot;this is a fake account.&quot;</text>
 <text x="28" y="201" font-size="14" font-weight="bold" fill="#b5bac1">Trust score</text>
-<text x="28" y="220" font-size="14" font-weight="bold" fill="#b5bac1">(0-100, higher</text>
-<text x="28" y="239" font-size="14" font-weight="bold" fill="#b5bac1">is better)</text>
+<text x="28" y="220" font-size="13" font-weight="bold" fill="#b5bac1">(0-100, higher is better)</text>
 <text x="28" y="264" font-size="15" fill="#dbdee1">81</text>
 <text x="213" y="201" font-size="14" font-weight="bold" fill="#b5bac1">Bot-like level</text>
-<text x="213" y="220" font-size="14" font-weight="bold" fill="#b5bac1">(0-100, higher</text>
-<text x="213" y="239" font-size="14" font-weight="bold" fill="#b5bac1">is riskier)</text>
+<text x="213" y="220" font-size="13" font-weight="bold" fill="#b5bac1">(0-100, higher is riskier)</text>
 <text x="213" y="264" font-size="15" fill="#dbdee1">14</text>
 <text x="398" y="201" font-size="14" font-weight="bold" fill="#b5bac1">Coordinated risk</text>
-<text x="398" y="220" font-size="14" font-weight="bold" fill="#b5bac1">(0-100, higher</text>
-<text x="398" y="239" font-size="14" font-weight="bold" fill="#b5bac1">is riskier)</text>
+<text x="398" y="220" font-size="13" font-weight="bold" fill="#b5bac1">(0-100, higher is riskier)</text>
 <text x="398" y="264" font-size="15" fill="#dbdee1">5</text>
 <text x="28" y="297" font-size="14" font-weight="bold" fill="#b5bac1">Confidence</text>
-<text x="28" y="316" font-size="14" font-weight="bold" fill="#b5bac1">(higher = surer;</text>
-<text x="28" y="335" font-size="14" font-weight="bold" fill="#b5bac1">data is limited)</text>
+<text x="28" y="316" font-size="13" font-weight="bold" fill="#b5bac1">(higher = surer; limited data)</text>
 <text x="28" y="360" font-size="15" fill="#dbdee1">62</text>
 <text x="213" y="297" font-size="14" font-weight="bold" fill="#b5bac1">Account age</text>
-<text x="213" y="322" font-size="15" fill="#dbdee1">0 days</text>
+<text x="213" y="360" font-size="15" fill="#dbdee1">0 days</text>
 <text x="398" y="297" font-size="14" font-weight="bold" fill="#b5bac1">Avatar / display name</text>
-<text x="398" y="322" font-size="15" fill="#dbdee1">Has avatar / has display</text>
-<text x="398" y="342" font-size="15" fill="#dbdee1">name</text>
+<text x="398" y="360" font-size="15" fill="#dbdee1">Avatar + name: yes</text>
 <text x="28" y="393" font-size="14" font-weight="bold" fill="#b5bac1">This join wave</text>
 <text x="28" y="414" font-size="15" fill="#dbdee1">1 in the last 1 min · 1 in 10 min · 1 in 30 min</text>
 <text x="28" y="444" font-size="14" font-weight="bold" fill="#b5bac1">Reasons (plain language)</text>

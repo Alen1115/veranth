@@ -35,7 +35,7 @@
 | [showcase.zh-TW.svg](showcase.zh-TW.svg) | 產品展示示意圖（繁中版）1200×675（**示意圖，非截圖**） | 黑底（自帶） |
 | [showcase.svg](showcase.svg) | 產品展示示意圖（英文版） | 黑底（自帶） |
 | [real-card-example.en.svg](real-card-example.en.svg) | 真實建議卡的英文重繪版（真實 Discord 伺服器跑出來的卡，同一帳號、同分數：信任 81、像機器人 14、一起行動風險 5） | Discord 深色（自帶） |
-| [real-card-example.svg](real-card-example.svg) | 同一張真實卡的繁體中文原始截圖，包在 SVG 裡 | Discord 深色（自帶） |
+| [real-card-example.svg](real-card-example.svg) | 同一張真實卡的繁體中文版，與英文卡同版式 | Discord 深色（自帶） |
 | [logo-preview.html](logo-preview.html) | 品牌頁：大小、底色對照、守則，離線單檔 | — |
 | `bot-avatar.png`（本機產生檔，**不在倉庫裡**） | Discord bot 頭像／App Icon，1024×1024 PNG。Discord 不收 SVG 上傳，先跑 `node scripts/make-bot-avatar.mjs` 從 logo-mark.svg 產生，再到 Developer Portal 上傳（見 bot/SETUP.zh-TW.md 第 1 步）。由 Muse 撰寫 | 黑底（自帶） |
 
@@ -98,7 +98,7 @@ logo 四周至少留「圖標裡空心點的直徑」這麼寬的空白，裡面
 
 這些大多是 SVG 向量檔：瀏覽器、簡報、文件都能直接開，放大不糊。
 例外是 `og-image.png`（分享預覽不吃 SVG，所以附上，見上方部署注意事項）、
-`real-card-example.svg`（截圖包在 SVG 裡）、`logo-preview.html`，
+`logo-preview.html`，
 以及本機產生、不在倉庫裡的 `bot-avatar.png`。
 在專案裡引用用相對路徑，例如 `home.html` 以
 `assets/real-card-example.en.svg` 載入真實卡；GitHub 上的 README 則用

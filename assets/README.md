@@ -38,7 +38,7 @@ Black-and-white, understated and minimal: no shields, no padlocks, no color.
 | [showcase.svg](showcase.svg) | Product showcase illustration, 1200×675 (**illustration, not a screenshot**) | Black (built in) |
 | [showcase.zh-TW.svg](showcase.zh-TW.svg) | Traditional Chinese version of the showcase illustration | Black (built in) |
 | [real-card-example.en.svg](real-card-example.en.svg) | English rendering of a real suggestion card from a live Discord server (same account, same scores: trust 81, bot-like 14, coordinated risk 5) | Discord dark (built in) |
-| [real-card-example.svg](real-card-example.svg) | Original Traditional Chinese card screenshot from the same live server, embedded in an SVG wrapper | Discord dark (built in) |
+| [real-card-example.svg](real-card-example.svg) | Traditional Chinese rendering of the same real card, same layout as the English card | Discord dark (built in) |
 | [logo-preview.html](logo-preview.html) | Brand page: sizes, background comparison, rules; offline single file | — |
 | `bot-avatar.png` (generated locally, **not shipped in this repo**) | Discord bot avatar / app icon, 1024×1024 PNG. Discord rejects SVG uploads, so run `node scripts/make-bot-avatar.mjs` to generate it from logo-mark.svg, then upload it in the Developer Portal (see bot/SETUP.md Step 1). Built with Muse | Black (built in) |
 
@@ -109,8 +109,7 @@ comes from whitespace and contrast, not color.
 Most of these are SVG vector files: browsers, slides, and documents can open
 them directly, and they stay sharp when enlarged. The exceptions are
 `og-image.png` (shipped because share previews reject SVG — see the
-deployment note above), `real-card-example.svg` (a screenshot embedded in an
-SVG wrapper), `logo-preview.html`, and `bot-avatar.png`, which is generated
+deployment note above), `logo-preview.html`, and `bot-avatar.png`, which is generated
 locally and not shipped. Reference assets inside the project with relative
 paths — for example, `home.html` loads the real card via
 `assets/real-card-example.en.svg`; the GitHub READMEs use absolute
