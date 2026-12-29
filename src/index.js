@@ -22,7 +22,7 @@ import {
   VeranthValidationError, VERANTH_ERROR_CODES, errorCodeFor, withErrorCodes,
   SIGNAL_FIELDS, UNIT_FIELDS, COUNT_FIELDS, EVENT_TYPES,
   hasUnsafeTextChars, snapshotObject, normalizeNfc,
-  findPrivateKeyField, isIsoTimestampString
+  findPrivateKeyFieldName, isIsoTimestampString, sanitizeErrorText
 } from './validate.js';
 import {
   validateFeedbackRecord, applyAppealOutcome, summarizeFeedback,
@@ -163,33 +163,24 @@ const EVENT_METADATA_KEYS = new Set([
 const isObject = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 const err = (path, message) => ({ path, message, code: errorCodeFor(path, message) });
 
-function mergeValidation(coreResult, extraErrors) {
-  const errors = withErrorCodes(coreResult.errors);
-  const seen = new Set(errors.map(e => `${e.path}\0${e.message}`));
-  for (const e of withErrorCodes(extraErrors)) {
-    if (!seen.has(`${e.path}\0${e.message}`)) errors.push(e);
-  }
-  if (errors.length === 0) return coreResult;
-  return { ok: false, errors, warnings: coreResult.warnings ?? [], value: null };
-}
-
 /** Validate a signals object (or an account containing `.signals`). */
 export function validateAccountSignals(input) {
   return validateAccountSignalsCore(input);
 }
 
 /** Validate and normalize one account input, with SDK size limits.
- *  Unknown account/agent/group fields are errors at this layer (the core
- *  validator reports them as warnings): a typo'd field name must not
- *  silently drop a signal or a revocation flag. */
+ *  Unknown account/signal/agent/group fields are ignored unread
+ *  (red-team M2, written by Muse): detecting them requires
+ *  enumerating every key, which costs O(keys) in V8 even with an
+ *  early stop, so a million-key account object was a ~0.4s CPU
+ *  amplifier per call. Reading only known fields bounds the cost
+ *  regardless of object size. The price is typo detection — a
+ *  misspelled field name silently drops that field (for signals and
+ *  agent claims that only lowers completeness/trust, never raises
+ *  it) — so check field names against the schema/SDK types.
+ *  Private-key-shaped top-level field names still error loudly. */
 export function validateAccount(input) {
-  const core = validateAccountCore(input);
-  if (core.warnings.length === 0) return core;
-  const promoted = core.warnings.map(w => ({
-    path: w.path,
-    message: w.message.replace(' (ignored; check for typos)', '')
-  }));
-  return mergeValidation({ ...core, warnings: [] }, promoted);
+  return validateAccountCore(input);
 }
 
 function timestampMs(value) {
@@ -205,11 +196,20 @@ function timestampInRange(ms) {
 }
 
 /**
- * Validate one account event, with metadata whitelist checks. Unknown
- * metadata keys are stripped from the returned value; unknown top-level
- * fields and wrong-typed known keys are errors. The event and its
- * metadata are snapshotted exactly once (getter TOCTOU defense) and
- * hostile objects return a validation error instead of throwing.
+ * Validate one account event, with metadata whitelist checks.
+ * Unknown event/metadata fields are ignored unread (red-team M2
+ * residual, written by Muse): enumerating an attacker-sized
+ * object to detect them costs O(keys) in V8 even with an early
+ * stop, so only known fields are read and unknown fields are
+ * never stored or echoed. A misspelled field therefore drops
+ * that field/metadata silently (less evidence — the safe
+ * direction); check names against the schema/SDK types, or run
+ * schemas/event.schema.json at your boundary for strict typo
+ * rejection. A private-key-shaped field name at the top level of
+ * the event or its metadata still errors loudly. Wrong-typed
+ * known keys are errors. The event and its metadata are
+ * snapshotted exactly once (getter TOCTOU defense) and hostile
+ * objects return a validation error instead of throwing.
  */
 export function validateEvent(event) {
   const unreadable = { ok: false,
@@ -220,9 +220,17 @@ export function validateEvent(event) {
   }
   let snap;
   try { snap = snapshotObject(event, 64,
-      ['type', 'accountId', 'timestamp', 'metadata']); } catch { return unreadable; }
+      ['type', 'accountId', 'timestamp', 'metadata'],
+      { knownOnly: true }); } catch { return unreadable; }
   if (!snap) {
     return { ok: false, errors: [err('event', 'too many fields')],
+      warnings: [], value: null };
+  }
+  const eventPkName = findPrivateKeyFieldName(event);
+  if (eventPkName) {
+    return { ok: false,
+      errors: [err(eventPkName,
+        'private key material must never be sent in an event payload; remove it and rotate the key if it left your server')],
       warnings: [], value: null };
   }
   let metadata = {};
@@ -234,7 +242,7 @@ export function validateEvent(event) {
     }
     let md;
     try { md = snapshotObject(snap.metadata, VERANTH_LIMITS.maxMetadataKeys,
-        [...EVENT_METADATA_KEYS]); }
+        [...EVENT_METADATA_KEYS], { knownOnly: true }); }
     catch { return unreadable; }
     if (!md) {
       return { ok: false,
@@ -242,52 +250,21 @@ export function validateEvent(event) {
           `must contain at most ${VERANTH_LIMITS.maxMetadataKeys} keys`)],
         warnings: [], value: null };
     }
-    const pkPath = findPrivateKeyField(md);
-    if (pkPath) {
+    const pkName = findPrivateKeyFieldName(snap.metadata);
+    if (pkName) {
       return { ok: false,
-        errors: [err(`metadata.${pkPath}`,
+        errors: [err(`metadata.${pkName}`,
           'private key material must never be sent in event metadata; remove it and rotate the key if it left your server')],
         warnings: [], value: null };
     }
-    // Unknown metadata values are depth/length-checked BEFORE
-    // stripping (audit round 4): a private key nested at any depth
-    // inside an unknown metadata object used to be silently
-    // stripped here, so the caller never learned their secret had
-    // leaked into the payload. Nested objects/arrays and oversized
-    // strings are loud errors; scalar unknown values are stripped.
-    for (const key of Object.keys(md)) {
-      if (EVENT_METADATA_KEYS.has(key)) { metadata[key] = md[key]; continue; }
-      const v = md[key];
-      if (v !== null && !['string', 'number', 'boolean'].includes(typeof v)) {
-        return { ok: false,
-          errors: [err(`metadata.${String(key).slice(0, 64)}`,
-            'must be a string, number, boolean, or null; nested objects/arrays in metadata are rejected, not stripped (check for private key material)')],
-          warnings: [], value: null };
-      }
-      if (typeof v === 'string' &&
-          (v.length > VERANTH_LIMITS.maxMetadataStringLength ||
-           hasUnsafeTextChars(v))) {
-        return { ok: false,
-          errors: [err(`metadata.${String(key).slice(0, 64)}`,
-            `string too long (max ${VERANTH_LIMITS.maxMetadataStringLength} chars) or contains control/invisible characters`)],
-          warnings: [], value: null };
-      }
-      if (typeof v === 'number' && !Number.isFinite(v)) {
-        return { ok: false,
-          errors: [err(`metadata.${String(key).slice(0, 64)}`,
-            'must be a finite number')],
-          warnings: [], value: null };
-      }
-      // unknown scalar metadata keys are stripped, never stored
-    }
+    // Only whitelisted metadata survives; unknown fields were
+    // never read (knownOnly snapshot above), so raw identifiers /
+    // free text / nested objects cannot ride into storage or logs.
+    metadata = md;
   }
   const core = validateEventCore({
     type: snap.type, accountId: snap.accountId,
-    timestamp: snap.timestamp, metadata,
-    // Preserve unknown top-level keys so the core validator rejects them
-    // instead of silently dropping a typo'd field.
-    ...Object.fromEntries(Object.entries(snap)
-      .filter(([k]) => !['type', 'accountId', 'timestamp', 'metadata'].includes(k)))
+    timestamp: snap.timestamp, metadata
   });
   return { ...core, errors: withErrorCodes(core.errors),
     warnings: withErrorCodes(core.warnings) };
@@ -305,8 +282,10 @@ function strictOptions(options, allowed, label) {
   if (!snap) throw optionError(`${label} options have too many fields`);
   for (const key of Object.keys(snap)) {
     if (!allowed.includes(key)) {
+      // Sanitize the echoed key: a newline in an option name must
+      // not forge a second log line (log injection, red-team M2).
       throw optionError(
-        `unknown ${label} option "${String(key).slice(0, 64)}" ` +
+        `unknown ${label} option "${sanitizeErrorText(String(key).slice(0, 64))}" ` +
         `(allowed: ${allowed.join('|')})`);
     }
   }
@@ -413,13 +392,17 @@ function resolveThresholds(policy, overrides) {
   if (!isObject(overrides)) {
     throw optionError('thresholds must be an object of partial threshold overrides');
   }
-  let entries;
-  try { entries = Object.entries(snapshotObject(overrides, 16, THRESHOLD_KEYS) ?? {}); }
+  let snap;
+  try { snap = snapshotObject(overrides, 16, THRESHOLD_KEYS); }
   catch { throw optionError('thresholds could not be read'); }
+  // Key-cap overflow must fail loudly, never silently drop every
+  // override and fall back to the preset (red-team M2 residual).
+  if (!snap) throw optionError('thresholds have too many fields');
+  const entries = Object.entries(snap);
   for (const [key, value] of entries) {
     if (!THRESHOLD_KEYS.includes(key)) {
       throw optionError(
-        `unknown threshold "${String(key).slice(0, 64)}" (allowed: ${THRESHOLD_KEYS.join('|')})`);
+        `unknown threshold "${sanitizeErrorText(String(key).slice(0, 64))}" (allowed: ${THRESHOLD_KEYS.join('|')})`);
     }
     if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 100) {
       throw optionError(`thresholds.${key} must be a finite number between 0 and 100`);
@@ -1050,8 +1033,21 @@ function verifyAgentAuthorizationWithLocale(credential, options, fallbackLocale)
   try { loc = options.locale; } catch {
     return verifyAgentAuthorizationCore(credential, options);
   }
+  if (loc !== undefined) {
+    return verifyAgentAuthorizationCore(credential, options);
+  }
+  // Bounded snapshot instead of spreading the caller's options
+  // object (red-team M2 residual): a spread enumerates and reads
+  // every key/getter unbounded. The core re-checks unknown keys
+  // and the key cap, so a snapshot failure just forwards the
+  // original object for its fail-closed verdict.
+  let snap = null;
+  try {
+    snap = snapshotObject(options, 16,
+      ['scope', 'expectedAgentId', 'now', 'revocations', 'publicKey', 'locale']);
+  } catch { snap = null; }
   return verifyAgentAuthorizationCore(credential,
-    loc === undefined ? { ...options, locale: fallbackLocale } : options);
+    snap ? { ...snap, locale: fallbackLocale } : options);
 }
 
 /**

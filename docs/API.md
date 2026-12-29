@@ -218,8 +218,31 @@ slices instead of relying on one giant `assessBatchSafe` call.
 ## Validation functions
 
 - `validateAccountSignals(signalsOrAccount)` -> `{ok, errors, value}`
-- `validateAccount(input)` -> normalized account or error list
-- `validateEvent(event)` -> event type / accountId / timestamp checks
+- `validateAccount(input)` -> normalized account or error list.
+  Only known account/signal/agent/group fields are read; unknown
+  fields are ignored unread (never stored or echoed), no matter how
+  many the object carries — enumerating them to warn about typos
+  cost O(keys) per call and made a million-key object a CPU
+  amplifier. A misspelled field name therefore drops that field
+  silently (for signals/agent claims that only lowers
+  completeness/trust); check names against the schema/SDK types.
+  A private-key-shaped top-level field name (`privateKey`,
+  `seedPhrase`, `mnemonic`, ...) still errors loudly. String fields
+  reject control/invisible characters and lone surrogates (valid
+  emoji/astral characters pass), and error paths/messages have
+  CR/LF and other log-unsafe characters replaced so a hostile field
+  name cannot forge a log line.
+- `validateEvent(event)` -> event type / accountId / timestamp checks.
+  Only known event/metadata fields are read; unknown fields are
+  ignored unread (never stored or echoed), no matter how many the
+  object carries — same enumeration-DoS bound as `validateAccount`
+  above. A misspelled field name therefore drops that
+  field/metadata silently (less evidence, lower completeness);
+  check names against the schema/SDK types, or run
+  `schemas/event.schema.json` at your boundary for strict typo
+  rejection. A private-key-shaped field name at the top level of
+  the event or its metadata (`privateKey`, `seedPhrase`, ...)
+  still errors loudly. Wrong-typed known keys are errors.
 
 Event types: `account.created`, `community.joined`, `content.posted`,
 `invite.sent`, `reward.claimed`, `report.filed`, `appeal.submitted`, `agent.action`.
@@ -245,7 +268,10 @@ lifetime of events.
   `verificationLevel,hashedNetworkId,templateId,targetId,beneficiaryId,
   syncGroupId,goalGroupId,longWindowGroupId,inScope,reportUpheld,
   appealApproved`; unknown columns or missing required columns throw `VeranthValidationError`
-  (with per-column explanations). Never export raw IP/device id/email; hash first.
+  (with per-column explanations). The CSV `timestamp` cell must be an
+  ISO-8601 timestamp string (e.g. `2026-01-01T00:00:00Z`);
+  epoch-millisecond numbers are only accepted in JSON/object input,
+  not as CSV cell text. Never export raw IP/device id/email; hash first.
   Hard caps are enforced **during** the CSV scan (streaming, one row
   at a time): at most 32 MiB of text, 50,000 event rows, 1,000
   accounts, 4,096 characters per field, and no more fields per row
@@ -263,6 +289,10 @@ lifetime of events.
   records the admin's final judgment (`humanLabel`: `confirmed-abuse` /
   `confirmed-legit` / `authorized-agent` / `ambiguous` / `unknown`;
   may also carry `source`, `appealOutcome`, `clusterId`, `decidedAt`).
+  Only known record fields are read; unknown fields (free text /
+  personal data) are ignored unread and never stored or echoed —
+  same enumeration-DoS bound as `validateAccount`. A
+  private-key-shaped field name still errors loudly.
 - `client.summarizeFeedback()` -> observed precision/recall/false-flag rate and appeal
   statistics (null with notes when samples are insufficient); **never auto-adjusts thresholds**.
 - `client.listFeedback()` / `client.feedbackEvents()` /

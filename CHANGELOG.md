@@ -21,12 +21,25 @@ server, your own bot, data stays on your machine. New official mode
 (`VERANTH_MODE=official`) serves many servers from one bot: admins run
 `/veranth setup` in a private channel, each server keeps its own channel
 and language settings, data is isolated per server, and removing the bot
-or running `/veranth delete-data` deletes that server's data. Pass is not
+or running `/veranth delete-data` deletes that server's data. Red-team
+residual hardening: `validateEvent` (event + metadata) and feedback
+records now read known fields only, like `validateAccount` — unknown
+fields are ignored unread (never stored or echoed) instead of
+enumerated, so an attacker-sized object cannot amplify CPU; a
+private-key-shaped field name still errors loudly, and signed
+structures plus integrator options keep strict unknown-field
+rejection under a key cap (a typo must fail closed). Unknown-field
+names echoed in `TypeError`s are sanitized against log injection,
+the Pass admin card escapes `#` so a name cannot render as a
+heading, a revocation record padded past the key cap still blocks
+its pass, and printed renew commands refuse values that cannot be
+quoted safely in cmd.exe, PowerShell, and bash at once instead of
+printing them. Pass is not
 part of official mode in this release. Draft privacy policy and terms are
 included. The official bot is **not public yet** — there is no official
 invite link today, and any invite you receive now is not official. Cards
 no longer say "private test", and the setup guide now includes uploading
-the project logo as the bot avatar. 496/496 tests pass. Written by Muse.
+the project logo as the bot avatar. 524/524 tests pass. Written by Muse.
 
 ## v0.9.0 — 2026-12-30 (English everywhere, honest limits up front)
 

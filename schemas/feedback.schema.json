@@ -2,7 +2,7 @@
   "$id": "urn:veranth:schema:feedback",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
-  "description": "One human decision flowing back for calibration (recordFeedback). Ids and enums only: no free-text notes or personal data. At least one human signal is required: humanLabel other than unknown, or an approved/rejected appealOutcome.",
+  "description": "One human decision flowing back for calibration (recordFeedback). Ids and enums only: no free-text notes or personal data. Note the runtime divergence (red-team M2): validateFeedbackRecord reads known fields only and ignores unknown fields unread instead of rejecting them, because enumerating an attacker-sized record costs O(keys) per call; unknown fields are never stored or echoed, and a private-key-shaped field name still errors loudly. Use this schema at your boundary if you want strict typo rejection. At least one human signal is required: humanLabel other than unknown, or an approved/rejected appealOutcome.",
   "properties": {
     "accountId": {
       "maxLength": 128,

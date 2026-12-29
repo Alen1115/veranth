@@ -8,8 +8,11 @@
 //
 // Boundaries (deliberate):
 // - Records carry ids and enums only — no free-text notes, no raw
-//   identifiers beyond the platform's own accountId. Unknown fields are
-//   rejected so personal data cannot ride along by accident.
+//   identifiers beyond the platform's own accountId. Unknown fields
+//   are ignored unread (never stored or echoed; red-team M2
+//   residual — enumerating an attacker-sized record to reject them
+//   costs O(keys) per call), so personal data cannot ride along by
+//   accident. A private-key-shaped field name still errors loudly.
 // - Summaries NEVER change thresholds automatically. They report what
 //   humans decided and suggest a human look; applying a change stays a
 //   reviewed, explicit act (shadow first).
@@ -20,7 +23,8 @@ import { randomUUID } from 'node:crypto';
 import { VERANTH_API_VERSION, resolveLocale } from './engine.js';
 import {
   VeranthValidationError, errorCodeFor, isSafeIdentifier,
-  isIsoTimestampString, snapshotObject, normalizeNfc, findPrivateKeyField
+  isIsoTimestampString, snapshotObject, normalizeNfc,
+  findPrivateKeyFieldName, sanitizeErrorText
 } from './validate.js';
 
 export const FEEDBACK_SOURCES = Object.freeze(['appeal', 'manual-review', 'label']);
@@ -59,7 +63,7 @@ function feedbackLocale(rawOptions) {
   for (const key of Object.keys(snap)) {
     if (key !== 'locale') {
       throw new VeranthValidationError(
-        [err(`options.${String(key).slice(0, 64)}`,
+        [err(`options.${sanitizeErrorText(String(key).slice(0, 64))}`,
           'unknown option (allowed: locale)')]);
     }
   }
@@ -90,19 +94,24 @@ function validateFeedbackRecordInner(rawInput) {
   if (!isObject(rawInput)) {
     return { ok: false, errors: [err('feedback', 'must be an object')], warnings: [], value: null };
   }
-  const input = snapshotObject(rawInput, 64, [...RECORD_FIELDS]);
+  // Known-fields-only snapshot (red-team M2 residual, written by
+  // Muse): unknown feedback fields are ignored unread — never
+  // stored or echoed, so free text / personal data still cannot
+  // ride along — instead of enumerated for rejection, which cost
+  // O(keys) on an attacker-sized record. A misspelled field drops
+  // that field silently (a missing human signal then errors as
+  // required, the safe direction); check names against the
+  // schema/SDK types. A private-key-shaped field name still
+  // errors loudly via the fixed-name probe.
+  const input = snapshotObject(rawInput, 64, [...RECORD_FIELDS],
+    { knownOnly: true });
   if (!input) {
     return { ok: false, errors: [err('feedback', 'too many fields')],
       warnings: [], value: null };
   }
-  for (const key of Object.keys(input)) {
-    if (!RECORD_FIELDS.has(key)) {
-      errors.push(err(key, 'unknown feedback field (free text / personal data is not stored)'));
-    }
-  }
-  const pkPath = findPrivateKeyField(input);
-  if (pkPath) {
-    errors.push(err(pkPath,
+  const pkName = findPrivateKeyFieldName(rawInput);
+  if (pkName) {
+    errors.push(err(pkName,
       'private key material must never be sent in a feedback record; remove it and rotate the key if it left your server'));
   }
   if (input.apiVersion !== undefined && input.apiVersion !== VERANTH_API_VERSION) {
@@ -188,13 +197,22 @@ function validateFeedbackRecordInner(rawInput) {
 export function applyAppealOutcome(rawAssessment, appealOutcome, rawOptions) {
   const en = feedbackLocale(rawOptions) === 'en';
   let assessment = rawAssessment;
+  let assessmentTooLarge = false;
   try {
     if (isObject(rawAssessment)) {
       const snap = snapshotObject(rawAssessment, 128,
         ['recommendedAction', 'reasons']);
-      if (snap) assessment = snap;
+      // Key-cap overflow fails closed instead of falling back to
+      // the raw object, whose spread below would enumerate/read
+      // every key and getter unbounded (red-team M2 residual).
+      if (!snap) assessmentTooLarge = true;
+      else assessment = snap;
     }
   } catch { assessment = null; }
+  if (assessmentTooLarge) {
+    throw new VeranthValidationError(
+      [err('assessment', 'too many fields')]);
+  }
   if (!isObject(assessment) || !ACTIONS.includes(assessment.recommendedAction)) {
     throw new VeranthValidationError(
       [err('assessment.recommendedAction', `must be one of ${ACTIONS.join('|')}`)]);
@@ -392,7 +410,7 @@ export function createFeedbackStore(rawOptions = {}) {
     throw new VeranthValidationError([err('options', 'must be an object')]);
   }
   let options;
-  try { options = snapshotObject(rawOptions, 16); } catch {
+  try { options = snapshotObject(rawOptions, 16, ['maxRecords']); } catch {
     throw new VeranthValidationError(
       [err('options', 'input could not be read (getter/proxy threw)')]);
   }
@@ -402,7 +420,7 @@ export function createFeedbackStore(rawOptions = {}) {
   for (const key of Object.keys(options)) {
     if (key !== 'maxRecords') {
       throw new VeranthValidationError(
-        [err(`options.${String(key).slice(0, 64)}`, 'unknown option')]);
+        [err(`options.${sanitizeErrorText(String(key).slice(0, 64))}`, 'unknown option')]);
     }
   }
   const { maxRecords = MAX_FEEDBACK_RECORDS } = options;

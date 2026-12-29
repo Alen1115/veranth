@@ -206,7 +206,11 @@ test('B4 assessAccountSafe/BatchSafe survive throwing getters and proxies', () =
     ownKeys() { throw new Error('ownKeys boom'); },
     getOwnPropertyDescriptor() { throw new Error('gopd boom'); }
   });
-  assert.equal(enforce.assessAccountSafe(proxy).recommendedAction, 'review');
+  // Red-team M2: validateAccount reads known fields only and never
+  // enumerates the object, so a throwing ownKeys trap is never
+  // triggered; the known fields it does read are valid, so this
+  // assesses normally instead of falling back to review.
+  assert.equal(enforce.assessAccountSafe(proxy).recommendedAction, 'allow');
   // Validation entry points return errors instead of throwing on getters.
   assert.equal(validateAccount(thrower).ok, false);
   assert.equal(validateEvent(thrower).ok, false);
@@ -411,16 +415,31 @@ test('B13 explain strips bidi/zero-width spoofing characters', () => {
 });
 
 // --- misc strictness ---
-test('unknown event fields are errors (schema additionalProperties:false)', () => {
+test('unknown event fields are ignored unread (red-team M2 residual)', () => {
+  // Same enumeration-DoS bound as validateAccount: unknown event
+  // fields are never read, stored, or echoed. Strict typo
+  // rejection is available via schemas/event.schema.json
+  // (additionalProperties:false) at the integrator boundary.
+  const r = validateEvent({ type: 'content.posted', accountId: 'u',
+    timestamp: '2026-01-01T00:00:00.000Z', rawEmail: 'a@b.c' });
+  assert.equal(r.ok, true);
+  assert.equal('rawEmail' in r.value, false);
+  // A private-key-shaped field name still errors loudly.
   assert.equal(validateEvent({ type: 'content.posted', accountId: 'u',
-    timestamp: '2026-01-01T00:00:00.000Z', rawEmail: 'a@b.c' }).ok, false);
+    timestamp: '2026-01-01T00:00:00.000Z', privateKey: 'x' }).ok, false);
 });
 
-test('warnings carry stable codes like errors', () => {
+test('unknown account/agent fields are ignored unread (red-team M2)', () => {
+  // Detecting unknown fields requires enumerating every key, which
+  // costs O(keys) in V8 even with an early stop — a million-key
+  // account object was a ~0.4s CPU amplifier. validateAccount now
+  // reads known fields only; unknown fields are ignored (never
+  // stored/echoed). See tests/audit-m2-sdk-low.test.js.
   const r = validateAccount({ id: 'x', signals: {}, bogus: 1 });
-  assert.equal(r.ok, false); // unknown account field is an SDK error
+  assert.equal(r.ok, true);
+  assert.equal('bogus' in r.value, false);
   const core = validateAccount({ id: 'x', signals: good, agent: { bogus: 1 } });
-  assert.equal(core.ok, false);
+  assert.equal(core.ok, true);
 });
 
 test('prevalenceAdjustedPrecision rejects NaN/out-of-range inputs', () => {

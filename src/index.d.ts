@@ -348,11 +348,12 @@ export type EventType =
   | 'reward.claimed' | 'report.filed' | 'appeal.submitted' | 'agent.action';
 
 /**
- * Whitelisted event metadata. Unknown scalar keys are stripped by
- * validateEvent, but unknown nested objects/arrays are rejected
- * (never silently stripped — a deeply nested private key must be a
- * loud error); string values are at most 256 characters and must
- * already be minimized/hashed (never raw IP/device/email).
+ * Whitelisted event metadata. Unknown event/metadata fields are
+ * ignored unread by validateEvent (never stored or echoed;
+ * enumeration-DoS bound), while a private-key-shaped field name
+ * at the event/metadata top level is a loud error; string values
+ * are at most 256 characters and must already be
+ * minimized/hashed (never raw IP/device/email).
  */
 export interface EventMetadata {
   verificationLevel?: VerificationLevel;

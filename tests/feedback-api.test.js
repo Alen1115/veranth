@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import {
   createVeranthClient, validateFeedbackRecord, summarizeFeedback,
   feedbackToEvents, applyAppealOutcome, VeranthValidationError,
+  validateEvent,
   VERANTH_API_VERSION, VERANTH_ERROR_CODES
 } from '../src/index.js';
 import { normalSignals, farmSignals } from './fixtures.js';
@@ -34,9 +35,16 @@ test('validation errors carry stable codes, not just messages', () => {
   assert.throws(
     () => client.assessAccount({ id: 'x', signals: { cadenceRegularity: 2 } }),
     e => e.errors.some(x => x.code === 'out_of_range'));
-  assert.throws(
-    () => client.assessAccount({ id: 'x', bogusField: 1, signals: {} }),
-    e => e.errors.some(x => x.code === 'unknown_field'));
+  // Unknown account/event fields are ignored unread since
+  // red-team M2 (million-key enumeration DoS), never stored or
+  // echoed; the unknown_field code still exists for strict
+  // surfaces (CSV columns, options, signed structures).
+  const ev = validateEvent({
+    type: 'content.posted', accountId: 'x',
+    timestamp: '2026-01-01T00:00:00Z', bogusField: 1
+  });
+  assert.equal(ev.ok, true);
+  assert.equal('bogusField' in ev.value, false);
   assert.throws(
     () => createVeranthClient({ policy: 'yolo' }),
     e => e.code === 'VERANTH_INVALID_OPTION');
@@ -79,16 +87,25 @@ test('custom thresholds cannot lower blocking safety floors', () => {
   assert.notEqual(empty.recommendedAction, 'block');
 });
 
-test('feedback records validate, reject free text and empty signals', () => {
+test('feedback records validate, ignore free text unread, reject empty signals', () => {
   assert.equal(validateFeedbackRecord({
     accountId: 'a1', recommendedAction: 'challenge', humanLabel: 'confirmed-legit'
   }).ok, true);
+  // Unknown fields (free text / personal data) are ignored unread
+  // since the red-team M2 residual: never stored or echoed, and
+  // never enumerated on an attacker-sized record.
   const withNote = validateFeedbackRecord({
     accountId: 'a1', recommendedAction: 'challenge',
     humanLabel: 'confirmed-legit', note: 'looks fine to me'
   });
-  assert.equal(withNote.ok, false);
-  assert.ok(withNote.errors.some(e => e.code === 'unknown_field'));
+  assert.equal(withNote.ok, true);
+  assert.equal('note' in withNote.value, false);
+  assert.equal(JSON.stringify(withNote.value).includes('looks fine'), false);
+  // A private-key-shaped field name still errors loudly.
+  assert.equal(validateFeedbackRecord({
+    accountId: 'a1', recommendedAction: 'challenge',
+    humanLabel: 'confirmed-legit', privateKey: 'x'
+  }).ok, false);
   assert.equal(validateFeedbackRecord({
     accountId: 'a1', recommendedAction: 'challenge'
   }).ok, false); // no human signal teaches nothing

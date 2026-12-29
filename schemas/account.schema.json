@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:veranth:schema:account",
   "title": "VERANTH Account Input (internal prototype)",
-  "description": "Strict input contract enforced by validateAccount in src/index.js, including length/count limits (VERANTH_LIMITS) and rejection of unknown fields. agent.authorizationStatus/proofLevel are server-computed only; a client claim must never be trusted (AUDIT H1).",
+  "description": "Strict input contract for schema validators (additionalProperties:false), with length/count limits (VERANTH_LIMITS) enforced by validateAccount in src/index.js. Note the runtime divergence (red-team M2): validateAccount reads known fields only and ignores unknown account/signal/agent/group fields unread instead of rejecting them, because enumerating an attacker-sized object to detect unknown fields costs O(keys) per call; use this schema at your boundary if you want typo rejection. agent.authorizationStatus/proofLevel are server-computed only; a client claim must never be trusted (AUDIT H1).",
   "type": "object",
   "additionalProperties": false,
   "required": [

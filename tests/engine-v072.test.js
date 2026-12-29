@@ -317,25 +317,54 @@ test('LOW exported public constants are frozen', () => {
 
 // --- LOW: nested private-key detection ---
 test('LOW nested privateKey fields are rejected, never echoed', () => {
-  assert.equal(validateAccount({ id: 'u1', signals: {},
-    extra: { deep: { deeper: { privateKey: 'SECRET' } } } }).ok, false);
-  assert.equal(validateAccount({ id: 'u1', signals: {},
+  // Red-team M2: validateAccount reads known fields only, so secret
+  // material buried inside an unknown nested object is never read,
+  // stored, or echoed (deep-scanning unknown objects was the
+  // million-key enumeration DoS). A private-key-shaped field at the
+  // top level of account/signals/agent/groups still errors loudly
+  // (see tests/audit-m2-sdk-low.test.js).
+  const buried = validateAccount({ id: 'u1', signals: {},
+    extra: { deep: { deeper: { privateKey: 'SECRET' } } } });
+  assert.equal(buried.ok, true);
+  assert.ok(!JSON.stringify(buried).includes('SECRET'));
+  const buriedAgent = validateAccount({ id: 'u1', signals: {},
     agent: { principalId: 'p', scopes: ['post'],
-      nested: { private_key: 'SECRET' } } }).ok, false);
+      nested: { private_key: 'SECRET' } } });
+  assert.equal(buriedAgent.ok, true);
+  assert.ok(!JSON.stringify(buriedAgent).includes('SECRET'));
+  assert.equal(validateAccount({ id: 'u1', signals: {},
+    privateKey: 'SECRET' }).ok, false);
+  // M2 residual: event/metadata, feedback records, and declared
+  // credential payloads follow the same known-fields-only bound —
+  // secret material buried in an unknown nested object is never
+  // read, stored, or echoed; a private-key-shaped field at the
+  // top level still errors loudly.
   const ev = validateEvent({ type: 'content.posted', accountId: 'u1',
     timestamp: '2026-01-01T00:00:00Z',
     metadata: { x: { deep: { privateKey: 'SECRET' } } } });
-  assert.equal(ev.ok, false);
+  assert.equal(ev.ok, true);
   assert.ok(!JSON.stringify(ev).includes('SECRET'));
+  assert.equal(validateEvent({ type: 'content.posted', accountId: 'u1',
+    timestamp: '2026-01-01T00:00:00Z',
+    metadata: { privateKey: 'SECRET' } }).ok, false);
+  const fb = validateFeedbackRecord({ accountId: 'u1',
+    recommendedAction: 'review', humanLabel: 'confirmed-legit',
+    note: { privateKey: 'SECRET' } });
+  assert.equal(fb.ok, true);
+  assert.ok(!JSON.stringify(fb).includes('SECRET'));
   assert.equal(validateFeedbackRecord({ accountId: 'u1',
     recommendedAction: 'review', humanLabel: 'confirmed-legit',
-    note: { privateKey: 'SECRET' } }).ok, false);
+    privateKey: 'SECRET' }).ok, false);
   const declared = verifyAgentAuthorization(
     { proofLevel: 'self-declared',
       payload: { agentId: 'a1', nested: { privateKey: 'SECRET' } } },
     { scope: 'post', expectedAgentId: 'a1' });
-  assert.equal(declared.status, 'invalid');
+  assert.equal(declared.status, 'declared');
   assert.ok(!JSON.stringify(declared).includes('SECRET'));
+  assert.equal(verifyAgentAuthorization(
+    { proofLevel: 'self-declared',
+      payload: { agentId: 'a1', privateKey: 'SECRET' } },
+    { scope: 'post', expectedAgentId: 'a1' }).status, 'invalid');
   const issuer = createAgentIssuer();
   assert.throws(() => issuer.issue({
     principalId: 'p', agentId: 'a1', scopes: ['post'],

@@ -80,20 +80,283 @@ const WARNING_LINE_RE = /注意|警告|過期|協同警示|降級|expired|warnin
 /** Truncate joined lines to max code points WITHOUT dropping warning
  *  lines: warnings are kept whole (in order) and ordinary lines are
  *  cut first. A card whose warning was truncated away is a card that
- *  lies by omission. */
-export function truncatePreservingWarnings(lines, max = 1000) {
-  const clean = (Array.isArray(lines) ? lines : []).filter(Boolean);
-  const joined = clean.join('\n');
+ *  lies by omission.
+ *  `priorityLines` are warnings the SYSTEM composed (official-name,
+ *  degraded-registry, retroactive-coordination): they are reserved
+ *  first and can never be evicted. That distinction matters because
+ *  the regex above also matches user-controlled text — a pass whose
+ *  agent name / appeal route repeats "warning" produces early
+ *  fake-warning lines, and when warning-looking lines alone exceed
+ *  the budget the old in-order slice cut the real warnings appended
+ *  at the end (verified reachable with a max-length fake-warning
+ *  name plus expired-proof/self-minted/revocation notes: the
+ *  degraded-registry warning disappeared entirely). Regex-matched
+ *  lines from `lines` now only compete for the budget the priority
+ *  warnings leave behind. Callers keep priority lines bounded well
+ *  under max, so reserving them whole is exact. (Written by
+ *  Muse.) */
+export function truncatePreservingWarnings(lines, max = 1000,
+  priorityLines = []) {
+  const priority = (Array.isArray(priorityLines) ? priorityLines : [])
+    .filter(Boolean);
+  const prioritySet = new Set(priority);
+  const clean = (Array.isArray(lines) ? lines : [])
+    .filter(l => l && !prioritySet.has(l));
+  const joined = [...clean, ...priority].join('\n');
   if ([...joined].length <= max) return joined;
+  const priorityText = priority.join('\n');
+  if ([...priorityText].length >= max) {
+    return sliceCodePoints(priorityText, max);
+  }
+  const budget = max - [...priorityText].length -
+    (priorityText ? 1 : 0);
   const warnings = clean.filter(l => WARNING_LINE_RE.test(l));
   const warningText = warnings.join('\n');
-  if ([...warningText].length >= max) {
-    return sliceCodePoints(warningText, max);
+  if ([...warningText].length >= budget) {
+    const kept = sliceCodePoints(warningText, Math.max(0, budget));
+    return [kept, priorityText].filter(Boolean).join('\n');
   }
   const rest = clean.filter(l => !WARNING_LINE_RE.test(l));
-  const budget = max - [...warningText].length - (warningText ? 1 : 0);
-  const head = sliceCodePoints(rest.join('\n'), Math.max(0, budget - 1));
-  return [head ? `${head}…` : '', warningText].filter(Boolean).join('\n');
+  const restBudget = budget - [...warningText].length -
+    (warningText ? 1 : 0);
+  const head = sliceCodePoints(rest.join('\n'),
+    Math.max(0, restBudget - 1));
+  return [head ? `${head}…` : '', warningText, priorityText]
+    .filter(Boolean).join('\n');
+}
+
+/**
+ * Discord embed size guard (red-team undecided items, run and fixed
+ * by Muse). Discord rejects the WHOLE message (HTTP 400, no card at
+ * all) when any embed limit is crossed: title 256, description
+ * 4096, field name 256, field value 1024, footer 2048, 25 fields,
+ * and 6000 characters summed over title + description + field
+ * names/values + footer + author across all embeds in the message.
+ * How a "character" is counted is where emoji bite: the API counts
+ * Unicode code points after trimming each part (an astral emoji is
+ * 1), while JS/Discord-client style counting uses UTF-16 code units
+ * (the same emoji is 2, a ZWJ family far more), and a payload byte
+ * ceiling around 10 KB has been measured on top of the character
+ * limits. A maximal card (Pass + batch + notice fields full of
+ * emoji/CJK) measured 4545 code points but 6234 UTF-16 units and
+ * over 10 KB of JSON — under one counting, rejected under the
+ * others, and the admin sees nothing. So this guard satisfies all
+ * three countings at once: per-part and total caps in code points
+ * AND UTF-16 units, plus a conservative JSON byte budget (the post
+ * body adds a nonce on top of the card). Trimming takes the
+ * longest field values first and preserves warning lines
+ * (truncatePreservingWarnings); a slightly shorter card that posts
+ * beats a complete card Discord refuses.
+ */
+export const DISCORD_EMBED_LIMITS = Object.freeze({
+  title: 256, description: 4096, fieldName: 256, fieldValue: 1024,
+  footer: 2048, authorName: 256, fields: 25, embeds: 10,
+  total: 6000, payloadBytes: 9900
+});
+
+/** Length the way Discord's API counts embed text: Unicode code
+ *  points, leading/trailing whitespace trimmed (not JS .length,
+ *  which counts an astral emoji as 2 UTF-16 units). */
+export function discordTextLength(text) {
+  return [...String(text ?? '').trim()].length;
+}
+
+/** Summed embed text length (code points) over every part Discord
+ *  counts toward the 6000 total, across all embeds in the card. */
+export function embedTextLength(card) {
+  const embeds = Array.isArray(card?.embeds) ? card.embeds : [];
+  let total = 0;
+  for (const embed of embeds) {
+    if (!embed || typeof embed !== 'object') continue;
+    total += discordTextLength(embed.title)
+      + discordTextLength(embed.description)
+      + discordTextLength(embed.footer?.text)
+      + discordTextLength(embed.author?.name);
+    for (const field of Array.isArray(embed.fields) ? embed.fields : []) {
+      total += discordTextLength(field?.name)
+        + discordTextLength(field?.value);
+    }
+  }
+  return total;
+}
+
+const utf8Encoder = new TextEncoder();
+const utf8Bytes = text => utf8Encoder.encode(text).length;
+
+/** Shallow copy preserving non-enumerable properties: overflow
+ *  cards carry __veranthOnPosted/__veranthOnFailed callbacks as
+ *  non-enumerable properties (bot/index.js), and a plain spread in
+ *  the guard would silently drop them — the summary would post
+ *  but the aggregated proofs would never commit. */
+function cloneWith(object, overrides = {}) {
+  const descriptors = Object.getOwnPropertyDescriptors(object);
+  for (const descriptor of Object.values(descriptors)) {
+    // A frozen card must still be guardable: the copy is ours to trim.
+    if ('value' in descriptor) {
+      descriptor.writable = true;
+      descriptor.configurable = true;
+    }
+  }
+  const out = Object.create(Object.getPrototypeOf(object), descriptors);
+  return Object.assign(out, overrides);
+}
+
+/** Cap one embed part at `limit` in BOTH code points and UTF-16
+ *  units, never splitting a surrogate pair. Field values and the
+ *  description preserve warning lines while capping: a plain slice
+ *  would cut the warnings sitting at the end of a Pass field, and a
+ *  card whose warning was truncated away lies by omission. */
+function capEmbedPart(text, limit, preserveWarnings = false) {
+  let out = String(text ?? '').trim();
+  if (preserveWarnings) {
+    out = truncatePreservingWarnings(out.split('\n'), limit);
+    while (out.length > limit) {
+      const excess = out.length - limit;
+      const target = Math.max(0,
+        discordTextLength(out) - Math.max(1, Math.ceil(excess / 2)));
+      const next = truncatePreservingWarnings(out.split('\n'), target);
+      if (next.length >= out.length) break; // cannot shrink further
+      out = next;
+    }
+    return out.trim();
+  }
+  const points = [...out.slice(0, limit * 2 + 2)].slice(0, limit);
+  let utf16 = points.reduce((sum, point) => sum + point.length, 0);
+  while (points.length && utf16 > limit) utf16 -= points.pop().length;
+  return points.join('');
+}
+
+/**
+ * Return a copy of `card` guaranteed inside every Discord embed
+ * limit above. Normal cards pass through unchanged (apart from
+ * trimming outer whitespace Discord would trim anyway); only an
+ * oversized card is trimmed, longest field values first, warning
+ * lines preserved. Applied by every card builder and again at the
+ * posting boundary in bot/index.js, so no caller can post a card
+ * Discord would reject whole for size.
+ */
+export function guardEmbedCard(card) {
+  if (!card || typeof card !== 'object' || !Array.isArray(card.embeds)) {
+    return card;
+  }
+  const embeds = card.embeds.slice(0, DISCORD_EMBED_LIMITS.embeds)
+    .map(embed => {
+      if (!embed || typeof embed !== 'object') return embed;
+      const out = cloneWith(embed);
+      if (typeof out.title === 'string') {
+        out.title = capEmbedPart(out.title, DISCORD_EMBED_LIMITS.title);
+      }
+      if (typeof out.description === 'string') {
+        out.description = capEmbedPart(
+          out.description, DISCORD_EMBED_LIMITS.description, true);
+      }
+      if (out.footer && typeof out.footer.text === 'string') {
+        out.footer = cloneWith(out.footer, {
+          text: capEmbedPart(out.footer.text, DISCORD_EMBED_LIMITS.footer)
+        });
+      }
+      if (out.author && typeof out.author.name === 'string') {
+        out.author = cloneWith(out.author, {
+          name: capEmbedPart(out.author.name, DISCORD_EMBED_LIMITS.authorName)
+        });
+      }
+      if (Array.isArray(out.fields)) {
+        out.fields = out.fields.slice(0, DISCORD_EMBED_LIMITS.fields)
+          .map(field => {
+            if (!field || typeof field !== 'object') return field;
+            return cloneWith(field, {
+              // Discord refuses empty field names/values outright.
+              name: capEmbedPart(field.name, DISCORD_EMBED_LIMITS.fieldName)
+                || '—',
+              value: capEmbedPart(field.value, DISCORD_EMBED_LIMITS.fieldValue, true)
+                || '—'
+            });
+          });
+      }
+      return out;
+    });
+  const out = cloneWith(card, { embeds });
+  // Trimming slots in priority order: field values and the
+  // description carry the attacker-influenced bulk; titles, field
+  // names, and the footer are only touched as a last resort.
+  const slots = [];
+  for (const embed of embeds) {
+    if (!embed || typeof embed !== 'object') continue;
+    const add = (kind, get, set) => {
+      if (typeof get() === 'string') slots.push({ kind, get, set });
+    };
+    for (const field of Array.isArray(embed.fields) ? embed.fields : []) {
+      if (!field || typeof field !== 'object') continue;
+      add('fieldValue', () => field.value, v => { field.value = v; });
+    }
+    add('description', () => embed.description, v => { embed.description = v; });
+    add('footer', () => embed.footer?.text, v => { embed.footer.text = v; });
+    add('title', () => embed.title, v => { embed.title = v; });
+    for (const field of Array.isArray(embed.fields) ? embed.fields : []) {
+      if (!field || typeof field !== 'object') continue;
+      add('fieldName', () => field.name, v => { field.name = v; });
+    }
+    add('authorName', () => embed.author?.name, v => { embed.author.name = v; });
+  }
+  const measure = () => {
+    let cp = 0;
+    let utf16 = 0;
+    for (const slot of slots) {
+      const text = slot.get().trim();
+      cp += [...text].length;
+      utf16 += text.length;
+    }
+    return { cp, utf16, bytes: utf8Bytes(JSON.stringify(out)) };
+  };
+  const overBy = m => Math.max(
+    m.cp - DISCORD_EMBED_LIMITS.total,
+    m.utf16 - DISCORD_EMBED_LIMITS.total,
+    Math.ceil((m.bytes - DISCORD_EMBED_LIMITS.payloadBytes) / 2));
+  const rounds = [
+    { kinds: ['fieldValue'], floor: 240 },
+    { kinds: ['description'], floor: 240 },
+    { kinds: ['fieldValue', 'description'], floor: 120 },
+    {
+      kinds: ['fieldValue', 'description', 'footer', 'title',
+        'fieldName', 'authorName'],
+      floor: 40
+    },
+    {
+      kinds: ['fieldValue', 'description', 'footer', 'title',
+        'fieldName', 'authorName'],
+      floor: 1
+    }
+  ];
+  for (const round of rounds) {
+    let excess = overBy(measure());
+    while (excess > 0) {
+      // One pass distributes the whole excess over the longest
+      // candidates (longest first), then re-measures: trimming one
+      // slot per measurement would make a pathological card (10
+      // embeds x 25 emoji fields) take seconds in the join handler.
+      const candidates = slots
+        .filter(slot => round.kinds.includes(slot.kind))
+        .map(slot => ({ slot, current: discordTextLength(slot.get()) }))
+        .filter(({ current }) => current > round.floor)
+        .sort((a, b) => b.current - a.current);
+      if (!candidates.length) break;
+      let remaining = excess;
+      for (const { slot, current } of candidates) {
+        if (remaining <= 0) break;
+        const reduction = Math.min(remaining, current - round.floor);
+        const target = current - reduction;
+        const trimmed = (slot.kind === 'fieldValue'
+            || slot.kind === 'description')
+          ? truncatePreservingWarnings(slot.get().split('\n'), target)
+          : sliceCodePoints(slot.get().trim(), target);
+        slot.set(trimmed.trim() || '…');
+        remaining -= reduction;
+      }
+      excess = overBy(measure());
+    }
+    if (excess <= 0) break;
+  }
+  return out;
 }
 
 export function sanitize(value, max = 100) {
@@ -121,7 +384,12 @@ export function sanitize(value, max = 100) {
     // abbreviations (e.g.) do not match.
     .replace(/\b([A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)(\.)(?=[A-Za-z0-9-]+\.[A-Za-z]{2,}\b|[A-Za-z]{2,}(?:\/|\b))/g,
       '$1\u200b$2')
-    .replace(/([\\`*_~|[\]()<>])/g, '\\$1'); // escape markdown incl. [link](url) and <@id>
+    // Escape markdown incl. [link](url), <@id>, and #: a burst
+    // sample name sits at the start of its own line, so an unescaped
+    // "# ..." / "## ..." / "-# ..." name would render as a heading /
+    // subtext and shout over the rest of the card (red-team Low,
+    // written by Muse).
+    .replace(/([\\`*_~|[\]()<>#])/g, '\\$1');
 }
 
 const clampNum = (value, min, max, fallback = null) => {
@@ -392,6 +660,12 @@ function passField(passResult, locale = 'en') {
       pickText(loc, passResult.cardTextEn, passResult.cardTextZh) ?? '', loc),
     effectiveRec, loc)
     .split('\n').map(line => sanitize(line, 300)).filter(Boolean);
+  // System-composed warnings (official-name, retroactive,
+  // degraded/reload) are priority lines: card text above can
+  // contain user-controlled fake-warning lines (a name repeating
+  // "warning"), and those must never evict the real warnings
+  // during truncation (written by Muse).
+  const priorityWarnings = [];
   if ((passResult.degraded || passResult.officialNameWarning) &&
       lines.length && /是授權 AI|is an authorized AI/.test(lines[0])) {
     // Degraded / official-name-warning cards must not open by
@@ -406,7 +680,7 @@ function passField(passResult, locale = 'en') {
         '⚠️ 這個帳號的名字像官方，但授權沒有被證明，不要當官方帳號，也不要套用「授權 AI」標籤。');
   }
   if (passResult.officialNameWarning) {
-    lines.push(en
+    priorityWarnings.push(en
       ? 'Warning: the name of this account looks official, but authorization is not proven ' +
         '(or identity is not third-party proven). Do not treat it as an official account, ' +
         'do not apply the “authorized AI” label, and have an admin confirm personally first.'
@@ -425,7 +699,10 @@ function passField(passResult, locale = 'en') {
     // as if it were already shown to members.
     lines.push(labelPrefix + sanitize(memberLabel, 200));
   } else if (memberLabel || passResult.officialNameWarning) {
-    lines.push(labelPrefix +
+    // The official-name label is part of that warning, so it
+    // shares its priority; a plain unproven label is ordinary.
+    (passResult.officialNameWarning ? priorityWarnings : lines)
+      .push(labelPrefix +
       (passResult.officialNameWarning
         ? t(loc,
           'AI (authorization not proven) ⚠️ official-looking name — do not treat as official',
@@ -433,7 +710,7 @@ function passField(passResult, locale = 'en') {
         : t(loc, 'AI (authorization not proven)', 'AI（授權未證明）')));
   }
   if (passResult.retroactiveAlert) {
-    lines.push(en
+    priorityWarnings.push(en
       ? 'Note: same-owner pass accounts joining together have hit the alert threshold; ' +
         'the bot posted a separate coordination alert listing earlier joins that may ' +
         'already have been allowed — please look back at them together.'
@@ -441,14 +718,14 @@ function passField(passResult, locale = 'en') {
         '列出先前加入、可能已被放行的帳號，請回頭一起看。');
   }
   if (passResult.degraded) {
-    lines.push(en
+    priorityWarnings.push(en
       ? 'Warning: the pass registry cannot be read right now or its contents have a ' +
         'problem, so this judgment is degraded to admin review; fix the registry file ' +
         'and re-check — do not allow based on this card alone.'
       : '注意：Pass 登記檔目前讀不到或內容有問題，判斷已降級為管理員審核；' +
         '請修好登記檔再確認，不要只憑這張卡放行。');
   } else if (passResult.reloadError) {
-    lines.push(en
+    priorityWarnings.push(en
       ? 'Warning: the registry file just failed to reload, so the judgment above may ' +
         'use old data; fix the registry file and re-check.'
       : '注意：登記檔剛剛重新讀取失敗，上面的判斷可能用到舊資料，請修好登記檔再確認。');
@@ -460,7 +737,7 @@ function passField(passResult, locale = 'en') {
     name: en
       ? `VERANTH Pass (suggestion: ${rec}; a pass proves authorization, not behavior)`
       : `VERANTH Pass 通行證（建議：${rec}；證證明授權，不證明行為）`,
-    value: truncatePreservingWarnings(lines, 1000) ||
+    value: truncatePreservingWarnings(lines, 1000, priorityWarnings) ||
       t(loc,
         'Pass status is unclear; have an admin look first and do not allow directly.',
         '通行證狀態不明，先讓管理員看過，不要直接放行。')
@@ -503,12 +780,15 @@ export function buildCard(member, account, assessment, nowMs = Date.now(),
     && pass?.proofVerified !== false
     && pass?.officialNameWarning !== true;
   const officialUnproven = officialName && !passProven;
-  if (officialUnproven) {
-    reasonLines.push(t(loc,
-      '• Warning: the name looks official, but authorization is not proven; do not treat it as an official account and do not apply the “authorized AI” label',
-      '• 警告：名字像官方，但授權沒有被證明，不要當官方帳號，也不要套用「授權 AI」標籤'));
-  }
-  const reasons = truncatePreservingWarnings(reasonLines.slice(0, 8), 1000)
+  // Priority, not reasonLines[8]: six engine reasons + bot +
+  // pending lines would push this warning past the slice(0, 8)
+  // below and drop it (written by Muse).
+  const officialWarningLine = officialUnproven ? t(loc,
+    '• Warning: the name looks official, but authorization is not proven; do not treat it as an official account and do not apply the “authorized AI” label',
+    '• 警告：名字像官方，但授權沒有被證明，不要當官方帳號，也不要套用「授權 AI」標籤') : null;
+  const reasons = truncatePreservingWarnings(
+    reasonLines.slice(0, 8), 1000,
+    officialWarningLine ? [officialWarningLine] : [])
     || t(loc,
       '• Not enough reason data: look manually first; do not act on the score alone.',
       '• 沒有足夠的理由資料：先人工看，不要只憑分數處置他。');
@@ -576,7 +856,7 @@ export function buildCard(member, account, assessment, nowMs = Date.now(),
   const when = Number.isFinite(nowMs) && Math.abs(nowMs) <= 8.64e15 ? nowMs : Date.now();
   let timestamp;
   try { timestamp = new Date(when).toISOString(); } catch { timestamp = new Date().toISOString(); }
-  return {
+  return guardEmbedCard({
     embeds: [{
       title: sliceCodePoints(en
         ? `VERANTH suggestion: ${action}` : `VERANTH 建議：${action}`, 256),
@@ -625,7 +905,7 @@ export function buildCard(member, account, assessment, nowMs = Date.now(),
       timestamp
     }],
     allowed_mentions: { parse: [] }
-  };
+  });
 }
 
 /**
@@ -649,7 +929,7 @@ export function buildPassCoordinationAlertCard(alert, nowMs = Date.now(),
   const when = Number.isFinite(nowMs) && Math.abs(nowMs) <= 8.64e15 ? nowMs : Date.now();
   let timestamp;
   try { timestamp = new Date(when).toISOString(); } catch { timestamp = new Date().toISOString(); }
-  return {
+  return guardEmbedCard({
     embeds: [{
       title: t(loc,
         'VERANTH Pass coordination alert: same-owner pass accounts joined together',
@@ -698,7 +978,7 @@ export function buildPassCoordinationAlertCard(alert, nowMs = Date.now(),
       timestamp
     }],
     allowed_mentions: { parse: [] }
-  };
+  });
 }
 
 /**
@@ -723,7 +1003,7 @@ export function buildBatchCoordinationAlertCard(alert, nowMs = Date.now(),
   const when = Number.isFinite(nowMs) && Math.abs(nowMs) <= 8.64e15 ? nowMs : Date.now();
   let timestamp;
   try { timestamp = new Date(when).toISOString(); } catch { timestamp = new Date().toISOString(); }
-  return {
+  return guardEmbedCard({
     embeds: [{
       title: t(loc,
         'VERANTH batch-join alert: rate and traits look coordinated (owner-independent)',
@@ -778,7 +1058,7 @@ export function buildBatchCoordinationAlertCard(alert, nowMs = Date.now(),
       timestamp
     }],
     allowed_mentions: { parse: [] }
-  };
+  });
 }
 
 /**
@@ -845,7 +1125,7 @@ export function buildBurstSummaryCard(summary, nowMs = Date.now(),
       'route when you act.'
     : '注意：這是一群人的一張摘要，群裡可能混著真人（例如社群活動、宿舍／公司共用網路），' +
       '請逐個看、不要整群連坐；處置時記下理由並給申訴方法。';
-  return {
+  return guardEmbedCard({
     embeds: [{
       title: sliceCodePoints(en
         ? (safe.overflow
@@ -931,5 +1211,5 @@ export function buildBurstSummaryCard(summary, nowMs = Date.now(),
       timestamp
     }],
     allowed_mentions: { parse: [] }
-  };
+  });
 }

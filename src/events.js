@@ -14,7 +14,8 @@
 // instead of double-counting targetId, and `now` / verificationLevel
 // are validated instead of producing NaN / garbage output.
 import {
-  validateEvent, VeranthValidationError, snapshotObject, isIsoTimestampString
+  validateEvent, VeranthValidationError, snapshotObject,
+  isIsoTimestampString, sanitizeErrorText
 } from './validate.js';
 import { computeDataCompleteness } from './engine.js';
 
@@ -67,7 +68,7 @@ export function aggregateEvents(events, options = {}) {
     throw new VeranthValidationError([{ path: 'options', message: 'must be an object' }]);
   }
   let opts;
-  try { opts = snapshotObject(options, 16); } catch {
+  try { opts = snapshotObject(options, 16, ['now']); } catch {
     throw new VeranthValidationError(
       [{ path: 'options', message: 'input could not be read (getter/proxy threw)' }]);
   }
@@ -77,7 +78,7 @@ export function aggregateEvents(events, options = {}) {
   for (const key of Object.keys(opts)) {
     if (key !== 'now') {
       throw new VeranthValidationError(
-        [{ path: `options.${String(key).slice(0, 64)}`, message: 'unknown option' }]);
+        [{ path: `options.${sanitizeErrorText(String(key).slice(0, 64))}`, message: 'unknown option' }]);
     }
   }
   let now = null;

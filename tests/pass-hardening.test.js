@@ -127,61 +127,78 @@ test('v076-4: legitimate names are not flagged', () => {
 });
 
 // --- item 5: pass-cli printed-command shell quoting ----------------
-test('v076-5: renew next-step commands quote shell metacharacters', () => {
+test('v076-5: renew next-step commands quote or refuse shell metacharacters', () => {
   const dir = mkdtempSync(join(tmpdir(), 'veranth-v076-cli-'));
-  // A pass whose communityId carries command substitution (core
-  // community ids allow these characters; registry agentIds are
-  // already digits-only), plus metacharacters in the registry
-  // and --out paths: the printed command is the attack surface
-  // when an admin copy-pastes it.
-  const community = '$(touch pwned);x';
   const agentId = '222222222222222222'; // registry requires digits
   const { publicKey: ownerPublicKey, privateKey: ownerPrivateKey } =
     generateKeyPairSync('ed25519');
   const agent = createPassAgent();
-  const pass = issuePass({
-    agentId, agentDisplayName: '攻略小幫手',
-    agentPublicKey: agent.publicKeyText, purpose: '公開回答攻略問題',
-    tier: 2, permissionPack: 'community-helper',
-    communities: [community],
-    ownerRef: derivePairwiseOwnerRef(ownerPublicKey, community),
-    issuedAt: Date.now() - 14 * 86400000
-  }, ownerPrivateKey);
+  const mkRegistry = (community, regDir) => {
+    const pass = issuePass({
+      agentId, agentDisplayName: '攻略小幫手',
+      agentPublicKey: agent.publicKeyText, purpose: '公開回答攻略問題',
+      tier: 2, permissionPack: 'community-helper',
+      communities: [community],
+      ownerRef: derivePairwiseOwnerRef(ownerPublicKey, community),
+      issuedAt: Date.now() - 14 * 86400000
+    }, ownerPrivateKey);
+    mkdirSync(regDir, { recursive: true });
+    const registryPath = join(regDir, 'veranth-passes.json');
+    writeFileSync(registryPath, JSON.stringify({
+      version: 1, preset: 'general', revocations: [],
+      entries: [{
+        agentId,
+        ownerPublicKey: ownerPublicKey
+          .export({ type: 'spki', format: 'der' }).toString('base64url'),
+        pass
+      }]
+    }));
+    return registryPath;
+  };
   writeFileSync(join(dir, 'owner.private.pem'),
     ownerPrivateKey.export({ type: 'pkcs8', format: 'pem' }));
-  // Registry path itself contains a space and a substitution.
-  const regDir = join(dir, 'reg $(x)');
-  mkdirSync(regDir);
-  const registryPath = join(regDir, 'veranth-passes.json');
-  writeFileSync(registryPath, JSON.stringify({
-    version: 1, preset: 'general', revocations: [],
-    entries: [{
-      agentId,
-      ownerPublicKey: ownerPublicKey
-        .export({ type: 'spki', format: 'der' }).toString('base64url'),
-      pass
-    }]
-  }));
-  const result = spawnSync(process.execPath, [CLI, 'renew',
-    '--registry', registryPath, '--agent-id', agentId,
+
+  // Unquotable values ($ expands inside double quotes in
+  // PowerShell/sh; % in cmd.exe; ! in bash/cmd): a pass whose
+  // communityId carries command substitution, plus $ in the
+  // registry and --out paths. No quoting makes these safe in
+  // cmd.exe, PowerShell, and bash at once, so renew REFUSES
+  // before writing anything instead of printing a command an
+  // admin might paste (red-team residual, written by Muse).
+  const badRegistry = mkRegistry('$(touch pwned);x', join(dir, 'reg $(x)'));
+  const refused = spawnSync(process.execPath, [CLI, 'renew',
+    '--registry', badRegistry, '--agent-id', agentId,
     '--owner-key', 'owner.private.pem', '--out', 'renewed $(x).json'],
+    { cwd: dir, encoding: 'utf8' });
+  const refusedOut = `${refused.stdout ?? ''}${refused.stderr ?? ''}`;
+  assert.notEqual(refused.status, 0, refusedOut);
+  assert.match(refusedOut, /cannot be quoted safely|無法安全引用/);
+  assert.equal(existsSync(join(dir, 'renewed $(x).json')), false);
+  assert.equal(existsSync(join(dir, 'pwned')), false);
+
+  // Quotable metacharacters (space, semicolon, parentheses) are
+  // double-quoted in the printed commands, safe to paste.
+  const goodRegistry = mkRegistry('guild-1', join(dir, 'reg dir;v2'));
+  const result = spawnSync(process.execPath, [CLI, 'renew',
+    '--registry', goodRegistry, '--agent-id', agentId,
+    '--owner-key', 'owner.private.pem', '--out', 'renewed (v2).json'],
     { cwd: dir, encoding: 'utf8' });
   const out = `${result.stdout ?? ''}${result.stderr ?? ''}`;
   assert.equal(result.status, 0, out);
-  // Every metacharacter value is single-quoted in the printout.
-  assert.ok(out.includes(`--community '$(touch pwned);x'`), out);
-  assert.ok(out.includes(`--pass 'renewed $(x).json'`), out);
-  assert.ok(out.includes(`--registry '${registryPath}'`), out);
-  assert.ok(!out.includes('--community $(touch'), out);
+  assert.ok(out.includes('--community guild-1'), out);
+  assert.ok(out.includes('--pass "renewed (v2).json"'), out);
+  assert.ok(out.includes(`--registry "${goodRegistry}"`), out);
   // Pasting line 1 into a POSIX shell must not execute the
-  // substitution (the CLI itself then refuses the community id
-  // shape, which is fine; what matters is nothing ran).
+  // semicolon as a command separator (the CLI itself then refuses
+  // the challenge/registry shape, which is fine; what matters is
+  // nothing extra ran).
   const line = out.split('\n').find(l => l.startsWith('1. node '));
   assert.ok(line, out);
   const pasted = line.slice('1. '.length)
     .replace('bot/pass-cli.js', CLI);
   spawnSync('sh', ['-c', pasted], { cwd: dir, encoding: 'utf8' });
   assert.equal(existsSync(join(dir, 'pwned')), false);
+  assert.equal(existsSync(join(dir, 'v2')), false);
 });
 
 // --- item 8: npm tarball -------------------------------------------

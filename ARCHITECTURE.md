@@ -221,7 +221,11 @@ The internal-test version uses synthetic data with known labels, validating logi
 - Coordinated farm clusters are clearly flagged with cluster evidence identified.
 - Ambiguous cases go to challenge/review, not hard bans.
 - Every action has a readable reason.
-- Rerunning the same data gives identical results (deterministic).
+- Rerunning the same data at the same evaluation time, with the same
+  configuration and version, gives identical results (deterministic
+  given the clock). Time-dependent checks — credential expiry and
+  verification freshness — can legitimately change a result as time
+  passes, so "same data, later" is not guaranteed identical.
 - Fully offline, no data exfiltration, responsive layout for small and large screens (real-phone and screen-reader testing not yet done — do not claim it as verified).
 
 ## 7. Internal-test system architecture

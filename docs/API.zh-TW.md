@@ -205,8 +205,24 @@ const veranth = createVeranthClient({
 ## 驗證函式
 
 - `validateAccountSignals(signalsOrAccount)` → `{ok, errors, value}`
-- `validateAccount(input)` → 正規化帳號或錯誤清單
-- `validateEvent(event)` → 事件類型／accountId／timestamp 檢查
+- `validateAccount(input)` → 正規化帳號或錯誤清單。只讀已知的
+  account／signal／agent／group 欄位；未知欄位一律不讀、不存、
+  不回顯，不管物件帶了多少個——為了警告拼字錯誤而列舉全部欄位
+  每次都要 O(欄位數) 成本，百萬鍵物件會變成 CPU 放大器。代價是
+  欄位名拼錯會靜默丟掉該欄位（訊號／agent 主張只會降低完整度／
+  信任，不會提高）；請對照 schema／SDK 型別檢查欄位名。
+  私鑰形狀的頂層欄位名（`privateKey`、`seedPhrase`、`mnemonic`
+  等）仍會大聲報錯。字串欄位拒絕控制／隱形字元與孤立代理字元
+  （正常 emoji 等星平面字元可通過），錯誤 path／message 裡的
+  CR/LF 等不安全字元會被換掉，惡意欄位名不能偽造 log 行。
+- `validateEvent(event)` → 事件類型／accountId／timestamp 檢查。
+  只讀已知事件／metadata 欄位；未知欄位一律不讀、不存、不回顯，
+  不管物件帶了多少個——跟上面 `validateAccount` 同一個列舉
+  DoS 上限。代價是欄位名拼錯會靜默丟掉該欄位／metadata（證據
+  變少、完整度降低）；請對照 schema／SDK 型別檢查欄位名，或在
+  你的邊界跑 `schemas/event.schema.json` 做嚴格拼字拒絕。
+  事件或 metadata 頂層的私鑰形狀欄位名（`privateKey`、
+  `seedPhrase` 等）仍會大聲報錯。已知欄位型別錯誤仍是錯誤。
 
 事件類型：`account.created`、`community.joined`、`content.posted`、
 `invite.sent`、`reward.claimed`、`report.filed`、`appeal.submitted`、`agent.action`。
@@ -231,7 +247,10 @@ metadata 只放已最小化／已雜湊的值（`hashedNetworkId`、`templateId`
   `verificationLevel,hashedNetworkId,templateId,targetId,beneficiaryId,
   syncGroupId,goalGroupId,longWindowGroupId,inScope,reportUpheld,
   appealApproved`；未知欄位或缺必填欄位丟 `VeranthValidationError`
-  （逐欄位說明）。原始 IP／裝置 id／email 不准匯出，先雜湊。
+  （逐欄位說明）。CSV 的 `timestamp` 格子必須是 ISO-8601 時間戳
+  字串（例如 `2026-01-01T00:00:00Z`）；epoch 毫秒數字只接受
+  JSON／物件輸入，不接受 CSV 格子文字。原始 IP／裝置 id／email
+  不准匯出，先雜湊。
   硬上限在 CSV 掃描**當下**就執行（串流、一次一列）：文字最多
   32 MiB、事件最多 50,000 列、帳號最多 1,000 個、每欄最多
   4,096 字元、每列欄位數不超過已知欄位數——逗號／換行洪水會
@@ -248,6 +267,9 @@ metadata 只放已最小化／已雜湊的值（`hashedNetworkId`、`templateId`
   記錄管理員的最終判斷（`humanLabel`：`confirmed-abuse`／
   `confirmed-legit`／`authorized-agent`／`ambiguous`／`unknown`；
   另可帶 `source`、`appealOutcome`、`clusterId`、`decidedAt`）。
+  只讀已知紀錄欄位；未知欄位（自由文字／個人資料）一律不讀、
+  不存、不回顯——跟 `validateAccount` 同一個列舉 DoS 上限。
+  私鑰形狀欄位名仍會大聲報錯。
 - `client.summarizeFeedback()` → 觀察到的精確率／召回／誤標率與申訴
   統計（樣本不足時為 null 並附 notes）；**永遠不會自動改門檻**。
 - `client.listFeedback()` / `client.feedbackEvents()` /

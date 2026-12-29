@@ -11,7 +11,15 @@
 // - L3: integer counts, sane ranges, activeDays vs accountAgeDays,
 //   strict agent field types (revoked must be boolean, expiresAt must
 //   parse, principal/agent ids and scopes non-empty and bounded),
-//   length caps, unknown-field warnings for typo detection.
+//   length caps. (Unknown account/signal/agent/group fields used to
+//   warn for typo detection; red-team M2 showed enumerating a
+//   million-key object costs O(keys) in V8 even with an early stop,
+//   so validateAccount now reads known fields only and ignores
+//   unknown fields unread — see validateAccountInner. The M2
+//   residual applied the same bound to validateEvent/event
+//   metadata and feedback records; signed structures and
+//   integrator options keep strict unknown-field rejection under a
+//   key cap, because there a typo must fail closed.)
 // - L7 (hashIdentifier HMAC/normalization) lives in src/index.js, owned
 //   by the integrator; nothing to duplicate here.
 // - Credential binding: account.requestedScope names the action under
@@ -54,7 +62,6 @@ export const GROUP_FIELDS = Object.freeze(
   ['hashGroup','contentGroup','syncGroup','goalGroup','longWindowGroup']);
 const UNIT_FIELD_SET = new Set(UNIT_FIELDS);
 const COUNT_FIELD_SET = new Set(COUNT_FIELDS);
-const SIGNAL_FIELD_SET = new Set(SIGNAL_FIELDS);
 
 // Sane upper bounds (L3/M9): reject absurd values instead of scoring them.
 const COUNT_LIMITS = {
@@ -117,14 +124,28 @@ export function errorCodeFor(path, message) {
   return 'invalid_value';
 }
 
+// Error text is log-bound: attacker-controlled field names ride in
+// error paths/messages (unknown field "x\nFAKE LOG LINE"), so control
+// characters (including CR/LF), bidi/zero-width spoofing characters,
+// and lone surrogates are replaced before any error item leaves the
+// SDK — a validation error must never forge a second log line
+// (log injection, red-team M2 Low, written by Muse).
+const ERROR_TEXT_UNSAFE_RE =
+  /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060\ufeff]|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g;
+/** Replace log-unsafe characters in error text with U+FFFD. */
+export const sanitizeErrorText = v =>
+  String(v ?? '').replace(ERROR_TEXT_UNSAFE_RE, '\ufffd');
+
 /** Return copies of error items guaranteed to carry a stable `code`. */
 export function withErrorCodes(errors) {
   if (!Array.isArray(errors)) return errors;
   // Bound echoed paths/messages: an unknown-field name can be megabytes
   // of attacker text and must not ride into logs/responses unbounded.
+  // Sanitize after slicing so a slice that cuts a surrogate pair in
+  // half cannot leave a lone surrogate at the boundary either.
   return errors.slice(0, 100).map(e => {
-    const path = String(e?.path ?? '').slice(0, 256);
-    const message = String(e?.message ?? '').slice(0, 500);
+    const path = sanitizeErrorText(String(e?.path ?? '').slice(0, 256));
+    const message = sanitizeErrorText(String(e?.message ?? '').slice(0, 500));
     return { path, message,
       code: typeof e?.code === 'string' ? e.code : errorCodeFor(path, message) };
   });
@@ -150,10 +171,14 @@ export class VeranthValidationError extends Error {
 const isObject = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 // Control / bidi-override / zero-width characters have no place in ids:
 // they forge log lines, spoof admin UI, and split one identity into two
-// visually identical ones. Padding is rejected for the same reason
-// (' a' vs 'a' duplicate evasion); callers trim before submitting.
+// visually identical ones. Lone surrogates are rejected too (red-team
+// M2 Low, written by Muse): they are not valid Unicode text, break
+// UTF-8 encoders/log pipelines downstream, and let two different
+// byte strings claim to be one id. Valid surrogate pairs (emoji and
+// other astral characters) still pass. Padding is rejected for the
+// same reason (' a' vs 'a' duplicate evasion); callers trim first.
 export const UNSAFE_TEXT_RE =
-  /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060\ufeff]/;
+  /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060\ufeff]|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;
 export const hasUnsafeTextChars = v =>
   typeof v === 'string' && UNSAFE_TEXT_RE.test(v);
 const isNonEmptyString = (v, max) =>
@@ -207,6 +232,27 @@ export const isIsoTimestampString = v => {
  *  so the caller learns their secret leaked into the wrong place. */
 const PRIVATE_KEY_FIELD_RE =
   /^(private[-_]?key|secret[-_]?key|signing[-_]?key|seed[-_]?phrase|mnemonic)$/i;
+// Fixed spellings of the names above (case variants included), probed
+// with `in` checks instead of enumeration: validateAccount reads only
+// known fields (see snapshotObject knownOnly), so a private-key-shaped
+// top-level field would otherwise be silently ignored instead of
+// loudly rejected. Probing a fixed list is O(list), never O(object).
+const PRIVATE_KEY_FIELD_NAMES = Object.freeze([
+  'privateKey', 'private_key', 'private-key', 'PrivateKey', 'PRIVATE_KEY',
+  'secretKey', 'secret_key', 'secret-key', 'SecretKey', 'SECRET_KEY',
+  'signingKey', 'signing_key', 'signing-key', 'SigningKey', 'SIGNING_KEY',
+  'seedPhrase', 'seed_phrase', 'seed-phrase', 'SeedPhrase', 'SEED_PHRASE',
+  'mnemonic', 'Mnemonic', 'MNEMONIC'
+]);
+/** Return the private-key-shaped field name present on `obj` (own or
+ *  inherited, enumerable or not), or null. Never enumerates `obj`. */
+export function findPrivateKeyFieldName(obj) {
+  if (!obj || typeof obj !== 'object') return null;
+  for (const name of PRIVATE_KEY_FIELD_NAMES) {
+    if (name in obj) return name;
+  }
+  return null;
+}
 export function findPrivateKeyField(value, maxDepth = 8) {
   const seen = new Set();
   let budget = 512;
@@ -216,9 +262,16 @@ export function findPrivateKeyField(value, maxDepth = 8) {
     }
     if (seen.has(v)) return null;
     seen.add(v);
-    // Enumerate with an early stop instead of Object.keys(): a hostile
-    // object/array with millions of keys must not amplify into a huge
-    // key array before the 128-key scan cap applies (audit round 4).
+    // Enumerate with an early stop instead of Object.keys(): this
+    // bounds the allocated key array and the number of values read
+    // (audit round 4). It does NOT make scanning a hostile plain
+    // object cheap — V8 builds the enumeration cache for a
+    // dictionary-mode object up front, so for-in over a million-key
+    // object costs O(keys) even when breaking after 128 (measured
+    // ~0.4s at 1M keys, red-team M2). Callers that must bound cost
+    // against attacker-sized objects must not enumerate them at all:
+    // validateAccount probes fixed field names instead (see
+    // findPrivateKeyFieldName) and only passes small snapshots here.
     // Arrays are scanned by index up to the same cap, without ever
     // materializing their key list.
     const keys = [];
@@ -251,11 +304,24 @@ export function findPrivateKeyField(value, maxDepth = 8) {
  *  callers convert that into a validation error. */
 export function snapshotObject(obj, maxKeys = 64, knownFields = [],
     { knownOnly = false } = {}) {
-  // Length/enumeration caps BEFORE materializing a key list (audit
-  // round 4): Object.keys() on a million-element array/object
-  // amplified memory before the maxKeys check ever ran. Arrays are
-  // rejected on length alone; plain objects are enumerated with an
-  // early stop at maxKeys + 1 own enumerable keys.
+  // Two modes, honestly distinguished (red-team M2, written by
+  // Muse):
+  // - knownOnly: reads only the named known fields via `in` checks.
+  //   Cost is O(knownFields) no matter how many other keys the object
+  //   carries — a million-key account object validates in well under
+  //   a millisecond. Unknown fields are never read, stored, or
+  //   echoed; the price is that unknown-field (typo) detection is
+  //   impossible in this mode, because detecting unknown keys
+  //   requires enumerating all of them.
+  // - enumerating (default): plain objects are enumerated with an
+  //   early stop at maxKeys + 1 own enumerable keys, which bounds the
+  //   allocated key list and values read, but NOT total cost: V8
+  //   builds the enumeration cache for a dictionary-mode object up
+  //   front, so for-in over a million-key object is O(keys) even
+  //   when breaking after 65 (measured ~0.4s at 1M keys). Use this
+  //   mode only where unknown-field rejection is worth that cost and
+  //   the object is not attacker-sized, or accept the linear cost.
+  // Arrays are rejected on length alone in both modes.
   if (Array.isArray(obj) && obj.length > maxKeys) return null;
   const keys = [];
   if (!knownOnly) {
@@ -309,10 +375,23 @@ function validateAccountSignalsInner(input) {
   if (!isObject(raw)) {
     return { ok: false, errors: [{ path: 'signals', message: 'must be an object' }], warnings: [], value: null };
   }
-  const signals = snapshotObject(raw, 64, SIGNAL_FIELDS);
+  // Known-fields-only snapshot (red-team M2): enumerating a hostile
+  // million-key signals object costs O(keys) in V8 even with an early
+  // stop, so unknown signal fields are ignored unread instead of
+  // reported. A typo'd signal name therefore drops that signal
+  // (lowering dataCompleteness/confidence — the safe direction), it
+  // does not error; integrators should check names against
+  // SIGNAL_FIELDS / the schema. A private-key-shaped field name is
+  // still rejected loudly via the fixed-name probe.
+  const signals = snapshotObject(raw, 64, SIGNAL_FIELDS, { knownOnly: true });
   if (!signals) {
     return { ok: false, errors: [{ path: 'signals', message: 'too many fields' }],
       warnings: [], value: null };
+  }
+  const pkName = findPrivateKeyFieldName(raw);
+  if (pkName) {
+    errors.push({ path: `signals.${pkName}`,
+      message: 'private key material must never be sent in an account payload; remove it and rotate the key if it left your server' });
   }
   const value = {};
   for (const field of SIGNAL_FIELDS) {
@@ -344,11 +423,7 @@ function validateAccountSignalsInner(input) {
       value[field] = v + 0;
     }
   }
-  for (const key of Object.keys(signals)) {
-    if (!SIGNAL_FIELD_SET.has(key)) {
-      errors.push({ path: `signals.${key}`, message: 'unknown signal field' });
-    }
-  }
+  // Unknown signal fields: ignored unread (knownOnly snapshot above).
   // An account cannot have been active on more days than it has existed
   // (+1 for the signup day itself: age 0, activeDays 1 is legitimate).
   if (typeof value.accountAgeDays === 'number' && typeof value.activeDays === 'number'
@@ -378,23 +453,32 @@ function validateAccountInner(rawInput) {
   if (!isObject(rawInput)) {
     return { ok: false, errors: [{ path: 'account', message: 'must be an object' }], warnings, value: null };
   }
-  // Snapshot once: every field below is read from the snapshot, so a
-  // getter cannot validate as one account and assess as another. The
-  // agent object reference is kept for the brand lookup; its fields are
-  // snapshotted separately.
-  const input = snapshotObject(rawInput, 64, ACCOUNT_FIELDS);
+  // Snapshot once, known fields only: every field below is read from
+  // the snapshot, so a getter cannot validate as one account and
+  // assess as another. The agent object reference is kept for the
+  // brand lookup; its fields are snapshotted separately.
+  // Known-only is a deliberate DoS bound (red-team M2, written by
+  // Muse): enumerating an attacker-sized object to detect unknown
+  // fields costs O(keys) in V8 even with an early stop (~0.4s at 1M
+  // keys, measured), so unknown account/agent/group/signal fields
+  // are now ignored unread — never stored or echoed — instead of
+  // warned about. The price is typo detection: a misspelled field
+  // name silently drops that field (for signals/agent claims that
+  // only lowers completeness/trust, the safe direction). Check field
+  // names against the schema/SDK types. A private-key-shaped field
+  // name at the top level of account/signals/agent/groups is still
+  // rejected loudly via the fixed-name probe (O(list), no
+  // enumeration); secret material buried inside an unknown nested
+  // object is never read at all.
+  const input = snapshotObject(rawInput, 64, ACCOUNT_FIELDS,
+    { knownOnly: true });
   if (!input) {
     return { ok: false, errors: [{ path: 'account', message: 'too many fields' }],
       warnings, value: null };
   }
-  for (const key of Object.keys(input)) {
-    if (!ACCOUNT_FIELDS.includes(key)) {
-      warnings.push({ path: key, message: 'unknown account field (ignored; check for typos)' });
-    }
-  }
-  const pkPath = findPrivateKeyField(input);
-  if (pkPath) {
-    errors.push({ path: pkPath,
+  const pkName = findPrivateKeyFieldName(rawInput);
+  if (pkName) {
+    errors.push({ path: pkName,
       message: 'private key material must never be sent in an account payload; remove it and rotate the key if it left your server' });
   }
   if (!isSafeIdentifier(input.id, MAX_ID_LENGTH)) {
@@ -432,14 +516,15 @@ function validateAccountInner(rawInput) {
       errors.push({ path: 'agent', message: 'must be an object or null' });
     } else {
       const agentRef = input.agent;
-      const a = snapshotObject(agentRef, 64, AGENT_FIELDS);
+      const a = snapshotObject(agentRef, 64, AGENT_FIELDS,
+        { knownOnly: true });
       if (!a) {
         errors.push({ path: 'agent', message: 'too many fields' });
       } else {
-      for (const key of Object.keys(a)) {
-        if (!AGENT_FIELDS.includes(key)) {
-          warnings.push({ path: `agent.${key}`, message: 'unknown agent field (ignored; check for typos)' });
-        }
+      const agentPkName = findPrivateKeyFieldName(agentRef);
+      if (agentPkName) {
+        errors.push({ path: `agent.${agentPkName}`,
+          message: 'private key material must never be sent in an account payload; remove it and rotate the key if it left your server' });
       }
       if (a.principalId !== undefined && !isSafeIdentifier(a.principalId, MAX_ID_LENGTH)) {
         errors.push({ path: 'agent.principalId', message: `must be a non-empty string (max ${MAX_ID_LENGTH} chars)` });
@@ -534,7 +619,12 @@ function validateAccountInner(rawInput) {
           principalId: typeof a.principalId === 'string' ? a.principalId : 'unknown',
           agentId: typeof a.agentId === 'string' ? a.agentId
             : (typeof input.id === 'string' ? input.id : 'unknown'),
-          scopes: Array.isArray(a.scopes) ? [...new Set(a.scopes)] : [],
+          // Length-guarded: building a Set from a hostile
+          // million-element scopes array before returning the
+          // validation error would reintroduce the amplification
+          // the length cap exists to prevent (red-team M2).
+          scopes: Array.isArray(a.scopes) && a.scopes.length <= MAX_SCOPES
+            ? [...new Set(a.scopes)] : [],
           proofLevel: 'self-declared',
           expiresInDays: typeof a.expiresInDays === 'number' ? a.expiresInDays : undefined,
           expiresAt: typeof a.expiresAt === 'string' ? a.expiresAt : undefined,
@@ -565,12 +655,15 @@ function validateAccountInner(rawInput) {
     errors.push({ path: 'groups', message: 'must be an object when present' });
   }
   const groupsRaw = isObject(input.groups)
-    ? snapshotObject(input.groups, 64, [...GROUP_FIELDS, ...GROUP_ALIASES]) : {};
+    ? snapshotObject(input.groups, 64, [...GROUP_FIELDS, ...GROUP_ALIASES],
+        { knownOnly: true }) : {};
   const groups = groupsRaw ?? {};
   if (!groupsRaw) errors.push({ path: 'groups', message: 'too many fields' });
-  for (const key of Object.keys(groups)) {
-    if (!GROUP_FIELDS.includes(key) && !GROUP_ALIASES.includes(key)) {
-      warnings.push({ path: `groups.${key}`, message: 'unknown group field (ignored; check for typos)' });
+  if (isObject(input.groups)) {
+    const groupsPkName = findPrivateKeyFieldName(input.groups);
+    if (groupsPkName) {
+      errors.push({ path: `groups.${groupsPkName}`,
+        message: 'private key material must never be sent in an account payload; remove it and rotate the key if it left your server' });
     }
   }
   const groupValue = {};
@@ -625,9 +718,8 @@ const METADATA_STRING_FIELDS = [
 ];
 const METADATA_BOOLEAN_FIELDS = ['inScope','reportUpheld','appealApproved'];
 const MAX_METADATA_KEYS = 32;
-// Aligned with VERANTH_LIMITS.maxMetadataStringLength (was 512 here,
-// 256 there — audit round 4 schema/limits inconsistency).
-const MAX_METADATA_STRING_LENGTH = 256;
+// Known metadata string fields are capped at MAX_GROUP_ID_LENGTH
+// (256, aligned with VERANTH_LIMITS.maxMetadataStringLength).
 // 2100-01-01: rejects absurd timestamps (e.g. 1e20) as validation
 // errors instead of letting Date throw a RangeError downstream.
 const MAX_EVENT_TIMESTAMP_MS = 4102444800000;
@@ -646,16 +738,29 @@ function validateEventInner(rawEvent) {
   if (!isObject(rawEvent)) {
     return { ok: false, errors: [{ path: 'event', message: 'must be an object' }], warnings, value: null };
   }
+  // Known-fields-only snapshot (red-team M2 residual, written by
+  // Muse): same bound as validateAccount. Enumerating an
+  // attacker-sized event/metadata object to detect unknown fields
+  // costs O(keys) in V8 even with an early stop, so unknown event
+  // and metadata fields are ignored unread — never stored or
+  // echoed. The price is typo detection: a misspelled field drops
+  // that field/metadata (less evidence, lower completeness — the
+  // safe direction); check names against the schema/SDK types, or
+  // run schemas/event.schema.json at your boundary for strict
+  // rejection. A private-key-shaped field name at the top level of
+  // the event or its metadata still errors loudly via the
+  // fixed-name probe (O(list), no enumeration); secret material
+  // buried inside an unknown nested object is never read at all.
   const event = snapshotObject(rawEvent, 64,
-    ['type', 'accountId', 'timestamp', 'metadata']);
+    ['type', 'accountId', 'timestamp', 'metadata'], { knownOnly: true });
   if (!event) {
     return { ok: false, errors: [{ path: 'event', message: 'too many fields' }],
       warnings, value: null };
   }
-  for (const key of Object.keys(event)) {
-    if (!['type', 'accountId', 'timestamp', 'metadata'].includes(key)) {
-      errors.push({ path: key, message: 'unknown event field' });
-    }
+  const eventPkName = findPrivateKeyFieldName(rawEvent);
+  if (eventPkName) {
+    errors.push({ path: eventPkName,
+      message: 'private key material must never be sent in an event payload; remove it and rotate the key if it left your server' });
   }
   if (!EVENT_TYPES.includes(event.type)) {
     errors.push({ path: 'type', message: `must be one of ${EVENT_TYPES.join('|')}` });
@@ -675,13 +780,14 @@ function validateEventInner(rawEvent) {
     errors.push({ path: 'metadata', message: 'must be an object when present' });
   } else if (isObject(event.metadata)) {
     const md = snapshotObject(event.metadata, MAX_METADATA_KEYS,
-      [...METADATA_STRING_FIELDS, ...METADATA_BOOLEAN_FIELDS, 'verificationLevel']);
+      [...METADATA_STRING_FIELDS, ...METADATA_BOOLEAN_FIELDS, 'verificationLevel'],
+      { knownOnly: true });
     if (!md) {
       errors.push({ path: 'metadata', message: `at most ${MAX_METADATA_KEYS} keys` });
     } else {
-      const pkPath = findPrivateKeyField(md);
-      if (pkPath) {
-        errors.push({ path: `metadata.${pkPath}`,
+      const pkName = findPrivateKeyFieldName(event.metadata);
+      if (pkName) {
+        errors.push({ path: `metadata.${pkName}`,
           message: 'private key material must never be sent in event metadata; remove it and rotate the key if it left your server' });
       }
       // Allowlist: only metadata aggregateEvents reads survives
@@ -709,25 +815,10 @@ function validateEventInner(rawEvent) {
           errors.push({ path: `metadata.${field}`, message: 'must be a boolean' });
         }
       }
-      // Unknown metadata is dropped by the allowlist above; it is
-      // still type-bounded here so a nested/unbounded payload is a
-      // loud validation error instead of silently riding through
-      // aggregation (audit round 4: a private key nested at any
-      // depth inside an unknown metadata object must error, never
-      // be silently stripped — the depth check is simply "no
-      // nested objects/arrays at all"). The returned metadata is
-      // our snapshot copy, never the caller's object.
-      for (const [key, v] of Object.entries(md)) {
-        if (v !== null && !['string','number','boolean'].includes(typeof v)) {
-          errors.push({ path: `metadata.${key}`,
-            message: 'must be a string, number, boolean, or null; nested objects/arrays in metadata are rejected, not stripped (check for private key material)' });
-        } else if (typeof v === 'string' &&
-            (v.length > MAX_METADATA_STRING_LENGTH || UNSAFE_TEXT_RE.test(v))) {
-          errors.push({ path: `metadata.${key}`, message: `string too long (max ${MAX_METADATA_STRING_LENGTH} chars) or contains control/invisible characters` });
-        } else if (typeof v === 'number' && !Number.isFinite(v)) {
-          errors.push({ path: `metadata.${key}`, message: 'must be a finite number' });
-        }
-      }
+      // Unknown metadata fields are ignored unread (knownOnly
+      // snapshot above): never stored, echoed, or type-checked, so
+      // a nested/oversized unknown value cannot amplify cost or
+      // ride into aggregation. Known fields are type-checked above.
     }
   }
   if (errors.length > 0) return { ok: false, errors, warnings, value: null };

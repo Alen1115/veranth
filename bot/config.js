@@ -116,13 +116,27 @@ function cleanValue(raw) {
 
 /** Parse .env text into a plain object. Handles BOM, CRLF, `export X=`,
  *  quotes (including a trailing ` # comment` after the closing quote),
- *  and trailing ` # comment` on unquoted values. */
+ *  and trailing ` # comment` on unquoted values. A duplicated key is
+ *  a loud error, never "the later line silently wins" (red-team Low,
+ *  written by Muse): an operator who pastes a fresh token under the
+ *  old line — or edits the first copy while a second copy below
+ *  overrides it — must be told, not left debugging why the bot uses
+ *  the other value. The error names the key and both line numbers,
+ *  never the values (one of them may be the token). Commented-out
+ *  lines do not count, so the .env.example optional lines are safe
+ *  to keep next to a live setting. */
 export function parseEnvText(text) {
   const values = {};
+  const firstLineOf = new Map();
   const bounded = String(text ?? '').slice(0, MAX_ENV_FILE_BYTES * 4);
-  for (const line of bounded.replace(/^\uFEFF/, '').split(/\r?\n/)) {
-    const m = line.match(/^\s*(?:export\s+)?([A-Z0-9_]+)\s*=\s*(.*)$/);
+  const lines = bounded.replace(/^\uFEFF/, '').split(/\r?\n/);
+  for (let i = 0; i < lines.length; i++) {
+    const m = lines[i].match(/^\s*(?:export\s+)?([A-Z0-9_]+)\s*=\s*(.*)$/);
     if (!m) continue;
+    if (firstLineOf.has(m[1])) {
+      throw new Error(`bot/.env 裡 ${m[1]} 出現兩次（第 ${firstLineOf.get(m[1])} 行和第 ${i + 1} 行）：bot 不會默默用後面那行，所以拒絕啟動。請刪掉其中一行、只留正確的那行，再重新啟動。(EN: ${m[1]} appears twice in bot/.env (lines ${firstLineOf.get(m[1])} and ${i + 1}) — the bot will not silently use the later line, so it refuses to start. Delete one of the two lines, keep the correct one, and restart.)`);
+    }
+    firstLineOf.set(m[1], i + 1);
     let raw = m[2].trim();
     if (raw.startsWith('"') || raw.startsWith("'")) {
       const closing = raw.indexOf(raw[0], 1);

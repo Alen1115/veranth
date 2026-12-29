@@ -19,7 +19,7 @@
 import { aggregateEvents } from './events.js';
 import {
   VeranthValidationError, errorCodeFor, EVENT_TYPES,
-  validateEvent, isSafeIdentifier, snapshotObject
+  validateEvent, isSafeIdentifier, snapshotObject, sanitizeErrorText
 } from './validate.js';
 
 export const EVENT_CSV_COLUMNS = Object.freeze([
@@ -195,12 +195,24 @@ export function parseEventsCsv(text) {
       timestamp: row.timestamp, metadata
     });
     if (!checked.ok) {
-      throw new VeranthValidationError(checked.errors.map(e => ({
-        ...e,
-        path: e.path.startsWith('metadata.')
+      throw new VeranthValidationError(checked.errors.map(e => {
+        const path = e.path.startsWith('metadata.')
           ? `csv.row[${i}].${e.path.slice('metadata.'.length)}`
-          : `csv.row[${i}].${e.path}`
-      })));
+          : `csv.row[${i}].${e.path}`;
+        // CSV-specific timestamp message (red-team M2 Low, written
+        // by Muse): a CSV cell is always text, so the generic
+        // "ISO-8601 string or epoch milliseconds" message misled
+        // exporters into sending epoch-millisecond digits, which
+        // this path rejects. Say what CSV actually accepts.
+        if (e.path === 'timestamp') {
+          return { path, code: 'invalid_value',
+            message: 'must be an ISO-8601 timestamp string in CSV ' +
+              '(e.g. 2026-01-01T00:00:00Z); epoch-millisecond ' +
+              'numbers are only accepted in JSON/object input, ' +
+              'not as CSV cell text' };
+        }
+        return { ...e, path };
+      }));
     }
     events.push(checked.value);
   }
@@ -354,7 +366,7 @@ export function eventsToAccounts(events, rawOptions = {}) {
     throw new VeranthValidationError([err('options', 'must be an object')]);
   }
   let options;
-  try { options = snapshotObject(rawOptions, 16); } catch {
+  try { options = snapshotObject(rawOptions, 16, ['now']); } catch {
     throw new VeranthValidationError(
       [err('options', 'input could not be read (getter/proxy threw)')]);
   }
@@ -364,7 +376,7 @@ export function eventsToAccounts(events, rawOptions = {}) {
   for (const key of Object.keys(options)) {
     if (key !== 'now') {
       throw new VeranthValidationError(
-        [err(`options.${String(key).slice(0, 64)}`, 'unknown option')]);
+        [err(`options.${sanitizeErrorText(String(key).slice(0, 64))}`, 'unknown option')]);
     }
   }
   let eventsLength;

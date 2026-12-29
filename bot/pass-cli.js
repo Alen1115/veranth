@@ -34,7 +34,11 @@
 // replace a registry entry with an older-issued pass (renewal must
 // not be silently undone) unless --force is given with a loud
 // warning; --out never overwrites a private-key file, force or
-// not. (Written by Muse.)
+// not. Every user-controllable value echoed to the terminal is
+// stripped of control characters (no OSC/CSI escape sequences, no
+// forged output lines), and printed next-step commands are quoted
+// safely for PowerShell, cmd.exe, and bash alike. (Written by
+// Muse.)
 //
 // Paths: --registry relative paths resolve from the bot folder (the
 // bot/.env directory), exactly like VERANTH_PASS_REGISTRY in the
@@ -200,6 +204,13 @@ const HELP = `VERANTH Pass helper / VERANTH Pass 小工具 (written by Muse)
 --out never overwrites an existing file without --force, and never
 overwrites a private-key file at all, force or not.
 --out 不會覆寫已存在的檔案，除非加 --force；私鑰檔永遠不覆寫。
+Printed next-step commands (renew, attest) are quoted so they can
+be pasted into PowerShell, cmd.exe, or bash as-is; a value that
+cannot be quoted safely in all three (containing " $ \` % or !)
+is refused before anything is written — rename the file instead.
+印出的下一步指令（renew、attest）已安全引用，可直接貼進
+PowerShell、cmd.exe 或 bash；含 " $ \` % ! 無法安全引用的值
+會在寫入任何檔案前被拒絕，請把檔案改名避開這些字元。
 A pass proves authorization, not behavior. 證證明授權，不證明行為。`;
 
 const ACTIONS = ['public-reply', 'answer-when-mentioned', 'post-links-public',
@@ -208,6 +219,57 @@ const PACKS = ['public-qa', 'community-helper', 'official-announcements'];
 const PRESETS = ['open', 'general', 'strict'];
 const DISCORD_ID_RE = /^[1-9]\d{16,19}$/;
 const PEM_PRIVATE_KEY_RE = /-----BEGIN[^-]*PRIVATE KEY-----/i;
+
+/** Terminal-echo safety (red-team M1/Low, written by Muse): values
+ *  that come from argv, a pass/challenge/registry file someone else
+ *  wrote, or an OS/core error message must never reach the terminal
+ *  raw. An ESC starts an OSC/CSI sequence (clickable-link spoofing,
+ *  title/clipboard writes, screen clearing), CR overwrites the line
+ *  just printed, and a newline forges a whole extra output line —
+ *  e.g. a fake "✅ registered" under a real refusal. sanitizeEcho
+ *  is applied to every user-controllable value interpolated into a
+ *  log/error line: C0/C1 controls (newline included), line/paragraph
+ *  separators, bidi overrides and zero-width spoofing chars become
+ *  a visible �, lone surrogates likewise, and the echo is capped
+ *  so a megabyte-long id cannot flood the terminal. */
+const ECHO_UNSAFE_RE =
+  /[\u0000-\u001f\u007f-\u009f\u2028\u2029\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/g;
+function sanitizeEcho(value, max = 512) {
+  const text = String(value ?? '')
+    .replace(/[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g, '�')
+    .replace(ECHO_UNSAFE_RE, '�');
+  const points = [...text];
+  return points.length > max ? points.slice(0, max).join('') + '…' : text;
+}
+/** Output-boundary backstop (written by Muse): even a value some
+ *  interpolation missed (a registry-loader error, card text) cannot
+ *  emit a terminal escape sequence or overwrite a printed line.
+ *  Only the control characters themselves are removed — an OSC/CSI
+ *  payload stays visible as inert text instead of being swallowed
+ *  together with whatever real text followed it. Legitimate
+ *  newlines/tabs (HELP, printed JSON, the Pass card) survive here;
+ *  newline forgery inside a single logical line is stopped by
+ *  sanitizeEcho at interpolation time and, for errors, by
+ *  sanitizeErrorForTerminal below. */
+// Zero-width joiners etc. stay: they are inert in a terminal and
+// legitimate inside printed JSON (emoji sequences); only true
+// terminal controls and bidi overrides are removed here.
+const TERMINAL_UNSAFE_RE =
+  /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g;
+const stripTerminalControls = text =>
+  String(text ?? '').replace(TERMINAL_UNSAFE_RE, '');
+/** An error is one logical line (plus the static HELP block when a
+ *  caller appended it): any other newline/CR inside it came from a
+ *  user-controllable value and would forge extra output lines, so
+ *  it becomes �. HELP itself is static text and stays intact. */
+function sanitizeErrorForTerminal(message) {
+  const text = stripTerminalControls(message);
+  const helpSuffix = `\n${HELP}`;
+  const head = text.endsWith(helpSuffix)
+    ? text.slice(0, -helpSuffix.length) : text;
+  const tail = text.endsWith(helpSuffix) ? helpSuffix : '';
+  return head.replace(/[\r\n]/g, '�') + tail;
+}
 
 function cliError(zh, en) {
   // Some callers append HELP to the Chinese text; keep HELP after
@@ -225,7 +287,8 @@ function wrapCore(zh, en, fn) {
   try { return fn(); } catch (err) {
     if (err.message?.includes('(EN:') ||
         err.message?.includes('（中文：')) throw err;
-    throw cliError(`${zh}：${err.message}`, `${en}: ${err.message}`);
+    const detail = sanitizeEcho(err.message, 1000);
+    throw cliError(`${zh}：${detail}`, `${en}: ${detail}`);
   }
 }
 
@@ -276,29 +339,29 @@ function parseFlags(command, args) {
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
     if (!arg.startsWith('--') || arg === '--') {
-      throw cliError(`看不懂的參數「${arg}」，照下面範例寫。\n${HELP}`,
-        `unrecognized argument "${arg}"; follow the examples below.`);
+      throw cliError(`看不懂的參數「${sanitizeEcho(arg)}」，照下面範例寫。\n${HELP}`,
+        `unrecognized argument "${sanitizeEcho(arg)}"; follow the examples below.`);
     }
     const eq = arg.indexOf('=');
     const name = eq >= 0 ? arg.slice(2, eq) : arg.slice(2);
     const inlineValue = eq >= 0 ? arg.slice(eq + 1) : undefined;
     if (spec.bool.includes(name)) {
       if (inlineValue !== undefined) {
-        throw cliError(`--${name} 是開關，不用給值。`,
-          `--${name} is a switch and takes no value.`);
+        throw cliError(`--${sanitizeEcho(name)} 是開關，不用給值。`,
+          `--${sanitizeEcho(name)} is a switch and takes no value.`);
       }
       flags[name] = true;
       continue;
     }
     const repeatable = (spec.repeat ?? []).includes(name);
     if (!spec.value.includes(name) && !repeatable) {
-      throw cliError(`不認識的參數 --${name}（${command} 沒有這個選項），照下面範例寫。\n${HELP}`,
-        `unknown flag --${name} for ${command}; follow the examples below.`);
+      throw cliError(`不認識的參數 --${sanitizeEcho(name)}（${sanitizeEcho(command)} 沒有這個選項），照下面範例寫。\n${HELP}`,
+        `unknown flag --${sanitizeEcho(name)} for ${sanitizeEcho(command)}; follow the examples below.`);
     }
     let value = inlineValue;
     if (value === undefined) {
       if (i + 1 >= args.length || args[i + 1].startsWith('--')) {
-        throw cliError(`--${name} 後面少了值。`, `--${name} is missing its value.`);
+        throw cliError(`--${sanitizeEcho(name)} 後面少了值。`, `--${sanitizeEcho(name)} is missing its value.`);
       }
       value = args[++i];
     }
@@ -306,8 +369,8 @@ function parseFlags(command, args) {
       (flags[name] ??= []).push(value);
     } else {
       if (flags[name] !== undefined) {
-        throw cliError(`--${name} 給了兩次，只留一個。`,
-          `--${name} was given twice; keep one.`);
+        throw cliError(`--${sanitizeEcho(name)} 給了兩次，只留一個。`,
+          `--${sanitizeEcho(name)} was given twice; keep one.`);
       }
       flags[name] = value;
     }
@@ -316,8 +379,8 @@ function parseFlags(command, args) {
 }
 const need = (flags, name) => {
   if (!flags[name]) {
-    throw cliError(`少了 --${name}，照下面範例補上。\n${HELP}`,
-      `missing --${name}; add it following the examples below.`);
+    throw cliError(`少了 --${sanitizeEcho(name)}，照下面範例補上。\n${HELP}`,
+      `missing --${sanitizeEcho(name)}; add it following the examples below.`);
   }
   return flags[name];
 };
@@ -349,53 +412,53 @@ function assertNoDuplicateJsonKeys(text, path) {
     } else if (ch === '}' || ch === ']') depth--;
   }
   if (maxDepth > MAX_JSON_DEPTH) {
-    throw cliError(`JSON 檔 ${path} 巢狀太深（超過 ${MAX_JSON_DEPTH} 層），拒絕讀取。`,
-      `JSON file ${path} is nested too deeply (over ${MAX_JSON_DEPTH} levels); refusing to read it.`);
+    throw cliError(`JSON 檔 ${sanitizeEcho(path)} 巢狀太深（超過 ${MAX_JSON_DEPTH} 層），拒絕讀取。`,
+      `JSON file ${sanitizeEcho(path)} is nested too deeply (over ${MAX_JSON_DEPTH} levels); refusing to read it.`);
   }
   const dup = duplicateJsonKey(text);
   if (dup !== null) {
     throw cliError(
-      `JSON 檔 ${path} 有重複的欄位「${String(dup).slice(0, 64)}」，拒絕讀取（重複欄位會讓人看錯內容）。請刪掉重複的那一行。`,
-      `JSON file ${path} has a duplicate key "${String(dup).slice(0, 64)}"; refusing to read it. Remove the duplicate line.`);
+      `JSON 檔 ${sanitizeEcho(path)} 有重複的欄位「${sanitizeEcho(dup, 64)}」，拒絕讀取（重複欄位會讓人看錯內容）。請刪掉重複的那一行。`,
+      `JSON file ${sanitizeEcho(path)} has a duplicate key "${sanitizeEcho(dup, 64)}"; refusing to read it. Remove the duplicate line.`);
   }
 }
 
 const readJson = path => {
   let text;
   try { text = readFileSync(path, 'utf8'); } catch {
-    throw cliError(`讀不到檔案：${path}（檢查路徑存在）。`,
-      `cannot read file: ${path} (check the path exists).`);
+    throw cliError(`讀不到檔案：${sanitizeEcho(path)}（檢查路徑存在）。`,
+      `cannot read file: ${sanitizeEcho(path)} (check the path exists).`);
   }
   if (Buffer.byteLength(text, 'utf8') > MAX_JSON_BYTES) {
     throw cliError(
-      `檔案 ${path} 太大（超過 ${MAX_JSON_BYTES / 1024 / 1024} MB），拒絕讀取。`,
-      `file ${path} is too large (over ${MAX_JSON_BYTES / 1024 / 1024} MB); refusing to read it.`);
+      `檔案 ${sanitizeEcho(path)} 太大（超過 ${MAX_JSON_BYTES / 1024 / 1024} MB），拒絕讀取。`,
+      `file ${sanitizeEcho(path)} is too large (over ${MAX_JSON_BYTES / 1024 / 1024} MB); refusing to read it.`);
   }
   if (PEM_PRIVATE_KEY_RE.test(text)) {
-    throw cliError(`檔案 ${path} 裡有私鑰，這裡只能放公開資料，請不要把私鑰放進 JSON。`,
-      `file ${path} contains a private key; only public material belongs in JSON here.`);
+    throw cliError(`檔案 ${sanitizeEcho(path)} 裡有私鑰，這裡只能放公開資料，請不要把私鑰放進 JSON。`,
+      `file ${sanitizeEcho(path)} contains a private key; only public material belongs in JSON here.`);
   }
   assertNoDuplicateJsonKeys(text, path);
   try { return JSON.parse(text); } catch {
-    throw cliError(`看不懂 JSON 檔：${path}（內容要是完整 JSON）。`,
-      `cannot parse JSON file: ${path} (it must be complete JSON).`);
+    throw cliError(`看不懂 JSON 檔：${sanitizeEcho(path)}（內容要是完整 JSON）。`,
+      `cannot parse JSON file: ${sanitizeEcho(path)} (it must be complete JSON).`);
   }
 };
 
 function readPrivateKey(path, labelZh, labelEn) {
   let text;
   try { text = readFileSync(path, 'utf8'); } catch {
-    throw cliError(`讀不到${labelZh}鑰匙檔：${path}（檢查路徑存在）。`,
-      `cannot read the ${labelEn} key file: ${path}.`);
+    throw cliError(`讀不到${labelZh}鑰匙檔：${sanitizeEcho(path)}（檢查路徑存在）。`,
+      `cannot read the ${labelEn} key file: ${sanitizeEcho(path)}.`);
   }
   let key;
   try { key = createPrivateKey(text); } catch {
-    throw cliError(`${labelZh}鑰匙檔看不懂：${path}（要是 keygen 產生的 .private.pem）。`,
-      `the ${labelEn} key file is not readable: ${path} (it must be a keygen .private.pem).`);
+    throw cliError(`${labelZh}鑰匙檔看不懂：${sanitizeEcho(path)}（要是 keygen 產生的 .private.pem）。`,
+      `the ${labelEn} key file is not readable: ${sanitizeEcho(path)} (it must be a keygen .private.pem).`);
   }
   if (key.asymmetricKeyType !== 'ed25519') {
-    throw cliError(`${labelZh}鑰匙不是 Ed25519：${path}。`,
-      `the ${labelEn} key is not Ed25519: ${path}.`);
+    throw cliError(`${labelZh}鑰匙不是 Ed25519：${sanitizeEcho(path)}。`,
+      `the ${labelEn} key is not Ed25519: ${sanitizeEcho(path)}.`);
   }
   return key;
 }
@@ -435,17 +498,17 @@ function preflightWriteOut(outPath, force) {
   }
   const stat = lstatOrNull(outPath);
   if (stat?.isSymbolicLink()) {
-    throw cliError(`--out 指到的 ${outPath} 是捷徑（symlink），拒絕寫入，換一個真正的檔案路徑。`,
-      `--out target ${outPath} is a symlink; refusing to write through it.`);
+    throw cliError(`--out 指到的 ${sanitizeEcho(outPath)} 是捷徑（symlink），拒絕寫入，換一個真正的檔案路徑。`,
+      `--out target ${sanitizeEcho(outPath)} is a symlink; refusing to write through it.`);
   }
   if (looksLikePrivateKeyFile(outPath)) {
     throw cliError(
-      `⚠️ ${outPath} 看起來是私鑰檔，永遠不覆寫（加 --force 也不行）。換一個 --out 名字，私鑰不要動它。`,
-      `${outPath} looks like a private-key file and is never overwritten, not even with --force. Pick another --out name and leave the key alone.`);
+      `⚠️ ${sanitizeEcho(outPath)} 看起來是私鑰檔，永遠不覆寫（加 --force 也不行）。換一個 --out 名字，私鑰不要動它。`,
+      `${sanitizeEcho(outPath)} looks like a private-key file and is never overwritten, not even with --force. Pick another --out name and leave the key alone.`);
   }
   if (stat && !force) {
-    throw cliError(`${outPath} 已經存在，不覆寫。要覆寫請加 --force，或換一個 --out 名字。`,
-      `${outPath} already exists and will not be overwritten. Add --force or pick another --out name.`);
+    throw cliError(`${sanitizeEcho(outPath)} 已經存在，不覆寫。要覆寫請加 --force，或換一個 --out 名字。`,
+      `${sanitizeEcho(outPath)} already exists and will not be overwritten. Add --force or pick another --out name.`);
   }
 }
 
@@ -462,10 +525,10 @@ function writeOut(flags, value, log) {
   try {
     writeFileSync(flags.out, text, { flag: flags.force ? 'w' : 'wx' });
   } catch (err) {
-    throw cliError(`寫不進 ${flags.out}：${err.message}（檢查資料夾存在、有寫入權限）。`,
-      `cannot write ${flags.out}: ${err.message}`);
+    throw cliError(`寫不進 ${sanitizeEcho(flags.out)}：${sanitizeEcho(err.message)}（檢查資料夾存在、有寫入權限）。`,
+      `cannot write ${sanitizeEcho(flags.out)}: ${sanitizeEcho(err.message)}`);
   }
-  log(L(`Wrote: ${flags.out}`, `寫好了：${flags.out}`));
+  log(L(`Wrote: ${sanitizeEcho(flags.out)}`, `寫好了：${sanitizeEcho(flags.out)}`));
   return flags.out;
 }
 
@@ -476,39 +539,51 @@ function assertRegistryNotSymlink(registryPath) {
   for (const path of [registryPath, passStateFilePath(registryPath)]) {
     if (lstatOrNull(path)?.isSymbolicLink()) {
       throw cliError(
-        `⚠️ ${path} 是捷徑（symlink），拒絕寫入登記檔。請用真正的檔案路徑，不要用捷徑。`,
-        `${path} is a symlink; refusing to write the registry through it. Use the real file path.`);
+        `⚠️ ${sanitizeEcho(path)} 是捷徑（symlink），拒絕寫入登記檔。請用真正的檔案路徑，不要用捷徑。`,
+        `${sanitizeEcho(path)} is a symlink; refusing to write the registry through it. Use the real file path.`);
     }
   }
 }
 
-/** Shell-quote a value for printed next-step commands (v0.7.6
- *  audit, written by Muse). The values printed here can come
- *  from a pass/registry file someone else wrote (communityId,
- *  agentId), so an unquoted `$(...)`, backtick, `;`, `&` or `|`
- *  in one would run when the admin copy-pastes the printed
- *  command. Rules, safe in PowerShell (the documented shell)
- *  and POSIX sh alike:
+/** Shell-quote a value for printed next-step commands (written
+ *  by Muse). The values printed here can come from a
+ *  pass/registry file someone else wrote (communityId, agentId)
+ *  or from a path the admin typed, and the docs teach running
+ *  these commands in PowerShell AND cmd.exe (and bash elsewhere),
+ *  so the quoting must be safe in all three at once. Single
+ *  quotes are NOT quoting in cmd.exe — `'a&calc&'` pasted there
+ *  runs calc — so this uses double quotes, inside which cmd.exe,
+ *  PowerShell and POSIX sh all treat spaces, &, |, ;, <, >, ^,
+ *  parentheses and single quotes as literal text. Rules:
  *  - plain [A-Za-z0-9_+=:./-] values print bare (@, % and ,
  *    are NOT bare-safe: PowerShell splatting/array syntax and
  *    cmd.exe %VAR% expansion);
- *  - everything else is single-quoted: inside single quotes
- *    neither shell expands $, `, ;, &, |, " or \. An embedded
- *    single quote is doubled (''), which PowerShell reads back
- *    as one quote exactly; POSIX sh reads '' as an empty string
- *    (the quote is dropped, but nothing can execute);
- *  - control characters (including newline, which could forge a
- *    second printed command line) are refused outright instead
- *    of printed. */
+ *  - everything else is double-quoted;
+ *  - values containing a character no quoting makes safe in all
+ *    three shells are refused instead of printed: `"` (ends the
+ *    quote everywhere), `$` and backtick (expand inside double
+ *    quotes in PowerShell/sh), `%` (cmd.exe expands %VAR% even
+ *    inside double quotes), `!` (bash history / cmd delayed
+ *    expansion), a trailing backslash (escapes the closing quote
+ *    in Windows argv parsing), and control/bidi characters
+ *    (including newline, which could forge a second printed
+ *    command line). The admin renames the file or fixes the id,
+ *    then re-runs; callers quote BEFORE writing anything, so a
+ *    refusal never leaves a half-finished step behind. */
 function quoteArg(value) {
   const text = String(value);
-  if (/[\u0000-\u001f\u007f]/.test(text)) {
+  if (/[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/.test(text)) {
     throw cliError(
       '要印出的下一步指令裡有看不見的控制字元（例如換行），拒絕印出，避免貼上時執行到藏起來的指令。請檢查登記檔／證裡的 ID 與路徑。',
       'a value in the printed next-step command contains control characters (such as a newline); refusing to print it so a pasted command cannot run something hidden. Check the ids and paths in the registry/pass.');
   }
   if (/^[A-Za-z0-9_+=:./-]+$/.test(text)) return text;
-  return `'${text.replace(/'/g, "''")}'`;
+  if (/["$`%!]/.test(text) || text.endsWith('\\')) {
+    throw cliError(
+      '要印出的下一步指令裡有 "、$、`、% 或 ! 這類字元（或路徑以 \\ 結尾）：這種值貼進 cmd／PowerShell／bash 時沒辦法安全引用，拒絕印出，避免貼上時執行到藏起來的指令。請把檔案改名（避開這些字元）或檢查登記檔／證裡的 ID，再重新跑一次。',
+      'a value in the printed next-step command contains ", $, `, %, or ! (or ends with a backslash): such a value cannot be quoted safely for cmd.exe, PowerShell, and bash at once, so it is refused instead of printed. Rename the file to avoid those characters, or check the ids in the registry/pass, then re-run.');
+  }
+  return `"${text}"`;
 }
 
 /** Parse an Ed25519 owner public key text or throw bilingual. */
@@ -521,8 +596,8 @@ function parsePublicKeyText(text, flag) {
         publicKeyText(key) !== text) throw new Error('not ed25519');
     return key;
   } catch {
-    throw cliError(`${flag} 不是有效的 Ed25519 公鑰文字（base64url）。`,
-      `${flag} is not a valid Ed25519 public key (base64url).`);
+    throw cliError(`${sanitizeEcho(flag)} 不是有效的 Ed25519 公鑰文字（base64url）。`,
+      `${sanitizeEcho(flag)} is not a valid Ed25519 public key (base64url).`);
   }
 }
 
@@ -580,8 +655,8 @@ function resolveAttestation(flags, expected, now) {
     attestation = readJson(flags.attestation);
     if (!attestation || typeof attestation !== 'object' ||
         Array.isArray(attestation)) {
-      throw cliError(`證明檔看不懂：${flags.attestation}（要是 attest 產生的 attestation.json）。`,
-        `the attestation file is not readable: ${flags.attestation} (it must be the attestation.json from attest).`);
+      throw cliError(`證明檔看不懂：${sanitizeEcho(flags.attestation)}（要是 attest 產生的 attestation.json）。`,
+        `the attestation file is not readable: ${sanitizeEcho(flags.attestation)} (it must be the attestation.json from attest).`);
     }
   } else {
     if (legacy.length !== 5) {
@@ -602,16 +677,16 @@ function resolveAttestation(flags, expected, now) {
   for (const [field, value] of Object.entries(expected)) {
     if (value !== undefined && attestation[field] !== value) {
       throw cliError(
-        `證明綁定的 ${field} 跟這張證對不上，拒絕使用這份證明。請證明者照這張證的欄位重新 attest。`,
-        `the attestation binds a different ${field} than this pass; refusing to use it. Ask the attester to attest this pass's exact fields.`);
+        `證明綁定的 ${sanitizeEcho(field)} 跟這張證對不上，拒絕使用這份證明。請證明者照這張證的欄位重新 attest。`,
+        `the attestation binds a different ${sanitizeEcho(field)} than this pass; refusing to use it. Ask the attester to attest this pass's exact fields.`);
     }
   }
   const check = verifyIdentityAttestation(
     attestation, attestation.attesterPublicKey, { now });
   if (!check.valid) {
     throw cliError(
-      `⚠️ 第三方身分證明驗不過（${check.code}）：${check.text} 身分沒有被證明，拒絕發成已證明身分。請確認證明檔沒被改過、沒到期，並請證明者重新 attest。`,
-      `the identity attestation does not verify (${check.code}): ${check.text} The identity is NOT verified; refusing to issue it as attested.`);
+      `⚠️ 第三方身分證明驗不過（${sanitizeEcho(check.code)}）：${sanitizeEcho(check.text, 1000)} 身分沒有被證明，拒絕發成已證明身分。請確認證明檔沒被改過、沒到期，並請證明者重新 attest。`,
+      `the identity attestation does not verify (${sanitizeEcho(check.code)}): ${sanitizeEcho(check.text, 1000)} The identity is NOT verified; refusing to issue it as attested.`);
   }
   return {
     passId: attestation.passId,
@@ -662,9 +737,15 @@ function migrateFirstSeen(state, {
 }
 
 export function runPassCli(argv, {
-  log = console.log, errorLog = console.error, now = Date.now(),
-  env = process.env, platform = process.platform
+  log: rawLog = console.log, errorLog: rawErrorLog = console.error,
+  now = Date.now(), env = process.env, platform = process.platform
 } = {}) {
+  // Every line this CLI prints passes the terminal backstop
+  // (written by Muse): no escape sequence or line-overwrite can
+  // reach the operator's terminal, whatever file the text came
+  // from. Errors additionally lose forged newlines.
+  const log = text => rawLog(stripTerminalControls(text));
+  const errorLog = text => rawErrorLog(sanitizeErrorForTerminal(text));
   try {
     cliLocale = localeFromEnv(env);
   } catch (err) {
@@ -679,8 +760,8 @@ export function runPassCli(argv, {
     }
     if (!FLAG_SPECS[command]) {
       errorLog('❌ ' + bilingualMessage(cliLocale,
-        `unknown command "${command}".`,
-        `不認識的指令「${command}」。`));
+        `unknown command "${sanitizeEcho(command)}".`,
+        `不認識的指令「${sanitizeEcho(command)}」。`));
       log(HELP);
       return 1;
     }
@@ -697,17 +778,17 @@ export function runPassCli(argv, {
         const parentDir = dirname(resolve(privatePath));
         if (lstatOrNull(parentDir)?.isSymbolicLink()) {
           throw cliError(
-            `⚠️ ${parentDir} 是捷徑（symlink）資料夾，拒絕把私鑰寫進去。換一個真正的資料夾。`,
-            `${parentDir} is a symlinked folder; refusing to write a private key into it. Pick a real folder.`);
+            `⚠️ ${sanitizeEcho(parentDir)} 是捷徑（symlink）資料夾，拒絕把私鑰寫進去。換一個真正的資料夾。`,
+            `${sanitizeEcho(parentDir)} is a symlinked folder; refusing to write a private key into it. Pick a real folder.`);
         }
         const stat = lstatOrNull(privatePath);
         if (stat?.isSymbolicLink()) {
-          throw cliError(`${privatePath} 是捷徑（symlink），拒絕把私鑰寫進去。換一個 --out 名字。`,
-            `${privatePath} is a symlink; refusing to write a private key through it. Pick another --out name.`);
+          throw cliError(`${sanitizeEcho(privatePath)} 是捷徑（symlink），拒絕把私鑰寫進去。換一個 --out 名字。`,
+            `${sanitizeEcho(privatePath)} is a symlink; refusing to write a private key through it. Pick another --out name.`);
         }
         if (stat) {
-          throw cliError(`${privatePath} 已經存在，私鑰永遠不覆寫（--force 也不行）。換一個 --out 名字。`,
-            `${privatePath} already exists; a private key is never overwritten, not even with --force. Pick another --out name.`);
+          throw cliError(`${sanitizeEcho(privatePath)} 已經存在，私鑰永遠不覆寫（--force 也不行）。換一個 --out 名字。`,
+            `${sanitizeEcho(privatePath)} already exists; a private key is never overwritten, not even with --force. Pick another --out name.`);
         }
         const { publicKey, privateKey } = generateKeyPairSync('ed25519');
         try {
@@ -715,12 +796,12 @@ export function runPassCli(argv, {
             privateKey.export({ type: 'pkcs8', format: 'pem' }),
             { mode: 0o600, flag: 'wx' });
         } catch (err) {
-          throw cliError(`私鑰寫不進 ${privatePath}：${err.message}（檢查資料夾存在）。`,
-            `cannot write the private key to ${privatePath}: ${err.message}`);
+          throw cliError(`私鑰寫不進 ${sanitizeEcho(privatePath)}：${sanitizeEcho(err.message)}（檢查資料夾存在）。`,
+            `cannot write the private key to ${sanitizeEcho(privatePath)}: ${sanitizeEcho(err.message)}`);
         }
         log(L(
-          `Private key written: ${privatePath} (keep it private, never share it, never upload it)`,
-          `私鑰寫好了：${privatePath}（自己保管，絕不傳給任何人、不要上傳）`));
+          `Private key written: ${sanitizeEcho(privatePath)} (keep it private, never share it, never upload it)`,
+          `私鑰寫好了：${sanitizeEcho(privatePath)}（自己保管，絕不傳給任何人、不要上傳）`));
         log(L(
           `Public key (give it to the admin to register): ${publicKeyText(publicKey)}`,
           `公鑰（可以給管理員登記）：${publicKeyText(publicKey)}`));
@@ -821,8 +902,8 @@ export function runPassCli(argv, {
             if (!signatureOnlyMissingProof) {
               const codes = draftCheck.reasons.map(r => r.code).join(', ');
               throw cliError(
-                `⚠️ 草稿證的主人簽章驗不過（${draftCheck.status}: ${codes}），拒絕證明。請主人重新發一張正確的草稿證。`,
-                `the draft pass owner signature does not verify (${draftCheck.status}: ${codes}); refusing to attest. Ask the owner to re-issue a correct draft.`);
+                `⚠️ 草稿證的主人簽章驗不過（${sanitizeEcho(draftCheck.status)}: ${sanitizeEcho(codes)}），拒絕證明。請主人重新發一張正確的草稿證。`,
+                `the draft pass owner signature does not verify (${sanitizeEcho(draftCheck.status)}: ${sanitizeEcho(codes)}); refusing to attest. Ask the owner to re-issue a correct draft.`);
             }
           } else {
             log(L(
@@ -873,18 +954,22 @@ export function runPassCli(argv, {
             issuedAt: new Date(now).toISOString(),
             expiresAt: new Date(now + days * 86400000).toISOString()
           }, attesterPrivateKey));
+        // Quote the printed next command BEFORE writing, so an
+        // unquotable --out name refuses without leaving a file
+        // behind (written by Muse).
+        const quotedAttestationOut = quoteArg(flags.out ?? 'attestation.json');
         writeOut(flags, attestation, log);
         log(L(
-          `Identity attestation signed: valid for ${days} days (expires ${attestation.expiresAt}), bound to passId ${attestation.passId}.`,
-          `身分證明簽好了：${days} 天內有效（到期 ${attestation.expiresAt}），綁定 passId ${attestation.passId}。`));
+          `Identity attestation signed: valid for ${days} days (expires ${sanitizeEcho(attestation.expiresAt)}), bound to passId ${sanitizeEcho(attestation.passId)}.`,
+          `身分證明簽好了：${days} 天內有效（到期 ${sanitizeEcho(attestation.expiresAt)}），綁定 passId ${sanitizeEcho(attestation.passId)}。`));
         log(L(
-          `Attester public key (for the admin trust list): ${attestation.attesterPublicKey}`,
-          `證明者公鑰（給管理員登記信任名單用）：${attestation.attesterPublicKey}`));
+          `Attester public key (for the admin trust list): ${sanitizeEcho(attestation.attesterPublicKey)}`,
+          `證明者公鑰（給管理員登記信任名單用）：${sanitizeEcho(attestation.attesterPublicKey)}`));
         log(L(
           'Next: the owner issues with the same fields plus this attestation: ' +
-            `node bot/pass-cli.js issue --owner-key <owner.private.pem> --tier 3 --attestation ${quoteArg(flags.out ?? 'attestation.json')} … (fill the other fields from the draft pass)`,
+            `node bot/pass-cli.js issue --owner-key <owner.private.pem> --tier 3 --attestation ${quotedAttestationOut} … (fill the other fields from the draft pass)`,
           '下一步：主人用同一組欄位發證並帶上這份證明：' +
-            `node bot/pass-cli.js issue --owner-key <owner.private.pem> --tier 3 --attestation ${quoteArg(flags.out ?? 'attestation.json')} …（其他欄位照草稿證填）`));
+            `node bot/pass-cli.js issue --owner-key <owner.private.pem> --tier 3 --attestation ${quotedAttestationOut} …（其他欄位照草稿證填）`));
         log(L(
           "Note: whether the community trusts this attester key is the admin's decision via --trusted-attester at register time; without that, the identity is only self-claimed.",
           '注意：社群信不信任這把證明者鑰匙，由管理員登記時用 --trusted-attester 決定；沒登記信任，身份就只是自稱。'));
@@ -974,13 +1059,13 @@ export function runPassCli(argv, {
         }, ownerPrivateKey));
         writeOut(flags, pass, log);
         log(L(
-          `Tier ${tier}, ${pack} pack, ${days} days, community ${community} only` +
+          `Tier ${tier}, ${pack} pack, ${days} days, community ${sanitizeEcho(community)} only` +
             (tier === 3
               ? (attested
                   ? '; attestation signature verified against the supplied attester key; the community must still register that key with --trusted-attester for it to count (otherwise it is only self-claimed).'
                   : '; identity is only self-claimed (not third-party attested).')
               : '.'),
-          `第 ${tier} 級、${pack} 包、${days} 天，只限社群 ${community}` +
+          `第 ${tier} 級、${pack} 包、${days} 天，只限社群 ${sanitizeEcho(community)}` +
             (tier === 3
               ? (attested
                   ? '，身分證明簽名已對照提供的證明者公鑰驗證通過；社群信不信任這把鑰匙，由管理員登記時用 --trusted-attester 決定（沒登記信任就只是自稱）。'
@@ -1044,8 +1129,8 @@ export function runPassCli(argv, {
           prunePassState(state, now);
           savePassStateFile(statePath, state, { now });
           log(L(
-            `Challenge recorded in ${statePath} (only proofs answering a community-issued challenge count).`,
-            `挑戰已登記在 ${statePath}（社群發出的挑戰，證明才算數）。`));
+            `Challenge recorded in ${sanitizeEcho(statePath)} (only proofs answering a community-issued challenge count).`,
+            `挑戰已登記在 ${sanitizeEcho(statePath)}（社群發出的挑戰，證明才算數）。`));
         } else {
           log(L(
             '⚠️ WARNING: without --registry this challenge is not recorded; the bot and register refuse proofs answering unrecorded challenges (self-minted/pre-signed proofs do not count). Use --registry <registry> --agent-id <agentId>.',
@@ -1092,8 +1177,8 @@ export function runPassCli(argv, {
             !payload.allowedActions.includes(challenge.action) ||
             (Array.isArray(payload.prohibitedActions) &&
               payload.prohibitedActions.includes(challenge.action))) {
-          throw cliError(`這張證不允許「${challenge.action}」這個動作，拒絕簽證明。`,
-            `this pass does not allow the action "${challenge.action}"; refusing to sign.`);
+          throw cliError(`這張證不允許「${sanitizeEcho(challenge.action)}」這個動作，拒絕簽證明。`,
+            `this pass does not allow the action "${sanitizeEcho(challenge.action)}"; refusing to sign.`);
         }
         if (Number.isFinite(Date.parse(payload.expiresAt ?? '')) &&
             Date.parse(payload.expiresAt) <= now) {
@@ -1173,8 +1258,8 @@ export function runPassCli(argv, {
             'the pass file is not a complete pass (no payload).');
         }
         if (payload.agentId !== agentId) {
-          throw cliError(`證上寫的 agentId（${payload.agentId}）跟 --agent-id（${agentId}）對不上，拒絕登記。`,
-            `the pass agentId (${payload.agentId}) does not match --agent-id (${agentId}); refusing to register.`);
+          throw cliError(`證上寫的 agentId（${sanitizeEcho(payload.agentId)}）跟 --agent-id（${sanitizeEcho(agentId)}）對不上，拒絕登記。`,
+            `the pass agentId (${sanitizeEcho(payload.agentId)}) does not match --agent-id (${sanitizeEcho(agentId)}); refusing to register.`);
         }
         const communities = Array.isArray(payload.communities)
           ? payload.communities : [];
@@ -1265,8 +1350,8 @@ export function runPassCli(argv, {
             newIssuedMs < existingIssuedMs) {
           if (!flags.force) {
             throw cliError(
-              `⚠️ 這張證的發證時間（${payload.issuedAt}）比登記檔裡現有的證（${existing.pass.payload.issuedAt}）還舊，拒絕登記——登記舊證會把續期蓋掉。請登記續期後的新證檔；真的要換回舊證，加 --force 並先看清楚。`,
-              `this pass was issued earlier (${payload.issuedAt}) than the registered pass (${existing.pass.payload.issuedAt}); refusing to register it — that would undo a renewal. Register the renewed pass file, or add --force if you really mean to roll back.`);
+              `⚠️ 這張證的發證時間（${sanitizeEcho(payload.issuedAt)}）比登記檔裡現有的證（${sanitizeEcho(existing.pass.payload.issuedAt)}）還舊，拒絕登記——登記舊證會把續期蓋掉。請登記續期後的新證檔；真的要換回舊證，加 --force 並先看清楚。`,
+              `this pass was issued earlier (${sanitizeEcho(payload.issuedAt)}) than the registered pass (${sanitizeEcho(existing.pass.payload.issuedAt)}); refusing to register it — that would undo a renewal. Register the renewed pass file, or add --force if you really mean to roll back.`);
           }
           log(L(
             '⚠️⚠️ WARNING: --force is rolling the registry back to an older-issued pass; this undoes the renewal, and the new pass proof/observation may no longer match. Continue only if that is really what you want.',
@@ -1312,8 +1397,8 @@ export function runPassCli(argv, {
           });
           if (check.status !== 'verified') {
             const codes = check.reasons.map(r => r.code).join(', ');
-            throw cliError(`證明跟這張證對不上（${codes}），拒絕登記。請重新 present 一次，確認用的是證上的 AI 鑰匙。`,
-              `the proof does not verify against this pass (${codes}); refusing to register. Present again with the agent key named in the pass.`);
+            throw cliError(`證明跟這張證對不上（${sanitizeEcho(codes)}），拒絕登記。請重新 present 一次，確認用的是證上的 AI 鑰匙。`,
+              `the proof does not verify against this pass (${sanitizeEcho(codes)}); refusing to register. Present again with the agent key named in the pass.`);
           }
         }
 
@@ -1356,8 +1441,8 @@ export function runPassCli(argv, {
           if (!proofMissingOnly) {
             const codes = check.reasons.map(r => r.code).join(', ');
             throw cliError(
-              `這張證驗不過（${check.status}: ${codes}），拒絕登記。檢查證是不是主人發的、沒被改過、社群對不對。`,
-              `this pass does not verify (${check.status}: ${codes}); refusing to register it. Check it was issued by this owner, untampered, for this community.`);
+              `這張證驗不過（${sanitizeEcho(check.status)}: ${sanitizeEcho(codes)}），拒絕登記。檢查證是不是主人發的、沒被改過、社群對不對。`,
+              `this pass does not verify (${sanitizeEcho(check.status)}: ${sanitizeEcho(codes)}); refusing to register it. Check it was issued by this owner, untampered, for this community.`);
           }
         }
         if (identityChanged) {
@@ -1471,8 +1556,8 @@ export function runPassCli(argv, {
             '觀察期保留：續期／重新登記同主人同鑰匙，第一次被社群看到的時間不重算。'));
         }
         log(L(
-          `Registered: ${registryPath} (agentId ${agentId}, preset ${parsed.preset}). The registry is private admin config; do not upload it or push it to GitHub.`,
-          `登記好了：${registryPath}（agentId ${agentId}，preset ${parsed.preset}）。登記檔是管理員私人設定，不要上傳、不要推 GitHub。`));
+          `Registered: ${sanitizeEcho(registryPath)} (agentId ${sanitizeEcho(agentId)}, preset ${sanitizeEcho(parsed.preset)}). The registry is private admin config; do not upload it or push it to GitHub.`,
+          `登記好了：${sanitizeEcho(registryPath)}（agentId ${sanitizeEcho(agentId)}，preset ${sanitizeEcho(parsed.preset)}）。登記檔是管理員私人設定，不要上傳、不要推 GitHub。`));
         log(L(
           'Reminder: the registered agent account must be a Discord bot account; a human account never takes the pass path and is never treated as an authorized AI.',
           '提醒：登記的 AI 帳號必須是 Discord bot 帳號；真人帳號不會走 Pass 判斷，也不會被當成授權 AI。'));
@@ -1510,8 +1595,8 @@ export function runPassCli(argv, {
         const registry = loadPassRegistryFile(registryPath);
         const entry = registry.entries.get(agentId);
         if (!entry) {
-          throw cliError(`登記檔裡沒有 agentId ${agentId}，先 register 才能 renew。`,
-            `agentId ${agentId} is not in the registry; register before renewing.`);
+          throw cliError(`登記檔裡沒有 agentId ${sanitizeEcho(agentId)}，先 register 才能 renew。`,
+            `agentId ${sanitizeEcho(agentId)} is not in the registry; register before renewing.`);
         }
         const ownerPrivateKey = readPrivateKey(need(flags, 'owner-key'), '主人', 'owner');
         if (publicKeyText(createPublicKey(ownerPrivateKey)) !==
@@ -1583,6 +1668,16 @@ export function runPassCli(argv, {
             attesterPublicKey: attestation.attesterPublicKey
           } : {})
         }));
+        // Build (and thereby validate) the printed next commands
+        // BEFORE writing the new pass or touching the registry:
+        // an unquotable registry path / agent id refuses here,
+        // with nothing half-done (written by Muse).
+        const community = renewed.payload.communities[0];
+        const nextCommands = [
+          `1. node bot/pass-cli.js challenge --community ${quoteArg(community)} --registry ${quoteArg(flags.registry)} --agent-id ${quoteArg(agentId)} --out challenge.json`,
+          `2. node bot/pass-cli.js present --pass ${quoteArg(outPath)} --challenge challenge.json --agent-key <agent.private.pem> --out proof.json`,
+          `3. node bot/pass-cli.js register --registry ${quoteArg(flags.registry)} --agent-id ${quoteArg(agentId)} --owner-public-key ${quoteArg(entry.ownerPublicKeyText)} --pass ${quoteArg(outPath)} --proof proof.json`
+        ];
         writeOut({ out: outPath, force: flags.force }, renewed, log);
         if (flags['update-registry']) {
           const data = readJson(registryPath);
@@ -1616,18 +1711,15 @@ export function runPassCli(argv, {
           savePassStateFile(statePath, state, { now });
           writeRegistryFile(registryPath, data, log, platform);
           log(L(
-            `Registry updated to the renewed pass: ${registryPath} (old proof removed; a fresh real-time proof is needed).` +
+            `Registry updated to the renewed pass: ${sanitizeEcho(registryPath)} (old proof removed; a fresh real-time proof is needed).` +
               (earliest !== null ? ' Observation window kept.' : ''),
-            `登記檔已更新為續期後的新證：${registryPath}（舊證明已移除，需要新的即時證明）。` +
+            `登記檔已更新為續期後的新證：${sanitizeEcho(registryPath)}（舊證明已移除，需要新的即時證明）。` +
               (earliest !== null ? '觀察期保留，不重算。' : '')));
         }
-        const community = renewed.payload.communities[0];
         log(L(
-          `Renewed: new pass for ${days} days, written to ${outPath}. Next, in order (use the NEW pass file ${outPath}, not the old one):`,
-          `續期好了：新證 ${days} 天，寫在 ${outPath}。下一步照順序做（用續期後的新證檔 ${outPath}，不要用舊證檔）：`));
-        log(`1. node bot/pass-cli.js challenge --community ${quoteArg(community)} --registry ${quoteArg(flags.registry)} --agent-id ${quoteArg(agentId)} --out challenge.json`);
-        log(`2. node bot/pass-cli.js present --pass ${quoteArg(outPath)} --challenge challenge.json --agent-key <agent.private.pem> --out proof.json`);
-        log(`3. node bot/pass-cli.js register --registry ${quoteArg(flags.registry)} --agent-id ${quoteArg(agentId)} --owner-public-key ${quoteArg(entry.ownerPublicKeyText)} --pass ${quoteArg(outPath)} --proof proof.json`);
+          `Renewed: new pass for ${days} days, written to ${sanitizeEcho(outPath)}. Next, in order (use the NEW pass file ${sanitizeEcho(outPath)}, not the old one):`,
+          `續期好了：新證 ${days} 天，寫在 ${sanitizeEcho(outPath)}。下一步照順序做（用續期後的新證檔 ${sanitizeEcho(outPath)}，不要用舊證檔）：`));
+        for (const line of nextCommands) log(line);
         log(L(
           "Then let the agent join within the proof's five minutes. Renewal keeps the observation window for the same owner/agent key/community; registering alone never starts observation.",
           '然後讓 AI 在證明五分鐘內加入。續期保留觀察期（同主人、同 AI 鑰匙、同社群就不重算；登記本身不會開始觀察期）。'));
@@ -1652,10 +1744,10 @@ export function runPassCli(argv, {
           return 1;
         }
         log(L(
-          `Registry: ${registryPath} (preset ${registry.preset}, source: ${
+          `Registry: ${sanitizeEcho(registryPath)} (preset ${sanitizeEcho(registry.preset)}, source: ${
             registry.presetSource === 'override' ? 'environment/flag override'
               : registry.presetSource === 'registry' ? 'registry file' : 'default'})`,
-          `登記檔：${registryPath}（preset ${registry.preset}，來源：${
+          `登記檔：${sanitizeEcho(registryPath)}（preset ${sanitizeEcho(registry.preset)}，來源：${
             registry.presetSource === 'override' ? '環境變數/參數覆寫'
               : registry.presetSource === 'registry' ? '登記檔' : '預設'}）`));
         log(L(
@@ -1675,12 +1767,12 @@ export function runPassCli(argv, {
           });
           if (!result) {
             log(L(
-              `${agentId}: not registered (the bot card will have no Pass section).`,
-              `${agentId}：沒有登記（bot 卡片不會有 Pass 區塊）。`));
+              `${sanitizeEcho(agentId)}: not registered (the bot card will have no Pass section).`,
+              `${sanitizeEcho(agentId)}：沒有登記（bot 卡片不會有 Pass 區塊）。`));
           } else {
             log(L(
-              `${agentId}: status ${result.status}, recommendation ${result.recommendation}`,
-              `${agentId}：狀態 ${result.status}，建議 ${result.recommendation}`));
+              `${sanitizeEcho(agentId)}: status ${sanitizeEcho(result.status)}, recommendation ${sanitizeEcho(result.recommendation)}`,
+              `${sanitizeEcho(agentId)}：狀態 ${sanitizeEcho(result.status)}，建議 ${sanitizeEcho(result.recommendation)}`));
             // Pass card in the CLI locale: English by default.
             log(cliLocale === 'zh-TW' ? result.cardTextZh : result.cardTextEn);
           }

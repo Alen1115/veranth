@@ -85,7 +85,8 @@ import {
   randomUUID, randomBytes, createHash, createPublicKey, createPrivateKey
 } from 'node:crypto';
 import {
-  isSafeIdentifier, isIsoTimestampString, snapshotObject, hasUnsafeTextChars
+  isSafeIdentifier, isIsoTimestampString, snapshotObject,
+  hasUnsafeTextChars, sanitizeErrorText
 } from './validate.js';
 import { canonicalJson } from './internal.js';
 
@@ -423,8 +424,20 @@ function variantFlags(variant, terms, exceptions, disclaimers) {
   for (const phrase of disclaimers) rest = rest.split(phrase).join('');
   return terms.some(term => rest.includes(term));
 }
+// Length cap (red-team M2 Low, written by Muse): the folding
+// pipeline below runs several normalizations plus a split/join per
+// term over the whole string, so an unbounded name was a CPU
+// amplifier (megabytes of padding, ~150 terms). No legitimate
+// display name in this system exceeds 200 chars (MAX_TEXT / account
+// displayName cap); 512 is generous headroom. Overlong names fail
+// closed (flagged official-like) instead of being truncated, so
+// padding an official word past the cap cannot launder it — the
+// flag only ever gates the unattested "allow" wording and a human
+// admin still decides.
+const MAX_OFFICIAL_NAME_CHECK_LENGTH = 512;
 export function isOfficialImpersonationName(name) {
   if (typeof name !== 'string' || !name) return false;
+  if (name.length > MAX_OFFICIAL_NAME_CHECK_LENGTH) return true;
   const flagged = normalizeNameVariants(name).some(variant =>
     variantFlags(variant, IMPERSONATION_TERMS,
       IMPERSONATION_EXCEPTIONS, DISCLAIMER_PHRASES) ||
@@ -810,7 +823,7 @@ function normalizeAttestationFields(rawFields, attesterPublicKeyText) {
   for (const key of Object.keys(fields)) {
     if (!ATTESTATION_SIGNED_FIELDS.includes(key)) {
       throw new TypeError(
-        `identity attestation unknown field "${String(key).slice(0, 64)}"`);
+        `identity attestation unknown field "${sanitizeErrorText(String(key).slice(0, 64))}"`);
     }
   }
   const agentKey = normalizePublicKey(fields.agentPublicKey);
@@ -922,8 +935,25 @@ export function verifyIdentityAttestation(attestation, attesterPublicKey, rawOpt
   const invalid = (code, text, expired = false) =>
     ({ valid: false, expired, code, text });
   try {
-    const options = (rawOptions && typeof rawOptions === 'object' &&
-      !Array.isArray(rawOptions)) ? rawOptions : {};
+    // Strict options (red-team M2 residual): a typo'd `noww` must
+    // not silently fall back to the wall clock. Key-capped
+    // snapshot; unknown options are malformed, never ignored.
+    if (!rawOptions || typeof rawOptions !== 'object' ||
+        Array.isArray(rawOptions)) {
+      return invalid('pass-attestation-malformed',
+        'Attestation options must be an object.');
+    }
+    const options = snapshotObject(rawOptions, 8, ['now']);
+    if (!options) {
+      return invalid('pass-attestation-malformed',
+        'Attestation options have too many fields.');
+    }
+    for (const key of Object.keys(options)) {
+      if (key !== 'now') {
+        return invalid('pass-attestation-malformed',
+          `Unknown attestation option "${sanitizeErrorText(String(key).slice(0, 64))}".`);
+      }
+    }
     const now = options.now === undefined ? Date.now() : parseTime(options.now);
     if (!Number.isFinite(now)) {
       return invalid('pass-attestation-malformed', 'Attestation check time is invalid.');
@@ -943,7 +973,7 @@ export function verifyIdentityAttestation(attestation, attesterPublicKey, rawOpt
     for (const key of Object.keys(snap)) {
       if (!allowed.includes(key)) {
         return invalid('pass-attestation-malformed',
-          `Attestation has unknown field "${String(key).slice(0, 64)}".`);
+          `Attestation has unknown field "${sanitizeErrorText(String(key).slice(0, 64))}".`);
       }
     }
     if ((snap.type !== undefined &&
@@ -1024,7 +1054,25 @@ export function createPassOwner() {
     ownerRefFor(communityId) { return derivePairwiseOwnerRef(publicKey, communityId); },
     issue(input) { return issuePass(input, privateKey); },
     renew(pass, options = {}) {
-      return renewPass(pass, { ...options, ownerPrivateKey: privateKey, ownerPublicKey: publicKey });
+      // Bounded snapshot instead of spreading the caller's options
+      // (red-team M2 residual): a spread enumerates/reads every
+      // key and getter unbounded. renewPass re-checks unknown keys
+      // and the key cap, so a snapshot failure forwards the
+      // original object for its fail-closed verdict.
+      let snap = null;
+      try {
+        if (options && typeof options === 'object' &&
+            !Array.isArray(options)) {
+          snap = snapshotObject(options, 16,
+            ['ownerPrivateKey', 'ownerPublicKey', 'now', 'expiresAt',
+             'revocations', 'passId', 'attestationRef',
+             'attestationSignature', 'attestationIssuedAt',
+             'attestationExpiresAt', 'attesterPublicKey']);
+        }
+      } catch { snap = null; }
+      return renewPass(pass, snap
+        ? { ...snap, ownerPrivateKey: privateKey, ownerPublicKey: publicKey }
+        : options);
     },
     revoke(passId, reason) {
       return revokePass(passId, reason, ownerKeyFingerprint(publicKey));
@@ -1085,7 +1133,7 @@ export function issuePass(rawInput, ownerPrivateKey) {
   if (!input) throw new TypeError('issuePass input has too many fields');
   for (const key of Object.keys(input)) {
     if (!ISSUE_FIELDS.includes(key)) {
-      throw new TypeError(`issuePass unknown field "${String(key).slice(0, 64)}"`);
+      throw new TypeError(`issuePass unknown field "${sanitizeErrorText(String(key).slice(0, 64))}"`);
     }
   }
   if (hasNestedPrivateMaterial(input)) {
@@ -1409,7 +1457,7 @@ export function renewPass(pass, rawOptions = {}) {
   for (const key of Object.keys(options)) {
     if (!OPTION_FIELDS.includes(key)) {
       throw new TypeError(
-        `renewPass unknown option "${String(key).slice(0, 64)}" ` +
+        `renewPass unknown option "${sanitizeErrorText(String(key).slice(0, 64))}" ` +
         '(issuedAt cannot be set: renewal starts now)');
     }
   }
@@ -1513,7 +1561,7 @@ export function createPassChallenge(rawInput = {}) {
   for (const key of Object.keys(input)) {
     if (!['communityId', 'action', 'now'].includes(key)) {
       throw new TypeError(
-        `createPassChallenge unknown field "${String(key).slice(0, 64)}" ` +
+        `createPassChallenge unknown field "${sanitizeErrorText(String(key).slice(0, 64))}" ` +
         '(nonce cannot be chosen by the caller: the community mints ' +
         'a fresh 32-byte random nonce, so a proof cannot be pre-signed ' +
         'for a self-chosen nonce)');
@@ -1565,8 +1613,13 @@ export function presentPass(pass, challenge, agentPrivateKey, rawOptions = {}) {
   }
   let ch;
   try {
+    // Known-fields-only (red-team M2 residual): unknown challenge
+    // fields were already ignored; never enumerate a presented
+    // challenge object to find them. Every known field is still
+    // shape/window/community/action-checked below.
     ch = snapshotObject(challenge, 16,
-      ['type', 'nonce', 'communityId', 'action', 'issuedAt', 'expiresAt']);
+      ['type', 'nonce', 'communityId', 'action', 'issuedAt', 'expiresAt'],
+      { knownOnly: true });
   } catch { throw new TypeError('presentPass challenge could not be read'); }
   if (!ch || ch.type !== 'community-agent-pass.challenge' ||
       !isChallengeNonce(ch.nonce) ||
@@ -1576,12 +1629,15 @@ export function presentPass(pass, challenge, agentPrivateKey, rawOptions = {}) {
   }
   let options = {};
   if (rawOptions && typeof rawOptions === 'object' && !Array.isArray(rawOptions)) {
-    try { options = snapshotObject(rawOptions, 8, ['now']) ?? {}; } catch {
+    try { options = snapshotObject(rawOptions, 8, ['now']); } catch {
       throw new TypeError('presentPass options could not be read');
     }
+    // Key-cap overflow fails closed instead of silently dropping
+    // every option (including a typo'd one) and using defaults.
+    if (!options) throw new TypeError('presentPass options have too many fields');
     for (const key of Object.keys(options)) {
       if (key !== 'now') {
-        throw new TypeError(`presentPass unknown option "${String(key).slice(0, 64)}"`);
+        throw new TypeError(`presentPass unknown option "${sanitizeErrorText(String(key).slice(0, 64))}"`);
       }
     }
   } else if (rawOptions !== undefined && rawOptions !== null) {
@@ -1655,9 +1711,14 @@ function readPass(pass) {
       ['type', 'version', 'proofLevel', 'payload', 'signature']);
     if (!outer) return { ok: false };
     if (outer.proofLevel === 'self-declared' || !outer.signature || !outer.payload) {
+      // Known-fields-only (red-team M2 residual): a declared
+      // payload is attacker-presented and earns no protection;
+      // only known fields are read/echoed, unknown fields are
+      // never enumerated.
       const p = (outer.payload && typeof outer.payload === 'object' &&
         !Array.isArray(outer.payload))
-        ? snapshotObject(outer.payload, 32, PAYLOAD_FIELDS) : null;
+        ? snapshotObject(outer.payload, 32, PAYLOAD_FIELDS,
+            { knownOnly: true }) : null;
       return { ok: false, declared: true, payload: p };
     }
     for (const key of Object.keys(outer)) {
@@ -1834,6 +1895,25 @@ function snapshotRevocations(revocations, nowMs = Date.now()) {
     try {
       snap = snapshotObject(entry, 8, REVOCATION_FIELDS);
     } catch { snap = null; }
+    if (!snap) {
+      // Key-cap overflow / unreadable entry (red-team M2
+      // residual): probe the passId directly (no enumeration).
+      // A record naming a pass must BLOCK that pass — treating an
+      // over-cap record as "names no pass" would let padding a
+      // revocation record with extra keys un-revoke the pass.
+      let namedId;
+      try { namedId = entry.passId; } catch { namedId = undefined; }
+      if (isPassId(namedId)) {
+        entries.push({
+          passId: normalizePassId(namedId), ownerFingerprint: null,
+          warning: 'revocation record for this pass is malformed ' +
+            '(too many fields or unreadable); the pass is blocked ' +
+            'until the community fixes the record',
+          warningCode: 'pass-revocation-malformed'
+        });
+        continue;
+      }
+    }
     if (!snap || !isPassId(snap.passId)) {
       warnings.push(
         'A revocation entry has no readable passId and names no pass; ' +
@@ -1843,7 +1923,7 @@ function snapshotRevocations(revocations, nowMs = Date.now()) {
     const problems = [];
     for (const key of Object.keys(snap)) {
       if (!REVOCATION_FIELDS.includes(key)) {
-        problems.push(`unknown field "${String(key).slice(0, 64)}"`);
+        problems.push(`unknown field "${sanitizeErrorText(String(key).slice(0, 64))}"`);
       }
     }
     let ownerFingerprint = null;
@@ -2115,7 +2195,7 @@ export function verifyPassPresentation(pass, proof, rawOptions = {}) {
     for (const key of Object.keys(options)) {
       if (!VERIFY_OPTION_FIELDS.includes(key)) {
         return fail('invalid', 'pass-options-malformed',
-          `Unknown verification option "${String(key).slice(0, 64)}".`);
+          `Unknown verification option "${sanitizeErrorText(String(key).slice(0, 64))}".`);
       }
     }
     if (!isId(options.expectedAgentId) || !isId(options.communityId) ||
@@ -2361,7 +2441,8 @@ export function verifyPassPresentation(pass, proof, rawOptions = {}) {
     }
     const proofSig = (proofSnap.signature && typeof proofSnap.signature === 'object' &&
       !Array.isArray(proofSnap.signature))
-      ? snapshotObject(proofSnap.signature, 8, ['alg', 'value']) : null;
+      ? snapshotObject(proofSnap.signature, 8, ['alg', 'value'],
+          { knownOnly: true }) : null;
     if (!proofSig || proofSig.alg !== 'Ed25519' ||
         !isCanonicalSignatureText(proofSig.value) ||
         proofSnap.passId !== payload.passId ||
@@ -2870,7 +2951,12 @@ function sanitizeCardText(value, locale, max = 200) {
     // (e.g.) do not match: the final label must be 2+ letters.
     .replace(/\b([A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)(\.)(?=[A-Za-z0-9-]+\.[A-Za-z]{2,}\b|[A-Za-z]{2,}(?:\/|\b))/g,
       '$1\u200b$2')
-    .replace(/([\\`*_~|[\]<>])/g, '\\$1');
+    // Escape markdown incl. #: card text sits at the start of its
+    // own line, so an unescaped "# ..." / "## ..." / "-# ..." name
+    // or purpose would render as a heading/subtext and shout over
+    // the rest of the card (same rule as bot/card.js sanitize;
+    // red-team M2 residual, written by Muse).
+    .replace(/([\\`*_~|[\]<>#])/g, '\\$1');
   if (/^(建議|推薦|建議動作|按鈕|recommendation|buttons)\s*[:：]/i.test(text)) {
     text = (locale === 'en' ? '(user text) ' : '（使用者文字）') + text;
   }
@@ -2927,8 +3013,25 @@ export function formatPassAdminCard(input, locale = 'zh-TW') {
     Object.prototype.hasOwnProperty.call(
       RECOMMENDATION_LABELS, supplied.recommendation) &&
     (supplied.reasons === undefined || Array.isArray(supplied.reasons));
-  const recomputed = recommendPassAction(verification,
-    nowValue === undefined ? behavior : { ...behavior, now: nowValue });
+  // Bounded snapshot instead of spreading behavior (red-team M2
+  // residual): unknown behavior fields must still reach
+  // recommendPassAction's strict check (malformed -> review), so
+  // this is the enumerating key-capped snapshot, not knownOnly;
+  // on overflow the original object is forwarded and the strict
+  // check there fails closed the same way.
+  let behaviorForRec = behavior;
+  if (nowValue !== undefined) {
+    let snap = null;
+    try {
+      if (behavior && typeof behavior === 'object' &&
+          !Array.isArray(behavior)) {
+        snap = snapshotObject(behavior, 16, BEHAVIOR_FIELDS);
+      }
+    } catch { snap = null; }
+    behaviorForRec = snap ? { ...snap, now: nowValue }
+      : { now: nowValue, __veranthBehaviorUnreadable: true };
+  }
+  const recomputed = recommendPassAction(verification, behaviorForRec);
   const REC_RANK = { allow: 0, restrict: 1, review: 2, block: 3 };
   const recommendation = suppliedUsable &&
       REC_RANK[supplied.recommendation] > REC_RANK[recomputed.recommendation]

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:veranth:schema:event",
   "title": "VERANTH Account Event (internal prototype)",
-  "description": "Metadata is a whitelist (keys aggregateEvents reads). This schema describes the normalized shape: additionalProperties is false, so unknown metadata keys fail schema validation — but note the runtime validateEvent does not error on unknown metadata keys, it strips them from the returned value (only the whitelisted keys survive into storage/logs); wrong-typed known keys are rejected. Timestamps must fall within 1970-01-01..2100-01-01. Minimized, already-hashed metadata only; never raw IP/device/email.",
+  "description": "Metadata is a whitelist (keys aggregateEvents reads). This schema describes the normalized shape: additionalProperties is false, so unknown metadata keys fail schema validation — but note the runtime validateEvent ignores unknown event/metadata fields unread (red-team M2 enumeration-DoS bound; only known fields are read, so only whitelisted metadata survives into storage/logs, and a typo'd field drops silently); wrong-typed known keys are rejected, and a private-key-shaped field name at the event/metadata top level errors loudly. Use this schema at your boundary if you want strict typo rejection. Timestamps must fall within 1970-01-01..2100-01-01. Minimized, already-hashed metadata only; never raw IP/device/email.",
   "type": "object",
   "additionalProperties": false,
   "required": [

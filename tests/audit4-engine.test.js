@@ -299,7 +299,14 @@ test('audit4-9: eventsToAccounts windows accounts over 10000 events', () => {
   assert.ok(notes.some(n => n.includes('windowed')));
 });
 
-test('audit4-10: deeply nested private key in metadata errors, never strips', () => {
+test('audit4-10: unknown metadata is ignored unread, never stored (M2 residual)', () => {
+  // Superseded by the red-team M2 residual: enumerating metadata
+  // to depth-check unknown values cost O(keys) on an
+  // attacker-sized object. Unknown metadata is now never read at
+  // all — a private key nested inside an unknown object cannot
+  // ride into storage/logs because nothing unknown is stored or
+  // echoed. A private-key-SHAPED field name at the metadata top
+  // level still errors loudly via the fixed-name probe.
   let nested = { privateKey: 'secret' };
   for (let i = 0; i < 12; i++) nested = { wrap: nested };
   const r = validateEvent({
@@ -307,16 +314,25 @@ test('audit4-10: deeply nested private key in metadata errors, never strips', ()
     timestamp: '2026-01-01T00:00:00Z',
     metadata: { templateId: 't1', extra: nested }
   });
-  assert.equal(r.ok, false);
-  assert.ok(r.errors.some(e => e.path.startsWith('metadata.extra')));
-  // Oversized unknown scalar metadata also errors instead of stripping.
+  assert.equal(r.ok, true);
+  assert.deepEqual(r.value.metadata, { templateId: 't1' });
+  // Oversized unknown scalar metadata is likewise unread.
   const big = validateEvent({
     type: 'content.posted', accountId: 'u',
     timestamp: '2026-01-01T00:00:00Z',
     metadata: { note: 'x'.repeat(300) }
   });
-  assert.equal(big.ok, false);
-  // Small scalar unknown metadata still strips quietly.
+  assert.equal(big.ok, true);
+  assert.deepEqual(big.value.metadata, {});
+  // Private-key-shaped metadata field name: loud error.
+  const pk = validateEvent({
+    type: 'content.posted', accountId: 'u',
+    timestamp: '2026-01-01T00:00:00Z',
+    metadata: { templateId: 't1', privateKey: 'secret' }
+  });
+  assert.equal(pk.ok, false);
+  assert.ok(pk.errors.some(e => e.path === 'metadata.privateKey'));
+  // Small scalar unknown metadata strips quietly (unchanged).
   const ok = validateEvent({
     type: 'content.posted', accountId: 'u',
     timestamp: '2026-01-01T00:00:00Z',

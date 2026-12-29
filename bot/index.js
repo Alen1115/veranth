@@ -55,7 +55,7 @@ import {
 import {
   buildCard, buildPassCoordinationAlertCard,
   buildBatchCoordinationAlertCard, buildBurstSummaryCard, sanitize,
-  isOfficialImpersonationName, alignPassCardText
+  isOfficialImpersonationName, alignPassCardText, guardEmbedCard
 } from './card.js';
 import {
   checkAdminChannelPrivacy, resetChannelPrivacyCache
@@ -1329,6 +1329,12 @@ export async function postToAdminChannel(config, card, deps = {}) {
 }
 
 function enqueueCardPost(cfg, card, deps, { isOverflowSummary = false } = {}) {
+  // Size guard at the posting boundary (written by Muse): builders
+  // already guard, but no present or future caller may post a card
+  // Discord would reject whole for crossing an embed limit (6000
+  // total / per-field caps, emoji counted both ways). Normal cards
+  // pass through unchanged.
+  card = guardEmbedCard(card);
   const errorLog = resolveLogger(deps.errorLog, console.error);
   const nowFn = typeof deps.now === 'function' ? deps.now : Date.now;
   const safeNow = () => {

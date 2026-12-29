@@ -204,7 +204,10 @@ VERANTH_GUILD_ID=paste-the-server-ID-from-step-5-required
    line — if the bot refuses to start after an upgrade, read the
    error, fix that key's spelling, and restart. Do not delete the
    line to make the error go away unless you meant to turn that
-   feature off.
+   feature off. Each key may also appear **only once** in `.env`:
+   a duplicated key is a loud startup error naming both line
+   numbers — the bot never silently uses the later line, so delete
+   the copy you do not mean and restart.
 
 
 ### Card language (English by default)
@@ -300,6 +303,13 @@ below quote them (`"<...>"`) because an unquoted `<...>` is shell
 redirection in cmd/PowerShell and the command will fail or read the
 wrong file. Replace the whole quoted placeholder with your real
 value, keeping the quotes if the value contains spaces.
+**Printed next-step commands:** `renew` and `attest` print the
+exact next commands with values already quoted, safe to paste
+into PowerShell, cmd.exe, or bash as-is (double quotes are used
+because single quotes do not quote anything in cmd.exe). If a
+file name or id contains `"` `$` `` ` `` `%` or `!`, the tool
+refuses to print the command before writing anything — rename
+the file to avoid those characters and re-run.
 
 **Order matters: registry and bot running BEFORE the challenge.**
 A proof lives five minutes; if you create the challenge before the

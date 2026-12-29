@@ -46,7 +46,8 @@ import {
 
 export { AGENT_VERIFICATION_TTL_MS };
 import {
-  isSafeIdentifier, isIsoTimestampString, snapshotObject, findPrivateKeyField
+  isSafeIdentifier, isIsoTimestampString, snapshotObject,
+  findPrivateKeyField, findPrivateKeyFieldName, sanitizeErrorText
 } from './validate.js';
 import { canonicalJson } from './internal.js';
 
@@ -89,7 +90,22 @@ export function createAgentIssuer() {
     publicKey,
     issue(input) { return issueAgentCredential(input, privateKey); },
     verify(credential, options = {}) {
-      return verifyAgentAuthorization(credential, { ...options, publicKey });
+      // Bounded snapshot instead of spreading the caller's options
+      // (red-team M2 residual): a spread enumerates/reads every
+      // key and getter unbounded. verifyInner re-checks unknown
+      // keys and the key cap, so a snapshot failure forwards the
+      // original object for its fail-closed verdict.
+      let snap = null;
+      try {
+        if (options && typeof options === 'object' &&
+            !Array.isArray(options)) {
+          snap = snapshotObject(options, 16,
+            ['scope', 'expectedAgentId', 'now', 'revocations',
+             'publicKey', 'locale']);
+        }
+      } catch { snap = null; }
+      return verifyAgentAuthorization(credential,
+        snap ? { ...snap, publicKey } : options);
     }
   };
 }
@@ -121,7 +137,7 @@ export function issueAgentCredential(rawInput, privateKey) {
     if (!['principalId', 'agentId', 'scopes', 'expiresAt', 'issuedAt',
       'credentialId'].includes(key)) {
       throw new TypeError(
-        `issueAgentCredential unknown field "${String(key).slice(0, 64)}"`);
+        `issueAgentCredential unknown field "${sanitizeErrorText(String(key).slice(0, 64))}"`);
     }
   }
   if (Array.isArray(input.scopes) && input.scopes.length <= MAX_SCOPES) {
@@ -197,7 +213,12 @@ function snapshotRevocations(revocations) {
       if (!r) return null;
       out.add(r);
     } else if (r && typeof r === 'object' && !Array.isArray(r)) {
-      const snap = snapshotObject(r, 8);
+      // Known-fields-only (red-team M2 residual): only the id is
+      // read, so a revocation entry carrying many extra keys still
+      // revokes instead of enumerating O(keys) or failing the whole
+      // list on the key cap.
+      const snap = snapshotObject(r, 8, ['credentialId', 'id'],
+        { knownOnly: true });
       if (!snap) return null;
       const id = snap.credentialId ?? snap.id;
       if (typeof id !== 'string' || id.length === 0) return null;
@@ -266,7 +287,7 @@ function verifyInner(credential, rawOptions, reasons, done, invalid, meta) {
     if (!['scope', 'expectedAgentId', 'now', 'revocations', 'publicKey', 'locale'].includes(key)) {
       // A typo like `revocation:` must not silently skip revocation.
       return invalid('agent-options-malformed',
-        `Unknown verification option "${String(key).slice(0, 64)}".`);
+        `Unknown verification option "${sanitizeErrorText(String(key).slice(0, 64))}".`);
     }
   }
   // Locale for reason text (written by Muse): 'en' by default,
@@ -314,9 +335,17 @@ function verifyInner(credential, rawOptions, reasons, done, invalid, meta) {
   if (!cred) return invalid('agent-credential-malformed', 'Credential has too many fields.');
   // Declared-only claims never earn protection.
   if (cred.proofLevel === 'self-declared' || !cred.signature || !cred.payload) {
+    // Known-fields-only (red-team M2 residual): a declared payload
+    // is attacker-presented and only allowlisted fields are echoed
+    // below, so unknown fields are never enumerated or read. A
+    // private-key-shaped field name still fails loudly via the
+    // fixed-name probe.
     const rawPayload = (cred.payload && typeof cred.payload === 'object' &&
-      !Array.isArray(cred.payload)) ? snapshotObject(cred.payload, 16) : null;
-    if (rawPayload && findPrivateKeyField(rawPayload)) {
+      !Array.isArray(cred.payload))
+      ? snapshotObject(cred.payload, 16,
+          ['credentialId', 'principalId', 'agentId', 'scopes',
+           'issuedAt', 'expiresAt'], { knownOnly: true }) : null;
+    if (rawPayload && findPrivateKeyFieldName(cred.payload)) {
       return invalid('agent-credential-malformed',
         'Credential payload must not contain private key material.');
     }
@@ -342,7 +371,7 @@ function verifyInner(credential, rawOptions, reasons, done, invalid, meta) {
     if (p && typeof p.agentId === 'string' && p.agentId &&
         p.agentId !== options.expectedAgentId) {
       return invalid('agent-id-mismatch',
-        `Declared credential names agent "${String(p.agentId).slice(0, 128)}", ` +
+        `Declared credential names agent "${sanitizeErrorText(String(p.agentId).slice(0, 128))}", ` +
         `not the expected agent "${options.expectedAgentId}".`, p);
     }
     reasons.push({ code: 'agent-declared-only', text: en
@@ -497,8 +526,11 @@ function verifyInner(credential, rawOptions, reasons, done, invalid, meta) {
 export function agentFromVerification(result, fallback = {}) {
   let fb = {};
   try {
+    // Known-fields-only (red-team M2 residual): only these three
+    // fallback fields are ever read.
     fb = (fallback && typeof fallback === 'object' && !Array.isArray(fallback))
-      ? (snapshotObject(fallback, 16) ?? {}) : {};
+      ? (snapshotObject(fallback, 16,
+          ['principalId', 'agentId', 'scopes'], { knownOnly: true }) ?? {}) : {};
   } catch { fb = {}; }
   const brand = __getVerificationBrand(result);
   if (brand) {
@@ -528,7 +560,10 @@ export function agentFromVerification(result, fallback = {}) {
   try {
     const rawPayload = result?.payload;
     payload = (rawPayload && typeof rawPayload === 'object' &&
-      !Array.isArray(rawPayload)) ? (snapshotObject(rawPayload, 16) ?? {}) : {};
+      !Array.isArray(rawPayload))
+      ? (snapshotObject(rawPayload, 16,
+          ['principalId', 'agentId', 'scopes', 'expiresAt'],
+          { knownOnly: true }) ?? {}) : {};
     if (Array.isArray(payload.scopes) && payload.scopes.length <= MAX_SCOPES) {
       payload.scopes = Array.from(payload.scopes);
     }

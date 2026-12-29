@@ -50,12 +50,31 @@ const MAX_ROLES = 1000;
 const isPlainObject = v => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
 
 /** Names come from Discord and are attacker-influenced: strip control
- *  / bidi / zero-width characters and mention syntax before logging. */
+ *  / bidi / zero-width characters and mention syntax before logging,
+ *  and break every link form (red-team Low, written by Muse). The
+ *  privacy message is a log line an operator may read in a terminal
+ *  that linkifies URLs, or paste into Discord where bare domains,
+ *  invite links, masked links, and <#id> channel links all become
+ *  clickable — a guild/channel/role named "evil.com/phish" or
+ *  "discord.gg/xxxx" must not ride the bot's own log as a live
+ *  link. Same link-breaking rules as sanitize() in bot/card.js
+ *  (keep the two in sync); ordinary names pass through unchanged
+ *  apart from the invisible zero-width breaks. */
 function cleanLogName(value, max = 80) {
   if (typeof value !== 'string') return null;
   const cleaned = [...value.slice(0, max * 2)].slice(0, max).join('')
     .replace(/[\u0000-\u001f\u007f\u2028\u2029\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/g, ' ')
+    .replace(/<(?=[@#])/g, '<\u200b') // break <@id> / <#id> link syntax
     .replace(/@/g, '@\u200b')
+    .replace(/(https?)(:)/gi, '$1\u200b$2') // bare URLs must not become links
+    .replace(/\b(www)(\.)/gi, '$1\u200b$2')
+    .replace(/(discord(?:app)?|dsc|invite)(\s*\.\s*)(gg|com|me)\b/gi,
+      '$1\u200b$2$3')
+    .replace(/(discord\.com)(\s*\/\s*)(invite)\b/gi, '$1\u200b$2$3')
+    // Bare domains linkify even without a scheme; version numbers
+    // (v0.7.5) and abbreviations (e.g.) do not match.
+    .replace(/\b([A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)(\.)(?=[A-Za-z0-9-]+\.[A-Za-z]{2,}\b|[A-Za-z]{2,}(?:\/|\b))/g,
+      '$1\u200b$2')
     .trim();
   return cleaned || null;
 }
