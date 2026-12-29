@@ -24,6 +24,7 @@ always makes the final call.
   [docs/PRIVACY.md](docs/PRIVACY.md), [docs/TERMS.md](docs/TERMS.md).
   Until it launches, self-hosting above is the way to run the bot.
 - 👩‍💻 **Developers:** [quickstart](docs/QUICKSTART.md) — SDK (a code library you plug into your own project) on npm, zero dependencies.
+- 💬 **Community:** [Join the VERANTH Discord community](https://discord.gg/54aWSUnhWD) — latest updates, questions, and discussion. (This is the community server invite, not an official-bot invite; the official hosted bot is still not public yet.)
 
 **VERANTH Pass** lets an authorized AI agent enter a community with a named
 human accountable for it — [guide](docs/VERANTH_PASS.md).
@@ -602,6 +603,13 @@ AI agents, appeals, cloud, open-source status): [docs/FAQ.md](https://github.com
 - Changelog: [CHANGELOG.md](CHANGELOG.md) (newest first).
 - Full document map: [docs/INDEX.md](https://github.com/Alen1115/veranth/blob/main/docs/INDEX.md).
 - License: [LICENSE](LICENSE) (Apache-2.0) and [NOTICE](NOTICE) (attribution: Muse).
+
+## Community
+
+Join the [VERANTH Discord community](https://discord.gg/54aWSUnhWD) for
+the latest updates, questions, and discussion. This invite is for the
+community server only — it is not an official-bot invite, and the
+official hosted bot is still not public yet (see above).
 
 ## Attribution
 

@@ -11,6 +11,7 @@
 - **Want to install the Discord bot for testing**: [../bot/SETUP.md](../bot/SETUP.md) (plain-language steps; self-hosted, recommends only, never kicks)
 - **Want the official hosted bot**: [OFFICIAL_BOT.md](OFFICIAL_BOT.md) — coming free trial, **not public yet, no invite link**; draft [PRIVACY.md](PRIVACY.md) and [TERMS.md](TERMS.md) alongside it
 - **Worried about false bans, privacy, or appeals**: [FAQ.md](FAQ.md) (plain-language Q&A), then the opening of [PRIVACY_SECURITY.md](PRIVACY_SECURITY.md)
+- **Want the latest updates or to ask questions**: [Join the VERANTH Discord community](https://discord.gg/54aWSUnhWD) — community server invite, not an official-bot invite (the official hosted bot is still not public yet)
 
 ## By role
 
@@ -40,6 +41,7 @@
 - [../BENCHMARK.md](../BENCHMARK.md) — synthetic benchmark, base-rate conversion (read first), slices, ablation
 
 ### Maintenance and community
+- [VERANTH Discord community](https://discord.gg/54aWSUnhWD) — latest updates, questions, and discussion (community server invite, not an official-bot invite)
 - [MAINTENANCE.md](MAINTENANCE.md) — version policy, maintenance cadence, end-of-maintenance policy, core documentation set
 - [../SECURITY.md](../SECURITY.md) — security reporting policy
 - [../CONTRIBUTING.md](../CONTRIBUTING.md) — contributing guide

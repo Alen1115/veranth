@@ -11,6 +11,7 @@
 - **想裝 Discord bot 測試**：[../bot/SETUP.zh-TW.md](../bot/SETUP.zh-TW.md)（白話步驟；自架、只建議、不踢人）
 - **想要官方託管 bot**：[OFFICIAL_BOT.zh-TW.md](OFFICIAL_BOT.zh-TW.md)——即將試用，**尚未公開、無邀請連結**；旁邊有[隱私政策草稿](PRIVACY.zh-TW.md)與[服務條款草稿](TERMS.zh-TW.md)
 - **擔心誤封／隱私／申訴**：[FAQ.zh-TW.md](FAQ.zh-TW.md)（白話問答），再看 [PRIVACY_SECURITY.zh-TW.md](PRIVACY_SECURITY.zh-TW.md) 開頭白話版
+- **想看最新更新或提問**：[加入 VERANTH Discord 社群](https://discord.gg/54aWSUnhWD)——社群伺服器邀請，不是官方 bot 邀請（官方託管 bot 仍未公開）
 
 ## 依身分走
 
@@ -40,6 +41,7 @@
 - [../BENCHMARK.zh-TW.md](../BENCHMARK.zh-TW.md) — 合成基準、比例換算（先看）、分片、消融
 
 ### 維護與社群
+- [VERANTH Discord 社群](https://discord.gg/54aWSUnhWD) — 最新更新、提問與討論（社群伺服器邀請，不是官方 bot 邀請）
 - [MAINTENANCE.zh-TW.md](MAINTENANCE.zh-TW.md) — 版本政策、維護節奏、停更政策、文件核心集
 - [../SECURITY.zh-TW.md](../SECURITY.zh-TW.md) — 安全通報政策
 - [../CONTRIBUTING.zh-TW.md](../CONTRIBUTING.zh-TW.md) — 貢獻指南

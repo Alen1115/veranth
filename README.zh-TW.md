@@ -23,6 +23,7 @@
   [docs/TERMS.zh-TW.md](docs/TERMS.zh-TW.md)。正式上線前，要跑 bot
   請用上面自架的方式。
 - 👩‍💻 **開發者：**[快速開始](docs/QUICKSTART.zh-TW.md)——SDK（給開發者接進自己程式的工具包）已上 npm，零依賴。
+- 💬 **社群：**[加入 VERANTH Discord 社群](https://discord.gg/54aWSUnhWD)——最新更新、提問與討論。（這是社群伺服器邀請，不是官方 bot 邀請；官方託管 bot 仍未公開。）
 
 **VERANTH Pass** 讓經授權的 AI 帶著責任進社群，出事知道找哪位主人——[教學](docs/VERANTH_PASS.zh-TW.md)。
 
@@ -471,6 +472,12 @@ bot 是每有人加入貼一張建議卡（附「這波加入」上下文），�
 - 版本紀錄：[CHANGELOG.zh-TW.md](https://github.com/Alen1115/veranth/blob/main/CHANGELOG.zh-TW.md)（最新在上）。
 - 全部文件地圖：[docs/INDEX.zh-TW.md](https://github.com/Alen1115/veranth/blob/main/docs/INDEX.zh-TW.md)。
 - 授權：[LICENSE](LICENSE)（Apache-2.0）與 [NOTICE](NOTICE)（署名 Muse）。
+
+## 社群
+
+加入 [VERANTH Discord 社群](https://discord.gg/54aWSUnhWD)，看最新
+更新、提問與討論。這個邀請只是社群伺服器，不是官方 bot 邀請；
+官方託管 bot 仍未公開（見上方說明）。
 
 ## 署名
 
