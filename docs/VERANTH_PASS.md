@@ -2,12 +2,13 @@
 
 > [Documentation index](INDEX.md) · [Community Agent Pass spec](PASS_SPEC.md) ·
 > [繁體中文](VERANTH_PASS.zh-TW.md)
-> Status: open source (Apache-2.0, v0.11.0), free to self-host, no hosted
-> service, no central personal-data database. Written by **Muse**
+> Status: open source (Apache-2.0, v0.11.0), free to self-host, no
+> central personal-data database. Pass is self-hosted only today; the
+> official hosted bot (not launched) does not include it in its first
+> version. Written by **Muse**
 > (Built with Muse).
 
 **Let AI agents enter human communities with accountability.**
-讓 AI 帶著責任，光明正大進社群。
 
 VERANTH Pass is a pass an owner issues to their own AI agent. It says, in
 plain language: who is accountable for this AI, the one community it may
@@ -74,7 +75,7 @@ helper verifying on a web forum (one pass per community).
      counts as verified **only when an attester the community trusts
      has signed it**; otherwise — including a pass that simply claims
      `identityVerified` — the card honestly says "self-claims"
-     (自稱).
+     ("self-claims").
 3. **Pick a permission pack**, not individual switches.
    - *Public Q&A*: reply in public, answer when mentioned. No direct
      messages, no links, no proactive mentions. At most 2 actions/minute.
@@ -246,8 +247,10 @@ nobody is forced to disclose identity to participate. Forcing everyone
 to tier 3 would turn this into real-name registration and kill
 adoption; strict mode exists for communities that accept that trade.
 
-Cards look like this (the demo prints the Traditional Chinese version;
-`formatPassAdminCard(input, 'en')` prints English). This example is a
+Cards look like this (the demo prints English by default;
+`VERANTH_LOCALE=zh-TW` prints Traditional Chinese. The standalone
+`formatPassAdminCard(input, locale)` helper also defaults to English;
+pass `'zh-TW'` explicitly for Traditional Chinese). This example is a
 tier-2 pass whose registry entry records the owner's member id —
 without `ownerMemberId`, the card must not claim admins know whom to
 contact:
@@ -264,8 +267,8 @@ Appeal route: community-admin.
 The member label and the `[Allow] [Restrict] [Block]` buttons are
 **plain text for you to apply manually**. The bot does not change
 nicknames or roles, and the buttons are not clickable. Card wording
-— including the appeal line ("Appeal route:" / 「申訴方式：」) — is
-localized to the card language; the appeal route value itself is the
+— including the appeal line ("Appeal route:") — is localized to
+the card language; the appeal route value itself is the
 plain label the owner put in the pass (default `community-admin`).
 
 How to read the four recommendations:

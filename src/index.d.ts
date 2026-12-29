@@ -1069,6 +1069,8 @@ export function evaluatePassPreset(
 export function recommendPassAction(
   verification: PassVerificationResult, behavior?: PassBehaviorInput
 ): PassRecommendationResult;
+/** Fact-only admin card text. Locale defaults to English ('en');
+ *  pass 'zh-TW' explicitly for Traditional Chinese. */
 export function formatPassAdminCard(
   input: {
     verification: PassVerificationResult;
@@ -1077,13 +1079,14 @@ export function formatPassAdminCard(
     pass?: CommunityAgentPass;
     now?: string | number | Date;
   },
-  locale?: 'zh-TW' | 'en'
+  locale?: 'en' | 'zh-TW'
 ): string;
 /** Only a branded fresh verified result earns the authorized label;
- *  a plain pass object is "AI（授權未證明）". */
+ *  a plain pass object is "AI (authorization not proven)" by default
+ *  (locale 'en'), or "AI（授權未證明）" with locale 'zh-TW'. */
 export function formatPassMemberLabel(
   verificationOrPass: PassVerificationResult | CommunityAgentPass | PassPayload,
-  locale?: 'zh-TW' | 'en',
+  locale?: 'en' | 'zh-TW',
   options?: { now?: string | number | Date }
 ): string;
 /**

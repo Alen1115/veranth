@@ -3,7 +3,7 @@
 > Written by Muse (Built with Muse).
 
 > [Documentation index](INDEX.md) · [README](../README.md) · [Contributing](../CONTRIBUTING.md) · [Security policy](../SECURITY.md) · [繁體中文](MAINTENANCE.zh-TW.md)
-> Status: in effect (2026-12-27).
+> Status: in effect (current as of v0.11.0).
 
 ## Who maintains this (up front)
 
@@ -54,17 +54,22 @@ ignored. Pure open source (Apache-2.0).
   trademarks or names to imply endorsement.
 - Ending maintenance does not affect licence rights already granted (the
   LICENSE text governs), but no hosting, data custody, or migration service
-  is provided — this project never hosts anyone's data in the first place.
+  is provided. Today no public hosted service exists; if the official
+  hosted bot ever launches, its data handling is governed by the
+  privacy policy published at that time, not by this sentence.
 
 ## Documentation core set (keeping the maintenance load manageable)
 
 Bilingual upkeep is the main documentation burden for a single maintainer,
 so it is tiered:
 
-- **Core set (must stay in sync at every release)**: `README.md` (English),
-  `README.zh-TW.md` (Traditional Chinese), `docs/QUICKSTART.md`,
-  `QUICKSTART.en.md`, `BENCHMARK.md`, `docs/DEVELOPER.md`, `docs/API.md`,
-  and `CHANGELOG.md`.
+- **Core set (must stay in sync at every release)**: `README.md` +
+  `README.zh-TW.md`, `docs/QUICKSTART.md` + `docs/QUICKSTART.zh-TW.md`,
+  `BENCHMARK.md` + `BENCHMARK.zh-TW.md`, `docs/DEVELOPER.md` +
+  `docs/DEVELOPER.zh-TW.md`, `docs/API.md` + `docs/API.zh-TW.md`
+  (same list as [INDEX.md](INDEX.md)). The root `QUICKSTART.en.md` is
+  only a signpost to `docs/QUICKSTART.md`, and `CHANGELOG.md` +
+  `CHANGELOG.zh-TW.md` are updated with every release.
 - **Secondary documents** are maintained by date; if content goes stale, a
   "may be outdated — the core set governs" note goes at the top rather than
   syncing for its own sake. See [INDEX.md](INDEX.md) for the list.
@@ -76,11 +81,12 @@ so it is tiered:
 
 ## Operator runbook (self-hosted bot / Pass)
 
-Feasible, manual procedures — there is no hosted service doing these
-for you. Written by Muse.
+Feasible, manual procedures for the self-hosted bot — no public
+hosted service does these for you today. Written by Muse.
 
 - **Backup / restore drill**: back up the Pass registry **and** its
-  state file together (plus the memory file if enabled), on a
+  state file together (plus the memory, baseline, feedback, and
+  activity files if enabled; official mode also the guild store), on a
   schedule and before upgrades. Drill the restore on a copy: start
   the bot against the restored files in your own test server,
   run `node bot/pass-cli.js verify-registry --registry
@@ -135,9 +141,12 @@ for you. Written by Muse.
   auto-deletes by its retention setting; registry/state files do
   not — prune revoked/expired entries deliberately, keeping the
   revocation list.
-- **Known limits**: one bot instance serves **one guild** (second
-  community = second bot with its own token, channel, registry,
-  memory file). There is **no health endpoint, metrics dashboard,
+- **Known limits**: in self-hosted mode one bot instance serves
+  **one guild** (second community = second bot with its own token,
+  channel, registry, memory file). Official mode
+  (`VERANTH_MODE=official`, implemented but not launched) serves many
+  guilds from one bot with per-guild settings; do not run both modes
+  against the same guild. There is **no health endpoint, metrics dashboard,
   or alerting**; check the Discord presence dot and recent logs,
   and expect silence to mean "no joins or bot down" — verify, do
   not assume. No SLA (see above).

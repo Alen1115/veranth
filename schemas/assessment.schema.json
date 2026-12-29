@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:veranth:schema:assessment",
-  "title": "VERANTH Assessment Output (internal prototype)",
-  "description": "Exact output shape of assessAccount/assessAccountSafe/assessBatch(Safe) in src/index.js. Scores are null and riskBand is null on fallback assessments, which additionally carry failMode and error. Shadow mode: effectiveAction is always 'allow'.",
+  "title": "VERANTH Assessment Output",
+  "description": "Exact output shape of assessAccount/assessAccountSafe/assessBatch(Safe) in src/index.js. Scores are null and riskBand is null on fallback assessments, which additionally carry failMode and error. Human-readable fields (reasons[].text, riskBand) follow the assessment locale: English by default, Traditional Chinese for zh-TW; reasons may additionally carry textEn/textZh. Shadow mode: effectiveAction is always 'allow'. Written by Muse (Built with Muse).",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -210,12 +210,17 @@
         "null"
       ],
       "enum": [
+        "low",
+        "medium-low",
+        "high",
+        "very-high",
         "低",
         "中低",
         "高",
         "極高",
         null
-      ]
+      ],
+      "description": "Localized risk band matching the locale the assessment was produced with: English low|medium-low|high|very-high (SDK default) or Traditional Chinese 低|中低|高|極高. Null on fallback assessments. Branch on recommendedAction / reason codes, not on this label."
     },
     "reviewPriority": {
       "type": "number",
@@ -287,7 +292,18 @@
           },
           "text": {
             "type": "string",
-            "maxLength": 1000
+            "maxLength": 1000,
+            "description": "Reason text in the locale the assessment was produced with (English by default, Traditional Chinese for zh-TW). Branch on `code`, not on text."
+          },
+          "textEn": {
+            "type": "string",
+            "maxLength": 1000,
+            "description": "English reason text, present when the producer emits bilingual reasons; the localized `text` field is always present. Branch on `code`, not on text."
+          },
+          "textZh": {
+            "type": "string",
+            "maxLength": 1000,
+            "description": "Traditional Chinese reason text, present when the producer emits bilingual reasons; the localized `text` field is always present. Branch on `code`, not on text."
           }
         }
       }

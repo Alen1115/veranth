@@ -70,7 +70,9 @@ JSON Schema 見 `../schemas/`。
 | `VERANTH_LIMITS` | SDK 強制執行的輸入硬上限 | client.assessBatch |
 | `POLICY_NAMES` | 政策預設名稱 | createVeranthClient |
 | `THRESHOLD_KEYS` | 門檻欄位名稱 | createVeranthClient |
-| `ACTION_LABEL` | 每個處置的白話標籤 | 處置與顯示提醒 |
+| `ACTION_LABEL` | 每個處置的白話標籤（繁體中文） | 處置與顯示提醒 |
+| `ACTION_LABEL_EN` | 每個處置的白話標籤（英文） | 處置與顯示提醒 |
+| `VERANTH_LOCALES` | 支援的語言代碼（`en`、`zh-TW`） | explain |
 | `SIGNAL_FIELDS` | 全部訊號欄位名稱 | client.assessAccount |
 | `UNIT_FIELDS` | 0–1 比例訊號欄位 | client.assessAccount |
 | `COUNT_FIELDS` | 計數／天數訊號欄位 | client.assessAccount |
@@ -89,6 +91,9 @@ JSON Schema 見 `../schemas/`。
 | `PASS_NEW_OBSERVATION_DAYS` | 新證觀察期天數（7） | VERANTH Pass |
 | `PASS_ATTESTATION_MAX_TTL_DAYS` | 身分證明最長有效天數（90） | VERANTH Pass |
 | `PASS_ATTESTATION_FIELDS` | 身分證明簽章涵蓋的欄位 | VERANTH Pass |
+| `isOfficialImpersonationName` | 名字是否命中官方名詞表 | VERANTH Pass |
+| `isPassId` | 值是否為合法 pass id | VERANTH Pass |
+| `normalizePassId` | 把 pass id 做 NFC 正規化供撤銷比對 | VERANTH Pass |
 
 ## createVeranthClient(options)
 
@@ -340,8 +345,8 @@ metadata 只放已最小化／已雜湊的值（`hashedNetworkId`、`templateId`
   communityId, verifiedAt, isNewPass, identityAttested}`；截圖／自稱、
   重播、竄改、到期、撤銷、冒用別人證、進錯社群、`ownerRef` 對不上、
   超出範圍，全部直接拒絕。`consumedNonces` 是社群跨重啟保存的
-  `Set`，讓每個證明只能用一次。`firstSeenAt` 是社群第一次看到證的
-  時間；7 天觀察期從那時起算，不是證上的 `issuedAt`（倒填沒用）。
+  `Set`，讓每個證明只能用一次。`firstSeenAt` 是第一次**驗證成功**出示的時間（只是登記／自稱不
+  起算）；7 天觀察期從那時起算，不是證上的 `issuedAt`（倒填沒用）。
 - `recommendPassAction(verification, {cleanRecord, violations,
   coordinatedRisk, coordinatedCount, preset})` → 放行／先限制／審核／
   阻擋，附白話理由；協同風險就算每張證都是真的也先限制（在 bot 裡
@@ -352,8 +357,12 @@ metadata 只放已最小化／已雜湊的值（`hashedNetworkId`、`templateId`
   滴入、間隔超過 10 分鐘、多樣老帳號可以躲過。
 - `formatPassAdminCard({verification, recommendation}, locale)` 與
   `formatPassMemberLabel(verification, locale)` → 只講事實的管理員
-  卡片與成員標籤，繁體中文（預設）或英文。要傳**驗證結果**，不是
-  證物件本身：未驗證的證物件只會拿到「AI（授權未證明）」。標籤與
+  卡片與成員標籤。**這兩個函式預設英文**（`locale = 'en'`），
+  要繁體中文請明確傳 `'zh-TW'`。（bot 與示範會傳入選定語言，所以
+  它們的卡跟著 `VERANTH_LOCALE`，預設英文。）要傳**驗證結果**，
+  不是證物件本身：未驗證的證物件預設只會拿到
+  「AI (authorization not proven)」，傳 `'zh-TW'` 則是
+  「AI（授權未證明）」。標籤與
   按鈕是給管理員手動套用的文字；這些函式不改暱稱或身分組，也不
   執行權限包與頻率上限——社群要逐動作自己執行（Discord bot 只在
   加入時檢查）。
@@ -450,9 +459,10 @@ HMAC-SHA256 雜湊群組 id（`h_` 加 32 個 hex 字元），用 salt 當金鑰
 `cumulative-evidence-v03`、`beneficiary-concentration`、`template-family`、
 `cluster-member`、`reports-upheld`、`behavior-change`、`scope-violation`、
 `agent-out-of-scope`、`agent-expired`、`agent-revoked`。
-v0.7.4 新增：`agent-credential-shared`（同一已驗證憑證在一批裡
-用在多個帳號，只有一個保留保護）、`sparse-large-cluster`
-（大群集內不給稀疏乾淨放行）。Pass 驗證缺必填輸入回
+另有：`agent-credential-shared`（同一已驗證憑證在一批裡用在多個
+帳號，只有一個保留保護）、`sparse-large-cluster`（大群集內不給
+稀疏乾淨放行）、`join-only-evidence-cap`（只有加入特徵最高到
+審核）、`takeover-recovery-review`（疑似被盜帳號復原審核）。Pass 驗證缺必填輸入回
 `pass-revocations-missing`／`pass-issued-nonces-missing`；
 `allowSelfMintedUnsafe:true` 是僅針對 `issuedNonces` 的明示
 不安全例外。
@@ -471,13 +481,13 @@ v0.7.4 新增：`agent-credential-shared`（同一已驗證憑證在一批裡
 
 ## 錯誤與版本
 
-- 輸入錯誤：`VeranthValidationError`（`code: 'VERANTH_VALIDATION_FAILED'`），`errors[]` 逐欄位 `{path, message, code}`；欄位碼：`required`、`unknown_field`、`invalid_type`、`invalid_enum`、`invalid_value`、`out_of_range`、`too_large`、`duplicate`。設定錯誤（policy/mode/failMode/locale/options 不合法）：`TypeError` 加 `code: 'VERANTH_INVALID_OPTION'`；其他穩定碼 `VERANTH_ASSESSMENT_FAILED`、`VERANTH_FEEDBACK_STORE_FULL`、`VERANTH_DUPLICATE_FEEDBACK`，完整清單匯出為 `VERANTH_ERROR_CODES`，用 `code` 判斷、不要看訊息文字。理由方向看每條 `reasons[].direction`（`risk`｜`trust`｜`neutral`），不要用代碼名猜——尤其 `agent-out-of-scope` 是 **risk** 不是 trust；完整清單匯出為 `VERANTH_REASON_CODES`。
+- 輸入錯誤：`VeranthValidationError`（`code: 'VERANTH_VALIDATION_FAILED'`），`errors[]` 逐欄位 `{path, message, code}`；欄位碼：`required`、`unknown_field`、`invalid_type`、`invalid_enum`、`invalid_value`、`out_of_range`、`too_large`、`duplicate`。設定錯誤（policy/mode/failMode/locale/options 不合法）：`TypeError` 加 `code: 'VERANTH_INVALID_OPTION'`；其他穩定碼 `VERANTH_ASSESSMENT_FAILED`、`VERANTH_FEEDBACK_STORE_FULL`、`VERANTH_DUPLICATE_FEEDBACK`，完整清單匯出為 `VERANTH_ERROR_CODES`，用 `code` 判斷、不要看訊息文字。
 - 版本 `0.11.0`（`VERANTH_VERSION`）：1.0 之前無相容性承諾；API 可能調整，棄用政策尚待定義。
 
 ## 處置與顯示提醒
 
 - `challenge` 是軟性處置選單（延遲權限、限速、額外驗證、觀察期、獎勵保留），
-  不是 CAPTCHA；平台須選定組合、設期限與申訴方式，見 `CHALLENGE_MENU.md`。
+  不是 CAPTCHA；平台須選定組合、設期限與申訴方式，見 [CHALLENGE_MENU.zh-TW.md](CHALLENGE_MENU.zh-TW.md)。
 - `failMode`：註冊、領獎、權限提升等流程建議 `'closed'`（失敗送審核、永不自動阻擋），
   避免攻擊者故意送壞資料繞過；`'open'` 只用於低風險且可用性優先的流程，並監控錯誤率。
 - `explain()` 與 `reasons[].text` 顯示到網頁時一律用 `textContent`，**不要用 `innerHTML`**：

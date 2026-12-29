@@ -6,8 +6,9 @@
 
 > ⚠️ **Draft — not yet in effect.** The official VERANTH bot is **not public
 > yet**: there is no public invite link and no cloud host has been registered
-> for it. These draft terms describe the intended rules for a future free
-> trial and must be reviewed — including against applicable law and
+> for it, and no launch date or launch form has been decided. These
+> draft terms describe the intended rules for a possible future hosted
+> offer and must be reviewed — including against applicable law and
 > Discord's terms — before the bot is offered to anyone. Nobody should rely
 > on this draft as live terms. This is not legal advice.
 
@@ -30,13 +31,14 @@ help a moderator decide. That is all it does.
   does not promise any detection rate or accuracy in your server. Synthetic
   benchmark numbers do not represent real-world accuracy.
 
-## Free trial — expect interruptions
+## No launch decision yet — expect interruptions if it ever launches
 
-- The official bot trial is **free**. No payment is taken, no contract is
-  formed by using it, and no paid tier is promised.
-- It is provided **as is**, with no uptime guarantee. It may be slow, down,
-  changed, paused, or ended — including ending the trial entirely — without
-  compensation. Do not make it your community's only line of defense; keep
+- No hosted offer, price, or launch form exists today. No payment is
+  taken and no paid tier is promised; if a hosted offer is ever made,
+  its cost (if any) will be stated before signup.
+- Any future hosted offer would be provided **as is**, with no uptime
+  guarantee. It may be slow, down, changed, paused, or ended entirely
+  without compensation. Do not make it your community's only line of defense; keep
   your existing moderation practices.
 - Features may change between versions. In particular, **VERANTH Pass is not
   part of the official bot's first version**; if you need Pass, self-host
@@ -84,7 +86,7 @@ cards already posted stay in that channel until you delete them.
   If someone sends you a "VERANTH official bot" invite today, it is not
   official; do not add it, and check the repository before trusting any
   future link. The same applies to anyone asking for payment, tokens, or
-  passwords in VERANTH's name: the trial is free and the operator will never
+  passwords in VERANTH's name: no payment is being collected today and the operator will never
   ask for your bot token or password.
 
 The operator may remove the bot from, or refuse service to, a guild that

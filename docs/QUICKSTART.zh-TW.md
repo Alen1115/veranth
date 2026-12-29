@@ -31,31 +31,30 @@ Shift+右鍵「在終端機中開啟」，或開 PowerShell `cd` 到專案資料
 
 ```powershell
 node --version      # 應顯示 v20 以上
-npm test            # 預期：tests 592 / pass 592 / fail 0
+npm test            # 預期：tests 593 / pass 593 / fail 0
 npm run examples    # 預期輸出見下方與 ../examples/README.zh-TW.md
 npm run example:pass # VERANTH Pass 示範（只給 bot 帳號；說明：VERANTH_PASS.zh-TW.md）
 ```
 
 macOS／Linux：終端機 `cd` 到專案資料夾，跑同樣四條指令。
 
-### 預期輸出（節錄，2026-12-28 重跑；批次行逐字）
+### 預期輸出（節錄）
 
 範例輸出**預設英文**（`VERANTH_LOCALE=en` 或不設）；下面是繁體中文輸出，先設 `VERANTH_LOCALE=zh-TW` 再跑才會印這樣（PowerShell 先 `$env:VERANTH_LOCALE="zh-TW"`；bash 用 `VERANTH_LOCALE=zh-TW npm run examples`）。
 
 ```text
 --- 正常真人 ---
-HTTP 201 → 建立帳號（create-account）（建議 放行 / 實際 放行）
+HTTP 201 → 建立帳號（create-account）（建議 放行 (allow) / 實際 放行 (allow)）
   信任 82.4｜像機器人程度（越高越危險） 15｜一起行動風險（越高越危險） 2｜身分可信程度 84｜判斷把握 60
 
 --- 疑似協同註冊（單帳號視角） ---
-HTTP 201 → 建立帳號（create-account）（建議 阻擋建議 / 實際 放行）  ← 只建議：建議阻擋但不執行
+HTTP 201 → 建立帳號（create-account）（建議 阻擋建議 (block) / 實際 放行 (allow)）
 
-批次摘要：共 14 個帳號 → 放行 2、先多驗證 0、管理員親自看 0、阻擋建議 12；
-           群集 1 個，管理員只要看 1 個單位（不用逐個看 14 人）
-共用網路真人處置（不連坐）：dorm-real-1＝放行（allow）、dorm-real-2＝放行（allow）
+批次摘要：共 14 個帳號 → 放行 2、先多驗證 0、管理員親自看 0、阻擋建議 12；群集 1 個，管理員只要看 1 個單位（不用逐個看 14 人）
+共用網路真人處置（不連坐）：dorm-real-1=放行 (allow)、dorm-real-2=放行 (allow)
 ```
 
-看到「建議 阻擋建議 / 實際 放行」不是壞掉，是只建議模式在只記錄不執行。每個範例跑完最後有一行成功確認加下一步（預設英文「✅ done」；設 `VERANTH_LOCALE=zh-TW` 是「✅ 跑完了」），看到就是成功。
+看到「建議 阻擋建議 (block) / 實際 放行 (allow)」不是壞掉，是只建議模式在只記錄不執行。每個範例跑完最後有一行成功確認加下一步（預設英文「✅ done」；設 `VERANTH_LOCALE=zh-TW` 是「✅ 跑完了」），看到就是成功。
 完整預期輸出與每個範例在示範什麼：[../examples/README.zh-TW.md](../examples/README.zh-TW.md)。
 
 ### 卡住怎麼辦
@@ -107,7 +106,7 @@ console.log(explain(assessment).join('\n')); // 用 client 的 locale
 // 單次覆寫：explain(assessment, { locale: 'en' })
 ```
 
-預期輸出（2026-12-27 實跑）：前兩行各印一個 `allow`（allow＝放行；建議放行、
+預期輸出：前兩行各印一個 `allow`（allow＝放行；建議放行、
 只建議模式下實際也放行），接著白話理由，含「資料稀疏但無協同…傾向放行並持續觀察」。
 若前兩行不都是 `allow`，先檢查 signals 有沒有抄錯欄位名。
 

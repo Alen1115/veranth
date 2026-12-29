@@ -42,15 +42,14 @@ Switching the run mode (only affects the examples' mock actions; still fake data
 PowerShell `$env:VERANTH_MODE="enforce"; npm run example:web`;
 bash `VERANTH_MODE=enforce npm run example:web`.
 
-## Expected output (excerpted from a real run of v0.7.6, 2026-12-29)
+## Expected output (excerpted from a real run of v0.11.0, 2026-12-30)
 
 Numbers may differ slightly with random salts/timestamps; the **direction of
-each recommendation** should match. Seeing "recommended: block recommendation
-/ actual: allow" is recommend-only mode working as intended, not a bug.
-(Console wording below is glossed in English. The programs print
-**English by default**; set `VERANTH_LOCALE=zh-TW` for Traditional
-Chinese with English action codes. Excerpted batch lines are in the
-README/Quickstart.)
+each recommendation** should match. Seeing "suggested block suggestion /
+effective allow" is recommend-only mode working as intended, not a bug.
+The programs print **English by default**; set `VERANTH_LOCALE=zh-TW` for
+Traditional Chinese with English action codes (see the
+[Traditional Chinese examples README](README.zh-TW.md) for that output).
 
 ### 1. Website signup `example:web`
 
@@ -58,21 +57,21 @@ Shows: a recommendation at signup time, HTTP returning only `next` (no scores
 or reasons), and bad input returning 400 without creating an account.
 
 ```text
---- Normal real person ---
-HTTP 201 -> create account (create-account) (recommended: allow / actual: allow)
-  Trust 82.4 | Bot-likeness (higher = riskier) 15 | Coordination risk (higher = riskier) 2 | Identity assurance 84 | Confidence 60
+--- Normal human ---
+HTTP 201 → create the account (create-account) (suggested allow (allow) / effective allow (allow))
+  trust 82.4 | automation (higher = riskier) 15.7 | coordination risk (higher = riskier) 2 | identity assurance 84 | confidence 60
 
---- Newly registered legitimate user ---
-HTTP 201 -> create account (create-account) (recommended: allow / actual: allow)   <- sparse data but no coordination evidence; lean allow-and-observe
+--- New legitimate user ---
+HTTP 201 → create the account (create-account) (suggested allow (allow) / effective allow (allow))
 
 --- Suspected coordinated signup (single-account view) ---
-HTTP 201 -> create account (create-account) (recommended: block recommendation / actual: allow)
-  Trust 36.2 | Bot-likeness (higher = riskier) 88.7 | Coordination risk (higher = riskier) 87.6 | Identity assurance 8.6 | Confidence 74.7
-  [Risk] Shares one device/network egress with 13 accounts (compared by hash; raw values not stored). (shared-hash)
-  [Risk] Long-window accumulated evidence is high (74): shared targets, concentrated beneficiaries, template family or lifecycle sync corroborate each other. (cumulative-evidence-v03)
+HTTP 201 → create the account (create-account) (suggested block suggestion (block) / effective allow (allow))
+  trust 36 | automation (higher = riskier) 88.1 | coordination risk (higher = riskier) 89.2 | identity assurance 8.6 | confidence 78.7
+  [risk] Shares the same device/network exit with 13 other accounts (compared by hash; raw values are not stored). (shared-hash)
+  [risk] Long-window cumulative evidence is high (88): shared goal, beneficiary concentration, template family, or lifecycle sync corroborate each other. (cumulative-evidence-v03)
 
 --- Bad input (demo: 400, no account created) ---
-HTTP 400 -> ask them to fix the input (no account created) (fix-request) (recommended: moderator review / actual: allow)  <- failures go to review, never auto-blocked
+HTTP 400 → ask them to fix the input (no account created) (fix-request) (suggested admin review in person (review) / effective allow (allow))
 ```
 
 ### 2. Discord joins `example:discord` (the wedge scenario)
@@ -82,14 +81,13 @@ cluster, the moderator reviews just 1 unit, and real people on a shared
 network aren't punished by association.
 
 ```text
---- Raid batch (12 coordinated accounts + 2 real people on a shared network) ---
-Batch summary: 14 accounts total -> allow 2, challenge 0, moderator review 0, block recommendation 12;
-               1 cluster; the moderator only reviews 1 unit (not 14 people one by one)
-Cluster cluster-f530f672c53ee8e5bfe5e5da84a7fb5a: 14 people, cluster risk 79.1 (0-100, higher = riskier),
-                evidence: similar content, shared target/task window, shared device/IP hash, synchronized activity, long-window coordination
-Batch review queue: cluster unit cluster-f530f672c53ee8e5bfe5e5da84a7fb5a (14 people, review priority 51.8, higher = sooner)
-Shared-network real people (no guilt by association): dorm-real-1 = allow, dorm-real-2 = allow
-[Recommend-only shadow] member-normal: recommended allow; in reality nothing was done
+--- Raid batch (12 coordinated accounts + 2 shared-network humans) ---
+Batch summary: 14 accounts → allow 2, extra verification 0, admin review 0, block suggestion 12; 1 cluster(s), admins review 1 unit(s) (not 14 people one by one)
+Cluster cluster-f530f672c53ee8e5bfe5e5da84a7fb5a: 14 accounts, cluster risk 76.9 (0-100, higher is riskier), evidence: long-window coordinated activity, shared device/IP hash, shared goal/task window, similar content, synchronized activity; in-cluster actions: allow 2, extra verification 0, admin review 0, block suggestion 12 (per account, no group punishment)
+Batch review queue (admins review units, not accounts):
+  cluster unit cluster-f530f672c53ee8e5bfe5e5da84a7fb5a (14 accounts, review priority 52.5, higher first)
+Shared-network humans (not punished by association): dorm-real-1=allow (allow), dorm-real-2=allow (allow)
+  [shadow: suggestion only] member-normal: suggested allow (allow); nothing was actually done
 ```
 
 (The cluster id is derived from the member account ids, so a different
@@ -103,12 +101,12 @@ automation isn't heavily penalized, out-of-scope behavior loses protection.
 
 ```text
 --- In-scope action: reply ---
-Verification result: authorization proven (verified), authorization status at assessment: verified -> recommended action: allow (trust 83.8, higher = better)
-  [Risk] Activity rhythm is overly regular (0.85), unlike natural use. (cadence-regular)
-  [Trust] AI agent authorization proven (principal principal-alice, this action's scope: reply); automation within scope is not heavily penalized. (agent-verified)
+Verification: authorization proven (verified), authorization at assessment: verified → suggested allow (allow) (trust 83.8, higher is better)
+  [risk] Activity cadence is overly regular (0.85), unlike natural use. (cadence-regular)
+  [trust] AI agent authorization is proven (principal principal-alice, requested scope reply); automated action inside the authorized scope is not penalized. (agent-verified)
 
---- Out-of-scope action: transfer-funds (not in the authorized scope) ---
-Verification result: out of authorized scope (out-of-scope), authorization status at assessment: out-of-scope -> recommended action: challenge (soft, not a ban) (trust 83.8, higher = better)
+--- Out-of-scope action: transfer-funds (not authorized) ---
+Verification: outside the authorized scope (out-of-scope), authorization at assessment: out-of-scope → suggested extra verification first (soft, no block) (challenge) (trust 83.8, higher is better)
 ```
 
 ### 4. Signal pipeline `example:signals`
@@ -118,18 +116,21 @@ batch-scoring them. This is a prototype pipeline for integrators who "only
 have event logs, no signals yet"
 (`parseEventsCsv` / `parseEventsJson` -> `eventsToAccounts` -> `assessBatchSafe`),
 **not validated on real data**; signals that can't be measured are simply
-omitted, lowering completeness and confidence — never fabricated.
+omitted, lowering completeness and confidence — never fabricated. The
+export is judged as of its own latest event unless you pass a later
+reference time in code, so the bundled demo does not drift as calendar
+time moves on.
 
 ```text
-VERANTH signal pipeline: 365 events -> 11 accounts (recommend-only shadow: record only, never enforce)
-  dorm-1: 32 events, shared-hash cluster size 3 (accounts sharing one hashed network id), missing: beneficiary concentration, out-of-scope score, relationship-network clustering, synchronized activity
-  farm-1: 39 events, shared-hash cluster size 6 (accounts sharing one hashed network id), missing: out-of-scope score, relationship-network clustering, synchronized activity
-Recommended actions (recommend-only: actual is always allow; compare against human decisions first):
-  dorm-1: allow (trust 81, higher = better; confidence 44.2; data completeness 0.62) — ...
-  farm-1: challenge (soft, not a ban) (trust 58.2, higher = better; confidence 57.6; data completeness 0.65) — behavior diversity is low, one-note action pattern, like following one template.
-  new-1: challenge (soft, not a ban) (trust 54; confidence 4 ...) — account is very new...
-Summary: 11 accounts total -> allow 4, challenge 7, moderator review 0, block recommendation 0; 2 clusters.
-Batch review units: 0 (nothing in this batch needs whole-cluster review)
+VERANTH signal pipeline example: 365 events → 11 accounts (shadow mode: recorded only, nothing enforced)
+  dorm-1: 32 events, shared-hash cluster size 3 (accounts sharing one hashed network id), missing: beneficiary concentration, scope violation score, network clustering, sync activity
+  farm-1: 39 events, shared-hash cluster size 6 (accounts sharing one hashed network id), missing: scope violation score, network clustering, sync activity
+Suggested actions (shadow mode: everyone is effectively allowed; compare with human decisions first):
+  dorm-1: allow (allow) (trust 81 higher is better, confidence 44.2, data completeness 0.62) — Account age 656 days, with a long stable history.
+  farm-1: extra verification first (soft, no block) (challenge) (trust 61.7 higher is better, confidence 58.1, data completeness 0.65) — Behavior diversity is low and the pattern is single-track, like following one template.
+  new-1: extra verification first (soft, no block) (challenge) (trust 54 higher is better, confidence 4, data completeness 0.08) — The account is very new (0 days) with little history; new does not mean guilty.
+Summary: 11 accounts → allow 4, extra verification 7, admin review 0, block suggestion 0; 2 cluster(s).
+Batch review units: 0 (no group needs batch review in this export)
 ```
 
 Three things to take away: the shared-network dorm accounts are allowed (no
@@ -154,28 +155,27 @@ bot, the first one or two same-owner joins may be allowed before the
 pattern triggers at 3+ within 10 minutes, with a retroactive alert;
 a slow drip can evade it). Then an honest appeal scene (a real new
 human flagged by mistake, admin allows after appeal), a self-claimed
-tier-3 identity shown as 自稱 (self-claimed) next to an attested one,
+tier-3 identity shown as self-claimed next to an attested one,
 and a separate pass for the same kind of helper verifying on a web
 forum — one pass per community. Cards print in the selected
 language (English by default; `VERANTH_LOCALE=zh-TW` for Traditional
-Chinese — the excerpt below is the zh-TW output); the member label
-and buttons are text for the
+Chinese); the member label and buttons are text for the
 admin to apply manually. A pass proves authorization, not behavior.
 Guide: [../docs/VERANTH_PASS.md](../docs/VERANTH_PASS.md); spec:
 [../docs/PASS_SPEC.md](../docs/PASS_SPEC.md).
 
 ```text
-攻略小幫手是授權 AI，綁定這個社群；主人成員帳號未驗證本人（登記檔若有寫，是管理員登記的，未證明那個帳號就是主人）。
-能做：公開回覆、被標記時回答、在公開頻道貼連結。不能做：私訊成員、主動標記成員。每分鐘最多 5 次。
-授權已證明，但還沒有行為紀錄：先限制，觀察看看。
-建議：先限制。最後由管理員決定。
-免費抽獎助手自稱有授權，但沒有被證明。…… 建議：阻擋。
-20 張證逐張驗證：20/20 張證與即時證明都成立。…… 建議：先限制。
+Guide Helper is an authorized AI, bound to one community; the owner member account is not verified (any ownerMemberId in the registry was recorded by an admin, not proven to be the owner).
+May: reply in public, answer when mentioned, post links in public channels. May not: send direct messages, proactively mention members. At most 5 actions per minute.
+Authorization proven, but there is no behavior record yet: restrict and observe.
+Recommendation: Restrict first. The admin makes the final call.
+Free Giveaway Helper claims to be authorized, but that was not proven. … Recommendation: Block.
+Verified one by one: 20/20 passes and real-time proofs check out. … Recommendation: Restrict first.
 ```
 
 ## Error cases (try them on purpose; confirm it never bans anyone by accident)
 
-| Scenario | Actual behavior (real run, 2026-12-29) | In plain language |
+| Scenario | Actual behavior (real run, 2026-12-30) | In plain language |
 |---|---|---|
 | Website signup sends bad input | HTTP 400 -> `fix-request`, no account created, recommendation: review | Bad data goes to a human; not auto-blocked, not waved through |
 | `web-signup --serve` without `VERANTH_HASH_SALT` set | Refuses to start (exit 1) and explains a random salt of 32+ characters is required | No secret key, no server — so hashes can't be reversed |
@@ -203,7 +203,7 @@ For field definitions and estimation guidance, see
 [../docs/DEVELOPER.md](../docs/DEVELOPER.md) and
 [../schemas/account-signals.schema.json](../schemas/account-signals.schema.json).
 
-Supplement (re-run and updated on v0.7.6, 2026-12-29): 98.3% is the synthetic figure at 52% of labeled accounts being problem-account
+Supplement (re-run and updated on v0.11.0, 2026-12-30): 98.3% is the synthetic figure at 52% of labeled accounts being problem-account
 rate **among labeled accounts** (360 total, 330 labeled, 30 ambiguous
 excluded from precision/recall and all flagged as challenges); program
 output is English by default (`VERANTH_LOCALE=zh-TW` for Traditional

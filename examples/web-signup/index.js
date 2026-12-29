@@ -1,4 +1,5 @@
-// VERANTH web-signup example — local only, shadow mode by default.
+// VERANTH web-signup example — local only, shadow mode by default
+// (written by Muse).
 // Run: node examples/web-signup/index.js
 // Optional demo server (loopback only):
 //   VERANTH_HASH_SALT=<32+ random chars> node examples/web-signup/index.js --serve
@@ -124,7 +125,7 @@ function demo() {
     [L(locale, 'Suspected coordinated signup (single-account view)', '疑似協同註冊（單帳號視角）'), {
       id: 'user-suspect', platform: 'web', declaredType: 'human',
       hashGroup: hashIdentifier('198.51.100.7', { salt }),
-      contentGroup: 'template:promo-a', syncGroup: 'window:2026-12-27T00:00',
+      contentGroup: 'template:promo-a', syncGroup: 'window:signup-burst-1',
       goalGroup: 'reward:signup-bonus', longWindowGroup: 'campaign:bonus-week',
       signals: { accountAgeDays: 1, activeDays: 1, cadenceRegularity: 0.9,
         contentSimilarity: 0.92, sharedHashClusterSize: 14, networkClustering: 0.85,

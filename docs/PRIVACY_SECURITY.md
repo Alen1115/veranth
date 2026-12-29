@@ -19,7 +19,7 @@ real trial, review again against the target market's laws and platform terms.
 - **A score is not a verdict**: a high score only means "worth an admin taking a second look"; it does not mean the person
   is a fake account. Most flagged people may be normal (see the base-rate warning in the README),
   so the default is recommend-only, and any action must be appealable and reversible.
-- **Where data lives**: by default the bot's join cohort lives only in RAM and a restart forgets it — but suggestion cards stay in your Discord admin channel until you delete them, logs keep what was printed, and the optional memory file / Pass registry + state file persist on the admin's machine (both off by default). ⚠️ If that admin channel is ever made public, its full history — every old card with names and scores — becomes visible; clear the channel before making it public.
+- **Where data lives**: by default the bot's join cohort lives only in RAM and a restart forgets it — but suggestion cards stay in your Discord admin channel until you delete them, logs keep what was printed, and the optional memory file, baseline/feedback/activity stores, and Pass registry + state file persist on the admin's machine (all off by default). In official mode (not launched) the same per-guild data would live on the operator's host; see [PRIVACY.md](PRIVACY.md). ⚠️ If that admin channel is ever made public, its full history — every old card with names and scores — becomes visible; clear the channel before making it public.
   With the SDK version, the integrating platform decides retention; before a trial, tell members clearly the purpose,
   retention period, and deletion method (see "Retention and deletion").
 - **If you are misjudged**: see the concrete steps under "False positives, appeals, and human override" below;
@@ -35,7 +35,8 @@ real trial, review again against the target market's laws and platform terms.
 ## Hashing identifiers
 
 - Hash identifiers such as IP, device id, and email before use: `hashIdentifier(value, {salt})`.
-- The salt (the secret string mixed into the hash so others cannot guess the original value) differs per tenant, is at least 16 characters,
+- The salt (the secret string mixed into the hash so others cannot guess the original value) differs per tenant, is at least 32 random bytes
+  (16 varied characters is the hard floor and triggers a weak-salt warning),
   lives in a secret manager (a tool dedicated to storing secrets; never hard-code it), and rotates regularly;
   rotation severs historical cluster links, so plan a transition period.
 - Group ids (hashGroup and the like) should expire, to avoid permanently tracking the same device/egress.
@@ -136,10 +137,12 @@ An appeal process must at minimum do the following (write it before the trial; d
   licensed under Apache-2.0, see `../LICENSE` and `../NOTICE`.
 - Security reporting process: see `../SECURITY.md`.
 
-Supplement (v0.7.2): "memory only" needs correcting — by default join
-clusters live in RAM and are forgotten on restart, but suggestion cards
-stay in your Discord admin channel until you delete them, logs keep what
-was printed, and the optional memory file and Pass registry + state file
-(off by default) persist on the admin's machine. Appeal/override are
-dashboard practice plus SDK feedback, not Discord-bot built-ins; the
-community runs its own appeal channel.
+Current-state reminder (v0.11.0): "memory only" needs correcting —
+by default the join cohort lives in RAM and is forgotten on restart,
+but suggestion cards stay in your Discord admin channel until you
+delete them, logs keep what was printed, and the optional memory
+file, baseline/feedback/activity stores, and Pass registry + state
+file (all off by default) persist on the admin's machine.
+Appeal/override are dashboard practice plus SDK feedback, not
+Discord-bot built-ins; the community runs its own appeal channel.
+Written by Muse.

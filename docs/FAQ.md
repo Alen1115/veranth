@@ -52,16 +52,20 @@ so clear it before changing it to public. See
 
 ## 4. Where does the data live? Is it uploaded anywhere?
 
-There is no VERANTH cloud server to upload to. The dashboard is an offline
+Today there is no public VERANTH hosted service to upload to (the
+ official hosted bot mode is implemented but not launched; see
+ [OFFICIAL_BOT.md](OFFICIAL_BOT.md)). The dashboard is an offline
 single file, and imported data is scored only inside your own browser.
 For the bot, "memory only" needs correcting: by default its join
 cohort lives in RAM and is forgotten on restart, **but** suggestion
 cards (member name, score, reasons) stay in your Discord admin
 channel until you delete them, terminal/cloud logs keep whatever
 the bot printed, the optional memory file (off by default) persists
-minimal join traits on your machine, and the optional Pass registry
-plus its state file persist passes, proofs, revocations, and
-first-seen records on the admin's machine. Set a deletion routine
+minimal join traits on your machine, the optional baseline/feedback/
+activity stores persist per-server aggregates, labels, and hashed
+rosters, and the optional Pass registry plus its state file persist
+passes, proofs, revocations, and first-seen records on the admin's
+machine. Set a deletion routine
 for cards and logs (see docs/MAINTENANCE.md). Exported review
 reports are files in your hands — guard them the way you'd guard
 personal data. All practice data is synthetic; there is no real
@@ -71,12 +75,13 @@ user data in this repo.
 
 The software is free: double-click an HTML file to see the interface, and
 running the examples only needs Node.js, with zero external dependencies.
-There is no hosted service, no payments to this project, and no paid tier.
-One honest exception: if you run the bot 24/7 on a cloud platform, that
-platform may charge you beyond its free tier — that money goes to the
-platform, not to VERANTH (see [CLOUD_DEPLOY.md](CLOUD_DEPLOY.md)). If charging ever
-comes up later, it will be explained up front (official payment collection,
-refund/cancellation terms) — no silent charges will start.
+There is no public hosted service today, no payments to this project,
+and no paid tier; no launch or pricing decision has been made for the
+official hosted bot. One honest exception: if you run the self-hosted
+bot 24/7 on a cloud platform, that platform may charge you beyond its
+free tier — that money goes to the platform, not to VERANTH (see
+[CLOUD_DEPLOY.md](CLOUD_DEPLOY.md)). Contract, payment, and partnership
+offers are declined; no silent charges will start.
 
 ## 6. Will AI agents be treated as fake accounts?
 
@@ -109,7 +114,8 @@ put it in the cloud to run 24 hours a day so your computer doesn't have to
 stay on — see the guide in [CLOUD_DEPLOY.md](CLOUD_DEPLOY.md) (including
 free-tier steps). Keep the bot token only in your own cloud/computer settings;
 don't send it to anyone and don't write it into code. The cloud account is
-*yours*; VERANTH does not host anything.
+*yours*. The official hosted bot is not launched yet (no invite link,
+launch form undecided), so self-hosting is the available path today.
 
 ## 9. On a shared dorm/company network, does everyone get punished together?
 
@@ -133,11 +139,17 @@ project. For detailed usage steps, see [QUICKSTART.md](QUICKSTART.md).
 ## 11. A whole class / orientation / fan event is about to join at once. What is event mode?
 
 Declare the event window to moderators in advance (when, roughly how
-many people, from what source/roster). During that window, expect the
-bot to post a cluster review card — a seat-number class joining in
-30 seconds reaches review from about join #5 — and handle it as one
-batch: verify the crowd against the expected roster/source, then
-release together. Join traits alone never recommend block, so nobody
+many people, from what source/roster). During that window the bot
+still posts one card per join, plus a burst summary from the 12th
+join within 60 seconds — a seat-number class joining in 30 seconds
+reaches review from about join #5 — so handle it as one batch: verify
+the crowd against the expected roster/source, then release together.
+If the opt-in activity store is enabled, official mode can record the
+window and hashed roster with `/veranth activity`; a match only
+lowers the batch component and never auto-allows. (Discord join
+events do not say which invite was used, so invite matching is not
+offered; seat rosters match the seat number in the joining
+username/display name.) Join traits alone never recommend block, so nobody
 in a legitimate crowd gets a block recommendation just for joining
 together. Event mode is a moderator procedure, **not** an auto-allow
 switch: never whitelist join traits or turn the bot off for the event,
@@ -171,10 +183,12 @@ to make *waves* reviewable as one unit.
 
 ## 14. During a raid the channel fills with cards. What is the burst summary card?
 
-When many accounts join in a short wave, the bot also posts one
-summary card for the wave: counts by recommendation (allow /
-challenge / review), the shared traits it saw, and who to look at
-first, so the review queue is readable instead of a wall of cards.
+From the 12th join within 60 seconds, the bot aggregates the wave
+and posts summary cards (one per 25 aggregated joins, flushed within
+10 seconds; queue overflow merges into a summary instead of dropping
+cards): counts by recommendation, the shared traits it saw, and who
+to look at first, so the review queue is readable instead of a wall
+of cards.
 It does not replace the per-join cards, does not batch-ban or
 batch-allow anyone, and join traits alone still cap at review.
 Work the summary first, then open individual cards for the people
@@ -198,9 +212,8 @@ their risk. Name traits alone never convict anyone.
 
 No. A pass is only for a Discord **bot account** (the AI agent's
 own bot account). A regular (human) account never takes the Pass
-path — its card says so and has no Pass section, which proves
-nothing either way — and a bot account with no registered pass is
-stated as unregistered. Only a proof answering a challenge the
+path and its card has no Pass section, which proves nothing either
+way; a bot account with no registered pass is stated as such. Only a proof answering a challenge the
 community issued and recorded (`pass-cli challenge --registry
 --agent-id`) can earn allow; self-minted/pre-signed proofs
 restrict. Honestly, the Pass join flow is not yet validated end

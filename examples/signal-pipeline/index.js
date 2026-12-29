@@ -1,4 +1,4 @@
-// VERANTH minimal signal pipeline example (IMPROVEMENTS #4).
+// VERANTH minimal signal pipeline example (written by Muse).
 //
 //   node examples/signal-pipeline/index.js              bundled events.csv
 //   node examples/signal-pipeline/index.js my.csv       your CSV export
@@ -15,8 +15,23 @@ import {
 } from '../../src/index.js';
 import { localeFromEnv, L, actionLabel, reasonText, runDemo } from '../locale.js';
 
-export function runSignalPipeline(events, { now = '2026-12-27T00:00:00Z' } = {}) {
-  const { accounts, report, notes } = eventsToAccounts(events, { now });
+export function runSignalPipeline(events, { now } = {}) {
+  // No hardcoded "today" (written by Muse): when `now` is omitted,
+  // the export is judged as of its own latest event, so the bundled
+  // export stays deterministic as calendar time moves on and
+  // dataFreshness is still measured against the export's end.
+  // Pass `now` explicitly to judge an export as of a later date.
+  // Unparseable timestamps fall through as undefined so
+  // eventsToAccounts raises its own validation error.
+  let reference = now;
+  if (reference === undefined && Array.isArray(events) && events.length) {
+    const stamps = events.map(e => Date.parse(e?.timestamp));
+    if (stamps.every(Number.isFinite)) {
+      reference = new Date(stamps.reduce((a, b) => Math.max(a, b))).toISOString();
+    }
+  }
+  const { accounts, report, notes } =
+    eventsToAccounts(events, { now: reference });
   const client = createVeranthClient(); // shadow by default
   const result = client.assessBatchSafe(accounts);
   return { accounts, report, notes, result };
@@ -27,7 +42,8 @@ const MISSING_ZH = {
   cadenceRegularity: '活動節奏規律程度', behaviorEntropy: '行為多樣性',
   contentSimilarity: '內容相似度', goalCoordinationScore: '共同目標協同',
   beneficiaryConcentration: '受益者集中', scopeViolationScore: '越界分數',
-  networkClustering: '關係網絡聚集', syncScore: '同步活動'
+  networkClustering: '關係網絡聚集', syncScore: '同步活動',
+  dataFreshness: '資料新鮮程度'
 };
 const MISSING_EN = {
   cadenceRegularity: 'cadence regularity', behaviorEntropy: 'behavior diversity',
@@ -35,7 +51,8 @@ const MISSING_EN = {
   goalCoordinationScore: 'goal coordination',
   beneficiaryConcentration: 'beneficiary concentration',
   scopeViolationScore: 'scope violation score',
-  networkClustering: 'network clustering', syncScore: 'sync activity'
+  networkClustering: 'network clustering', syncScore: 'sync activity',
+  dataFreshness: 'data freshness'
 };
 // Engine notes arrive in English from src/; translate the known ones
 // for zh-TW display, fall back to the original text for anything new.

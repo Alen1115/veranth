@@ -25,7 +25,10 @@ recommendation cards, and a moderator always decides.*
 把同樣的數字換算到真實一點的比例：問題帳號佔 1% 時，被標記的人裡
 真的有問題的只剩約 34.7%；每 1000 名正常新成員約 19 人會被挑戰
 （軟性處置，不是封鎖）。所以它才預設只建議、不執行。
-完整換算見 [../BENCHMARK.md](../BENCHMARK.zh-TW.md)「先講比例」。
+合成基準共 360 帳號，有標籤 330 個（問題帳號 172 個），另有 30 個
+模稜帳號不進精確率／召回分母、且全部被標記為軟挑戰，不是默默放行；
+所以 98.3% 不是「加入的人 98.3% 都判對」。完整換算見
+[../BENCHMARK.zh-TW.md](../BENCHMARK.zh-TW.md)「先講比例」。
 
 *EN: No. 98.3% is a synthetic benchmark at a 52% problem-account rate among labeled accounts;
 at a realistic 1% rate the same figures imply about 34.7% precision.*
@@ -36,31 +39,44 @@ at a realistic 1% rate the same figures imply about 34.7% precision.*
 它看的是加入／註冊當下的訊號：帳號年齡、加入節奏、名字是不是同一個
 模板、是不是一群人同時湧入這類。Discord bot 版只看加入時的公開資料。
 識別碼（IP、裝置等）先雜湊成代號再用；雜湊是假名化，不等於完全匿名，
-這點文件有老實寫。細節見 [PRIVACY_SECURITY.md](PRIVACY_SECURITY.zh-TW.md)。
+這點文件有老實寫。建議卡會留在你的私人管理員頻道直到你刪掉（老實說，
+程式只證明 `@everyone` 被明確拒絕「看頻道」並印出被允許看的身分組
+清單；證明不了只有管理員看得到，誰有被允許身分組由管理員確認）——
+頻道若改成公開，完整歷史都會曝光，改公開前先清頻道。細節見
+[PRIVACY_SECURITY.zh-TW.md](PRIVACY_SECURITY.zh-TW.md)。
 
 *EN: No message content, no DMs, no ID documents, no biometrics.
 It uses join-time signals only, with identifiers hashed first.*
 
 ## 4. 資料放在哪裡？會上傳到哪裡嗎？
 
-沒有 VERANTH 的雲端伺服器可以上傳。儀表板是離線單檔，匯入的資料只在
-你自己的瀏覽器裡評分；bot 版跑在你自己選的機器上，資料只留在那台
-機器的記憶體裡，關掉就沒了。匯出的審核報告是檔案，放在你手上，
-請比照個資等級保管。練習資料全部是合成的，沒有真實用戶資料。
+今天沒有公開的 VERANTH 託管服務可以上傳（官方託管 bot 模式程式已
+就緒但尚未上線，見 [OFFICIAL_BOT.zh-TW.md](OFFICIAL_BOT.zh-TW.md)）。
+儀表板是離線單檔，匯入的資料只在你自己的瀏覽器裡評分。bot「只放
+記憶體」要修正：預設加入 cohort 放 RAM、重開就忘，但建議卡（成員
+名稱、分數、理由）會留在你的 Discord 管理員頻道直到你刪掉，
+終端機／雲端紀錄會留 bot 印過的東西，選配記憶檔（預設關閉）會在
+你機器上保留最小加入特徵，選配基準／回饋／活動儲存會保留每伺服器
+彙總、標籤與雜湊名單，選配 Pass 登記檔與狀態檔會保留證、證明、
+撤銷與首次見到紀錄。請訂卡片與紀錄的刪除習慣（見
+[MAINTENANCE.zh-TW.md](MAINTENANCE.zh-TW.md)）。匯出的審核報告是
+檔案，放在你手上，請比照個資等級保管。練習資料全部是合成的，
+沒有真實用戶資料。
 
-*EN: There is no VERANTH cloud to upload to. The dashboard scores locally
-in your browser; the bot keeps data in memory on your own machine.*
+*EN: No public hosted service today. Cards, logs, and opt-in stores
+persist where you run the bot; only the join cohort is RAM-only.*
 
 ## 5. 要花錢嗎？之後會收費嗎？
 
 軟體本身免費：看畫面雙擊 HTML 就好，跑範例只要 Node.js，零外部依賴。
-不託管、不向本專案付款，也沒有付費版。一個誠實的例外：bot 放雲端平台
-24 小時跑，超出該平台免費方案可能要付費給平台（不是付給 VERANTH），
-見 [CLOUD_DEPLOY.md](CLOUD_DEPLOY.zh-TW.md)。之後如果談到收費，會先講清楚
-（官方收款、退款／取消方式），不會偷偷開始扣錢。
+今天沒有公開託管服務、不向本專案付款，也沒有付費版；官方託管 bot
+尚未決定上線或收費。一個誠實的例外：自架 bot 放雲端平台 24 小時
+跑，超出該平台免費方案可能要付費給平台（不是付給 VERANTH），見
+[CLOUD_DEPLOY.zh-TW.md](CLOUD_DEPLOY.zh-TW.md)。簽約、付費、合作
+邀約一律不理，不會偷偷開始扣錢。
 
-*EN: Free and self-hosted today; no hosted service, no payments,
-no paid tier exists.*
+*EN: Free and self-hosted today; no public hosted service, no payments,
+no paid tier, and no launch/pricing decision for the official bot.*
 
 ## 6. AI 代理（agent）會被當假帳號打嗎？
 
@@ -78,7 +94,7 @@ out-of-scope behavior loses that protection.*
 多久、理由類別（例如「新帳號＋與一群帳號同時加入」），但不公開
 標籤他是假帳號；申訴成立就解除限制、修正或刪除錯誤標籤，
 管理員改判要填理由，全部進稽核紀錄。挑戰類軟性限制本身也要有
-自動解除期限，見 [CHALLENGE_MENU.md](CHALLENGE_MENU.zh-TW.md)。
+自動解除期限，見 [CHALLENGE_MENU.zh-TW.md](CHALLENGE_MENU.zh-TW.md)。
 申訴與改判**不是 Discord bot 內建功能**：先在離線儀表板練習、用 SDK 回饋 API 記錄決定，社群要自己給成員一個真的申訴管道（表單或能私訊的管理員）。
 
 *EN: Flagged users get a reason category and a real appeal path;
@@ -87,12 +103,14 @@ a successful appeal clears the label, and overrides are audited.*
 ## 8. bot 要一直開著我的電腦嗎？可以放雲端嗎？
 
 本機終端機跑法只適合測試。正式用建議放雲端 24 小時跑，不用一直開著
-電腦，教學見 [CLOUD_DEPLOY.md](CLOUD_DEPLOY.zh-TW.md)（有免費方案的步驟）。
+電腦，教學見 [CLOUD_DEPLOY.zh-TW.md](CLOUD_DEPLOY.zh-TW.md)（有免費方案的步驟）。
 bot 的鑰匙只放在你自己的雲端／電腦設定裡，不要傳給任何人，
-也不要寫進程式碼。雲端是「你自己的」雲端帳號，VERANTH 不託管。
+也不要寫進程式碼。雲端是「你自己的」雲端帳號。官方託管 bot 尚未
+上線（無邀請連結、上線形式未定），今天能走的是自架。
 
-*EN: Local terminal runs are for testing; for real use, deploy the bot
-to your own cloud account. VERANTH does not host anything.*
+*EN: Local terminal runs are for testing; for real use, deploy the
+self-hosted bot to your own cloud account. The official bot is not
+launched yet.*
 
 ## 9. 共用宿舍／公司網路，會不會全員連坐？
 
@@ -109,7 +127,7 @@ the example allows the 2 shared-network real users while flagging the raid.*
 可以。VERANTH 以 **Apache-2.0** 開源，見 [../LICENSE](../LICENSE) 與
 [../NOTICE](../NOTICE)：可以公開使用、修改、商用，保留授權與署名
 （由 Muse 撰寫）即可；VERANTH 名稱與 logo 不能拿來冒充官方。
-詳細使用步驟見 [QUICKSTART.md](QUICKSTART.zh-TW.md) 與 [../QUICKSTART.en.md](../QUICKSTART.en.md)。
+詳細使用步驟見 [QUICKSTART.zh-TW.md](QUICKSTART.zh-TW.md)。
 
 *EN: Yes — Apache-2.0 open source; public and commercial use allowed
 with license and attribution kept.*
@@ -117,8 +135,12 @@ with license and attribution kept.*
 ## 11. 一整個班級／迎新／粉絲活動要同時加入，活動模式怎麼做？
 
 事前向管理員宣告活動窗（什麼時候、大約多少人、從哪個來源/名單來）。
-活動窗內預期 bot 會發一張群集審核卡——座號班級半分鐘整批加入，
-大約第 5 個起送審核——整批處理：對照預期名單/來源確認後一起放行。
+活動窗內 bot 仍逐張貼卡，60 秒內第 12 個加入起另有湧入摘要——
+座號班級半分鐘整批加入，大約第 5 個起送審核——整批處理：對照
+預期名單/來源確認後一起放行。若有啟用選配活動儲存，官方模式可用
+`/veranth activity` 登記活動窗與雜湊名單；比對到只降批次分量，
+永不自動放行。（Discord 加入事件不會說用了哪個邀請碼，所以不提供
+邀請比對；座號名單比對加入者名稱中的座號。）
 純加入特徵永遠不建議阻擋，所以合法集體不會只因一起加入就被建議
 block。活動模式是管理員流程，**不是**自動放行開關：絕不能把加入
 特徵白名單化、也不能為了活動把 bot 關掉，因為農場可以挑你的活動
@@ -143,22 +165,6 @@ traits — a farm can time itself to your event.*
 may all be allowed. Synthetic numbers measure the full-signal engine,
 not the bot.*
 
-## 補充：98.3% 的分母、資料到底留在哪
-
-- **98.3% 的分母**：合成基準共 360 帳號，有標籤 330 個（問題帳號
-  172 個＝佔**有標籤帳號的 52%**），另有 30 個模稜帳號不進
-  精確率／召回的分母；30 個模稜帳號全部被標記為軟挑戰，不是
-  默默放行。所以 98.3% 不是「加入的人 98.3% 都判對」。
-- **「只放記憶體」要修正**：bot 預設把加入群集放 RAM、重開就忘，
-  但建議卡（成員名稱、分數、理由）會留在你的 Discord 管理員頻道
-  直到你刪掉（老實說，程式只證明 `@everyone` 被明確拒絕「看頻道」
-  並印出被允許看的身分組清單；它證明不了只有管理員看得到——誰有
-  被允許的身分組，由管理員自己負責確認），終端機／雲端紀錄會留 bot 印過的東西，選配記憶檔
-  （預設關閉）會在你機器上保留最小加入特徵，選配 Pass 登記檔與
-  狀態檔會保留證、證明、撤銷與首次見到紀錄。請訂卡片與紀錄的
-  刪除習慣（見 MAINTENANCE.zh-TW.md）。⚠️ 管理員頻道若之後改成
-  公開，完整歷史（名字、分數、理由）都會曝光，改公開前先清頻道。
-
 ## 13. 單獨一個詐騙者加入（例如 `freegift1234`），為什麼 bot 沒標記？
 
 **單獨詐騙者（例如 `freegift1234` 單獨加入）**：bot 是協同波次／
@@ -169,8 +175,9 @@ not the bot.*
 
 ## 14. raid 時頻道被卡片淹沒，湧入摘要卡是什麼？
 
-**湧入摘要卡**：短時間大量加入時，bot 會多貼一張這波的摘要卡
-  （各建議數量、共同特徵、先看誰），佇列才看得懂。它不取代逐一
+**湧入摘要卡**：60 秒內第 12 個加入起，bot 開始彙總這波並貼摘要卡
+  （每 25 個彙總加入一張、10 秒內貼出；佇列溢出合併成摘要、不默默
+  丟卡），含各建議數量、共同特徵、先看誰，佇列才看得懂。它不取代逐一
   加入的卡、不整批封人也不整批放行，純加入特徵最高還是審核。
   先看摘要，再開不確定的人的個別卡；合法活動人群跟 raid 可能
   長得很像，要對照預期名單／來源確認。
@@ -190,7 +197,7 @@ not the bot.*
 
 **Pass 給誰？一般帳號能用嗎？**不能。Pass 只給 Discord
   **bot 帳號**（AI 自己的 bot 帳號）。一般（真人）帳號不走
-  Pass——卡片會明講、沒有 Pass 區塊，這不證明任何事；查不到
+  Pass、卡片沒有 Pass 區塊，這不證明任何事；查不到
   Pass 的 bot 帳號也會明講未登記。只有回答社群發出並登記的
   挑戰（`pass-cli challenge --registry --agent-id`）的證明才
   可能放行；自己鑄的／預先簽好的證明會被限制。老實說，Pass

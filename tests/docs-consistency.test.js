@@ -129,11 +129,14 @@ test('user-facing docs explain jargon and do not claim the bot does not exist', 
   // --- drift guards added after the fresh-install acceptance pass ---
   // (assertions live inside this existing test so the headline test
   // count does not change when guards are added)
-  for (const doc of ['CONTRIBUTING.md', 'CONTRIBUTING.zh-TW.md',
-    '.github/PULL_REQUEST_TEMPLATE.md']) {
-    assert.match(read(doc), /592/, `${doc}: current test count`);
+  for (const doc of ['CONTRIBUTING.md', 'CONTRIBUTING.zh-TW.md']) {
+    assert.match(read(doc), /593/, `${doc}: current test count`);
     assert.doesNotMatch(read(doc), /\b209\b|\b243\b/, `${doc}: stale test count`);
   }
+  // The PR template must not hardcode a test count that goes stale
+  // (written by Muse); contributors report their own run's count.
+  assert.doesNotMatch(read('.github/PULL_REQUEST_TEMPLATE.md'), /\b593\b/,
+    'PR template: hardcoded test count');
   for (const doc of ['SECURITY.md', 'SECURITY.zh-TW.md']) {
     assert.match(read(doc), /0.11.x/, `${doc}: supported version`);
     assert.doesNotMatch(read(doc), /0.5.x|0.6.x|0.7.x|0.8.x/, `${doc}: stale supported version`);
@@ -249,8 +252,41 @@ test('user-facing docs explain jargon and do not claim the bot does not exist', 
   assert.match(read('docs/FAQ.md'), /freegift1234/);
   assert.match(read('docs/FAQ.md'), /burst summary/i);
   assert.doesNotMatch(read('assets/showcase.svg'), /Appeals are built in|Private test/);
-  for (const page of ['home.html', 'index.html', 'launch.html']) {
-    assert.match(read(page), /property="og:image" content="assets\/og-image\.svg"/, `${page}: OG image wired`);
+  // Showcase numbers track the discord-join example run (cluster risk 76.9,
+  // rerun examples/discord-join/index.js); the real-card rendering carries no
+  // "private test" footer (Built with Muse).
+  for (const img of ['assets/showcase.svg', 'assets/showcase.zh-TW.svg']) {
+    assert.match(read(img), />76\.9</, `${img}: cluster risk matches example run`);
+    assert.doesNotMatch(read(img), /79\.1/, `${img}: stale cluster risk`);
+  }
+  assert.doesNotMatch(read('assets/real-card-example.en.svg'), /private test/i);
+  assert.match(read('assets/real-card-example.en.svg'),
+    /VERANTH · suggestion only, no action taken · public join signals only/);
+  for (const doc of ['assets/README.md', 'assets/README.zh-TW.md']) {
+    for (const f of ['og-image.png', 'real-card-example.en.svg', 'real-card-example.svg']) {
+      assert.ok(read(doc).includes(f), `${doc}: file list includes ${f}`);
+    }
+  }
+  // Share previews reject SVG and need an absolute URL: every public page
+  // (home, dashboard, launch, simulation) points og:image / twitter:image at
+  // the shipped 1200x630 PNG with its own absolute og:url, and carries the
+  // same inline favicon as home (offline-safe data URI, current logo A).
+  const ogPng = /property="og:image" content="https:\/\/alen1115\.github\.io\/veranth\/assets\/og-image\.png"/;
+  const homeIcon = read('home.html').match(/<link rel="icon"[^>]*>/)[0];
+  for (const page of ['home.html', 'index.html', 'launch.html', 'simulation/index.html']) {
+    const html = read(page);
+    assert.match(html, ogPng, `${page}: OG image is the absolute PNG URL`);
+    assert.match(html, /name="twitter:image" content="https:\/\/alen1115\.github\.io\/veranth\/assets\/og-image\.png"/,
+      `${page}: Twitter image is the absolute PNG URL`);
+    assert.match(html, new RegExp(`property="og:url" content="https://alen1115\\.github\\.io/veranth/${page.replace('/', '\\/')}"`),
+      `${page}: og:url is its own absolute URL`);
+    assert.ok(html.includes(homeIcon), `${page}: favicon matches home.html`);
+  }
+  // README example excerpts track the real discord-join run (76.9 / 52.5),
+  // same as examples/README and the showcase images above.
+  for (const doc of ['README.md', 'README.zh-TW.md']) {
+    assert.match(read(doc), /76\.9/, `${doc}: cluster risk matches example run`);
+    assert.doesNotMatch(read(doc), /79\.1|51\.8/, `${doc}: stale example numbers`);
   }
   assert.match(read('.github/ISSUE_TEMPLATE/bug_report.yml'), versionRe);
   assert.match(read('.github/ISSUE_TEMPLATE/bug_report.yml'), /VERANTH Pass/);

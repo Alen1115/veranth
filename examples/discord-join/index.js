@@ -1,4 +1,5 @@
-// VERANTH Discord-join example — mock adapter, local only.
+// VERANTH Discord-join example — mock adapter, local only
+// (written by Muse).
 // No discord.js dependency, no bot token, no network. The handler shape
 // mirrors a guildMemberAdd event so it can be wired to a real client later.
 // Run: node examples/discord-join/index.js

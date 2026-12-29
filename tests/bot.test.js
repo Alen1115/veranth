@@ -512,7 +512,11 @@ test('launch page and start scripts exist, offline, with copyable commands', () 
   const launchPath = new URL('../launch.html', import.meta.url);
   assert.ok(existsSync(launchPath));
   const launch = readFileSync(launchPath, 'utf8');
-  assert.ok(!/https?:\/\//.test(launch), 'launch.html must work offline: no external URLs');
+  // og:/twitter: meta URLs are read by share-preview scrapers only; the
+  // page itself never fetches them, so offline use is unaffected. They are
+  // the ONLY external URLs allowed anywhere in the file.
+  const launchNoMeta = launch.replace(/<meta (?:property="og:|name="twitter:)[^>]*>/g, '');
+  assert.ok(!/https?:\/\//.test(launchNoMeta), 'launch.html must work offline: no external URLs outside og/twitter meta');
   assert.match(launch, /node bot\\index\.js/);
   assert.match(launch, /cd \/d/);
   assert.match(launch, /無法辨識/);

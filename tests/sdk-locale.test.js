@@ -9,7 +9,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   createVeranthClient, explain, applyAppealOutcome, summarizeFeedback,
-  verifyAgentAuthorization, ACTION_LABEL, ACTION_LABEL_EN, VERANTH_LOCALES
+  verifyAgentAuthorization, formatPassAdminCard, formatPassMemberLabel,
+  ACTION_LABEL, ACTION_LABEL_EN, VERANTH_LOCALES
 } from '../src/index.js';
 import {
   assessAll, assessBatchSafeCore, explainAssessment, scoreAccount
@@ -253,4 +254,28 @@ test('appeal, summary and agent-verify text follow locale', () => {
     '僅宣稱經授權、未提出可驗證證明，不享有授權保護。');
   assert.equal(zhClient.verifyAgentAuthorization(declared, opts)
     .reasons[0].text, zhVerify.reasons[0].text);
+});
+
+
+test('pass card helpers default to English; zh-TW is explicit opt-in', () => {
+  const input = { verification: { status: 'declared', payload: {} } };
+  const defaultCard = formatPassAdminCard(input);
+  assert.equal(defaultCard, formatPassAdminCard(input, 'en'));
+  assert.equal(formatPassAdminCard(input, null), defaultCard);
+  assert.match(defaultCard, /This AI presented no valid pass/);
+  assert.match(defaultCard, /Recommendation:/);
+  assert.ok(!CJK.test(defaultCard));
+
+  const zhCard = formatPassAdminCard(input, 'zh-TW');
+  assert.match(zhCard, /這個 AI 沒有提出有效的證與即時證明/);
+  assert.match(zhCard, /建議：/);
+
+  assert.equal(formatPassMemberLabel(null),
+    'AI (authorization not proven)');
+  assert.equal(formatPassMemberLabel(null, null),
+    'AI (authorization not proven)');
+  assert.equal(formatPassMemberLabel(null, 'en'),
+    'AI (authorization not proven)');
+  assert.equal(formatPassMemberLabel(null, 'zh-TW'),
+    'AI（授權未證明）');
 });

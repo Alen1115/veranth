@@ -397,8 +397,8 @@ at least these public attack tests (the reference implementation's
     drip, spacing over 10 minutes, or diverse old accounts are
     documented evasions, not silent passes. Self-minted/pre-signed
     challenge proofs are refused; an attestation cannot be
-    transplanted to a bigger pack or a renamed agent; an
-    a name matching the official-name word list (scope above)
+    transplanted to a bigger pack or a renamed agent; a name
+    matching the official-name word list (scope above)
     anywhere never allows unattested;
     Chinese/special passIds issue and revoke (NFC both sides).
 13. Unknown or personal-data-shaped fields are rejected at issuance and
@@ -408,12 +408,12 @@ at least these public attack tests (the reference implementation's
     from an attester the community trusts; official-announcements
     without attested identity or explicit community approval is
     restricted or reviewed, never allowed.
-16. A pass whose `ownerRef` does not match the value recomputed
+15. A pass whose `ownerRef` does not match the value recomputed
     from the owner public key is invalid; backdating `issuedAt`
     does not shorten the community's first-seen observation window;
     renewal without the revocation list, or of a revoked pass,
     fails.
-15. Admin cards state facts only and carry no character judgment about
+16. Admin cards state facts only and carry no character judgment about
     the pass holder.
 
 ## 9. Honest limits of this spec

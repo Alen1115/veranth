@@ -30,18 +30,24 @@
 | [logo-mark.svg](logo-mark.svg) | 只有圖標（白）：頭像、小圖示、品牌列 | 透明 |
 | [logo-mark-black.svg](logo-mark-black.svg) | 只有圖標（黑）：白底上的頭像、小圖示 | 透明 |
 | [favicon.svg](favicon.svg) | 瀏覽器分頁小圖示（自帶黑底圓角） | 黑底（自帶） |
-| [og-image.svg](og-image.svg) | 社群分享圖 1200×630（黑底＋一句話＋署名） | 黑底（自帶） |
+| [og-image.svg](og-image.svg) | 社群分享圖原始檔 1200×630（黑底＋一句話＋署名） | 黑底（自帶） |
+| [og-image.png](og-image.png) | 社群分享圖 PNG 版 1200×630，由 og-image.svg 渲染，給 Open Graph／Twitter 卡片用——`og:image` 要指這個檔 | 黑底（自帶） |
 | [showcase.zh-TW.svg](showcase.zh-TW.svg) | 產品展示示意圖（繁中版）1200×675（**示意圖，非截圖**） | 黑底（自帶） |
 | [showcase.svg](showcase.svg) | 產品展示示意圖（英文版） | 黑底（自帶） |
+| [real-card-example.en.svg](real-card-example.en.svg) | 真實建議卡的英文重繪版（真實 Discord 伺服器跑出來的卡，同一帳號、同分數：信任 81、像機器人 14、一起行動風險 5） | Discord 深色（自帶） |
+| [real-card-example.svg](real-card-example.svg) | 同一張真實卡的繁體中文原始截圖，包在 SVG 裡 | Discord 深色（自帶） |
 | [logo-preview.html](logo-preview.html) | 品牌頁：大小、底色對照、守則，離線單檔 | — |
-| `bot-avatar.png`（產生檔） | Discord bot 頭像／App Icon，1024×1024 PNG。Discord 不收 SVG 上傳，先跑 `node scripts/make-bot-avatar.mjs` 從 logo-mark.svg 產生，再到 Developer Portal 上傳（見 bot/SETUP.zh-TW.md 第 1 步）。由 Muse 撰寫 | 黑底（自帶） |
+| `bot-avatar.png`（本機產生檔，**不在倉庫裡**） | Discord bot 頭像／App Icon，1024×1024 PNG。Discord 不收 SVG 上傳，先跑 `node scripts/make-bot-avatar.mjs` 從 logo-mark.svg 產生，再到 Developer Portal 上傳（見 bot/SETUP.zh-TW.md 第 1 步）。由 Muse 撰寫 | 黑底（自帶） |
 
 分不清透明版與單色版時：透明版（logo-transparent）副標是灰的，是主版的
 去底版；單色版整支只有一種顏色，給印刷、蓋章、只能用一色的場合。
 
 社群分享圖的部署注意事項：多數平台的分享預覽（Open Graph）只吃 PNG／JPG，
-不吃 SVG。部署要用到它的網站時，先把 `og-image.svg` 轉成 1200×630 的 PNG，
-`og:image` 指向 PNG，不要直接掛 SVG 假裝會顯示。
+不吃 SVG，而且 `og:image` 要用絕對網址。所以倉庫裡附了渲染好的
+[og-image.png](og-image.png)（1200×630）放在 SVG 原始檔旁邊，`home.html`
+的 `og:image`／`twitter:image` 指向 GitHub Pages 上的 PNG 絕對網址。
+改了 `og-image.svg` 就要在同一次修改裡把 `og-image.png` 以 1200×630
+重新渲染，不要直接掛 SVG 假裝會顯示。
 
 展示圖的誠實提醒：`showcase.zh-TW.svg` 是照範例實跑數字畫的**示意圖**，
 不是產品截圖，圖上也這樣標。引用時不要拿掉「示意圖，非截圖 · 練習資料」
@@ -90,8 +96,12 @@ logo 四周至少留「圖標裡空心點的直徑」這麼寬的空白，裡面
 
 ## 下載與使用
 
-這些都是 SVG 向量檔：瀏覽器、簡報、文件都能直接開，放大不糊。
-在專案裡引用用相對路徑，例如 README 首屏就是以
-`assets/showcase.svg` 相對路徑引用展示示意圖。
-需要 PNG 時用任何 SVG 轉圖工具以目標尺寸的 2 倍輸出再縮小，邊緣最乾淨；
-本專案不預先附 PNG，避免多一份會過期的檔案。
+這些大多是 SVG 向量檔：瀏覽器、簡報、文件都能直接開，放大不糊。
+例外是 `og-image.png`（分享預覽不吃 SVG，所以附上，見上方部署注意事項）、
+`real-card-example.svg`（截圖包在 SVG 裡）、`logo-preview.html`，
+以及本機產生、不在倉庫裡的 `bot-avatar.png`。
+在專案裡引用用相對路徑，例如 `home.html` 以
+`assets/real-card-example.en.svg` 載入真實卡；GitHub 上的 README 則用
+`raw.githubusercontent.com` 絕對網址引用 logo、展示圖與真實卡。
+需要其他 PNG 時用任何 SVG 轉圖工具以目標尺寸的 2 倍輸出再縮小，邊緣最乾淨；
+除了 `og-image.png`，本專案不預先附 PNG，避免多一份會過期的檔案。

@@ -38,33 +38,30 @@ Shift+right-click and choose "Open terminal here", or open PowerShell and `cd` i
 
 ```powershell
 node --version      # should show v20 or later
-npm test            # expected: tests 592 / pass 592 / fail 0
+npm test            # expected: tests 593 / pass 593 / fail 0
 npm run examples    # expected output below and in ../examples/README.md
 npm run example:pass # VERANTH Pass demo (bot accounts only; guide: VERANTH_PASS.md)
 ```
 
 macOS/Linux: `cd` into the project folder in a terminal and run the same four commands.
 
-### Expected output (excerpt, re-run 2026-12-28; batch lines verbatim below)
+### Expected output (excerpt)
 
-Example output is in **English by default** (`VERANTH_LOCALE=en`, or unset); set `VERANTH_LOCALE=zh-TW` before running for Traditional Chinese (PowerShell: `$env:VERANTH_LOCALE="zh-TW"` first; bash: `VERANTH_LOCALE=zh-TW npm run examples`). The excerpt below is glossed in English; the two batch lines are quoted verbatim from the zh-TW output:
+Example output is in **English by default** (`VERANTH_LOCALE=en`, or unset); set `VERANTH_LOCALE=zh-TW` before running for Traditional Chinese (PowerShell: `$env:VERANTH_LOCALE="zh-TW"` first; bash: `VERANTH_LOCALE=zh-TW npm run examples`). Numbers may differ slightly with random salts/timestamps; the direction of each recommendation should match:
 
 ```text
---- Normal real user ---
-HTTP 201 -> create-account (recommended allow / effective allow)
+--- Normal human ---
+HTTP 201 → create the account (create-account) (suggested allow (allow) / effective allow (allow))
   trust 82.4 | automation risk (higher = more dangerous) 15 | coordination risk (higher = more dangerous) 2 | identity assurance 84 | confidence 60
 
 --- Suspected coordinated signup (single-account view) ---
-HTTP 201 -> create-account (recommended block / effective allow)  <- shadow mode: recorded, not enforced
+HTTP 201 → create the account (create-account) (suggested block suggestion (block) / effective allow (allow))
 
-批次摘要：共 14 個帳號 → 放行 2、先多驗證 0、管理員親自看 0、阻擋建議 12；群集 1 個，管理員只要看 1 個單位（不用逐個看 14 人）
-共用網路真人處置（不連坐）： dorm-real-1＝放行（allow）、dorm-real-2＝放行（allow）
+Batch summary: 14 accounts → allow 2, extra verification 0, admin review 0, block suggestion 12; 1 cluster(s), admins review 1 unit(s) (not 14 people one by one)
+Shared-network humans (not punished by association): dorm-real-1=allow (allow), dorm-real-2=allow (allow)
 ```
 
-(Verbatim batch lines; gloss: 14 accounts → allow 2, challenge 0,
-review 0, block-recommended 12; 1 cluster, 1 unit to review.)
-
-"Recommended block / effective allow" is not a bug: shadow mode records the recommendation without enforcing it. Each example ends with a "✅ done" line plus a next step; seeing it means success.
+"Suggested block suggestion / effective allow" is not a bug: shadow mode records the recommendation without enforcing it. Each example ends with a "✅ done" line plus a next step; seeing it means success.
 Full expected output and what each example demonstrates: [../examples/README.md](../examples/README.md).
 
 ### Troubleshooting
@@ -117,7 +114,7 @@ console.log(explain(assessment).join('\n')); // client locale ('en' default)
 // One-off override: explain(assessment, { locale: 'zh-TW' })
 ```
 
-Expected output (actually run 2026-12-27): the first two lines are each
+Expected output: the first two lines are each
 `allow` on its own line (allow = let through; recommended allow, and in
 shadow mode effectively allow too), followed by plain-language reasons
 including the sparse-but-benign note (sparse data but no coordination

@@ -4,14 +4,15 @@
 
 > [Documentation index](INDEX.md) · [README](../README.md) · [Quickstart](QUICKSTART.md) · [繁體中文](CHALLENGE_MENU.zh-TW.md)
 
-Status: product definition (2026-12-27). VERANTH only recommends actions;
-the actual steps are carried out by the platform or community moderators.
-During trials it runs shadow-only: it records "which item would have been
-chosen if this were enforced" without actually enforcing anything.
+Status: product definition (current as of v0.11.0). VERANTH only
+recommends actions; the actual steps are carried out by the platform
+or community moderators. The Discord bot is recommend-only
+(shadow): it records "which item would have been chosen if this were
+enforced" without actually enforcing anything.
 
 Why define this: in the synthetic benchmark, 131 of 360 accounts land in
-challenge — the single largest outcome (re-run after the 2026-12-27 weakness
-fixes). Without a definition, each platform would have to invent its own,
+challenge — the single largest outcome (current synthetic benchmark;
+re-run with `npm run benchmark`). Without a definition, each platform would have to invent its own,
 friction would be uncontrollable, and trials would have nothing to measure.
 VERANTH explicitly does not do CAPTCHA, so "challenge" has to be the set of
 soft, reversible, human-friendly actions below.
@@ -61,8 +62,9 @@ soft, reversible, human-friendly actions below.
 > temporarily can't post links or DM strangers for the first few days;
 > everything else works normally, and the limit lifts automatically when the
 > period ends. This is not a ban, and it doesn't mean you're a fake account.
-> If you think this is a mistake, tell us at <appeal channel> and we'll reply
-> and reconsider within <time limit>.
+> If you think this is a mistake, tell us through our appeal channel
+> (name the real channel here) and we'll reply and reconsider within
+> the stated time limit (state the real deadline here).
 
 The point: state clearly what's restricted, for how long, and how to appeal;
 no public labels, no disclosed threshold details.

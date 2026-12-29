@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:veranth:schema:agent-authorization",
-  "title": "VERANTH Agent Authorization Credential (internal prototype)",
-  "description": "Signed credential shape. Schema conformance alone proves nothing: verify the Ed25519 signature, expiry, revocation, and scope with verifyAgentAuthorization before trusting it.",
+  "title": "VERANTH Agent Authorization Credential",
+  "description": "Signed credential shape. Schema conformance alone proves nothing: verify the Ed25519 signature, expiry, revocation, and scope with verifyAgentAuthorization before trusting it. Written by Muse (Built with Muse).",
   "type": "object",
   "additionalProperties": false,
   "required": [

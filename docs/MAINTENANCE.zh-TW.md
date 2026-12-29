@@ -3,7 +3,7 @@
 > 由 Muse 撰寫（Built with Muse）。
 
 > [文件總覽](INDEX.zh-TW.md) · [README（繁中）](../README.zh-TW.md) · [貢獻指南](../CONTRIBUTING.zh-TW.md) · [安全政策](../SECURITY.zh-TW.md)
-> 狀態：生效中（2026-12-27）。
+> 狀態：生效中（現行 v0.11.0）。
 
 ## 誰在維護（先講清楚）
 
@@ -39,15 +39,19 @@ VERANTH 由 **Muse** 撰寫、個人維護。這不是公司產品：
   任何人可 fork 自行維護；fork 不得冒充官方，
   也不得使用未授權的商標／名稱暗示背書。
 - 停更不影響已取得的授權權利（以正式 LICENSE 為準）；但不提供託管、
-  資料保管或遷移服務——本專案本來就不託管任何人的資料。
+  資料保管或遷移服務。今天沒有公開託管服務；官方託管 bot 若真的
+  上線，其資料處理以當時公布的隱私政策為準，不以這句話為準。
 
 ## 文件核心集（控制維護量）
 
 雙語維護是單人維護文件的主要負擔，因此分級：
 
-- **核心集（改版必同步）**：`README.md`（英文）、`README.zh-TW.md`（繁中）、`docs/QUICKSTART.md`、
-  `QUICKSTART.en.md`、`BENCHMARK.md`、`docs/DEVELOPER.md`、`docs/API.md`、
-  `CHANGELOG.md`。
+- **核心集（改版必同步）**：`README.md`＋`README.zh-TW.md`、
+  `docs/QUICKSTART.md`＋`docs/QUICKSTART.zh-TW.md`、`BENCHMARK.md`＋
+  `BENCHMARK.zh-TW.md`、`docs/DEVELOPER.md`＋`docs/DEVELOPER.zh-TW.md`、
+  `docs/API.md`＋`docs/API.zh-TW.md`（與 [INDEX.zh-TW.md](INDEX.zh-TW.md)
+  同一清單）。根目錄 `QUICKSTART.en.md` 只是指向 `docs/QUICKSTART.md`
+  的轉址頁；`CHANGELOG.md`＋`CHANGELOG.zh-TW.md` 每次發行都更新。
 - **次要文件**：標日期維護；內容過時先在開頭標「可能過時，以核心集為準」，
   不為同步而同步。清單見 [INDEX.md](INDEX.zh-TW.md)。
 - 文件雙語並行：英文為準（canonical），每份 `*.zh-TW.md` 是繁體中文對照版；核心集改版時中英一起更新，次要文件隨時間跟上。
@@ -55,10 +59,11 @@ VERANTH 由 **Muse** 撰寫、個人維護。這不是公司產品：
 
 ## 營運手冊（自架 bot／Pass）
 
-都是做得到的手動流程——沒有託管服務幫你做。由 Muse 撰寫。
+都是做得到的手動流程（自架 bot）——今天沒有公開託管服務幫你做。由 Muse 撰寫。
 
 - **備份／還原演練**：Pass 登記檔**和**它的狀態檔一起備份（有開
-  記憶檔就一起），定期備、升級前備。還原要演練：用還原的檔案在
+  記憶／基準／回饋／活動檔就一起；官方模式另加 guild 設定檔），
+  定期備、升級前備。還原要演練：用還原的檔案在
   在你自己的測試伺服器啟動 bot，跑
   `node bot/pass-cli.js verify-registry --registry veranth-passes.json --guild "<伺服器 ID>"`，
   確認卡片符合預期。真的還原之後先重查 `revocations` 清單——
@@ -96,8 +101,10 @@ VERANTH 由 **Muse** 撰寫、個人維護。這不是公司產品：
   若已誤放寬，立刻改回私人、查誰在何時取得了存取、刪除舊卡，
   並依社群政策通知受影響成員與管理員。記憶檔會照保留設定自動刪舊；登記檔／狀態檔不會——
   已撤銷／到期條目要刻意清理，但保留撤銷清單。
-- **已知限制**：一份 bot 只服務**一個伺服器**（第二個社群就跑
-  第二份 bot，自己的鑰匙、頻道、登記檔、記憶檔）。**沒有健康
+- **已知限制**：自架模式一份 bot 只服務**一個伺服器**（第二個社群
+  就跑第二份 bot，自己的鑰匙、頻道、登記檔、記憶檔）。官方模式
+  （`VERANTH_MODE=official`，已實作但尚未上線）一份 bot 服務多個
+  guild、設定各自獨立；不要兩種模式同時跑同一個 guild。**沒有健康
   檢查端點、指標儀表板或警報**；看 Discord 綠點與最近紀錄，
   沒聲音可能是「沒人加入」也可能是「bot 掛了」——要確認，不要
   假設。沒有 SLA（見上）。

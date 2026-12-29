@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:veranth:schema:account-signals",
-  "title": "VERANTH Account Signals (internal prototype)",
-  "description": "Unit fields are 0..1; count fields are integers with ceilings mirrored in VERANTH_LIMITS (src/index.js). Missing fields lower confidence; they do not prove guilt. Signals must be computed by the integrating platform's server, never accepted from the account holder. Identifiers must be hashed before use as group ids. Note: this schema rejects unknown signal fields (additionalProperties:false), but the runtime validateAccountSignals ignores unknown fields unread (red-team M2 enumeration-DoS bound); a typo'd signal name drops that signal and lowers completeness.",
+  "title": "VERANTH Account Signals",
+  "description": "Unit fields are 0..1; count fields are integers with ceilings mirrored in VERANTH_LIMITS (src/index.js). Missing fields lower confidence; they do not prove guilt. Signals must be computed by the integrating platform's server, never accepted from the account holder. Identifiers must be hashed before use as group ids. Note: this schema rejects unknown signal fields (additionalProperties:false), but the runtime validateAccountSignals ignores unknown fields unread (red-team M2 enumeration-DoS bound); a typo'd signal name drops that signal and lowers completeness. Written by Muse (Built with Muse).",
   "type": "object",
   "additionalProperties": false,
   "properties": {

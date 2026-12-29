@@ -73,7 +73,9 @@ Detail for each entry is in the section named in the last column.
 | `VERANTH_LIMITS` | Hard input limits enforced by the SDK | client.assessBatch |
 | `POLICY_NAMES` | Policy preset names | createVeranthClient |
 | `THRESHOLD_KEYS` | Threshold field names | createVeranthClient |
-| `ACTION_LABEL` | Plain-language label per action | Action and display reminders |
+| `ACTION_LABEL` | Plain-language label per action (Traditional Chinese) | Action and display reminders |
+| `ACTION_LABEL_EN` | Plain-language label per action (English) | Action and display reminders |
+| `VERANTH_LOCALES` | Supported locale codes (`en`, `zh-TW`) | explain |
 | `SIGNAL_FIELDS` | All signal field names | client.assessAccount |
 | `UNIT_FIELDS` | Signal fields scaled 0-1 | client.assessAccount |
 | `COUNT_FIELDS` | Signal fields that are counts/days | client.assessAccount |
@@ -92,6 +94,9 @@ Detail for each entry is in the section named in the last column.
 | `PASS_NEW_OBSERVATION_DAYS` | New-pass observation window in days (7) | VERANTH Pass |
 | `PASS_ATTESTATION_MAX_TTL_DAYS` | Maximum identity-attestation lifetime in days (90) | VERANTH Pass |
 | `PASS_ATTESTATION_FIELDS` | Fields covered by an attestation signature | VERANTH Pass |
+| `isOfficialImpersonationName` | Whether a name matches the official-name word list | VERANTH Pass |
+| `isPassId` | Whether a value is a valid pass id | VERANTH Pass |
+| `normalizePassId` | NFC-normalize a pass id for revocation matching | VERANTH Pass |
 
 ## createVeranthClient(options)
 
@@ -351,7 +356,7 @@ open spec: [PASS_SPEC.md](PASS_SPEC.md).
   bigger pack or renaming the agent downgrades to self-claimed.
   Without a
   signature from an attester the community trusts, the identity is
-  shown as self-claimed (自稱). Unknown or personal-data fields throw.
+  shown as self-claimed. Unknown or personal-data fields throw.
   Anyone holding the owner public key can compute `ownerRef` in any
   community — use a different owner key per community to prevent
   linking.
@@ -392,7 +397,10 @@ open spec: [PASS_SPEC.md](PASS_SPEC.md).
   slow drip, >10-minute spacing, and diverse old accounts evade.
 - `formatPassAdminCard({verification, recommendation}, locale)` and
   `formatPassMemberLabel(verification, locale)` -> fact-only card and
-  member label in Traditional Chinese (default) or English. Pass the
+  member label. **These two helpers default to English**
+  (`locale = 'en'`) — pass `'zh-TW'` explicitly for Traditional
+  Chinese. (The bot and demo pass the selected language, so their
+  cards follow `VERANTH_LOCALE`, English by default.) Pass the
   **verification result**, not the raw pass: an unverified pass object
   only earns "AI (authorization not proven)". Label and buttons are
   text for the admin to apply manually; nothing here changes
@@ -524,10 +532,12 @@ evidence is a shared hash or the shared network looks benign.)
 The full frozen list is exported as
 `VERANTH_REASON_CODES` (agent verification: `AGENT_REASON_CODES`,
 pass: `PASS_REASON_CODES`).
-New in v0.7.4: `agent-credential-shared` (one verified credential
-used for several accounts in a batch; only one keeps protection)
-and `sparse-large-cluster` (sparse-clean allow withheld inside a
-large cluster). Pass verification without the required inputs
+Also: `agent-credential-shared` (one verified credential used for
+several accounts in a batch; only one keeps protection),
+`sparse-large-cluster` (sparse-clean allow withheld inside a large
+cluster), `join-only-evidence-cap` (join-time traits alone cap at
+review), and `takeover-recovery-review` (compromised-account
+recovery routing). Pass verification without the required inputs
 returns `pass-revocations-missing` / `pass-issued-nonces-missing`;
 `allowSelfMintedUnsafe:true` is the explicit, unsafe opt-out for
 `issuedNonces` only.

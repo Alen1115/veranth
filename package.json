@@ -13,17 +13,17 @@
   "main": "src/index.js",
   "name": "veranth",
   "scripts": {
-    "benchmark": "node src/benchmark.js",
-    "example:agent": "node examples/agent-authorization/index.js",
-    "example:discord": "node examples/discord-join/index.js",
-    "example:signals": "node examples/signal-pipeline/index.js",
-    "example:web": "node examples/web-signup/index.js",
-    "examples": "node examples/web-signup/index.js && node examples/discord-join/index.js && node examples/agent-authorization/index.js && node examples/signal-pipeline/index.js && node examples/veranth-pass/index.js",
-    "sync:dashboard": "node src/sync-dashboard-engine.js",
     "test": "node --test tests/*.test.js",
+    "examples": "node examples/web-signup/index.js && node examples/discord-join/index.js && node examples/agent-authorization/index.js && node examples/signal-pipeline/index.js && node examples/veranth-pass/index.js",
+    "example:web": "node examples/web-signup/index.js",
+    "example:discord": "node examples/discord-join/index.js",
+    "example:agent": "node examples/agent-authorization/index.js",
+    "example:signals": "node examples/signal-pipeline/index.js",
+    "example:pass": "node examples/veranth-pass/index.js",
     "bot": "node bot/index.js",
     "bot:mock": "node bot/mock-test.js",
-    "example:pass": "node examples/veranth-pass/index.js"
+    "benchmark": "node src/benchmark.js",
+    "sync:dashboard": "node src/sync-dashboard-engine.js"
   },
   "type": "module",
   "types": "src/index.d.ts",
@@ -36,6 +36,7 @@
     "README.md",
     "README.zh-TW.md",
     "CHANGELOG.md",
+    "CHANGELOG.zh-TW.md",
     "LICENSE",
     "NOTICE"
   ],

@@ -4,7 +4,7 @@ English · [繁體中文](README.zh-TW.md)
 
 <img src="https://raw.githubusercontent.com/Alen1115/veranth/main/assets/logo.svg" alt="VERANTH — Account Trust Infrastructure (logo A: a person inside the network)" width="320">
 
-`Open source · Apache-2.0` `Recommend-only (shadow)` `Offline demo` `Free self-hosted (cloud may cost)` `592 tests passing` `Built with Muse`
+`Open source · Apache-2.0` `Recommend-only (shadow)` `Offline demo` `Free self-hosted (cloud may cost)` `593 tests passing` `Built with Muse`
 
 **For moderators of mid-sized Discord communities: when a raid or a
 fake-account farm floods in, you should not have to review accounts one by
@@ -17,8 +17,10 @@ always makes the final call.
 
 - ▶ **See it first (no install):** [online demo](https://alen1115.github.io/veranth/home.html) — synthetic practice data, nothing to download.
 - 🛠 **Moderators (available now):** [install the bot](bot/SETUP.md) in your own server (self-hosted, recommend-only).
-- ☁️ **Official hosted bot (coming trial, not public yet):** an invite-only
-  setup is being prepared — **there is no public invite link yet**, so any
+- ☁️ **Official hosted bot (not public yet):** the hosted mode is
+  implemented, but **there is no public invite link and no launch date
+  or launch form has been decided** (no invite-only trial is being
+  offered), so any
   "VERANTH official bot" invite you receive today is not official. Draft
   setup, privacy, and terms: [docs/OFFICIAL_BOT.md](docs/OFFICIAL_BOT.md),
   [docs/PRIVACY.md](docs/PRIVACY.md), [docs/TERMS.md](docs/TERMS.md).
@@ -48,9 +50,11 @@ human accountable for it — [guide](docs/VERANTH_PASS.md).
 >   demo pages.** To run the Discord bot (or the examples/demo), download
 >   the whole repository (clone or ZIP from GitHub); `npm install
 >   veranth` alone will not give you a bot.
-> - **Language:** English is the default everywhere (bot cards, SDK
->   reason lines, examples/mock test, demo pages); Traditional Chinese
->   is one switch away — see "Language" notes below. Written by Muse.
+> - **Language:** English is the default for bot cards, SDK reason
+>   lines, examples/mock test, demo pages, and the standalone SDK
+>   helpers `formatPassAdminCard` / `formatPassMemberLabel`;
+>   Traditional Chinese is one switch away (`'zh-TW'` /
+>   `VERANTH_LOCALE=zh-TW`). Written by Muse.
 
 ![VERANTH product showcase illustration: 14 accounts join in one batch, the moderator reviews 1 cluster unit, 2 shared-network real users are allowed](https://raw.githubusercontent.com/Alen1115/veranth/main/assets/showcase.svg)
 
@@ -82,28 +86,22 @@ plain language and only recommends; a human decides. (Built with Muse.)*
 ## 30-second example
 
 12 coordinated raid accounts + 2 real users on a shared dorm network join in one
-batch. Below is an **excerpt** of the output of
+batch. Below is an **excerpt** of the default English output of
 `npm run example:discord` (from a clone of this repository —
 `npm install veranth` alone does not include the examples or the bot;
-download the whole repository for those). Example output is in
-**English by default**; the excerpt below is the Traditional Chinese
-output (`VERANTH_LOCALE=zh-TW npm run example:discord`; on PowerShell
-set `$env:VERANTH_LOCALE="zh-TW"` first), and the gloss after the
-block is ours, not program output. The cluster id is derived
-from the member account ids, so a different batch shows a different
-id:
+download the whole repository for those). For Traditional Chinese set
+`VERANTH_LOCALE=zh-TW` first (PowerShell: `$env:VERANTH_LOCALE="zh-TW"`;
+bash: `VERANTH_LOCALE=zh-TW npm run example:discord`). The cluster id is
+derived from the member account ids, so a different batch shows a
+different id:
 
 ```text
-批次摘要：共 14 個帳號 → 放行 2、先多驗證 0、管理員親自看 0、阻擋建議 12；群集 1 個，管理員只要看 1 個單位（不用逐個看 14 人）
-群集 cluster-f530f672c53ee8e5bfe5e5da84a7fb5a：14 人，群集風險 79.1（0–100，越高越危險），證據：內容相似、共同目標/任務窗口、共用裝置/IP 雜湊、同步活動、長時間一起行動；群內處置：放行 2、先多驗證 0、管理員親自看 0、阻擋建議 12（逐帳號算，不整群連坐）
-批次審核佇列（管理員看單位，不逐帳號看）：
-  群集單位 cluster-f530f672c53ee8e5bfe5e5da84a7fb5a（14 人，審核優先序 51.8，越高越先看）
-共用網路真人處置（不連坐）： dorm-real-1＝放行（allow）、dorm-real-2＝放行（allow）
+Batch summary: 14 accounts → allow 2, extra verification 0, admin review 0, block suggestion 12; 1 cluster(s), admins review 1 unit(s) (not 14 people one by one)
+Cluster cluster-f530f672c53ee8e5bfe5e5da84a7fb5a: 14 accounts, cluster risk 76.9 (0-100, higher is riskier), evidence: long-window coordinated activity, shared device/IP hash, shared goal/task window, similar content, synchronized activity; in-cluster actions: allow 2, extra verification 0, admin review 0, block suggestion 12 (per account, no group punishment)
+Batch review queue (admins review units, not accounts):
+  cluster unit cluster-f530f672c53ee8e5bfe5e5da84a7fb5a (14 accounts, review priority 52.5, higher first)
+Shared-network humans (not punished by association): dorm-real-1=allow (allow), dorm-real-2=allow (allow)
 ```
-
-Gloss: 14 accounts → allow 2, challenge 0, review 0, block-recommended
-12; 1 cluster, so the moderator reviews 1 unit; the 2 shared-network
-real users are allowed (no guilt by association).
 
 **14 accounts → 1 unit to review**, and every recommendation carries
 reasons. Honest scope: appeal and moderator override are **not built
@@ -112,8 +110,8 @@ dashboard (`index.html`) and record decisions through the SDK
 feedback API, but your community must provide its own appeal channel
 (a form or a moderator people can message). Run it yourself:
 `npm run example:discord` (from a clone of this repository; output is
-English by default — set `VERANTH_LOCALE=zh-TW` for Traditional
-Chinese, as in the excerpt above; each example ends with a "✅ done"
+English by default, as in the excerpt above — set
+`VERANTH_LOCALE=zh-TW` for Traditional Chinese; each example ends with a "✅ done"
 confirmation line plus a next step, in the selected language — that
 means it worked) (expected output:
 [examples/README.md](https://github.com/Alen1115/veranth/blob/main/examples/README.md)).
@@ -123,10 +121,10 @@ means it worked) (expected output:
 > Status: **open source (Apache-2.0), free to self-host** (v0.11.0; running
 > the bot on a cloud platform may cost money — see [docs/CLOUD_DEPLOY.md](https://github.com/Alen1115/veranth/blob/main/docs/CLOUD_DEPLOY.md)).
 > Practice data is synthetic, the demo pages run offline, and there is no
-> public hosted service yet — the official hosted bot is a coming free
-> trial with no public invite link (draft:
+> public hosted service yet — the official hosted bot is not public and
+> has no invite link or decided launch form (draft:
 > [docs/OFFICIAL_BOT.md](docs/OFFICIAL_BOT.md)); self-hosting is available
-> now. No payment and no contracts. See [LICENSE](LICENSE) and [NOTICE](NOTICE). 繁體中文版：[README.zh-TW.md](README.zh-TW.md)
+> now. No payment and no contracts. See [LICENSE](LICENSE) and [NOTICE](NOTICE). Traditional Chinese: [README.zh-TW.md](README.zh-TW.md)
 > Attribution: VERANTH was written by **Muse** (Built with Muse).
 
 ## ⚠️ Read the base-rate warning before any accuracy number
@@ -223,7 +221,7 @@ Repository: https://github.com/Alen1115/veranth
 > (https://www.npmjs.com/package/veranth). **Stop and delete the file**
 > if it came from anywhere else, if it asks for administrator rights,
 > or if the name is not `veranth` / `veranth-main`.
-> (3) Windows **Smart App Control** (智慧型應用程式控制) is stricter:
+> (3) Windows **Smart App Control** is stricter:
 > if it is on, opening this project's files may be blocked outright
 (unsigned files), with no
 > "Run anyway" button at all. Turning it off avoids the block but
@@ -299,7 +297,7 @@ Developers working from this repository (Node.js 20+, zero external dependencies
 ```powershell
 # Windows PowerShell: Shift+right-click in the project folder -> "Open terminal here", or cd in
 node --version
-npm test            # 592 tests (592/592 passing)
+npm test            # 593 tests (593/593 passing)
 npm run benchmark   # re-run the synthetic benchmark (see BENCHMARK.md)
 npm run examples    # web signup / Discord join (mock) / agent authorization / signal pipeline / VERANTH Pass
 ```
@@ -315,7 +313,7 @@ easiest to obtain, and moderators already have a review workflow to compare
 against. Distinguishing authorized AI agents is a capability of the same engine,
 not today's headline pain. Explicitly not: CAPTCHA, KYC, biometrics, anti-AI,
 a cloud API, or payments. The one hosting exception is the official bot
-free trial being prepared (not public yet, no invite link —
+hosted mode being prepared (not public yet, no invite link, launch form undecided —
 [docs/OFFICIAL_BOT.md](docs/OFFICIAL_BOT.md)); everything else stays
 self-hosted, which is what keeps this maintainable by one person.
 
@@ -434,12 +432,15 @@ details in [BENCHMARK.md](https://github.com/Alen1115/veranth/blob/main/BENCHMAR
 
 **Expected mass joins (event mode):** before a class/orientation/fan event,
 declare the event window to moderators in advance and treat that window as
-review-only batch handling: expect one cluster card, verify the crowd
-against the expected roster/source, and release as a batch. Event mode is
-a moderator procedure, not an auto-allow switch — it must never whitelist
-join traits, because a farm can time itself to your event. Anything with
-harm evidence (spam reports, scope abuse) leaves event handling
-immediately. See [docs/FAQ.md](https://github.com/Alen1115/veranth/blob/main/docs/FAQ.md).
+review-only batch handling: the bot still posts one card per join (plus a
+burst summary from the 12th join within 60 seconds), so verify the crowd
+against the expected roster/source and release as a batch. If the opt-in
+activity store is enabled, `/veranth activity` (official mode) can record
+the window and a hashed roster; a match only lowers the batch component
+and is **never auto-allow**. Event mode must never whitelist join traits,
+because a farm can time itself to your event. Anything with harm evidence
+(spam reports, scope abuse) leaves event handling immediately. See
+[docs/FAQ.md](https://github.com/Alen1115/veranth/blob/main/docs/FAQ.md).
 
 ### Provisional cards, rechecks, baseline, feedback, activity windows
 
@@ -548,7 +549,7 @@ forks welcome): [docs/MAINTENANCE.md](https://github.com/Alen1115/veranth/blob/m
 Security reporting: [SECURITY.md](https://github.com/Alen1115/veranth/blob/main/SECURITY.md).
 No payments and no contracts — contract, payment, and partnership offers
 are declined. The code is purely open source; the only hosted piece is the
-official bot free trial being prepared, which is not public yet
+official hosted mode being prepared, which is not public yet and has no decided launch form
 ([docs/OFFICIAL_BOT.md](docs/OFFICIAL_BOT.md)).
 
 ## FAQ

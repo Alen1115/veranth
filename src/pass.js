@@ -2997,10 +2997,13 @@ const RECOMMENDATION_LABELS = {
  * but no caller can talk the card into a laxer recommendation
  * than recomputation allows. input: { verification,
  * recommendation?, behavior?, pass?, now? }.
- * locale: 'zh-TW' (default) or 'en'.
+ * locale: 'en' (default) or 'zh-TW'. Only an explicit 'zh-TW'
+ * selects Traditional Chinese; omitted/null/unsupported values
+ * stay English so a missing setting cannot surprise a caller
+ * with the other language (written by Muse).
  */
-export function formatPassAdminCard(input, locale = 'zh-TW') {
-  const lang = locale === 'en' ? 'en' : 'zh';
+export function formatPassAdminCard(input, locale = 'en') {
+  const lang = locale === 'zh-TW' ? 'zh' : 'en';
   const verification = input?.verification ?? input ?? {};
   const behavior = input?.behavior ?? {};
   const nowValue = input?.now ?? behavior?.now;
@@ -3092,14 +3095,15 @@ export function formatPassAdminCard(input, locale = 'zh-TW') {
 /**
  * Member-facing label shown next to the agent's name. Only a branded,
  * fresh, verified result earns the authorized label; a plain pass
- * object (or anything unverified/stale) is "AI（授權未證明）".
+ * object (or anything unverified/stale) is "AI (authorization not
+ * proven)" by default, or "AI（授權未證明）" with locale 'zh-TW'.
  * options: { now, ownerMemberId } — now overrides the freshness
  * clock; ownerMemberId (from the community registry, recorded by
  * an admin) only changes the tier-2 wording to say a member
  * account was recorded, never that it was verified as the owner.
  */
-export function formatPassMemberLabel(verificationOrPass, locale = 'zh-TW', options) {
-  const lang = locale === 'en' ? 'en' : 'zh';
+export function formatPassMemberLabel(verificationOrPass, locale = 'en', options) {
+  const lang = locale === 'zh-TW' ? 'zh' : 'en';
   const nowValue = options?.now;
   const nowMs = nowValue === undefined ? Date.now() : parseTime(nowValue);
   const brand = checkBrand(

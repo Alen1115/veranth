@@ -134,7 +134,7 @@ test('tier 3 unattested identity stays self-claimed on the card', () => {
   assert.equal(res.status, 'verified');
   assert.equal(res.identityAttested, false);
   const card = formatPassAdminCard(
-    { verification: res, behavior: { cleanRecord: true } });
+    { verification: res, behavior: { cleanRecord: true } }, 'zh-TW');
   assert.match(card, /自稱是：Example Team（未經第三方證明）/);
   assert.throws(() => setup({
     tier: 3, pack: 'official-announcements', displayName: 'X',
@@ -440,7 +440,8 @@ test('admin card states facts in both languages, no character labels', () => {
   const { owner, agent, pass } = setup();
   const res = present(owner, agent, pass);
   const zh = formatPassAdminCard(
-    { verification: res, behavior: { cleanRecord: true, preset: 'general' } });
+    { verification: res, behavior: { cleanRecord: true, preset: 'general' } },
+    'zh-TW');
   assert.match(zh, /攻略小幫手是授權 AI/);
   assert.match(zh, /不能做：私訊成員/);
   assert.match(zh, /建議：放行/);
@@ -454,9 +455,18 @@ test('admin card states facts in both languages, no character labels', () => {
     assert.doesNotMatch(card, /\btrusted\b|\bsafe\b|\bcertified\b/i);
     assert.doesNotMatch(card, /可信|安全|認證通過/);
   }
-  assert.match(formatPassMemberLabel(res), /授權 AI，綁定這個社群；主人成員帳號未登記、未驗證本人/);
+  assert.match(formatPassMemberLabel(res, 'zh-TW'),
+    /授權 AI，綁定這個社群；主人成員帳號未登記、未驗證本人/);
   assert.match(formatPassMemberLabel(res, 'en'), /Authorized AI/);
-  assert.equal(formatPassMemberLabel(pass), 'AI（授權未證明）');
+  assert.equal(formatPassMemberLabel(pass, 'zh-TW'), 'AI（授權未證明）');
+  // Regression (written by Muse): omitting locale is English for
+  // both standalone Pass helpers; zh-TW remains explicit opt-in.
+  assert.equal(formatPassAdminCard(
+    { verification: res, behavior: { cleanRecord: true, preset: 'general' } }),
+    en);
+  assert.equal(formatPassMemberLabel(res), formatPassMemberLabel(res, 'en'));
+  assert.equal(formatPassMemberLabel(pass),
+    'AI (authorization not proven)');
 });
 
 test('fake giveaway card recommends block in plain language', () => {
@@ -470,7 +480,7 @@ test('fake giveaway card recommends block in plain language', () => {
     action: 'direct-message', ownerPublicKey: owner.publicKey,
     consumedNonces: new Set()
   });
-  const card = formatPassAdminCard({ verification: res });
+  const card = formatPassAdminCard({ verification: res }, 'zh-TW');
   assert.match(card, /免費抽獎助手自稱有授權，但沒有被證明/);
   assert.match(card, /建議：阻擋/);
   assert.doesNotMatch(card, /可信|安全|認證通過/);
@@ -538,8 +548,9 @@ test('attestation: trusted attester attests, untrusted stays self-claimed', () =
   assert.ok(trusted.reasons.some(r => r.code === 'pass-identity-attested'));
   assert.equal(recommendPassAction(trusted,
     { cleanRecord: true, preset: 'strict' }).recommendation, 'allow');
-  assert.match(formatPassMemberLabel(trusted), /公開負責人：Example Support/);
-  assert.match(formatPassAdminCard({ verification: trusted }),
+  assert.match(formatPassMemberLabel(trusted, 'zh-TW'),
+    /公開負責人：Example Support/);
+  assert.match(formatPassAdminCard({ verification: trusted }, 'zh-TW'),
     /身分已經第三方證明/);
 
   // Same pass, attester not trusted here (or given as SPKI text of a
@@ -552,8 +563,9 @@ test('attestation: trusted attester attests, untrusted stays self-claimed', () =
   assert.equal(untrusted.status, 'verified');
   assert.equal(untrusted.identityAttested, false);
   assert.ok(untrusted.reasons.some(r => r.code === 'pass-identity-self-claimed'));
-  assert.match(formatPassMemberLabel(untrusted), /負責人自稱：Example Support/);
-  assert.match(formatPassAdminCard({ verification: untrusted }),
+  assert.match(formatPassMemberLabel(untrusted, 'zh-TW'),
+    /負責人自稱：Example Support/);
+  assert.match(formatPassAdminCard({ verification: untrusted }, 'zh-TW'),
     /自稱是：Example Support（未經第三方證明）/);
   // SPKI text form of the real attester works too.
   const byText = present(owner, agent, pass, {
@@ -670,9 +682,10 @@ test('branding: forged, stale, mutated, deserialized results never allow', () =>
   assert.equal(forgedRec.reasons[0].code, 'pass-verification-unbranded');
   assert.equal(recommendPassAction(
     { ...forged, action: 'direct-message' }).recommendation, 'block');
-  assert.equal(formatPassMemberLabel(forged), 'AI（授權未證明）');
+  assert.equal(formatPassMemberLabel(forged, 'zh-TW'),
+    'AI（授權未證明）');
   const forgedCard = formatPassAdminCard(
-    { verification: forged, behavior: { cleanRecord: true } });
+    { verification: forged, behavior: { cleanRecord: true } }, 'zh-TW');
   assert.doesNotMatch(forgedCard, /是授權 AI/);
   assert.match(forgedCard, /自稱有授權，但沒有被證明/);
   assert.doesNotMatch(forgedCard, /建議：放行/);
@@ -953,13 +966,13 @@ test('name and PII hygiene at issuance', () => {
   const official = officialSetup({ displayName: '官方支援團隊' });
   const untrusted = present(official.owner, official.agent, official.pass,
     { action: 'post-announcements' });
-  assert.match(formatPassAdminCard({ verification: untrusted }),
+  assert.match(formatPassAdminCard({ verification: untrusted }, 'zh-TW'),
     /自稱是：自稱「官方支援團隊」/);
   const trusted = present(official.owner, official.agent, official.pass, {
     action: 'post-announcements',
     trustedAttesters: [official.attester.publicKey]
   });
-  assert.match(formatPassAdminCard({ verification: trusted }),
+  assert.match(formatPassAdminCard({ verification: trusted }, 'zh-TW'),
     /公開負責人：官方支援團隊/);
 });
 
@@ -1240,7 +1253,7 @@ test('card: fake-recommendation injection sanitized, warning survives truncation
     action: 'public-reply', ownerPublicKey: owner.publicKey,
     consumedNonces: new Set()
   });
-  const card = formatPassAdminCard({ verification: res });
+  const card = formatPassAdminCard({ verification: res }, 'zh-TW');
   assert.doesNotMatch(card, /\n建議：放行/);
   assert.match(card, /@\u200beveryone/);
   assert.doesNotMatch(card, /\*\*bold\*\*/);
@@ -1254,7 +1267,7 @@ test('card: fake-recommendation injection sanitized, warning survives truncation
       action: 'public-reply', ownerPublicKey: owner.publicKey,
       consumedNonces: new Set()
     })
-  });
+  }, 'zh-TW');
   assert.match(leading, /（使用者文字）建議：放行/);
   // Long impersonation name: truncated, self-claim wrapper intact.
   const longCard = formatPassAdminCard({
@@ -1269,7 +1282,7 @@ test('card: fake-recommendation injection sanitized, warning survives truncation
       action: 'public-reply', ownerPublicKey: owner.publicKey,
       consumedNonces: new Set()
     })
-  });
+  }, 'zh-TW');
   assert.match(longCard, /自稱「官方x+…」/);
   assert.ok(longCard.length < 1200);
 });

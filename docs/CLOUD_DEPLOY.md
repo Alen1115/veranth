@@ -63,8 +63,9 @@ footprint), so the smallest machine size is enough — do not buy a big one.
    the bot to your server (granting only View Channels + Send Messages +
    Embed Links), and get the admin channel ID and server ID. The cloud version skips Step 6's
    `.env` file and uses environment variables instead.
-2. Have the three environment variables ready (you will enter them on the
-   platform's settings page):
+2. Have the three required environment variables ready (plus the
+   optional language variable; you will enter them on the platform's
+   settings page):
 
    | Name | What to enter |
    |---|---|
@@ -181,9 +182,10 @@ first so it does not surprise you.
    ⚠️ This line contains the token: never screenshot it or send it to
    anyone, and note that it stays in your terminal's shell history. Clear
    that history afterwards (for example, `Clear-History` plus deleting the
-   history file in PowerShell, or `history -c` in bash). The safer approach
-   is to afterwards Reset Token in the Developer Portal to get a fresh token
-   and update the secret with it.
+   history file in PowerShell, or `history -c` in bash). Resetting the
+   token afterwards only helps if you then update the secret through a
+   method that does not put the new token in shell history again;
+   re-running the same command with the new token repeats the exposure.
 4. Deploy: `fly deploy` (it reads the `Dockerfile`). When it finishes, check
    `fly logs` for `✅ VERANTH bot online` — that means success.
 5. Confirm only one instance runs: `fly scale count 1`. To stop: first
@@ -354,9 +356,12 @@ monthly for stability.
   printed, until you delete them; no private messages, IP
   addresses, or identity documents are collected. The optional memory
   file (`VERANTH_MEMORY_FILE`, off by default) stores minimal join traits
-  for 7 days, but most cloud filesystems are wiped on redeploy/restart,
-  so it may not survive here — it mainly helps on your own machine or a
-  VPS with a persistent disk. See [bot/SETUP.md](../bot/SETUP.md) Step 6.
+  for 7 days, and the optional baseline/feedback/activity/Pass stores
+  likewise persist only if you set their file variables — but most
+  cloud filesystems are wiped on redeploy/restart, so file-backed
+  stores may not survive here without a persistent disk; without their
+  files, baseline/activity are RAM-only and feedback/Pass are off.
+  See [bot/SETUP.md](../bot/SETUP.md) Step 6.
 - Install it only on servers you have the authority to manage, and announce
   to members beforehand that this is a suggestions-only test they can leave
   at any time.

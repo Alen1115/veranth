@@ -1,4 +1,5 @@
-// VERANTH agent-authorization example — signed credential prototype.
+// VERANTH agent-authorization example — signed credential demo
+// (written by Muse).
 // Ed25519 via Node built-ins. Keys live in memory for this demo only:
 // no issuer registry, rotation, HSM, or hosted revocation service exists.
 // Run: node examples/agent-authorization/index.js

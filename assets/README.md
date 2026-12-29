@@ -33,11 +33,14 @@ Black-and-white, understated and minimal: no shields, no padlocks, no color.
 | [logo-mark.svg](logo-mark.svg) | Mark only (white): avatars, small icons, brand bars | Transparent |
 | [logo-mark-black.svg](logo-mark-black.svg) | Mark only (black): avatars and small icons on white | Transparent |
 | [favicon.svg](favicon.svg) | Browser tab icon (with built-in black rounded background) | Black (built in) |
-| [og-image.svg](og-image.svg) | Social share image, 1200×630 (black background + one line + attribution) | Black (built in) |
+| [og-image.svg](og-image.svg) | Social share image source, 1200×630 (black background + one line + attribution) | Black (built in) |
+| [og-image.png](og-image.png) | Social share image for Open Graph / Twitter cards, 1200×630 PNG rendered from og-image.svg — this is the file `og:image` must point at | Black (built in) |
 | [showcase.svg](showcase.svg) | Product showcase illustration, 1200×675 (**illustration, not a screenshot**) | Black (built in) |
 | [showcase.zh-TW.svg](showcase.zh-TW.svg) | Traditional Chinese version of the showcase illustration | Black (built in) |
+| [real-card-example.en.svg](real-card-example.en.svg) | English rendering of a real suggestion card from a live Discord server (same account, same scores: trust 81, bot-like 14, coordinated risk 5) | Discord dark (built in) |
+| [real-card-example.svg](real-card-example.svg) | Original Traditional Chinese card screenshot from the same live server, embedded in an SVG wrapper | Discord dark (built in) |
 | [logo-preview.html](logo-preview.html) | Brand page: sizes, background comparison, rules; offline single file | — |
-| `bot-avatar.png` (generated) | Discord bot avatar / app icon, 1024×1024 PNG. Discord rejects SVG uploads, so run `node scripts/make-bot-avatar.mjs` to generate it from logo-mark.svg, then upload it in the Developer Portal (see bot/SETUP.md Step 1). Built with Muse | Black (built in) |
+| `bot-avatar.png` (generated locally, **not shipped in this repo**) | Discord bot avatar / app icon, 1024×1024 PNG. Discord rejects SVG uploads, so run `node scripts/make-bot-avatar.mjs` to generate it from logo-mark.svg, then upload it in the Developer Portal (see bot/SETUP.md Step 1). Built with Muse | Black (built in) |
 
 If you can't tell the transparent and mono versions apart: the transparent
 version (logo-transparent) has a gray subtitle and is the primary version with
@@ -45,9 +48,12 @@ the background removed; the mono versions use a single color throughout, for
 print, stamps, and anywhere only one color is allowed.
 
 Deployment note on the social share image: most platforms' share previews
-(Open Graph) only accept PNG/JPG, not SVG. When deploying a site that uses
-it, convert `og-image.svg` to a 1200×630 PNG and point `og:image` at the
-PNG — don't point it at the SVG and pretend it will display.
+(Open Graph) only accept PNG/JPG, not SVG, and `og:image` needs an absolute
+URL. This repo ships the rendered [og-image.png](og-image.png) (1200×630)
+next to its SVG source for exactly that reason, and `home.html` points
+`og:image` / `twitter:image` at the absolute PNG URL on GitHub Pages. If you
+change `og-image.svg`, re-render `og-image.png` at 1200×630 in the same
+change — don't point `og:image` at the SVG and pretend it will display.
 
 An honest note on the showcase image: `showcase.svg` is an **illustration**
 drawn from the example run's numbers, not a product screenshot, and it is
@@ -100,10 +106,16 @@ comes from whitespace and contrast, not color.
 
 ## Download and use
 
-These are all SVG vector files: browsers, slides, and documents can open them
-directly, and they stay sharp when enlarged. Reference them inside the project
-with relative paths — for example, the README's first screen references the
-showcase illustration via the relative path `assets/showcase.svg`.
-When you need a PNG, export at 2× the target size with any SVG converter and
-scale down; the edges come out cleanest that way. This project doesn't ship
-pre-made PNGs, to avoid one more file going stale.
+Most of these are SVG vector files: browsers, slides, and documents can open
+them directly, and they stay sharp when enlarged. The exceptions are
+`og-image.png` (shipped because share previews reject SVG — see the
+deployment note above), `real-card-example.svg` (a screenshot embedded in an
+SVG wrapper), `logo-preview.html`, and `bot-avatar.png`, which is generated
+locally and not shipped. Reference assets inside the project with relative
+paths — for example, `home.html` loads the real card via
+`assets/real-card-example.en.svg`; the GitHub READMEs use absolute
+`raw.githubusercontent.com` URLs for the logo, showcase, and real card.
+When you need another PNG, export at 2× the target size with any SVG
+converter and scale down; the edges come out cleanest that way. Apart from
+`og-image.png`, this project doesn't ship pre-made PNGs, to avoid one more
+file going stale.

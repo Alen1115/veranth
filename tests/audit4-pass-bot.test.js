@@ -713,14 +713,14 @@ test('audit4-14: admin card recomputes recommendation', () => {
   const invalidCard = formatPassAdminCard({
     verification: { ...result.verification, status: 'invalid' },
     recommendation: { recommendation: 'allow', reasons: [] }
-  });
+  }, 'zh-TW');
   assert.doesNotMatch(invalidCard, /建議：放行/);
   // A stricter supplied recommendation is retained.
   const strictCard = formatPassAdminCard({
     verification: result.verification,
     behavior: { cleanRecord: true },
     recommendation: { recommendation: 'review', reasons: [] }
-  });
+  }, 'zh-TW');
   assert.match(strictCard, /建議：管理員審核/);
   assert.doesNotMatch(strictCard, /建議：放行/);
 });

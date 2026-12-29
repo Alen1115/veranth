@@ -5,8 +5,10 @@
 > [Documentation index](INDEX.md) · [README (English)](../README.md) · [Privacy draft](PRIVACY.md) · [Terms draft](TERMS.md) · [Traditional Chinese](OFFICIAL_BOT.zh-TW.md)
 
 > ⚠️ **Not public yet — there is nothing to install from this page today.**
-> The official (hosted) VERANTH bot is being prepared for a future free
-> trial. **No public invite link exists, no cloud host has been registered,
+> The official (hosted) VERANTH bot mode is implemented but **not launched:
+> no public invite link exists, no cloud host has been registered, and
+> no launch date or launch form has been decided** (no invite-only trial
+> is being offered).
 > and the flow below has not been validated end to end on real Discord.**
 > This draft exists so the intended setup can be reviewed before launch.
 > If someone sends you a "VERANTH official bot" invite today, it is not
@@ -18,9 +20,11 @@
 
 ## Invite link
 
-**[INVITE LINK PLACEHOLDER — to be published here only when the official
-bot actually launches. There is deliberately no link in this draft, because
-a placeholder link that looks real would invite impersonation.]**
+**There is no invite link to publish here today.** If the official bot
+ever launches, its only official invite link will be published in this
+repository at that time. This draft deliberately contains no link that
+could be mistaken for a real invite, because that would invite
+impersonation.
 
 When it launches, the only official invite link will be the one in this
 repository (https://github.com/Alen1115/veranth). Check any link you
@@ -58,7 +62,8 @@ whole card history becomes visible; clear it first.
 
 ### Step 3 — Run `/veranth setup`
 
-In your server, run the planned `/veranth setup` command and pick:
+In your server, run the `/veranth setup` command (implemented, not yet
+validated end to end on real Discord) and pick:
 
 1. the private admin channel from Step 2, and
 2. the card language: **English (default)** or **Traditional Chinese**
@@ -89,11 +94,14 @@ three permissions above, stop — that is not the intended official bot.
 - **Stop entirely:** remove (kick) the bot from your server. Collection
   stops immediately and your guild settings are deleted — see the
   [privacy policy draft](PRIVACY.md) for exactly what is kept and deleted.
-- **Delete stored settings but keep the bot:** run
-  `/veranth delete-data` (Manage Server permission required). You would need
-  to run `/veranth setup` again before cards resume. `/veranth disable`
-  pauses cards without deleting settings; `/veranth status` shows the
-  current setup.
+- **Delete stored data but keep the bot:** run
+  `/veranth delete-data` (Manage Server permission required). It deletes
+  this guild's settings, in-memory join records, baseline aggregates,
+  activity windows, and feedback labels (a hashed deletion marker is
+  kept so old feedback buttons cannot resurrect labels; a fresh
+  `/veranth setup` clears it). You would need to run `/veranth setup`
+  again before cards resume. `/veranth disable` pauses cards without
+  deleting settings; `/veranth status` shows the current setup.
 - **Cards already posted** stay in your admin channel until a moderator
   deletes them; removing the bot does not delete them.
 
@@ -108,12 +116,12 @@ first, not in a live community.
 
 ## Official bot vs. self-hosted bot
 
-| | Official bot (future trial) | Self-hosted bot (available now) |
+| | Official bot (not launched; form undecided) | Self-hosted bot (available now) |
 |---|---|---|
 | Status | **Not public yet**; no invite link, no registered cloud host | Available today from this repository |
 | Setup | Invite → private channel → `/veranth setup` | Create your own Discord bot, keep its token, run it yourself: [../bot/SETUP.md](../bot/SETUP.md) |
 | Who runs it | VERANTH operator's host | Your machine or your cloud account (cloud may cost money: [CLOUD_DEPLOY.md](CLOUD_DEPLOY.md)) |
-| Cost | Free trial; may be interrupted, changed, or ended | Free software; you pay any hosting you choose |
+| Cost | No launch or pricing decision has been made; any future hosted offer would state its cost before signup and may be interrupted, changed, or ended | Free software; you pay any hosting you choose |
 | Where join data goes | Operator's host, per [PRIVACY.md](PRIVACY.md) | Stays with you; nothing is sent to the operator |
 | Language | Per guild, chosen in setup (English default / Traditional Chinese) | `VERANTH_LOCALE` setting (English default / `zh-TW`) |
 | VERANTH Pass | Not in the first version | Available (not yet real-Discord validated) |
@@ -126,8 +134,8 @@ first, not in a live community.
   fake account — aged-account farms can pass, and real newcomers can be
   flagged. Read the honest limits in the [README](../README.md) and the
   [terms draft](TERMS.md).
-- Keep your existing moderation practices; the free trial may be down,
-  changed, or ended without notice periods promised in this draft.
+- Keep your existing moderation practices; any future hosted offer may
+  be down, changed, or ended without notice periods promised in this draft.
 - Give people you act against a way to appeal. Appeal handling is your
   community's own channel; it is not built into the bot.
 
@@ -149,14 +157,19 @@ VERANTH_GUILD_STORE_FILE=./veranth-guilds.json
 ```
 
 - Do **not** set `VERANTH_GUILD_ID` / `VERANTH_ADMIN_CHANNEL_ID`, the Pass
-  registry, or the memory file in official mode — the bot refuses to start
-  if they are set (Pass is not in the official bot's first version).
+  registry/preset, or the memory file in official mode — the bot refuses
+  to start if they are set (Pass is not in the official bot's first version).
+- Optional operator stores, all off unless their file variable is set:
+  `VERANTH_BASELINE_FILE`, `VERANTH_FEEDBACK_FILE` (plus
+  `VERANTH_FEEDBACK_AUDIT_RATE`), and `VERANTH_ACTIVITY_FILE`; without
+  them baseline/activity are RAM-only and feedback labels are off.
+  `VERANTH_RECHECK=off` disables provisional-card rechecks (on by default).
 - Each server's admin configures their own private channel and language
   with `/veranth setup`; settings live in the guild store file on the host.
   Back that file up; run only **one** bot process against it.
 - Use a dedicated Discord application for the official bot: startup
   registers the `/veranth` slash commands globally for that application,
   replacing its other global commands.
-- Before any public launch: fill in the privacy-policy contact, retention
-  periods, and host/region placeholders in [PRIVACY.md](PRIVACY.md), and
-  validate the whole flow on real Discord.
+- Before any public launch: decide and publish the launch form, the
+  privacy-policy contact method, log retention period, and host/region
+  in [PRIVACY.md](PRIVACY.md), and validate the whole flow on real Discord.

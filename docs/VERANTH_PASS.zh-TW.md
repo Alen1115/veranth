@@ -2,8 +2,8 @@
 
 > [文件總覽](INDEX.zh-TW.md) · [Community Agent Pass 規格](PASS_SPEC.zh-TW.md) ·
 > [English](VERANTH_PASS.md)
-> 狀態：開源（Apache-2.0，v0.11.0）、免費自架、沒有託管服務、沒有中央個資
-> 資料庫。英文為準，繁體中文版同步維護。由 **Muse** 撰寫
+> 狀態：開源（Apache-2.0，v0.11.0）、免費自架、沒有中央個資資料庫。
+> Pass 今天只有自架；官方託管 bot（尚未上線）第一版不含 Pass。英文為準，繁體中文版同步維護。由 **Muse** 撰寫
 > （Built with Muse）。
 
 **讓 AI 帶著責任，光明正大進社群。**
@@ -193,7 +193,9 @@ v0.7.3 前的舊格式證明（沒綁 AI 名字／權限包）不再算已證明
 才能參加。強迫所有人用第三級，等於變成實名制，沒人會來；嚴格模式是
 給接受這個代價的社群選的。
 
-卡片長這樣（英文版用 `formatPassAdminCard(input, 'en')`）。這個
+卡片長這樣（示範預設印英文，`VERANTH_LOCALE=zh-TW` 印繁體中文；
+獨立函式 `formatPassAdminCard(input, locale)` 也預設英文，
+要繁體中文請明確傳 `'zh-TW'`）。這個
 範例是登記檔有寫主人成員編號的第二級證——沒寫 `ownerMemberId`
 時，卡片不能宣稱管理員知道找誰：
 

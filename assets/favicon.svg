@@ -1,6 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="VERANTH">
+  <title>VERANTH</title>
+  <!-- Logo A, thickened for 16px: V, account-network nodes, hollow node + shoulders = the person. Written by Muse. -->
   <rect width="64" height="64" rx="13" fill="#0a0a0a"/>
   <path d="M13 15 L32 51 L51 15" fill="none" stroke="#f4f4f4" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M22 42 Q32 34 42 42" fill="none" stroke="#f4f4f4" stroke-width="4.4" stroke-linecap="round"/>
   <circle cx="13" cy="15" r="5" fill="#f4f4f4"/>
   <circle cx="51" cy="15" r="5" fill="#f4f4f4"/>
   <circle cx="32" cy="51" r="5" fill="#f4f4f4"/>

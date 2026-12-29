@@ -4,7 +4,7 @@
 
 <img src="https://raw.githubusercontent.com/Alen1115/veranth/main/assets/logo.svg" alt="VERANTH — Account Trust Infrastructure（logo A：人，在網絡裡）" width="320">
 
-`開源 · Apache-2.0` `只建議模式（shadow）` `離線示範` `免費自架（雲端可能付費）` `592 個測試全過` `Built with Muse`
+`開源 · Apache-2.0` `只建議模式（shadow）` `離線示範` `免費自架（雲端可能付費）` `593 個測試全過` `Built with Muse`
 
 **給中型 Discord 社群的管理員：raid／假帳號農場灌進來時，不用再一個
 一個看帳號。** VERANTH 把一批新帳號先分群，**14 個帳號變成只要看
@@ -15,8 +15,9 @@
 
 - ▶ **先看示範（不用裝）：**[線上示範](https://alen1115.github.io/veranth/home.html)——合成練習資料，點開就能看。
 - 🛠 **管理員（現在就能用）：**[安裝 bot](bot/SETUP.zh-TW.md) 到你自己的伺服器（自架、只給建議）。
-- ☁️ **官方託管 bot（即將試用，尚未公開）：** 邀請制安裝正在準備中——
-  **現在還沒有公開邀請連結**，今天收到任何「VERANTH 官方 bot」邀請
+- ☁️ **官方託管 bot（尚未公開）：** 託管模式程式已就緒，但
+  **現在沒有公開邀請連結，也還沒決定上線時間或形式**（沒有在辦
+  邀請制試用），今天收到任何「VERANTH 官方 bot」邀請
   都不是官方的。安裝、隱私、條款草稿見
   [docs/OFFICIAL_BOT.zh-TW.md](docs/OFFICIAL_BOT.zh-TW.md)、
   [docs/PRIVACY.zh-TW.md](docs/PRIVACY.zh-TW.md)、
@@ -42,9 +43,10 @@
 > - **npm 套件只有 SDK——沒有 bot、沒有範例、沒有示範頁。**要跑
 >   Discord bot（或範例／示範頁）必須下載整個倉庫（從 GitHub clone
 >   或下載 ZIP）；只 `npm install veranth` 是拿不到 bot 的。
-> - **語言：** 所有地方預設英文（bot 卡片、SDK 理由行、範例／假
->   測試、示範網頁），繁體中文都是一個開關切換——見下方語言說明。
->   由 Muse 撰寫。
+> - **語言：** bot 卡片、SDK 理由行、範例／假測試、示範網頁，以及
+>   SDK 獨立函式 `formatPassAdminCard`／`formatPassMemberLabel`
+>   都預設英文；繁體中文都是一個開關切換（`'zh-TW'`／
+>   `VERANTH_LOCALE=zh-TW`）。由 Muse 撰寫。
 
 ![VERANTH 產品展示示意圖：14 個帳號同批加入，管理員只看 1 個群集單位，2 名共用網路真人放行](https://raw.githubusercontent.com/Alen1115/veranth/main/assets/showcase.zh-TW.svg)
 
@@ -81,10 +83,10 @@
 
 ```text
 批次摘要：共 14 個帳號 → 放行 2、先多驗證 0、管理員親自看 0、阻擋建議 12；群集 1 個，管理員只要看 1 個單位（不用逐個看 14 人）
-群集 cluster-f530f672c53ee8e5bfe5e5da84a7fb5a：14 人，群集風險 79.1（0–100，越高越危險），證據：內容相似、共同目標/任務窗口、共用裝置/IP 雜湊、同步活動、長時間一起行動；群內處置：放行 2、先多驗證 0、管理員親自看 0、阻擋建議 12（逐帳號算，不整群連坐）
+群集 cluster-f530f672c53ee8e5bfe5e5da84a7fb5a：14 人，群集風險 76.9（0–100，越高越危險），證據：長時間一起行動、共用裝置/IP 雜湊、共同目標/任務窗口、內容相似、同步活動；群內處置：放行 2、先多驗證 0、管理員親自看 0、阻擋建議 12（逐帳號算，不整群連坐）
 批次審核佇列（管理員看單位，不逐帳號看）：
-  群集單位 cluster-f530f672c53ee8e5bfe5e5da84a7fb5a（14 人，審核優先序 51.8，越高越先看）
-共用網路真人處置（不連坐）： dorm-real-1＝放行（allow）、dorm-real-2＝放行（allow）
+  群集單位 cluster-f530f672c53ee8e5bfe5e5da84a7fb5a（14 人，審核優先序 52.5，越高越先看）
+共用網路真人處置（不連坐）： dorm-real-1=放行 (allow)、dorm-real-2=放行 (allow)
 ```
 
 也就是：**14 個帳號 → 管理員看 1 個單位**，每條建議都附白話理由。
@@ -98,7 +100,7 @@
 > 狀態：**開源（Apache-2.0）、免費自架**（v0.11.0；bot 放雲端平台可能
 > 要付費，見 [docs/CLOUD_DEPLOY.zh-TW.md](https://github.com/Alen1115/veranth/blob/main/docs/CLOUD_DEPLOY.zh-TW.md)）。
 > 練習資料為合成資料、示範頁離線可用，目前沒有公開託管服務——官方
-> 託管 bot 是即將推出的免費試用、尚無公開邀請連結（草稿見
+> 託管 bot 尚未公開、尚無公開邀請連結、上線形式未定（草稿見
 > [docs/OFFICIAL_BOT.zh-TW.md](docs/OFFICIAL_BOT.zh-TW.md)）；自架現在
 > 就能用。不收款、不簽約。授權見 [LICENSE](LICENSE) 與 [NOTICE](NOTICE)。英文版：[README.md](README.md)
 > 署名：本專案由 **Muse** 撰寫（Built with Muse）。
@@ -241,7 +243,7 @@ Agent 憑證見 [docs/DEVELOPER.zh-TW.md](https://github.com/Alen1115/veranth/bl
 ```powershell
 # Windows PowerShell：在專案資料夾空白處 Shift+右鍵「在終端機中開啟」，或 cd 進來
 node --version
-npm test            # 592 個測試（592/592 全過）
+npm test            # 593 個測試（593/593 全過）
 npm run benchmark   # 重跑合成基準（數字見 BENCHMARK.md）
 npm run examples    # 網站註冊 / Discord 加入（mock）/ Agent 授權 / 訊號管線 / VERANTH Pass
 ```
@@ -255,7 +257,7 @@ macOS／Linux 同樣四條指令。預期輸出與常見卡點見
 加入事件集中、群集訊號最容易取得、管理員已有審核流程可比對。
 分辨授權 AI 代理是同引擎的能力，但不是現在的主打痛點。
 不做：CAPTCHA、KYC、生物辨識、反 AI、雲端 API、收款。唯一的託管
-例外是正在準備的官方 bot 免費試用（尚未公開、無邀請連結，見
+例外是正在準備的官方 bot 託管模式（尚未公開、無邀請連結、上線形式未定，見
 [docs/OFFICIAL_BOT.zh-TW.md](docs/OFFICIAL_BOT.zh-TW.md)）；其餘維持
 自架，個人維護才做得起。
 
@@ -340,9 +342,11 @@ Discord bot 只量加入當下的公開特徵：帳號年齡、名字模板、�
   處置——上限限制的是建議，不是人。
 
 **預期大量加入（活動模式）：** 班級/迎新/粉絲活動前，管理員事前宣告
-活動窗，該窗內以「只審核、整批處理」應對：預期只會看到一張群集卡，
-對照預期名單/來源確認後整批放行。活動模式是管理員流程，不是自動放行
-開關——絕不能把加入特徵白名單化，因為農場可以挑你的活動時間混進來。
+活動窗，該窗內以「只審核、整批處理」應對：bot 仍逐張貼卡
+（60 秒內第 12 個加入起另有湧入摘要），對照預期名單/來源確認後
+整批放行。若有啟用選配活動儲存，官方模式可用 `/veranth activity`
+登記活動窗與雜湊名單；比對到只降批次分量，**永不自動放行**。
+絕不能把加入特徵白名單化，因為農場可以挑你的活動時間混進來。
 一旦出現危害證據（垃圾訊息檢舉、越界濫用），立刻離開活動處理。
 見 [docs/FAQ.zh-TW.md](https://github.com/Alen1115/veranth/blob/main/docs/FAQ.zh-TW.md)。
 
@@ -387,7 +391,7 @@ opt-in 檔案與回饋按鈕；slash 指令僅官方模式。由 Muse 撰寫。
 - **匯入匯出**：本機貼 JSON 訊號評分；匯出 JSON／CSV 審核報告。
 - **SDK**：`src/` 零依賴引擎、`schemas/`、`examples/`（已發布到 npm，套裝名 `veranth`；無託管 API）。
 - **Discord bot（自架）**：`bot/` 是自架、只建議不執行的 bot（不會踢人／封鎖），
-  說明見 `bot/README.md`；尚未在真實大型社群長期驗證，先 shadow 觀察再談處置。
+  說明見 [bot/README.zh-TW.md](bot/README.zh-TW.md)；尚未在真實大型社群長期驗證，先 shadow 觀察再談處置。
   本機終端機跑法只適合測試；正式用推薦放到雲端 24 小時跑（不用開終端機），
   教學見 [docs/CLOUD_DEPLOY.zh-TW.md](https://github.com/Alen1115/veranth/blob/main/docs/CLOUD_DEPLOY.zh-TW.md)，範例設定檔
   `Dockerfile`／`Procfile`／`render.yaml`／`fly.toml` 在專案根目錄。
@@ -424,7 +428,7 @@ bot 是每有人加入貼一張建議卡（附「這波加入」上下文），�
 維護節奏、版本政策與停更政策（個人維護、盡力而為、歡迎 fork）見
 [docs/MAINTENANCE.zh-TW.md](https://github.com/Alen1115/veranth/blob/main/docs/MAINTENANCE.zh-TW.md)；安全通報見 [SECURITY.zh-TW.md](https://github.com/Alen1115/veranth/blob/main/SECURITY.zh-TW.md)。
 本專案不收款、不簽約；簽約、付費、合作邀約一律不理。程式碼純開源；
-唯一的託管部分是正在準備的官方 bot 免費試用，尚未公開（見
+唯一的託管部分是正在準備的官方 bot 託管模式，尚未公開、上線形式未定（見
 [docs/OFFICIAL_BOT.zh-TW.md](docs/OFFICIAL_BOT.zh-TW.md)）。
 
 ## 常見問題（先看這裡，省得猜）
@@ -461,7 +465,7 @@ bot 是每有人加入貼一張建議卡（附「這波加入」上下文），�
 | Held-out | 換種子與參數的合成測試；仍是同一生成器，不代表真實泛化 |
 | 改判（override） | 管理員不照建議、改成自己決定的處置（要填理由；儀表板／SDK，不是 bot 功能） |
 | Benchmark（基準測試） | 用固定合成資料重跑評分、看數字有沒有變差的檢查；不是真實準確率 |
-| Fail-open（出錯先放行） | 系統出錯或資料不足時先放行／挑戰，不亂封真人；相反的 fail-closed 是出錯先擋下 |
+| Fail-open（出錯先放行） | 系統出錯時先放行並記錄，不亂封真人；相反的 fail-closed 是出錯先送管理員親自看（review），不是直接阻擋 |
 | 群集（cluster） | 一群一起行動的帳號（同時加入、做同樣的事）；管理員整群一起審，不用逐個看 |
 | 假名化 | 用雜湊代號代替原始識別碼；仍可能被反推，不等於匿名 |
 

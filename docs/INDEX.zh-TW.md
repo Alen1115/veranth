@@ -9,7 +9,7 @@
 - **只想看懂它在幹嘛**：[../README.zh-TW.md](../README.zh-TW.md) 開頭 30 秒範例
 - **想自己跑跑看**：[QUICKSTART.zh-TW.md](QUICKSTART.zh-TW.md) 路線 A（不用裝）或 B（跑範例，看到成功行就是成功——預設英文「✅ done」，設 `VERANTH_LOCALE=zh-TW` 才是「✅ 跑完了」）
 - **想裝 Discord bot 測試**：[../bot/SETUP.zh-TW.md](../bot/SETUP.zh-TW.md)（白話步驟；自架、只建議、不踢人）
-- **想要官方託管 bot**：[OFFICIAL_BOT.zh-TW.md](OFFICIAL_BOT.zh-TW.md)——即將試用，**尚未公開、無邀請連結**；旁邊有[隱私政策草稿](PRIVACY.zh-TW.md)與[服務條款草稿](TERMS.zh-TW.md)
+- **想要官方託管 bot**：[OFFICIAL_BOT.zh-TW.md](OFFICIAL_BOT.zh-TW.md)——**尚未公開、無邀請連結、上線形式未定**；旁邊有[隱私政策草稿](PRIVACY.zh-TW.md)與[服務條款草稿](TERMS.zh-TW.md)
 - **擔心誤封／隱私／申訴**：[FAQ.zh-TW.md](FAQ.zh-TW.md)（白話問答），再看 [PRIVACY_SECURITY.zh-TW.md](PRIVACY_SECURITY.zh-TW.md) 開頭白話版
 - **想看最新更新或提問**：[加入 VERANTH Discord 社群](https://discord.gg/54aWSUnhWD)——社群伺服器邀請，不是官方 bot 邀請（官方託管 bot 仍未公開）
 
@@ -22,7 +22,7 @@
 4. [../bot/README.zh-TW.md](../bot/README.zh-TW.md) — Discord bot（自架、只建議不執行）
 5. [CLOUD_DEPLOY.zh-TW.md](CLOUD_DEPLOY.zh-TW.md) — 把 bot 放到雲端 24 小時跑（正式用推薦；本機終端機只適合測試）
 6. [VERANTH_PASS.zh-TW.md](VERANTH_PASS.zh-TW.md) — VERANTH Pass：主人五步發證、管理員讀卡片選模式
-7. [OFFICIAL_BOT.zh-TW.md](OFFICIAL_BOT.zh-TW.md) — 官方託管 bot 安裝說明草稿：即將試用、尚未公開、無邀請連結（Pass 不在第一版）
+7. [OFFICIAL_BOT.zh-TW.md](OFFICIAL_BOT.zh-TW.md) — 官方託管 bot 安裝說明草稿：尚未公開、無邀請連結、上線形式未定（Pass 不在第一版）
 8. [PRIVACY.zh-TW.md](PRIVACY.zh-TW.md)／[TERMS.zh-TW.md](TERMS.zh-TW.md) — 官方 bot 隱私政策與服務條款草稿（尚未生效）
 9. [FAQ.zh-TW.md](FAQ.zh-TW.md) — 管理員最常問的：誤封、隱私、申訴怎麼辦（白話問答）
 
@@ -68,10 +68,11 @@
 9. **手機／螢幕閱讀器未測**：響應式版面已做，真手機與螢幕閱讀器尚未實測。
 10. **頻道隱私**：程式只證明 `@everyone` 被拒絕「看頻道」（並印出被允許身分組）；
     證明不了只有管理員看得到，誰有被允許身分組由管理員負責確認。
-11. **語言**：所有地方預設英文（SDK `locale: 'en'`、範例／假測試／bot
-    `VERANTH_LOCALE=en`、示範網頁預設英文開啟附切換）；繁體中文用
-    `locale: 'zh-TW'`／`VERANTH_LOCALE=zh-TW`／示範頁切換。
-12. **官方 bot 尚未公開**：託管官方版是即將推出的免費試用，**無公開
+11. **語言**：SDK 理由行（`locale: 'en'`）、獨立函式
+    `formatPassAdminCard`／`formatPassMemberLabel`、範例／假測試／bot
+    （`VERANTH_LOCALE=en`）、示範網頁（預設英文開啟附切換）都預設英文；
+    繁體中文用 `locale: 'zh-TW'`／`VERANTH_LOCALE=zh-TW`／示範頁切換。
+12. **官方 bot 尚未公開**：託管官方版**尚未公開、無公開
     邀請連結、無已註冊雲端主機**；[OFFICIAL_BOT.zh-TW.md](OFFICIAL_BOT.zh-TW.md)、
     [PRIVACY.zh-TW.md](PRIVACY.zh-TW.md)、[TERMS.zh-TW.md](TERMS.zh-TW.md)
     都是草稿，Pass 不在第一版。今天能走的是自架。

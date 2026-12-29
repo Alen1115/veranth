@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="VERANTH">
-  <title>VERANTH 圖標（單色黑，透明底，給白底用）</title>
+  <title>VERANTH mark (solid black, transparent, for light backgrounds)</title>
   <!-- V = verify; three nodes = account network; hollow node + shoulders = the person inside -->
   <path d="M10 12 L32 54 L54 12" fill="none" stroke="#0a0a0a" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
   <path d="M22.5 43 Q32 35 41.5 43" fill="none" stroke="#0a0a0a" stroke-width="3.6" stroke-linecap="round"/>

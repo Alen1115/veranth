@@ -112,7 +112,7 @@ console.log(batch.reviewQueue);  // 管理員看「單位」，不逐帳號看
 ```js
 import { hashIdentifier } from './src/index.js';
 // salt（保護雜湊的秘密字串）是每個租戶的秘密，放 secret manager（保管秘密的工具），不要寫死在程式碼
-const hashGroup = hashIdentifier(rawIp, { salt: process.env.VERANTH_HASH_SALT });
+const hashGroup = hashIdentifier(rawIp, { salt: process.env.VERANTH_HASH_SALT, purpose: 'ip' }); // HMAC-SHA256，purpose 讓 ip／裝置／email 雜湊互不相等
 ```
 
 

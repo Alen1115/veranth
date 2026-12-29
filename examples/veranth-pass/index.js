@@ -242,7 +242,7 @@ function demo() {
     agentId: 'forum-helper-1',
     agentDisplayName: L(locale, 'Forum Helper', '論壇小幫手'),
     agentPublicKey: forumAgent.publicKey,
-    purpose: '公開回答論壇問題',
+    purpose: L(locale, 'Answer forum questions in public', '公開回答論壇問題'),
     tier: 1,
     permissionPack: 'public-qa',
     communities: [FORUM],
