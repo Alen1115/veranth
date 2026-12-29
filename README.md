@@ -33,14 +33,17 @@ the base-rate warning below). Brand assets and logo rules:
 
 ## What a real card looks like
 
-<img src="https://raw.githubusercontent.com/Alen1115/veranth/main/assets/real-card-example.svg" alt="A real VERANTH suggestion card from a live Discord server: recommend allow, trust 81, bot-like 14, coordinated risk 5, with plain-language reasons" width="420">
+<img src="https://raw.githubusercontent.com/Alen1115/veranth/main/assets/real-card-example.en.svg" alt="English rendering of a real VERANTH suggestion card from a live Discord server: recommend allow, trust 81, bot-like 14, coordinated risk 5, with plain-language reasons" width="420">
 
-*This is a **real card from a live Discord server**, not a mockup — a new
-account joined and the bot posted this in the private admin channel. **Only moderators can see it**: cards go to a private,
-moderators-only channel, so the person who joined never sees their own card.
-The card explains itself in plain language — trust 81, bot-like 14,
-coordinated risk 5, and why — and it only recommends; a human decides.
-(Built with Muse.)*
+*This is an **English rendering of a real card from a live Discord
+server** — same account, same scores (trust 81, bot-like 14, coordinated
+risk 5), translated word for word; the bot currently posts its cards in
+Traditional Chinese, and the original screenshot is in the
+[Traditional Chinese README](README.zh-TW.md). A new account joined and
+the bot posted the card in the private admin channel. **Only moderators
+can see it**: cards go to a private, moderators-only channel, so the
+person who joined never sees their own card. The card explains itself in
+plain language and only recommends; a human decides. (Built with Muse.)*
 
 ## 30-second example
 
