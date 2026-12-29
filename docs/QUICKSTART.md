@@ -1,9 +1,13 @@
 # VERANTH Quickstart (10 minutes)
 
 > [Documentation index](INDEX.md) · [README (English)](../README.md) · [Traditional Chinese](QUICKSTART.zh-TW.md)
-> Status: open source (Apache-2.0, v0.8.0), synthetic practice data. Default is shadow mode: recommend only, enforce nothing.
+> Status: open source (Apache-2.0, v0.9.0), synthetic practice data. Default is shadow mode: recommend only, enforce nothing.
 > Attribution: VERANTH was written by Muse (Built with Muse).
-> Note: CLI output prints Traditional Chinese with English action codes; configuration and pass-cli errors are bilingual (Chinese plus an English `EN:` sentence).
+> Note: language is **English by default** everywhere — SDK reason lines
+> (`createVeranthClient({ locale: 'en' })`, or omit it), examples/mock
+> test (`VERANTH_LOCALE=en`, or unset), bot cards, and the demo pages
+> (on-page language switch). For Traditional Chinese use
+> `locale: 'zh-TW'` / `VERANTH_LOCALE=zh-TW` / the demo switch.
 >
 > **Honest limits (read before you run anything)**: synthetic metrics are not real-world
 > accuracy. The synthetic 98.3% precision is at a 52% problem-account rate among labeled accounts (30 ambiguous excluded from precision/recall, all flagged as challenges);
@@ -19,7 +23,7 @@ then enter the `veranth` folder. (Already have the folder? Skip this.)
 
 ## Route A: no install, just look (2 minutes)
 
-1. In the project root, double-click `home.html` for the landing page, then `simulation/index.html` to play the 10-minute simulation (simplified demo; its formulas differ from the main engine).
+1. In the project root, double-click `home.html` for the landing page, then `simulation/index.html` to play the 10-minute simulation (simplified demo; its formulas differ from the main engine). Demo pages open in **English by default**; use the on-page language switch for Traditional Chinese. Honestly, the responsive small-screen layout is implemented but **not yet tested on a real phone or with a screen reader**.
 2. Double-click `index.html` for the main dashboard, switch to the hardest batch (adversarial test), and click accounts to see reasons.
    Works offline, no account needed.
 
@@ -34,7 +38,7 @@ Shift+right-click and choose "Open terminal here", or open PowerShell and `cd` i
 
 ```powershell
 node --version      # should show v20 or later
-npm test            # expected: tests 452 / pass 452 / fail 0
+npm test            # expected: tests 472 / pass 472 / fail 0
 npm run examples    # expected output below and in ../examples/README.md
 npm run example:pass # VERANTH Pass demo (bot accounts only; guide: VERANTH_PASS.md)
 ```
@@ -43,7 +47,7 @@ macOS/Linux: `cd` into the project folder in a terminal and run the same four co
 
 ### Expected output (excerpt, re-run 2026-12-28; batch lines verbatim below)
 
-The example headings and reason lines print in Traditional Chinese; translated here:
+Example output is in **English by default** (`VERANTH_LOCALE=en`, or unset); set `VERANTH_LOCALE=zh-TW` before running for Traditional Chinese (PowerShell: `$env:VERANTH_LOCALE="zh-TW"` first; bash: `VERANTH_LOCALE=zh-TW npm run examples`). The excerpt below is glossed in English; the two batch lines are quoted verbatim from the zh-TW output:
 
 ```text
 --- Normal real user ---
@@ -85,7 +89,9 @@ adjust the path if the file lives elsewhere):
 
 Using the npm package in your own project instead? Run `npm install veranth`
 and change only the import line to `from "veranth"` — everything else in
-this example is identical:
+this example is identical. Honestly, the npm package is the **SDK only
+(no bot, no examples, no demo pages)**; for those, download the whole
+repository (clone or ZIP from GitHub).
 
 ```js
 import { createVeranthClient, explain } from './src/index.js'; // npm: from "veranth"
@@ -93,7 +99,8 @@ import { createVeranthClient, explain } from './src/index.js'; // npm: from "ver
 const veranth = createVeranthClient({
   policy: 'balanced',   // conservative | balanced | high-recall
   mode: 'shadow',       // start in shadow: record recommendations only
-  failMode: 'closed'    // assessment failure -> review, never auto-block
+  failMode: 'closed',   // assessment failure -> review, never auto-block
+  locale: 'en'          // reason-line language: 'en' (default) | 'zh-TW'
 });
 
 const assessment = veranth.assessAccountSafe({
@@ -106,7 +113,8 @@ const assessment = veranth.assessAccountSafe({
 
 console.log(assessment.recommendedAction); // allow | challenge | review | block
 console.log(assessment.effectiveAction);   // always allow in shadow mode
-console.log(explain(assessment).join('\n'));
+console.log(explain(assessment).join('\n')); // client locale ('en' default)
+// One-off override: explain(assessment, { locale: 'zh-TW' })
 ```
 
 Expected output (actually run 2026-12-27): the first two lines are each
@@ -132,9 +140,13 @@ The bot is a background worker, not a website (it opens no port). For a real com
    Embed allowed; `@everyone` denied View), then copy the admin channel ID
    **and the server ID** (right-click the server name → Copy Server ID;
    Developer Mode on).
-   ⚠️ That channel must be private and moderators-only: cards contain member
-   names, scores, and reasons — never use a public channel such as
-   `#general`, and confirm `@everyone` cannot see it before starting.
+   ⚠️ That channel must be private, meant only for
+   moderators/reviewers: cards contain member names, scores, and
+   reasons — never use a public channel such as `#general`. Honestly,
+   the program only proves `@everyone` is explicitly denied View
+   Channel (and logs the roles allowed to view); it cannot prove only
+   moderators can see it, so the admin must check who holds an allowed
+   role before starting.
 2. Deploy per [CLOUD_DEPLOY.md](CLOUD_DEPLOY.md): Railway (easiest), Render Background Worker, Fly.io, an Oracle free VM, or your own VPS.
    Set **all three required** environment variables on the platform —
    `DISCORD_BOT_TOKEN`, `VERANTH_ADMIN_CHANNEL_ID`, and `VERANTH_GUILD_ID`

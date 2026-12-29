@@ -1,15 +1,18 @@
-# VERANTH v0.3 Synthetic Adversarial Benchmark
+# VERANTH Synthetic Adversarial Benchmark (v0.3 fixed benchmark, still current in v0.9.0)
 
 > Written by Muse (Built with Muse).
 
 > [Documentation index](docs/INDEX.md) · [README (English)](README.md) · [Traditional Chinese](BENCHMARK.zh-TW.md)
 
-Date: 2026-12-27
+Benchmark created: 2026-12-27 (the v0.3 fixed benchmark). This document was
+last updated for v0.9.0: the fixed benchmark and its numbers below are
+unchanged since the 2026-12-27 weakness fixes — the title names the
+benchmark's origin, not the current release version.
 Status: synthetic benchmark for the open-source release (Apache-2.0).
 Fixed benchmark: `adversarial` scenario, seed `20261227`, 360 accounts. Held-out: seeds `20270101`, `20270202`, `20270303`, 360 accounts each with parameter perturbation.
-Rerun: `npm run benchmark` (machine-readable: `npm run --silent benchmark -- --json`); tests `npm test` pass 425/425 (2026-12-28).
+Rerun: `npm run benchmark` (machine-readable: `npm run --silent benchmark -- --json`); tests `npm test` pass 472/472.
 
-> **Numbers update (rerun after the 2026-12-27 weakness fixes)**: this round fixed five known weaknesses (shared-network resident real-user autoclear, sparse-but-clean new users allowed, authorized agents with low scope violation plus behavior anomalies challenged, suspected compromised old accounts routed to recovery review, joint coordination evidence lowering the known-rules dilution floor). On the fixed benchmark, Precision 91.9% -> 98.3%, Recall 99.4% -> 100.0%, FPR 9.5% -> 1.9%, Hard FP stays 0.0%, FN 1 -> 0, FP 15 -> 3 (all soft challenges). The cost, stated plainly: Human Review Burden 18.6% -> 22.2%, Batch Review Burden 8.1% (29 units) -> 12.8% (46 units), mainly because compromised accounts moved to per-account recovery review (+17 units, cannot be batched). Verify by rerunning `npm run benchmark`. All tables below are post-fix numbers; previously published figures such as 91.9% are superseded (headline numbers in README / home.html / pilot-viewer are in sync; after the 2026-12-27 adversarial deep-dive the engine was fixed again — human review 84 -> 80 people, challenge 121 -> 125 people, other headline numbers unchanged; see BUGS_FOUND.md).
+> **Numbers update (rerun after the 2026-12-27 weakness fixes)**: this round fixed five known weaknesses (shared-network resident real-user autoclear, sparse-but-clean new users allowed, authorized agents with low scope violation plus behavior anomalies challenged, suspected compromised old accounts routed to recovery review, joint coordination evidence lowering the known-rules dilution floor). On the fixed benchmark, Precision 91.9% -> 98.3%, Recall 99.4% -> 100.0%, FPR 9.5% -> 1.9%, Hard FP stays 0.0%, FN 1 -> 0, FP 15 -> 3 (all soft challenges). The cost, stated plainly: Human Review Burden 18.6% -> 22.2%, Batch Review Burden 8.1% (29 units) -> 12.8% (46 units), mainly because compromised accounts moved to per-account recovery review (+17 units, cannot be batched). Verify by rerunning `npm run benchmark`. All tables below are post-fix numbers; previously published figures such as 91.9% are superseded (headline numbers in README / home.html are in sync; after the 2026-12-27 adversarial deep-dive the engine was fixed again — human review 84 -> 80 people, challenge 121 -> 125 people, other headline numbers unchanged).
 
 > This is a synthetic adversarial benchmark, not real-world accuracy. v0.3 cluster, shared-goal, and beneficiary signals are directly available in synthetic data; a real platform may not be able to obtain equivalent signals legally or completely, so real performance is expected to be lower.
 >
@@ -240,7 +243,7 @@ What this establishes, plainly:
 
 ## Regression usage
 
-Whenever weights, thresholds, or policy change, rerun `npm run benchmark` on the fixed seed `20261227` and the three held-out seeds (and run `npm test`, currently 425/425), comparing Precision, Recall, FPR, Hard FP, Flagged/Human/Batch Burden, slow and human-operated farm slices, negative examples blocked, and ambiguous safe rate. Any metric trade-off must be stated explicitly.
+Whenever weights, thresholds, or policy change, rerun `npm run benchmark` on the fixed seed `20261227` and the three held-out seeds (and run `npm test`, currently 472/472), comparing Precision, Recall, FPR, Hard FP, Flagged/Human/Batch Burden, slow and human-operated farm slices, negative examples blocked, and ambiguous safe rate. Any metric trade-off must be stated explicitly.
 
 ## Known-rules attacker (M13, measured)
 
@@ -256,9 +259,9 @@ so performance will necessarily drop. The floor of that drop is measured by `tes
 - Mitigation relies on platform-side signal richness and shadow-feedback calibration, not threshold secrecy.
   License: see `LICENSE` (Apache-2.0) and `NOTICE`.
 
-## Local performance measurements (v0.7.3 measured; not re-measured for v0.8.0)
+## Local performance measurements (v0.7.3 measured; not re-measured for v0.9.0)
 
-Measured locally on 2026-12-28 on v0.7.3; v0.7.4–v0.8.0 were not re-measured, so treat these as reference only. treat as a sanity check, not a
+Measured locally on 2026-12-28 on v0.7.3; v0.7.4–v0.9.0 were not re-measured, so treat these as reference only. treat as a sanity check, not a
 guarantee for other hardware or real traffic:
 
 - 300-account raid batch assessed in **842 ms**.

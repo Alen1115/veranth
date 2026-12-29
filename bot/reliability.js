@@ -211,7 +211,7 @@ export async function postJsonWithRetry({
     return { ok: false, status: null, attempts: 0, message: t(locale,
       'Token format is wrong — check DISCORD_BOT_TOKEN in bot/.env locally, or in your '
       + 'cloud platform environment variables.',
-      '鑰匙格式不對：回 bot/.env（本機）或雲端平台的環境變數檢查 DISCORD_BOT_TOKEN。(EN: token format is wrong — check DISCORD_BOT_TOKEN in bot/.env locally, or in your cloud platform environment variables.)') };
+      '鑰匙格式不對：回 bot/.env（本機）或雲端平台的環境變數檢查 DISCORD_BOT_TOKEN。') };
   }
   let serialized;
   try {

@@ -67,6 +67,18 @@ import {
   duplicateJsonKey
 } from './pass-registry.js';
 import { resolvePassRegistryPath } from './config.js';
+import {
+  localeFromEnv, t, bilingualMessage, localizeBilingualMessage
+} from './i18n.js';
+
+// CLI language (written by Muse): VERANTH_LOCALE env, English by
+// default, zh-TW for Traditional Chinese, anything else is a loud
+// error before any command runs. Success/warning lines print in
+// the chosen locale only; errors stay bilingual with the chosen
+// locale first. runPassCli is synchronous, so one module-level
+// locale per run is exact.
+let cliLocale = 'en';
+const L = (en, zh) => t(cliLocale, en, zh);
 
 const HELP = `VERANTH Pass helper / VERANTH Pass 小工具 (written by Muse)
 
@@ -198,14 +210,22 @@ const DISCORD_ID_RE = /^[1-9]\d{16,19}$/;
 const PEM_PRIVATE_KEY_RE = /-----BEGIN[^-]*PRIVATE KEY-----/i;
 
 function cliError(zh, en) {
-  return new Error(`${zh} (EN: ${en})`);
+  // Some callers append HELP to the Chinese text; keep HELP after
+  // the bilingual line, in both locales, instead of burying it
+  // inside one language's half.
+  const helpSuffix = `\n${HELP}`;
+  const withHelp = zh.endsWith(helpSuffix);
+  const zhText = withHelp ? zh.slice(0, -helpSuffix.length) : zh;
+  return new Error(bilingualMessage(cliLocale, en, zhText) +
+    (withHelp ? helpSuffix : ''));
 }
-/** Core TypeErrors are English; wrap them with a Chinese lead-in so
- *  every failure is bilingual and says which step failed. */
-function wrapCore(zh, fn) {
+/** Core TypeErrors are English; wrap them with a localized lead-in
+ *  so every failure is bilingual and says which step failed. */
+function wrapCore(zh, en, fn) {
   try { return fn(); } catch (err) {
-    if (err.message?.includes('(EN:')) throw err;
-    throw cliError(`${zh}：${err.message}`, err.message);
+    if (err.message?.includes('(EN:') ||
+        err.message?.includes('（中文：')) throw err;
+    throw cliError(`${zh}：${err.message}`, `${en}: ${err.message}`);
   }
 }
 
@@ -445,7 +465,7 @@ function writeOut(flags, value, log) {
     throw cliError(`寫不進 ${flags.out}：${err.message}（檢查資料夾存在、有寫入權限）。`,
       `cannot write ${flags.out}: ${err.message}`);
   }
-  log(`寫好了：${flags.out}`);
+  log(L(`Wrote: ${flags.out}`, `寫好了：${flags.out}`));
   return flags.out;
 }
 
@@ -607,12 +627,14 @@ function resolveAttestation(flags, expected, now) {
 function writeRegistryFile(registryPath, data, log, platform) {
   writePassJsonAtomic(registryPath, data);
   if (platform === 'win32') {
-    log('⚠️ Windows 不支援 0600 檔案權限：登記檔請放在只有你自己能看的資料夾，不要上傳、不要推 GitHub。' +
-      ' (EN: Windows largely ignores 0600 file permissions; keep the registry in a folder only you can read.)');
+    log(L(
+      '⚠️ Windows largely ignores 0600 file permissions; keep the registry in a folder only you can read. Do not upload it or push it to GitHub.',
+      '⚠️ Windows 不支援 0600 檔案權限：登記檔請放在只有你自己能看的資料夾，不要上傳、不要推 GitHub。'));
   } else {
     try { chmodSync(registryPath, 0o600); } catch {
-      log('⚠️ 登記檔權限沒能設成只有自己可讀（0600），請自己檢查檔案權限。' +
-        ' (EN: could not set the registry to owner-only 0600; check its permissions.)');
+      log(L(
+        '⚠️ Could not set the registry to owner-only 0600; check its permissions yourself.',
+        '⚠️ 登記檔權限沒能設成只有自己可讀（0600），請自己檢查檔案權限。'));
     }
   }
 }
@@ -644,13 +666,21 @@ export function runPassCli(argv, {
   env = process.env, platform = process.platform
 } = {}) {
   try {
+    cliLocale = localeFromEnv(env);
+  } catch (err) {
+    errorLog(`❌ ${err.message}`);
+    return 1;
+  }
+  try {
     const [command, ...rest] = argv;
     if (!command || command === 'help' || command === '--help' || command === '-h') {
       log(HELP);
       return 0;
     }
     if (!FLAG_SPECS[command]) {
-      errorLog(`❌ 不認識的指令「${command}」。(EN: unknown command "${command}".)`);
+      errorLog('❌ ' + bilingualMessage(cliLocale,
+        `unknown command "${command}".`,
+        `不認識的指令「${command}」。`));
       log(HELP);
       return 1;
     }
@@ -688,17 +718,24 @@ export function runPassCli(argv, {
           throw cliError(`私鑰寫不進 ${privatePath}：${err.message}（檢查資料夾存在）。`,
             `cannot write the private key to ${privatePath}: ${err.message}`);
         }
-        log(`私鑰寫好了：${privatePath}（自己保管，絕不傳給任何人、不要上傳）`);
-        log(`公鑰（可以給管理員登記）：${publicKeyText(publicKey)}`);
+        log(L(
+          `Private key written: ${privatePath} (keep it private, never share it, never upload it)`,
+          `私鑰寫好了：${privatePath}（自己保管，絕不傳給任何人、不要上傳）`));
+        log(L(
+          `Public key (give it to the admin to register): ${publicKeyText(publicKey)}`,
+          `公鑰（可以給管理員登記）：${publicKeyText(publicKey)}`));
         if (role === 'attester') {
-          log('這是第三方證明者鑰匙：私鑰只有證明者自己保管；公鑰給社群管理員，登記時用 --trusted-attester 加進信任名單，證明才算數。' +
-            ' (EN: attester key — keep the private key with the attester; give the public key to admins to register with --trusted-attester.)');
+          log(L(
+            'Attester key — keep the private key with the attester; give the public key to admins to register with --trusted-attester.',
+            '這是第三方證明者鑰匙：私鑰只有證明者自己保管；公鑰給社群管理員，登記時用 --trusted-attester 加進信任名單，證明才算數。'));
         } else if (role === 'agent') {
-          log('這是 AI 帳號的鑰匙：發證時把公鑰填進 --agent-public-key，present 時用這把私鑰回答挑戰。' +
-            ' (EN: agent key — put the public key in --agent-public-key at issue time; present signs with this private key.)');
+          log(L(
+            'Agent key — put the public key in --agent-public-key at issue time; present signs with this private key.',
+            '這是 AI 帳號的鑰匙：發證時把公鑰填進 --agent-public-key，present 時用這把私鑰回答挑戰。'));
         } else {
-          log('這是主人鑰匙：發證（issue）和續期（renew）用這把私鑰，公鑰給管理員登記。' +
-            ' (EN: owner key — issue and renew sign with this private key; give the public key to the admin to register.)');
+          log(L(
+            'Owner key — issue and renew sign with this private key; give the public key to the admin to register.',
+            '這是主人鑰匙：發證（issue）和續期（renew）用這把私鑰，公鑰給管理員登記。'));
         }
         return 0;
       }
@@ -788,8 +825,9 @@ export function runPassCli(argv, {
                 `the draft pass owner signature does not verify (${draftCheck.status}: ${codes}); refusing to attest. Ask the owner to re-issue a correct draft.`);
             }
           } else {
-            log('⚠️⚠️ 警告：沒有給 --owner-public-key，草稿證的主人簽章與 ownerRef 沒有被驗證；這份證明會把草稿上的欄位（包含 ownerRef）原樣綁定。證明者必須自己用其他管道確認主人身分與這張草稿是主人發的，否則可能替冒名者背書。建議加上 --owner-public-key <主人公鑰> 當場驗簽。' +
-              ' (EN: WARNING: without --owner-public-key the draft pass owner signature and ownerRef are NOT verified; this attestation binds the draft fields as-is. The attester must confirm the owner identity out of band, or add --owner-public-key to verify the signature here.)');
+            log(L(
+              '⚠️⚠️ WARNING: without --owner-public-key the draft pass owner signature and ownerRef are NOT verified; this attestation binds the draft fields as-is. The attester must confirm the owner identity out of band, or add --owner-public-key to verify the signature here.',
+              '⚠️⚠️ 警告：沒有給 --owner-public-key，草稿證的主人簽章與 ownerRef 沒有被驗證；這份證明會把草稿上的欄位（包含 ownerRef）原樣綁定。證明者必須自己用其他管道確認主人身分與這張草稿是主人發的，否則可能替冒名者背書。建議加上 --owner-public-key <主人公鑰> 當場驗簽。'));
           }
         } else {
           const community = checkCommunity(need(flags, 'community'));
@@ -813,8 +851,9 @@ export function runPassCli(argv, {
               `attest requires --pack (${PACKS.join(', ')}): the attestation binds the exact permission pack and cannot be upgraded later.`);
           }
           if (!flags['owner-public-key']) {
-            log('⚠️⚠️ 警告：只給了 --owner-ref、沒有 --owner-public-key，ownerRef 沒有被驗證是否綁定主人鑰匙；證明者必須自己確認這個 ownerRef 真的是這位主人的，否則可能替冒名者背書。' +
-              ' (EN: WARNING: --owner-ref without --owner-public-key is not verified against the owner key; the attester must confirm it really belongs to this owner.)');
+            log(L(
+              '⚠️⚠️ WARNING: --owner-ref without --owner-public-key is not verified against the owner key; the attester must confirm it really belongs to this owner.',
+              '⚠️⚠️ 警告：只給了 --owner-ref、沒有 --owner-public-key，ownerRef 沒有被驗證是否綁定主人鑰匙；證明者必須自己確認這個 ownerRef 真的是這位主人的，否則可能替冒名者背書。'));
           }
           fields = {
             passId: need(flags, 'pass-id'),
@@ -827,7 +866,7 @@ export function runPassCli(argv, {
             communityId: community, tier: 3, ownerRef
           };
         }
-        const attestation = wrapCore('簽證明失敗', () =>
+        const attestation = wrapCore('簽證明失敗', 'attestation signing failed', () =>
           createIdentityAttestation({
             ...fields,
             attestationRef: flags['attestation-ref'] ?? `attest-${now}`,
@@ -835,12 +874,20 @@ export function runPassCli(argv, {
             expiresAt: new Date(now + days * 86400000).toISOString()
           }, attesterPrivateKey));
         writeOut(flags, attestation, log);
-        log(`身分證明簽好了：${days} 天內有效（到期 ${attestation.expiresAt}），綁定 passId ${attestation.passId}。`);
-        log(`證明者公鑰（給管理員登記信任名單用）：${attestation.attesterPublicKey}`);
-        log('下一步：主人用同一組欄位發證並帶上這份證明：' +
-          `node bot/pass-cli.js issue --owner-key <owner.private.pem> --tier 3 --attestation ${quoteArg(flags.out ?? 'attestation.json')} …（其他欄位照草稿證填）`);
-        log('注意：社群信不信任這把證明者鑰匙，由管理員登記時用 --trusted-attester 決定；沒登記信任，身份就只是自稱。' +
-          ' (EN: whether the community trusts this attester key is the admin\'s decision via --trusted-attester at register time.)');
+        log(L(
+          `Identity attestation signed: valid for ${days} days (expires ${attestation.expiresAt}), bound to passId ${attestation.passId}.`,
+          `身分證明簽好了：${days} 天內有效（到期 ${attestation.expiresAt}），綁定 passId ${attestation.passId}。`));
+        log(L(
+          `Attester public key (for the admin trust list): ${attestation.attesterPublicKey}`,
+          `證明者公鑰（給管理員登記信任名單用）：${attestation.attesterPublicKey}`));
+        log(L(
+          'Next: the owner issues with the same fields plus this attestation: ' +
+            `node bot/pass-cli.js issue --owner-key <owner.private.pem> --tier 3 --attestation ${quoteArg(flags.out ?? 'attestation.json')} … (fill the other fields from the draft pass)`,
+          '下一步：主人用同一組欄位發證並帶上這份證明：' +
+            `node bot/pass-cli.js issue --owner-key <owner.private.pem> --tier 3 --attestation ${quoteArg(flags.out ?? 'attestation.json')} …（其他欄位照草稿證填）`));
+        log(L(
+          "Note: whether the community trusts this attester key is the admin's decision via --trusted-attester at register time; without that, the identity is only self-claimed.",
+          '注意：社群信不信任這把證明者鑰匙，由管理員登記時用 --trusted-attester 決定；沒登記信任，身份就只是自稱。'));
         return 0;
       }
       case 'issue': {
@@ -896,7 +943,7 @@ export function runPassCli(argv, {
             }, now)
           : null;
         const attested = attestation !== null;
-        const pass = wrapCore('發證失敗', () => issuePass({
+        const pass = wrapCore('發證失敗', 'issuing the pass failed', () => issuePass({
           ...((flags['pass-id'] ?? attestation?.passId)
             ? { passId: flags['pass-id'] ?? attestation.passId } : {}),
           agentId: need(flags, 'agent-id'),
@@ -926,14 +973,22 @@ export function runPassCli(argv, {
           appealRoute: flags['appeal-route'] ?? 'community-admin'
         }, ownerPrivateKey));
         writeOut(flags, pass, log);
-        log(`第 ${tier} 級、${pack} 包、${days} 天，只限社群 ${community}` +
-          (tier === 3
-            ? (attested
-                ? '，身分證明簽名已對照提供的證明者公鑰驗證通過；社群信不信任這把鑰匙，由管理員登記時用 --trusted-attester 決定（沒登記信任就只是自稱）。' +
-                  ' (EN: attestation signature verified against the supplied attester key; the community must still register that key with --trusted-attester for it to count.)'
-                : '，身分只是自稱（未經第三方證明）。')
-            : '。'));
-        log(`主人公鑰（給管理員登記用）：${publicKeyText(ownerPublicKey)}`);
+        log(L(
+          `Tier ${tier}, ${pack} pack, ${days} days, community ${community} only` +
+            (tier === 3
+              ? (attested
+                  ? '; attestation signature verified against the supplied attester key; the community must still register that key with --trusted-attester for it to count (otherwise it is only self-claimed).'
+                  : '; identity is only self-claimed (not third-party attested).')
+              : '.'),
+          `第 ${tier} 級、${pack} 包、${days} 天，只限社群 ${community}` +
+            (tier === 3
+              ? (attested
+                  ? '，身分證明簽名已對照提供的證明者公鑰驗證通過；社群信不信任這把鑰匙，由管理員登記時用 --trusted-attester 決定（沒登記信任就只是自稱）。'
+                  : '，身分只是自稱（未經第三方證明）。')
+              : '。')));
+        log(L(
+          `Owner public key (give it to the admin to register): ${publicKeyText(ownerPublicKey)}`,
+          `主人公鑰（給管理員登記用）：${publicKeyText(ownerPublicKey)}`));
         return 0;
       }
       case 'challenge': {
@@ -957,12 +1012,13 @@ export function runPassCli(argv, {
             'challenge with --registry requires --agent-id <agentId>: a recorded challenge must bind the agent it was issued for.');
         }
         if (!flags.registry && flags['agent-id'] === undefined) {
-          log('⚠️ 警告：沒有給 --agent-id，這份挑戰沒有綁定 AI 帳號；正式流程請加 --registry <登記檔> --agent-id <AI帳號ID>。' +
-            ' (EN: WARNING: without --agent-id this challenge is not bound to an agent account; use --registry <registry> --agent-id <agentId>.)');
+          log(L(
+            '⚠️ WARNING: without --agent-id this challenge is not bound to an agent account; use --registry <registry> --agent-id <agentId>.',
+            '⚠️ 警告：沒有給 --agent-id，這份挑戰沒有綁定 AI 帳號；正式流程請加 --registry <登記檔> --agent-id <AI帳號ID>。'));
         }
         // Preflight --out before recording anything in state.
         if (flags.out) preflightWriteOut(flags.out, flags.force);
-        const challenge = wrapCore('出挑戰失敗', () => createPassChallenge({
+        const challenge = wrapCore('出挑戰失敗', 'creating the challenge failed', () => createPassChallenge({
           communityId: community, action, now
         }));
         if (flags.registry) {
@@ -987,13 +1043,18 @@ export function runPassCli(argv, {
           }
           prunePassState(state, now);
           savePassStateFile(statePath, state, { now });
-          log(`挑戰已登記在 ${statePath}（社群發出的挑戰，證明才算數）。`);
+          log(L(
+            `Challenge recorded in ${statePath} (only proofs answering a community-issued challenge count).`,
+            `挑戰已登記在 ${statePath}（社群發出的挑戰，證明才算數）。`));
         } else {
-          log('⚠️ 警告：沒有給 --registry，這份挑戰沒有登記進狀態檔；bot 和 register 會拒絕回答未登記挑戰的證明（自己鑄的／預先簽好的證明不算數）。正式流程請加 --registry <登記檔> --agent-id <AI帳號ID>。' +
-            ' (EN: WARNING: without --registry this challenge is not recorded; the bot and register refuse proofs answering unrecorded challenges. Use --registry <registry> --agent-id <agentId>.)');
+          log(L(
+            '⚠️ WARNING: without --registry this challenge is not recorded; the bot and register refuse proofs answering unrecorded challenges (self-minted/pre-signed proofs do not count). Use --registry <registry> --agent-id <agentId>.',
+            '⚠️ 警告：沒有給 --registry，這份挑戰沒有登記進狀態檔；bot 和 register 會拒絕回答未登記挑戰的證明（自己鑄的／預先簽好的證明不算數）。正式流程請加 --registry <登記檔> --agent-id <AI帳號ID>。'));
         }
         writeOut(flags, challenge, log);
-        log('挑戰只有五分鐘：把 challenge.json 給 AI 主人，他回答後把 proof.json 存進登記檔，再讓 AI 加入。');
+        log(L(
+          'The challenge lives five minutes: give challenge.json to the agent owner; after they answer, save proof.json into the registry and let the agent join.',
+          '挑戰只有五分鐘：把 challenge.json 給 AI 主人，他回答後把 proof.json 存進登記檔，再讓 AI 加入。'));
         return 0;
       }
       case 'present': {
@@ -1039,10 +1100,12 @@ export function runPassCli(argv, {
           throw cliError('通行證已經到期，請主人先續期（renew）再證明。',
             'the pass has expired; the owner must renew it before presenting.');
         }
-        const proof = wrapCore('產生證明失敗', () =>
+        const proof = wrapCore('產生證明失敗', 'creating the proof failed', () =>
           presentPass(pass, challenge, agentPrivateKey, { now }));
         writeOut(flags, proof, log);
-        log('即時證明做好了，五分鐘內有效：把 proof.json 給管理員存進登記檔，然後讓 AI 加入伺服器。');
+        log(L(
+          'Real-time proof created, valid for five minutes: give proof.json to the admin to save into the registry, then let the agent join the server.',
+          '即時證明做好了，五分鐘內有效：把 proof.json 給管理員存進登記檔，然後讓 AI 加入伺服器。'));
         return 0;
       }
       case 'register': {
@@ -1072,8 +1135,9 @@ export function runPassCli(argv, {
             // Loud, every time (audit round 4, written by Muse):
             // this is global, permanent trust for the whole
             // registry, not a per-entry or per-pass decision.
-            log('⚠️⚠️⚠️ 警告：--trusted-attester 會把這把證明者公鑰加入整個登記檔的信任名單：全域、永久，對所有登記與未來所有證都有效，不是只對這一筆。這把鑰匙簽過的身分證明，bot 都會當成第三方已證明。只信任你親自確認過的證明者；要移除，之後 register 時加 --untrust-attester <同一把公鑰>。' +
-              ' (EN: WARNING: --trusted-attester adds this attester key to the WHOLE registry trust list: global and permanent, for every entry and every future pass, not just this one. Only trust an attester you have confirmed yourself; remove it later with --untrust-attester <same key>.)');
+            log(L(
+              '⚠️⚠️⚠️ WARNING: --trusted-attester adds this attester key to the WHOLE registry trust list: global and permanent, for every entry and every future pass, not just this one. Only trust an attester you have confirmed yourself; remove it later with --untrust-attester <same key>.',
+              '⚠️⚠️⚠️ 警告：--trusted-attester 會把這把證明者公鑰加入整個登記檔的信任名單：全域、永久，對所有登記與未來所有證都有效，不是只對這一筆。這把鑰匙簽過的身分證明，bot 都會當成第三方已證明。只信任你親自確認過的證明者；要移除，之後 register 時加 --untrust-attester <同一把公鑰>。'));
           }
           const merged = new Set([
             ...(Array.isArray(data.trustedAttesters) ? data.trustedAttesters : []),
@@ -1093,8 +1157,9 @@ export function runPassCli(argv, {
             ? data.trustedAttesters : [];
           data.trustedAttesters = before.filter(
             k => !flags['untrust-attester'].includes(k));
-          log(`已從信任名單移除 ${before.length - data.trustedAttesters.length} 把證明者公鑰（--untrust-attester）；之後這把鑰匙簽的身分證明只會算自稱。` +
-            ' (EN: removed attester key(s) from the trust list; attestations from that key now count as self-claimed.)');
+          log(L(
+            `Removed ${before.length - data.trustedAttesters.length} attester key(s) from the trust list (--untrust-attester); attestations from that key now count as self-claimed.`,
+            `已從信任名單移除 ${before.length - data.trustedAttesters.length} 把證明者公鑰（--untrust-attester）；之後這把鑰匙簽的身分證明只會算自稱。`));
         }
         const existingIndex = (Array.isArray(data.entries) ? data.entries : [])
           .findIndex(e => String(e?.agentId) === agentId);
@@ -1132,28 +1197,28 @@ export function runPassCli(argv, {
         const identityChanges = [];
         if (existing) {
           if (existing.ownerPublicKey !== ownerPublicKeyText) {
-            identityChanges.push('主人鑰匙 owner key');
+            identityChanges.push(['主人鑰匙', 'owner key']);
           }
           if (oldPayload.agentPublicKey !== payload.agentPublicKey) {
-            identityChanges.push('AI 鑰匙 agent key');
+            identityChanges.push(['AI 鑰匙', 'agent key']);
           }
           if (oldPayload.communities?.[0] !== communities[0]) {
-            identityChanges.push('社群 community');
+            identityChanges.push(['社群', 'community']);
           }
           if (oldPayload.permissionPack !== payload.permissionPack) {
-            identityChanges.push('權限包 permission pack');
+            identityChanges.push(['權限包', 'permission pack']);
           }
           if (oldPayload.agentDisplayName !== payload.agentDisplayName ||
               oldPayload.accountability?.displayName !==
                 payload.accountability?.displayName) {
-            identityChanges.push('名字 display name');
+            identityChanges.push(['名字', 'display name']);
           }
           if (oldPayload.accountability?.tier !==
               payload.accountability?.tier) {
-            identityChanges.push('等級 tier');
+            identityChanges.push(['等級', 'tier']);
           }
           if (oldPayload.purpose !== payload.purpose) {
-            identityChanges.push('用途 purpose');
+            identityChanges.push(['用途', 'purpose']);
           }
         }
         const identityChanged = identityChanges.length > 0;
@@ -1203,8 +1268,9 @@ export function runPassCli(argv, {
               `⚠️ 這張證的發證時間（${payload.issuedAt}）比登記檔裡現有的證（${existing.pass.payload.issuedAt}）還舊，拒絕登記——登記舊證會把續期蓋掉。請登記續期後的新證檔；真的要換回舊證，加 --force 並先看清楚。`,
               `this pass was issued earlier (${payload.issuedAt}) than the registered pass (${existing.pass.payload.issuedAt}); refusing to register it — that would undo a renewal. Register the renewed pass file, or add --force if you really mean to roll back.`);
           }
-          log('⚠️⚠️ 警告：你用 --force 把登記換成一張更舊的證，續期會被蓋掉，新證的證明與觀察紀錄可能對不上。確定這是你要的再繼續看結果。' +
-            ' (EN: WARNING: --force is rolling the registry back to an older-issued pass; this undoes the renewal.)');
+          log(L(
+            '⚠️⚠️ WARNING: --force is rolling the registry back to an older-issued pass; this undoes the renewal, and the new pass proof/observation may no longer match. Continue only if that is really what you want.',
+            '⚠️⚠️ 警告：你用 --force 把登記換成一張更舊的證，續期會被蓋掉，新證的證明與觀察紀錄可能對不上。確定這是你要的再繼續看結果。'));
         }
         if (proof !== undefined) {
           if (proof.passId !== payload.passId || proof.agentId !== agentId) {
@@ -1265,8 +1331,9 @@ export function runPassCli(argv, {
                 '⚠️ 這份證明回答的不是社群發出並登記的挑戰（可能是自己鑄的、預先簽好的，或挑戰已過期），拒絕登記。請管理員先用 challenge --registry --agent-id 出挑戰，主人回答後在五分鐘內登記。真的要登記這份證明，加 --force 並看清楚警告。',
                 'this proof does not answer a recorded community-issued challenge (it may be self-minted, pre-signed, or the challenge expired); refusing to register it. Issue a challenge with challenge --registry --agent-id, have the owner answer it, and register within five minutes. Add --force only if you really mean to accept this proof.');
             }
-            log('⚠️⚠️ 警告：你用 --force 登記了一份不是回答社群挑戰的證明；bot 加入時仍會因為挑戰未登記而限制、不會放行。' +
-              ' (EN: WARNING: --force registered a proof that does not answer a community-issued challenge; the bot will still restrict it at join time.)');
+            log(L(
+              '⚠️⚠️ WARNING: --force registered a proof that does not answer a community-issued challenge; the bot will still restrict it at join time, not allow it.',
+              '⚠️⚠️ 警告：你用 --force 登記了一份不是回答社群挑戰的證明；bot 加入時仍會因為挑戰未登記而限制、不會放行。'));
           }
         } else {
           // No proof: still verify the pass signature itself before
@@ -1294,8 +1361,9 @@ export function runPassCli(argv, {
           }
         }
         if (identityChanged) {
-          log(`⚠️⚠️ 警告：這個帳號的${identityChanges.join('、')}變了。舊的官方核准、乾淨紀錄、主人聯絡人與觀察紀錄已重置、不會繼承；違規紀錄保留。確認新主人後，再用旗標重新登記核准／聯絡人／乾淨紀錄。` +
-            ` (EN: WARNING: ${identityChanges.join(', ')} changed for this agent. Inherited official approval, clean record, owner contact, and observation were reset and do not carry over; violations are kept. Re-register approval/contact/clean record with explicit flags only after confirming the new owner.)`);
+          log(L(
+            `⚠️⚠️ WARNING: ${identityChanges.map(c => c[1]).join(', ')} changed for this agent. Inherited official approval, clean record, owner contact, and observation were reset and do not carry over; violations are kept. Re-register approval/contact/clean record with explicit flags only after confirming the new owner.`,
+            `⚠️⚠️ 警告：這個帳號的${identityChanges.map(c => c[0]).join('、')}變了。舊的官方核准、乾淨紀錄、主人聯絡人與觀察紀錄已重置、不會繼承；違規紀錄保留。確認新主人後，再用旗標重新登記核准／聯絡人／乾淨紀錄。`));
         }
         // Preserve history unless identity changed or a flag
         // explicitly overrides it (written by Muse).
@@ -1363,8 +1431,9 @@ export function runPassCli(argv, {
         else data.entries.push(entry);
         const parsed = parsePassRegistry(data); // validate before writing
         if (parsed.revocationWarnings > 0) {
-          log(`⚠️ 登記檔有 ${parsed.revocationWarnings} 筆撤銷紀錄格式不對，請修好（格式不對的撤銷紀錄不應被當成沒事，相關的證會被擋下）。` +
-            ` (EN: ${parsed.revocationWarnings} malformed revocation entries; please fix them — malformed revocations must not be treated as nothing, the passes they name are blocked.)`);
+          log(L(
+            `⚠️ ${parsed.revocationWarnings} malformed revocation entries; please fix them — malformed revocations must not be treated as nothing, the passes they name are blocked.`,
+            `⚠️ 登記檔有 ${parsed.revocationWarnings} 筆撤銷紀錄格式不對，請修好（格式不對的撤銷紀錄不應被當成沒事，相關的證會被擋下）。`));
         }
         // Observation continuity (written by Muse): same
         // agent/owner/community/agent key (renewal) keeps the
@@ -1397,26 +1466,35 @@ export function runPassCli(argv, {
         savePassStateFile(statePath, state, { now });
         writeRegistryFile(registryPath, data, log, platform);
         if (observationKept) {
-          log('觀察期保留：續期／重新登記同主人同鑰匙，第一次被社群看到的時間不重算。' +
-            ' (EN: observation kept: renewal/re-register with the same owner and key does not restart the observation window.)');
+          log(L(
+            'Observation kept: renewal/re-register with the same owner and key does not restart the observation window.',
+            '觀察期保留：續期／重新登記同主人同鑰匙，第一次被社群看到的時間不重算。'));
         }
-        log(`登記好了：${registryPath}（agentId ${agentId}，preset ${parsed.preset}）` +
-          '。登記檔是管理員私人設定，不要上傳、不要推 GitHub。');
-        log('提醒：登記的 AI 帳號必須是 Discord bot 帳號；真人帳號不會走 Pass 判斷，也不會被當成授權 AI。' +
-          ' (EN: the registered agent account must be a Discord bot account; a human account never takes the pass path.)');
+        log(L(
+          `Registered: ${registryPath} (agentId ${agentId}, preset ${parsed.preset}). The registry is private admin config; do not upload it or push it to GitHub.`,
+          `登記好了：${registryPath}（agentId ${agentId}，preset ${parsed.preset}）。登記檔是管理員私人設定，不要上傳、不要推 GitHub。`));
+        log(L(
+          'Reminder: the registered agent account must be a Discord bot account; a human account never takes the pass path and is never treated as an authorized AI.',
+          '提醒：登記的 AI 帳號必須是 Discord bot 帳號；真人帳號不會走 Pass 判斷，也不會被當成授權 AI。'));
         if (!entry.ownerMemberId) {
           if (payload.accountability?.tier === 2) {
-            log('⚠️⚠️ 警告：這是第二級證，但沒有登記主人成員帳號（--owner-member-id）。第二級不驗證主人成員綁定，標籤只會寫「主人成員帳號未登記、未驗證本人」，出事時管理員不知道找誰。建議補登記 --owner-member-id <主人成員帳號ID>（那仍是管理員登記、未驗證本人）。' +
-              ' (EN: WARNING: tier-2 pass registered without --owner-member-id. Tier 2 does not verify the owner member binding; the label will say the owner member account is not recorded or verified, and admins will not know whom to contact.)');
+            log(L(
+              '⚠️⚠️ WARNING: tier-2 pass registered without --owner-member-id. Tier 2 does not verify the owner member binding; the label will say the owner member account is not recorded or verified, and admins will not know whom to contact. Consider adding --owner-member-id <ownerMemberId> (still admin-recorded, not verified as the owner).',
+              '⚠️⚠️ 警告：這是第二級證，但沒有登記主人成員帳號（--owner-member-id）。第二級不驗證主人成員綁定，標籤只會寫「主人成員帳號未登記、未驗證本人」，出事時管理員不知道找誰。建議補登記 --owner-member-id <主人成員帳號ID>（那仍是管理員登記、未驗證本人）。'));
           } else {
-            log('提醒：沒有登記主人成員帳號（--owner-member-id），卡片會寫「管理員需自行確認找誰」。');
+            log(L(
+              'Reminder: no owner member account recorded (--owner-member-id); the card will say the admin must work out whom to contact.',
+              '提醒：沒有登記主人成員帳號（--owner-member-id），卡片會寫「管理員需自行確認找誰」。'));
           }
         } else {
-          log('提醒：主人成員帳號是管理員登記、未驗證本人，卡片會這樣標明；填錯會冤枉到別人，登記前請親自確認那個帳號真的是主人。' +
-            ' (EN: the owner member account is admin-recorded and not verified as the owner; the card says so. Confirm it really is the owner before registering it.)');
+          log(L(
+            'Reminder: the owner member account is admin-recorded and not verified as the owner; the card says so. Confirm it really is the owner before registering it — a wrong id blames an innocent member.',
+            '提醒：主人成員帳號是管理員登記、未驗證本人，卡片會這樣標明；填錯會冤枉到別人，登記前請親自確認那個帳號真的是主人。'));
         }
         if (entry.cleanRecord === true && !entry.cleanRecordAt) {
-          log('提醒：cleanRecord 沒有日期（cleanRecordAt），bot 不會把它算成乾淨紀錄；用 --clean-record 重新登記可補日期。');
+          log(L(
+            'Reminder: cleanRecord has no date (cleanRecordAt), so the bot will not count it as a clean record; re-register with --clean-record to add the date.',
+            '提醒：cleanRecord 沒有日期（cleanRecordAt），bot 不會把它算成乾淨紀錄；用 --clean-record 重新登記可補日期。'));
         }
         return 0;
       }
@@ -1489,7 +1567,7 @@ export function runPassCli(argv, {
         const statePath = passStateFilePath(registryPath);
         const state = flags['update-registry']
           ? loadPassStateFile(statePath) : null;
-        const renewed = wrapCore('續期失敗', () => renewPass(entry.pass, {
+        const renewed = wrapCore('續期失敗', 'renewal failed', () => renewPass(entry.pass, {
           ownerPrivateKey,
           ownerPublicKey: entry.ownerPublicKey,
           now,
@@ -1537,18 +1615,22 @@ export function runPassCli(argv, {
           prunePassState(state, now);
           savePassStateFile(statePath, state, { now });
           writeRegistryFile(registryPath, data, log, platform);
-          log(`登記檔已更新為續期後的新證：${registryPath}（舊證明已移除，需要新的即時證明）。` +
-            (earliest !== null
-              ? '觀察期保留，不重算。(EN: observation window kept.)'
-              : ''));
+          log(L(
+            `Registry updated to the renewed pass: ${registryPath} (old proof removed; a fresh real-time proof is needed).` +
+              (earliest !== null ? ' Observation window kept.' : ''),
+            `登記檔已更新為續期後的新證：${registryPath}（舊證明已移除，需要新的即時證明）。` +
+              (earliest !== null ? '觀察期保留，不重算。' : '')));
         }
         const community = renewed.payload.communities[0];
-        log(`續期好了：新證 ${days} 天，寫在 ${outPath}。下一步照順序做（用續期後的新證檔 ${outPath}，不要用舊證檔）：`);
+        log(L(
+          `Renewed: new pass for ${days} days, written to ${outPath}. Next, in order (use the NEW pass file ${outPath}, not the old one):`,
+          `續期好了：新證 ${days} 天，寫在 ${outPath}。下一步照順序做（用續期後的新證檔 ${outPath}，不要用舊證檔）：`));
         log(`1. node bot/pass-cli.js challenge --community ${quoteArg(community)} --registry ${quoteArg(flags.registry)} --agent-id ${quoteArg(agentId)} --out challenge.json`);
         log(`2. node bot/pass-cli.js present --pass ${quoteArg(outPath)} --challenge challenge.json --agent-key <agent.private.pem> --out proof.json`);
         log(`3. node bot/pass-cli.js register --registry ${quoteArg(flags.registry)} --agent-id ${quoteArg(agentId)} --owner-public-key ${quoteArg(entry.ownerPublicKeyText)} --pass ${quoteArg(outPath)} --proof proof.json`);
-        log('然後讓 AI 在證明五分鐘內加入。續期保留觀察期（同主人、同 AI 鑰匙、同社群就不重算；登記本身不會開始觀察期）。' +
-          ' (EN: renewed — run the three commands above with the NEW pass file, then have the agent join within the proof\'s five minutes. Renewal keeps the observation window for the same owner/agent key/community.)');
+        log(L(
+          "Then let the agent join within the proof's five minutes. Renewal keeps the observation window for the same owner/agent key/community; registering alone never starts observation.",
+          '然後讓 AI 在證明五分鐘內加入。續期保留觀察期（同主人、同 AI 鑰匙、同社群就不重算；登記本身不會開始觀察期）。'));
         return 0;
       }
       case 'verify-registry': {
@@ -1566,32 +1648,46 @@ export function runPassCli(argv, {
         try {
           state = loadPassStateFile(statePath);
         } catch (err) {
-          errorLog(`❌ ${err.message}`);
+          errorLog(`❌ ${localizeBilingualMessage(err.message, cliLocale)}`);
           return 1;
         }
-        log(`登記檔：${registryPath}（preset ${registry.preset}，來源：${
-          registry.presetSource === 'override' ? '環境變數/參數覆寫'
-            : registry.presetSource === 'registry' ? '登記檔' : '預設'}）`);
-        log('⚠️ 登記的 AI 帳號必須是 Discord bot 帳號：真人帳號不會走 Pass 判斷、不會被當成授權 AI。登記前先確認 agentId 是 bot 帳號的 ID。' +
-          ' (EN: the registered agent account must be a Discord bot account; a human account never takes the pass path and is never treated as an authorized AI.)');
+        log(L(
+          `Registry: ${registryPath} (preset ${registry.preset}, source: ${
+            registry.presetSource === 'override' ? 'environment/flag override'
+              : registry.presetSource === 'registry' ? 'registry file' : 'default'})`,
+          `登記檔：${registryPath}（preset ${registry.preset}，來源：${
+            registry.presetSource === 'override' ? '環境變數/參數覆寫'
+              : registry.presetSource === 'registry' ? '登記檔' : '預設'}）`));
+        log(L(
+          '⚠️ The registered agent account must be a Discord bot account; a human account never takes the pass path and is never treated as an authorized AI. Confirm the agentId is a bot account id before registering.',
+          '⚠️ 登記的 AI 帳號必須是 Discord bot 帳號：真人帳號不會走 Pass 判斷、不會被當成授權 AI。登記前先確認 agentId 是 bot 帳號的 ID。'));
         if (registry.revocationWarnings > 0) {
-          log(`⚠️ 有 ${registry.revocationWarnings} 筆撤銷紀錄格式不對，請修好（格式不對的撤銷紀錄不應被當成沒事，相關的證會被擋下）。` +
-            ` (EN: ${registry.revocationWarnings} malformed revocation entries; please fix them — the passes they name are blocked.)`);
+          log(L(
+            `⚠️ ${registry.revocationWarnings} malformed revocation entries; please fix them — the passes they name are blocked.`,
+            `⚠️ 有 ${registry.revocationWarnings} 筆撤銷紀錄格式不對，請修好（格式不對的撤銷紀錄不應被當成沒事，相關的證會被擋下）。`));
         }
         const ids = flags.agent ? [flags.agent] : [...registry.entries.keys()];
-        if (!ids.length) log('登記檔裡還沒有任何登記。');
+        if (!ids.length) log(L(
+          'The registry has no entries yet.', '登記檔裡還沒有任何登記。'));
         for (const agentId of ids) {
           const result = evaluateJoinPass(registry, {
             agentId, guildId, now, recentJoins: [], state, isBot: true
           });
           if (!result) {
-            log(`${agentId}：沒有登記（bot 卡片不會有 Pass 區塊）。`);
+            log(L(
+              `${agentId}: not registered (the bot card will have no Pass section).`,
+              `${agentId}：沒有登記（bot 卡片不會有 Pass 區塊）。`));
           } else {
-            log(`${agentId}：狀態 ${result.status}，建議 ${result.recommendation}`);
-            log(result.cardTextZh);
+            log(L(
+              `${agentId}: status ${result.status}, recommendation ${result.recommendation}`,
+              `${agentId}：狀態 ${result.status}，建議 ${result.recommendation}`));
+            // Pass card in the CLI locale: English by default.
+            log(cliLocale === 'zh-TW' ? result.cardTextZh : result.cardTextEn);
           }
         }
-        log('（verify-registry 只讀檢查：不會燒掉證明、不會記錄加入；bot 真正判斷時才會。）');
+        log(L(
+          '(verify-registry is read-only: it burns no proof and records no join; the bot does that when it actually judges.)',
+          '（verify-registry 只讀檢查：不會燒掉證明、不會記錄加入；bot 真正判斷時才會。）'));
         return 0;
       }
       default:
@@ -1599,7 +1695,7 @@ export function runPassCli(argv, {
         return 1;
     }
   } catch (err) {
-    errorLog(`❌ ${err.message}`);
+    errorLog(`❌ ${localizeBilingualMessage(err.message, cliLocale)}`);
     return 1;
   }
 }

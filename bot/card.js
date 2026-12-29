@@ -60,13 +60,14 @@ const NEXT_STEP_EN = {
 const NEXT_STEP_UNKNOWN_EN =
   'Not enough data to judge. Please look manually first; do not act on this card alone.';
 
-/** Pick a bilingual field: English prefers the *En text and falls back
- *  to the *Zh text when the English one is missing; zh-TW always uses
- *  the *Zh text, byte for byte as before. */
+/** Pick a bilingual field in the chosen locale ONLY: an English
+ *  card never falls back to Chinese text (and vice versa) when the
+ *  matching field is missing — the caller renders its generic
+ *  localized fallback instead of a mixed-language card. */
 const pickText = (locale, enText, zhText) =>
   (resolveLocale(locale) === 'en'
-    ? (typeof enText === 'string' && enText ? enText : zhText)
-    : zhText);
+    ? (typeof enText === 'string' && enText ? enText : null)
+    : (typeof zhText === 'string' && zhText ? zhText : null));
 
 /** Code-point-safe slice: never leaves a lone surrogate for Discord to reject. */
 function sliceCodePoints(text, max) {
@@ -324,8 +325,8 @@ const PASS_REC_EN = {
  * that lies. Only recommendation lines are rewritten — honest
  * sentences like "這張卡不能放行" are left untouched. Written by Muse.
  */
-export function alignPassCardText(text, recommendation, locale = 'zh-TW') {
-  const en = locale == null ? false : resolveLocale(locale) === 'en';
+export function alignPassCardText(text, recommendation, locale = 'en') {
+  const en = resolveLocale(locale) === 'en';
   void en; // recommendation lines are rewritten in whichever language they are in
   const rec = Object.hasOwn(PASS_REC_ZH, recommendation)
     ? recommendation : 'review';
@@ -356,8 +357,8 @@ export function alignPassCardText(text, recommendation, locale = 'zh-TW') {
  * pass-registry.js applies it when composing card text, and
  * passField applies it again defensively.
  */
-export function honestPassCardText(text, locale = 'zh-TW') {
-  const en = locale == null ? false : resolveLocale(locale) === 'en';
+export function honestPassCardText(text, locale = 'en') {
+  const en = resolveLocale(locale) === 'en';
   return String(text ?? '').split('\n').map(line => {
     if (/^\s*(按鈕|Buttons)\s*[:：]/.test(line)) {
       return en

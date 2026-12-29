@@ -447,8 +447,7 @@ test('v072-15: expired proof warns loudly at load and on the card', () => {
     stateData: seededFirstSeen([made.entry]),
     errorLog: m => warnings.push(String(m)), now: NOW
   });
-  assert.ok(warnings.some(w => /即時證明已過期/.test(w)
-    && /expired pass proof/i.test(w)), warnings.join('\n'));
+  assert.ok(warnings.some(w => /expired pass proof/i.test(w)), warnings.join('\n'));
   const result = registry.evaluateJoin({
     agentId: made.entry.agentId, guildId: GUILD, now: NOW, isBot: true
   });
@@ -465,7 +464,7 @@ test('v072-15: bot mock exits zero on success, failures set exitCode', () => {
   const out = execFileSync(process.execPath, ['bot/mock-test.js'], {
     cwd: new URL('..', import.meta.url), encoding: 'utf8', timeout: 60000
   });
-  assert.match(out, /爆量摘要/);
+  assert.match(out, /burst summary/i);
 });
 
 // ---------- item 18: config ----------

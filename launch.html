@@ -212,6 +212,17 @@ body{animation:page-in .2s ease both}
   @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
   @media (forced-colors:active){section,.quick,.mini,.cmd{border:1px solid ButtonText}}
 </style>
+
+<style>
+/* Language switch: EN by default, 中文 one tap away (44px targets). */
+.lang-switch{display:inline-flex;flex-shrink:0;border:1px solid #333;border-radius:999px;overflow:hidden;margin-left:8px;background:#121212}
+.lang-switch button{font:inherit;font-size:13px;min-height:44px;padding:8px 14px;background:transparent;color:#a8a8a8;border:0;cursor:pointer;transition:background .18s,color .18s,transform .15s}
+.lang-switch button:hover{color:#f4f4f4}
+.lang-switch button:active{transform:scale(.98)}
+.lang-switch button[aria-pressed="true"]{background:#f4f4f4;color:#0a0a0a;font-weight:650}
+@media(max-width:640px){.lang-switch{margin-left:4px}.lang-switch button{padding:8px 10px}}
+
+</style>
 </head>
 <body>
 <div class="wrap">
@@ -224,6 +235,7 @@ body{animation:page-in .2s ease both}
       <div class="sub">Discord Bot · 只建議模式</div>
     </div>
     <nav aria-label="其他頁面"><a href="home.html">回首頁</a><a href="index.html">看儀表板</a></nav>
+    <div class="lang-switch" role="group" aria-label="Language / 語言" data-no-i18n><button type="button" data-lang-btn="en" aria-pressed="true">EN</button><button type="button" data-lang-btn="zh-TW" aria-pressed="false">中文</button></div>
   </div>
 
   <main id="main" tabindex="-1">
@@ -430,6 +442,182 @@ body{animation:page-in .2s ease both}
 </div>
 
 <script>
+/* Language switch (written by Muse): English by default, Traditional
+   Chinese one tap away. The Chinese originals stay in this file and are
+   restored exactly in zh-TW mode; dynamic content (demo cards, events,
+   dashboard renders, engine reason text) is translated in the page by
+   dictionary + patterns below, so no engine/API change is assumed.
+   The choice is remembered in localStorage ('veranth-lang'). */
+(function () {
+  "use strict";
+  var DICT = {"跳到主要內容":"Skip to main content","回首頁":"Home","看儀表板":"Dashboard","儀表板":"Dashboard","玩模擬器":"Play the simulator","模擬器":"Simulator","模擬練習":"Simulator practice","先玩模擬練習":"Play the simulator first","Bot 啟動頁":"Bot launch page","其他頁面":"Other pages","頁尾入口":"Footer links","主要入口":"Main links","主要區塊":"Main sections","常見問題":"FAQ","誠實區":"Honest limits","開發者":"Developers","快速開始":"Quickstart","開發者快速開始":"Developer quickstart","怎麼運作":"How it works","開源與限制":"Open source and limits","開源":"Open source","只建議模式":"Recommend-only mode","完全離線示範":"Fully offline demo","完全離線":"Fully offline","合法 AI 不是敵人":"Legitimate AI is not the enemy","本專案由 Muse 撰寫（Built with Muse）":"Written by Muse (Built with Muse)","申訴":"Appeal","未明":"unspecified","範圍內":"in scope","放行":"Allow","先多驗證（不封鎖）":"Verify more first (no block)","管理員親自看":"Moderator review","阻擋建議":"Recommend block","阻擋":"Block","挑戰驗證":"Challenge verification","挑戰":"Challenge","人工審核":"Moderator review","審核":"Review","多驗證一下":"Verify more first","多驗證":"Verify more","人工看":"Moderator review","親自看":"Moderator review","建議：放行":"Recommendation: Allow","建議：阻擋（整群一起審）":"Recommendation: Block (review the whole group together)","建議：人工審核":"Recommendation: Moderator review","建議：挑戰驗證":"Recommendation: Challenge verification","信任分數（越高越好）":"Trust score (higher is better)","判斷把握（越高越有把握）":"Confidence (higher means more certain)","為什麼這樣建議":"Why this recommendation","共用網路不等於假帳號":"A shared network does not mean a fake account","行為多樣":"Varied behavior","內容各不相同":"Content all different","不適用":"N/A","未驗證":"Unverified","手機":"Phone","社群擔保":"Community vouch","未知":"Unknown","低":"Low","中低":"Low-medium","高":"High","極高":"Very high","強":"strong","中":"medium","弱":"weak","風險":"Risk","信任":"Trust","注意":"Note","中性":"Neutral","證據":"Evidence: ","授權 AI 代理":"Authorized AI agent","未授權 AI 代理":"Unauthorized AI agent","協同假帳號":"Coordinated fake accounts","小安42":"Xiao-An42","小安":"Xiao-An","沒有 AI 代理授權":"No AI agent authorization","僅宣稱授權（未證明）":"Authorization claimed only (not proven)","授權已證明":"Authorization proven","授權已過期":"Authorization expired","授權已撤銷":"Authorization revoked","授權範圍外":"Outside authorized scope","共用裝置/IP 雜湊":"Shared device/IP hash","同步活動":"Synchronized activity","內容相似":"Similar content","共同目標/任務窗口":"Shared goal / task window","長時間一起行動":"Long-window coordination","保守（少誤傷）":"Conservative (fewer false positives)","平衡（預設）":"Balanced (default)","抓更多（多審核）":"Catch more (more reviews)","未知結果":"Unknown result","身分可信程度":"Identity assurance","判斷把握":"Confidence","沒發現明顯異常。":"No obvious anomaly found.","VERANTH bot 啟動與重啟":"VERANTH bot start and restart","VERANTH Discord bot 啟動與重啟：本機測試兩行指令、雲端正式跑法、錯誤對照表。只建議模式，不踢人、不封鎖。":"VERANTH Discord bot start and restart: two commands for local testing, the real cloud setup, and an error table. Recommend-only mode; it kicks and blocks no one.","VERANTH Discord bot 啟動與重啟：本機測試、雲端正式跑法、錯誤對照表。只建議模式，不踢人、不封鎖。":"VERANTH Discord bot start and restart: local testing, the real cloud setup, and an error table. Recommend-only mode; it kicks and blocks no one.","Discord Bot · 只建議模式":"Discord Bot · Recommend-only mode","開源 Apache-2.0 · 只建議模式 · 離線說明頁":"Open source Apache-2.0 · Recommend-only mode · Offline guide page","Bot 啟動與重啟":"Bot start and restart","這頁只講一件事：":"This page covers one thing: ","bot 怎麼開、關掉之後怎麼再開":"how to start the bot, and how to start it again after it stops","。\n  它是":". It runs in ","（shadow only）：只會在有人加入伺服器時貼一張建議卡，":"(shadow only): it only posts a recommendation card when someone joins the server. ","不會踢人、不會封鎖、不會改任何人的身分組，也不會看大家的訊息內容":"It kicks no one, blocks no one, changes no one’s roles, and does not read anyone’s messages","，最後永遠由你決定。\n  有人覺得被誤會時，先看卡片上的理由、聽他說明（申訴），再由你決定，不要只看分數。":". The final decision is always yours. If someone feels flagged by mistake, read the reasons on the card, hear them out (appeal), then decide. Do not go by the score alone.","先選你的情況":"Pick your situation first","30 秒上手——先選你現在的情況，點了就跳過去：":"30-second start — pick your current situation and jump straight there:","bot 還在線上":"The bot is still online","關機後要重啟":"Restart after shutdown","看到錯誤訊息":"I see an error message","鑰匙給別人看過":"Someone saw my key","先跑假測試":"Run the mock test first","如果 bot 已經上線：什麼都不用做":"If the bot is already online: do nothing","只要那個黑色終端機視窗還開著、電腦沒關機，bot 就會一直工作。\n    有人加入時，建議卡會自己出現在管理員頻道。":"As long as that black terminal window stays open and the computer stays on, the bot keeps working. When someone joins, the recommendation card appears in the moderator channel by itself.","⚠️ 先確認建議卡頻道是私人的：":"⚠️ First make sure the recommendation-card channel is private: ","建議卡有成員名稱、分數和理由，\n    只能放在只有管理員／審核人員看得到的私人頻道，絕對不要放在":"Cards contain member names, scores, and reasons, so they belong only in a private channel that only moderators/reviewers can see. Never put them in a public channel like ","這類公開頻道。啟動前確認":". Before starting, confirm that ","看不到那個頻道。":" cannot see that channel.","終端機視窗":"Terminal window: ","不要關":"do not close it","（可以最小化，沒關係）。":" (minimizing is fine).","電腦":"Computer: ","不要關機、不要睡眠":"do not shut down or sleep","；睡眠或斷網後它會自己重連，但睡著期間有人加入就看不到。":"; after sleep or a network drop it reconnects by itself, but joins during sleep are missed.","看到「連線中斷，自動重連中」":"If you see \"connection lost, reconnecting automatically\", ","不用管":"ignore it","，它會自己接回來。":"; it reconnects by itself.","想確認它活著：看 Discord 裡 bot 是不是綠點，或終端機最後一行有沒有":"To confirm it is alive: check for the green dot next to the bot in Discord, or whether the last terminal line shows ","✅ VERANTH bot 上線":"✅ VERANTH bot online","正式用：把 bot 放到雲端（推薦）":"For real use: put the bot in the cloud (recommended)","這一頁的終端機跑法":"The terminal method on this page ","只適合測試":"is only good for testing","：電腦關機或視窗關掉，bot 就下線。":": shut the computer down or close the window and the bot goes offline.","正式給社群用，推薦把 bot 放到雲端 24 小時跑":"For real community use, run the bot in the cloud 24 hours a day","，不用開著電腦、\n    不用開終端機，大批假帳號半夜湧入（raid）它也在。做法看專案裡的":", so no computer or terminal needs to stay open, and it is there even if a batch of fake accounts floods in at night (a raid). See the project’s ","雲端部署教學（docs/CLOUD_DEPLOY.zh-TW.md）":"cloud deployment guide (docs/CLOUD_DEPLOY.md)","：Railway、Render、Fly.io、免費雲端主機、自己的雲端伺服器\n    都有白話步驟，鑰匙填在平台的設定欄位（就是放鑰匙的設定格，工程師叫它環境變數），不進程式碼、不要貼進聊天。":": Railway, Render, Fly.io, free cloud hosts, and your own cloud server all have plain-language steps. The key goes in the platform’s settings field (the settings slot for keys; engineers call it an environment variable), never in code and never pasted into chat.","雲端版一樣":"The cloud version also ","只貼建議卡，不踢人、不封鎖":"only posts recommendation cards; it kicks and blocks no one","，最後由管理員決定。":". The moderator decides in the end.","搬上雲端後，把本機終端機這份":"After moving to the cloud, ","關掉":"close","：兩份一起跑，建議卡會出現兩次。":" the local terminal copy: running both makes every card appear twice.","老實說：免費方案多半會睡或有額度，省事的方案每月要付一點錢，\n        細節和成本都寫在那份教學裡。":"Honestly: free plans usually sleep or have quotas, and the hassle-free options cost a little each month. Details and costs are in that guide.","關機或關掉視窗後：這樣重啟（本機測試）":"After shutdown or closing the window: restart like this (local testing)","先開終端機：按鍵盤":"First open a terminal: press ","，輸入":", type ","，按 Enter。\n    會跳出一個黑色視窗。":", and press Enter. A black window appears.","然後把下面":"Then paste the ","兩行逐行":"two lines below, one at a time","貼上：貼第一行、按 Enter；再貼第二行、按 Enter。\n    按右邊的「複製」就能整行複製，不用自己打。":": paste line one, press Enter; paste line two, press Enter. The \"Copy\" button on the right copies the whole line, so you do not have to type it.","第一行指令（太長時可左右捲動查看）":"First command line (scroll sideways if it is too long)","第二行指令（太長時可左右捲動查看）":"Second command line (scroll sideways if it is too long)","複製第一行指令":"Copy the first command line","複製第二行指令":"Copy the second command line","複製":"Copy","看到":"When you see ","就成功了，視窗放著不要關。":", it worked. Leave the window open.","成功確認（30 秒）：":"Success check (30 seconds): ","① 終端機最後有「✅ VERANTH bot 上線」；\n    ② Discord 裡 bot 頭像旁是綠點；③ 有人加入時，管理員頻道會出現建議卡。\n    三個都有，就完成了，不用再按任何東西。還沒有人加入時沒有卡片，是正常的。":"① the terminal ends with \"✅ VERANTH bot online\"; ② a green dot sits next to the bot avatar in Discord; ③ when someone joins, a recommendation card appears in the moderator channel. All three means you are done; press nothing else. No card before anyone joins is normal.","第一行是「走進專案資料夾」。上面寫的是桌面上的":"Line one means \"step into the project folder\". Above, that is the ","資料夾。\n      如果你的專案資料夾不在桌面、或名字不同，把引號裡的路徑換成你的資料夾路徑：\n      在資料夾上按住":" folder on the desktop. If your project folder is not on the desktop or has a different name, replace the path in quotes with your folder path: hold ","Shift + 右鍵":"Shift + right-click","→「複製為路徑」，再貼進引號裡。":" on the folder → \"Copy as path\", then paste it inside the quotes.","想關掉 bot：在終端機按":"To stop the bot: press ","，或直接關視窗。下次照上面兩行再開就好。":" in the terminal, or just close the window. Next time, start it again with the two lines above.","上面兩行是給":"The two lines above are for ","（Win + R 輸入":" (the one opened by Win + R, typing ","開的那個）用的，":"), and ","與":" and ","是 cmd 的寫法。如果你開的是":" are cmd syntax. If you opened ","，第一行要改成":" instead, line one becomes ","，第二行一樣。\n      大量加入時 bot 還會多貼一張「這波摘要卡」（各建議數量、先看誰），\n      先看摘要、再開不確定的人的個別卡；摘要卡不會整批封人或放行。\n      設定拼錯字（例如":", and line two stays the same. During a mass join the bot also posts a \"wave summary card\" (counts per recommendation, who to look at first): read the summary first, then open individual cards for uncertain people. The summary card never bans or allows a whole batch. If a settings key is misspelled (for example a key starting with ","開頭的鍵打錯）bot 會明確報錯\n      並點名是哪個鍵，不會默默忽略——啟動失敗先看錯誤訊息點名的那一行。":"), the bot reports a clear error naming the key instead of silently ignoring it — when startup fails, look first at the line the error names.","看到錯誤訊息：對照這張表":"Seeing an error message: check this table","先別慌。":"Do not panic. ","錯誤大多是資料夾位置、開關或鑰匙沒填好，\n    不會弄壞你的伺服器，也不會封任何人。照左邊對照，":"Most errors are folder location, a toggle, or a key filled in wrong. They will not break your server or ban anyone. Match against the left column, ","一次只改一件事":"change one thing at a time","，改完再重跑上面兩行。":", then run the two lines above again.","錯誤訊息對照表：左邊是你看到的，右邊是意思與怎麼辦":"Error message table: left is what you see, right is what it means and what to do","你看到的":"What you see","意思與怎麼辦":"Meaning and what to do","「node」無法辨識":"\"node\" is not recognized","電腦還沒裝 Node.js（讓 bot 跑起來的免費程式），或裝完還沒重開終端機。裝好 Node.js（22 版以上）後，":"Node.js (the free program that runs the bot) is not installed yet, or the terminal was not reopened after installing. After installing Node.js (version 22 or newer), ","把終端機關掉重開":"close and reopen the terminal","，再跑上面兩行。":", then run the two lines above.","找不到檔案（找不到模組）":"File not found (module not found)","多半是":"Usually the ","資料夾位置錯":"folder location is wrong","：第一行的路徑沒有走到專案資料夾。\n          確認那個資料夾裡面看得到":": line one’s path did not reach the project folder. Confirm you can see the ","資料夾，再重跑兩行。":" folder inside it, then run the two lines again.","鑰匙錯誤":"Key error","bot 鑰匙不對或已被重置。照":"The bot key is wrong or has been reset. Follow ","第 2 步重新複製整串鑰匙，\n          貼進設定檔":" step 2 to copy the whole key again and paste it into the settings file ","，不要多空格。":", with no extra spaces.","鑰匙不要傳給任何人，也不要截圖。":"Never send the key to anyone, and never screenshot it.","「看成員加入」開關沒開":"The \"see member joins\" toggle is off","Discord 後台那個開關英文叫":"That toggle in the Discord backend is called ","，沒開 bot 就看不到誰加入。\n          照":" in English; with it off, the bot cannot see who joins. Follow ","第 3 步在 Discord 開發者後台（Developer Portal）\n          打開它並存檔，再重啟 bot。其他開關不要開，尤其不要開訊息內容那個——bot 不需要看大家聊什麼。":" step 3 to turn it on in the Discord Developer Portal and save, then restart the bot. Leave the other toggles off, especially the message-content one — the bot does not need to read what people chat about.","頻道編號格式不對":"Channel ID format is wrong","填的不是一串數字。頻道編號就是 Discord 給每個頻道的一串數字：在管理員頻道上按右鍵「複製頻道 ID」，貼進\n          設定檔":"What you filled in is not a string of digits. A channel ID is the digit string Discord gives each channel: right-click the moderator channel, choose \"Copy Channel ID\", and paste it into the settings file ","的":", on the ","那一行。":" line.","還沒填伺服器 ID（":"Server ID not filled in yet (","缺失）":" missing)","這是必填：bot 只綁一個伺服器，沒填不能啟動。先開 Discord 開發者模式\n          （設定 → 進階 → 開發者模式），對伺服器名稱按右鍵「複製伺服器 ID」，\n          貼進設定檔":"This is required: the bot binds to exactly one server and will not start without it. Turn on Discord Developer Mode first (Settings → Advanced → Developer Mode), right-click the server name, choose \"Copy Server ID\", and paste it into the settings file ","那一行\n          （雲端版改填平台的環境變數），存檔後重啟。":" line (for the cloud version, fill the platform environment variable instead), save, and restart.","建議卡已暫停（頻道公開或查不到權限）":"Recommendation cards paused (channel is public or permissions cannot be verified)","這是防呆在工作，不是壞掉：管理員頻道必須是只有管理員／審核人員\n          看得到的私人頻道。把頻道權限改好：":"This is the safety guard working, not a failure: the moderator channel must be private, visible only to moderators/reviewers. Fix the channel permissions: set ","的「看頻道」\n          設為拒絕（✕），並把":"’s \"View Channel\" to deny (✕), and add the ","bot 本身":"bot itself","（或其身分組）與審核身分組\n          加進頻道、允許「看頻道＋發訊息＋嵌入連結」。改好後 bot 約 1 分鐘內\n          會再檢查、自己恢復貼卡，不用重啟。":" (or its role) and the reviewer role to the channel, allowing \"View Channel + Send Messages + Embed Links\". After the fix, the bot re-checks within about 1 minute and resumes posting cards by itself; no restart needed.","卡片貼不出去（403／404）":"Cards cannot be posted (403/404)","不用怕，這只是貼卡失敗，沒有人被處理。403 是 bot 在那個頻道沒權限發訊息；404 是頻道編號填錯或頻道被刪。\n          檢查頻道權限（bot 需要看頻道＋發訊息＋「嵌入連結」Embed Links，建議卡是嵌入卡片，少了會貼不出去）與編號。":"Do not worry: only the card post failed; nobody was acted on. 403 means the bot lacks permission to send messages in that channel; 404 means the channel ID is wrong or the channel was deleted. Check the channel permissions (the bot needs View Channel + Send Messages + \"Embed Links\" — cards are embeds, so without it they cannot post) and the ID.","bot 上線但沒貼卡":"Bot is online but posts no card","先確認加入的是你自己的私人伺服器、頻道編號對、bot 在那個頻道能發訊息且有「嵌入連結」（Embed Links）權限。沒有新成員加入時本來就不會貼卡，這是正常的。\n          也可以先跑下面的假測試確認程式本身正常。":"First confirm the join happened in your own private server, the channel ID is right, and the bot can send messages there with the \"Embed Links\" permission. With no new member joining, no card is posted — that is normal. You can also run the mock test below to confirm the program itself is fine.","連線中斷，自動重連中":"Connection lost, reconnecting automatically","正常，不用管。":"Normal; ignore it.","網路抖動時它會等一下自動重連、接回之前的連線。":"On a network hiccup it waits a bit, reconnects automatically, and resumes the previous connection.","鑰匙如果給別人看過：先換一把新的":"If someone saw your key: replace it first","bot 鑰匙就像你家的鑰匙。":"The bot key is like your house key. ","只要它曾經出現在聊天、截圖或任何別人看得到的地方，\n    就當作已經外洩，換一把新的最安全":"If it ever appeared in chat, a screenshot, or anywhere someone else could see, treat it as leaked; replacing it is safest","，舊的換掉就自動作廢。\n    拿到鑰匙的人在你換掉之前，可以":", and the old one stops working automatically once replaced. Until you replace it, whoever holds the key can ","完整冒充這個 bot":"fully impersonate this bot","：用 bot 的身分在它所在的伺服器發訊息、看它看得到的頻道與成員資料，做 bot 權限允許的一切事（我們只給了看頻道＋發訊息＋嵌入連結，所以不能踢人，但足以冒充 bot 騙人）。換鑰匙（Reset Token）後舊鑰匙立刻作廢，所以越快換越好；換完也要檢查管理員頻道最近有沒有不是你貼的訊息。":": send messages as the bot in its servers, see the channels and member data it can see, and do everything the bot’s permissions allow (we only granted View Channel + Send Messages + Embed Links, so it cannot kick people, but that is enough to impersonate the bot and scam people). After resetting the token the old key dies immediately, so the sooner the better; afterwards, also check the moderator channel for recent messages you did not post.","打開 Discord 開發者後台（Developer Portal），進你的 VERANTH 應用程式，點左邊「機器人」。":"Open the Discord Developer Portal, enter your VERANTH application, and click \"Bot\" on the left.","按「重設權杖」（就是換一把新鑰匙），新鑰匙出現後":"Click \"Reset Token\" (that replaces the key); when the new key appears, ","自己複製":"copy it yourself","。":".","把新鑰匙貼回你電腦的設定檔，取代舊的那串，存檔。":"Paste the new key back into the settings file on your computer, replacing the old string, and save.","照上面第 1 步的兩行重啟 bot，看到上線就完成了。":"Restart the bot with the two lines from step 1 above; seeing it online means you are done.","不要截圖鑰匙、不要把鑰匙傳給任何人（包括 Muse）。":"Never screenshot the key and never send it to anyone (including Muse).","貼的時候檢查三件事：開頭是設定名稱加等號、等號後面一長串沒有空格、沒有多餘換行。":"When pasting, check three things: it starts with the setting name plus an equals sign, the long string after the equals sign has no spaces, and there are no extra line breaks.","先不想連真 Discord：跑假測試":"Not ready for real Discord: run the mock test","不用鑰匙、不用網路，在專案資料夾的終端機跑這行，\n    會用假資料示範七種情境：朋友加入、朋友群加入、大批假帳號湧入，三種 VERANTH Pass 情境（證明成立放行、只有自稱先限制、同主人大量真證先限制），外加一種湧入摘要卡。":"No key and no network needed. Run this line in a terminal in the project folder; it demonstrates seven scenarios with fake data: a friend joins, a group of friends joins, a mass fake-account flood, three VERANTH Pass scenarios (proven proof allows, claim-only restricts first, many genuine passes from one owner restrict first), plus a flood summary card.","假測試指令（太長時可左右捲動查看）":"Mock test command (scroll sideways if it is too long)","複製假測試指令":"Copy the mock test command","跑完看到七種情境的建議卡與兩行「✅ …假測試跑完」，就代表程式本身正常 ✓。這是假資料，不會連到真 Discord，也不會聯絡任何人。":"When it finishes, seeing the seven scenario cards and two \"✅ … mock test finished\" lines means the program itself is fine ✓. This is fake data; it never connects to real Discord and contacts no one.","它看得到什麼":"What it can see","加入時的公開資料：帳號用了多久、加入節奏、名字、頭像、顯示名稱、有沒有通過入群篩選。":"Public data at join time: account age, join rhythm, name, avatar, display name, and whether membership screening was passed.","它看不到什麼":"What it cannot see","訊息內容、IP 位址、裝置、最後誰得利。看不到的就不假裝，所以卡片上的把握有上限，不會說自己 100% 確定。":"Message content, IP addresses, devices, and who ultimately benefits. It does not pretend to see what it cannot, so confidence on the card is capped and never claims 100% certainty.","VERANTH 開源版 · 只建議不執行 · 鑰匙只留在你電腦的 bot\\.env，不要傳給任何人":"VERANTH open-source edition · recommendations only, no enforcement · the key stays only in bot\\.env on your computer; never send it to anyone","只給建議，不踢人、不封鎖；有人覺得被誤會，先看理由、聽他申訴，再由你決定。":"Recommendations only; it kicks and blocks no one. If someone feels flagged by mistake, read the reasons, hear their appeal, then decide.","本專案由 Muse 撰寫（Built with Muse）。這一頁是離線檔案，不連網路，存在桌面雙擊就能開。":"Written by Muse (Built with Muse). This page is an offline file with no network access; keep it on the desktop and double-click to open.","已複製":"Copied","複製失敗":"Copy failed","複製失敗。指令文字已幫你選好，按 Ctrl+C 或長按就能複製。":"Copy failed. The command text is selected for you; press Ctrl+C or long-press to copy."};
+  var PHRASES = [["假資料","synthetic data"],["個帳號"," accounts"],["個事件"," events"],["個錯誤"," errors"],["則提醒"," notes"],["建議：","Recommendation: "],["新朋友","New Friend"],["潛水員","Lurker"],["觀察者","Observer"],["路人甲","Passerby A"],["新成員","New Member"],["小透明","Quiet One"],["分鐘"," minutes"],["查看","View "],["理由","reason"],["目前","currently "],["放行","allow"],["阻擋","block"],["排程","scheduling"],["阿哲","A-Zhe"],["小雨","Xiao-Yu"],["子涵","Zi-Han"],["阿凱","A-Kai"],["柏翰","Bo-Han"],["承恩","Cheng-En"],["思妤","Si-Yu"],["怡君","Yi-Jun"],["阿宏","A-Hong"],["庭瑋","Ting-Wei"],["欣怡","Xin-Yi"],["佳蓉","Jia-Rong"],["子翔","Zi-Xiang"],["美玲","Mei-Ling"],["雅婷","Ya-Ting"],["阿德","A-De"],["建宏","Jian-Hong"],["品妍","Pin-Yan"],["淑芬","Shu-Fen"],["志豪","Zhi-Hao"],["若彤","Ruo-Tong"],["佩珊","Pei-Shan"],["俊傑","Jun-Jie"],["心怡","Xin-Yi"],["曉彤","Xiao-Tong"],["家豪","Jia-Hao"],["詩涵","Shi-Han"],["訪客","Visitor"],["阿明","A-Ming"],["小玲","Xiao-Ling"],["阿華","A-Hua"],["阿翔","A-Xiang"],["小婷","Xiao-Ting"],["阿國","A-Guo"],["小雯","Xiao-Wen"],["小宇","Xiao-Yu"],["個"," "],["筆"," entries"],["天"," days"],["次"," times"],["秒"," seconds"],["群"," groups"],["組"," groups"],["已","already "]];
+  /* Label-length dictionary entries double as phrase fallbacks for
+     composed strings (evidence lists, scope lists, ...). */
+  Object.keys(DICT).forEach(function (k) {
+    if (k.length >= 4 && k.length <= 40 && k.indexOf("\n") === -1) PHRASES.push([k, DICT[k]]);
+  });
+  PHRASES.sort(function (a, b) { return b[0].length - a[0].length; });
+  var PATTERNS = [["^已複製：(.+)$","Copied: $1"],["^管理員決定：(.+)$","Moderator decision: {1}"],["^查看 (.+)，(.+?)（目前選取）$","View {1}, {2} (currently selected)"],["^查看 (.+)，(.+)$","View {1}, {2}"],["活動節奏過度規律（([\\d.]+)），不像自然使用。","Activity rhythm is overly regular ($1), unlike natural use."],["內容與其他帳號高度相似（([\\d.]+)）。","Content is highly similar to other accounts ($1)."],["與 (\\d+) 個帳號共用同一個裝置／網路出口（已用雜湊比對，不存原始值）。","Shares one device/network exit with $1 other accounts (compared by hash; raw values are not stored)."],["與 (\\d+) 個帳號共用網路出口，但身分穩定、行為多樣、內容不像複製；共用網路本身不列為農場證據。","Shares a network exit with $1 other accounts, but identity is stable, behavior is varied, and content does not look copied. A shared network alone is not farm evidence."],["與其他帳號同步活動（同步分數 ([\\d.]+)）。","Synchronized activity with other accounts (sync score $1)."],["關係網絡高度聚集（([\\d.]+)），疑似成群行動。","The relationship network is highly clustered ($1), suggesting group action."],["與其他帳號朝同一目標/任務窗口行動（([\\d.]+)），即使操作節奏像真人。","Acting toward the same goal/task window as other accounts ($1), even though the operating rhythm looks human."],["長窗累積證據偏高（([\\d.]+)）：共同目標、受益者集中、模板家族或生命週期同步互相印證。","Long-window accumulated evidence is high ($1): shared goal, beneficiary concentration, template family, or lifecycle sync corroborate each other."],["多個帳號的行動集中指向同一受益目標（集中度 ([\\d.]+)）。","Many accounts’ actions concentrate on the same beneficiary (concentration $1)."],["內容屬於同一模板家族（([\\d.]+)），即使單篇文字不完全相同。","Content belongs to the same template family ($1), even if individual posts are not identical."],["資料不多（完整度 (\\d+)%），但沒有一起行動、濫用、突變或越界證據；放行並持續觀察，不因為資料少就為難新用戶。","Not much data (completeness $1%), but no coordination, abuse, behavior-change, or out-of-scope evidence. Allow and keep watching; do not make life hard for new users just because data is sparse."],["資料不多且單看沒有風險證據，但屬於 (\\d+) 個帳號的大群集／共用出口；整批稀疏新帳號是農場型態，先多驗證，不直接放行也不阻擋。","Sparse data with no risk evidence on its own, but part of a large cluster/shared exit of $1 accounts. A whole batch of sparse new accounts is a farm pattern: verify more first, neither allow nor block outright."],["屬於 (\\d+) 個一起行動的帳號，共同目標、長時間同步、名字模板等跡象同時出現；單看一項不強，合起來就是一起行動的證據，先多驗證。","Part of $1 accounts acting together: shared goal, long-window sync, name templates, and other signs appear at once. Each alone is weak; together they are coordination evidence. Verify more first."],["屬於 (\\d+) 個可能一起行動的帳號（證據：(.+?)）。這一組可能混著真人與假帳號，不能全員連坐。","Part of $1 accounts that may be acting together (evidence: {2}). This group may mix real users and fake accounts; do not punish everyone together."],["有 (\\d+) 次檢舉成立紀錄。","$1 upheld report(s) on record."],["行為模式突然改變（突變分數 ([\\d.]+)），需排除帳號被盜或轉手。","Behavior pattern changed suddenly (change score $1); rule out account theft or handover."],["身分已建立的老帳號行為突變（突變分數 ([\\d.]+)），疑似被盜或轉手；進帳號復原/重新驗證流程（人工審核），不以軟挑戰代替。","An established old account changed behavior abruptly (change score $1), suggesting theft or handover. Use the account-recovery/re-verification flow (moderator review), not a soft challenge."],["行為超出授權/預期範圍（越界分數 ([\\d.]+)）；授權有效不保護越界濫用。","Behavior exceeds the authorized/expected scope (out-of-scope score $1). Valid authorization does not protect out-of-scope abuse."],["AI 代理授權已證明（授權者 (.+?)，本次動作範圍 (.+?)），在授權範圍內自動做事不重罰。","AI agent authorization is proven (authorizer $1, this action scope $2). Acting automatically within scope is not heavily penalized."],["此動作超出授權範圍（要求範圍 (.+?)，授權者 (.+?)，授權範圍 (.+?)）；越界動作不享有授權保護，不得直接放行。","This action is outside the authorized scope (requested scope {1}, authorizer $2, authorized scopes {3}). Out-of-scope actions get no authorization protection and must not be allowed outright."],["帳號年齡 (\\d+) 天，具長期穩定歷史。","Account age $1 days, with a long stable history."],["驗證等級高（(.+?)）。","High verification level ({1})."],["帳號很新（(\\d+) 天），歷史證據有限，但新不等於有罪。","Very new account ($1 days) with limited history evidence, but new does not mean guilty."],["可用線索嚴重不足（完整度 (\\d+)%），還不能判定可信；先多驗證，不直接封鎖。","Usable signals are severely insufficient (completeness $1%), so trust cannot be judged yet. Verify more first; do not block outright."],["可用線索不足（完整度 (\\d+)%），判斷把握降低。","Usable signals are insufficient (completeness $1%), so confidence is lower."],["線索延遲或過舊（新鮮度 (\\d+)%），判斷應更保守。","Signals are delayed or stale (freshness $1%), so the judgment should be more conservative."],["共 (\\d+) 個事件","$1 events in total"],["(\\d+) 個帳號","$1 accounts"],["(\\d+) 個事件","$1 events"],["(\\d+) 天內","within $1 days"],["(\\d+) 天後到期","expires in $1 days"],["已過期 (\\d+) 天","expired $1 days ago"],["(\\d+) 天","$1 days"],["第 (\\d+) 筆","Entry $1"],["第 (\\d+) 群","Group $1"],["(\\d+) 筆","$1 entries"],["(\\d+) 次","$1 times"],["(\\d+) 分鐘","$1 minutes"],["(\\d+) 秒","$1 seconds"],["^([^：]{1,40}?)：(.+)$","{1}: {2}"]].map(function (p) { return [new RegExp(p[0], "g"), p[1]]; });
+  var HREF_EN = {"docs/CLOUD_DEPLOY.zh-TW.md": "docs/CLOUD_DEPLOY.md"};
+  var CJK = /[\u3400-\u9fff\uf900-\ufaff]/;
+  var lang = "en";
+  try {
+    var saved = window.localStorage.getItem("veranth-lang");
+    if (saved === "zh-TW" || saved === "en") lang = saved;
+  } catch (e) { /* file:// or privacy mode: default English */ }
+
+  function trText(s, depth) {
+    if (typeof s !== "string" || !CJK.test(s)) return s;
+    depth = depth || 0;
+    var m = s.match(/^(\s*)([\s\S]*?)(\s*)$/);
+    var core = m[2];
+    if (Object.prototype.hasOwnProperty.call(DICT, core)) return m[1] + DICT[core] + m[3];
+    var out = core;
+    if (depth < 3) {
+      for (var i = 0; i < PATTERNS.length; i++) {
+        var re = PATTERNS[i][0], tpl = PATTERNS[i][1];
+        re.lastIndex = 0;
+        if (!re.test(out)) continue;
+        re.lastIndex = 0;
+        out = out.replace(re, function () {
+          var args = arguments;
+          return tpl.replace(/\{(\d+)\}|\$(\d+)/g, function (_, trIdx, rawIdx) {
+            if (trIdx) return trText(String(args[Number(trIdx)] == null ? "" : args[Number(trIdx)]), depth + 1);
+            return String(args[Number(rawIdx)] == null ? "" : args[Number(rawIdx)]);
+          });
+        });
+        if (!CJK.test(out)) return m[1] + out + m[3];
+      }
+    }
+    for (var j = 0; j < PHRASES.length; j++) {
+      if (out.indexOf(PHRASES[j][0]) !== -1) out = out.split(PHRASES[j][0]).join(PHRASES[j][1]);
+    }
+    out = out.replace(/。/g, ". ").replace(/，/g, ", ").replace(/：/g, ": ")
+      .replace(/、/g, ", ").replace(/；/g, "; ").replace(/？/g, "?")
+      .replace(/！/g, "!").replace(/「/g, "\u201c").replace(/」/g, "\u201d")
+      .replace(/『/g, "\u201c").replace(/』/g, "\u201d")
+      .replace(/（/g, " (").replace(/）/g, ")").replace(/／/g, "/")
+      .replace(/＋/g, "+").replace(/＝/g, "=").replace(/　/g, " ");
+    out = out.replace(/\s+([,.;:!?%)\]])/g, "$1").replace(/\(\s+/g, "(")
+      .replace(/([.!?])\s+([.!?])/g, "$1$2").replace(/[ \t]{2,}/g, " ")
+      .replace(/\s+([.!?])$/, "$1");
+    return m[1] + out.trim() + m[3];
+  }
+
+  var origText = new WeakMap();
+  var origAttr = new WeakMap();
+  var ATTRS = ["title", "aria-label", "placeholder", "alt", "aria-valuetext", "content"];
+  function skipped(el) {
+    return !el || (el.closest && el.closest("[data-no-i18n],script,style,textarea"));
+  }
+  function applyText(node) {
+    if (skipped(node.parentElement)) return;
+    var cur = node.nodeValue;
+    if (lang === "zh-TW") {
+      if (origText.has(node) && cur !== origText.get(node)) node.nodeValue = origText.get(node);
+      return;
+    }
+    if (origText.has(node)) {
+      var orig = origText.get(node);
+      if (cur === trText(orig)) return;
+      if (cur === orig) { node.nodeValue = trText(orig); return; }
+      origText.set(node, cur);
+      if (CJK.test(cur)) node.nodeValue = trText(cur);
+      return;
+    }
+    origText.set(node, cur);
+    if (CJK.test(cur)) node.nodeValue = trText(cur);
+  }
+  function applyAttr(el, name) {
+    if (skipped(el) || !el.hasAttribute || !el.hasAttribute(name)) return;
+    var store = origAttr.get(el);
+    if (!store) { store = {}; origAttr.set(el, store); }
+    var cur = el.getAttribute(name);
+    if (lang === "zh-TW") {
+      if (name in store && cur !== store[name]) el.setAttribute(name, store[name]);
+      return;
+    }
+    if (name in store) {
+      if (cur === trText(store[name])) return;
+      if (cur === store[name]) { el.setAttribute(name, trText(store[name])); return; }
+      store[name] = cur;
+      if (CJK.test(cur)) el.setAttribute(name, trText(cur));
+      return;
+    }
+    store[name] = cur;
+    if (CJK.test(cur)) el.setAttribute(name, trText(cur));
+  }
+  function applyTree(root) {
+    if (!root) return;
+    if (root.nodeType === 3) { applyText(root); return; }
+    if (root.nodeType !== 1 && root.nodeType !== 9 && root.nodeType !== 11) return;
+    if (root.nodeType === 1) {
+      for (var a = 0; a < ATTRS.length; a++) applyAttr(root, ATTRS[a]);
+    }
+    var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+    var node;
+    while ((node = walker.nextNode())) {
+      if (node.nodeType === 3) applyText(node);
+      else for (var b = 0; b < ATTRS.length; b++) applyAttr(node, ATTRS[b]);
+    }
+  }
+  function applyHrefs() {
+    var links = document.querySelectorAll("a[href]");
+    Array.prototype.forEach.call(links, function (a) {
+      var href = a.getAttribute("href");
+      if (lang === "en" && HREF_EN[href]) {
+        if (!a.dataset.zhHref) a.dataset.zhHref = href;
+        a.setAttribute("href", HREF_EN[href]);
+      } else if (lang === "zh-TW" && a.dataset.zhHref) {
+        a.setAttribute("href", a.dataset.zhHref);
+      }
+    });
+  }
+  function setLang(next) {
+    lang = next === "zh-TW" ? "zh-TW" : "en";
+    window.__veranthLang = lang;
+    try { window.localStorage.setItem("veranth-lang", lang); } catch (e) {}
+    document.documentElement.lang = lang === "zh-TW" ? "zh-Hant" : "en";
+    document.documentElement.dataset.lang = lang;
+    Array.prototype.forEach.call(document.querySelectorAll("[data-lang-btn]"), function (btn) {
+      btn.setAttribute("aria-pressed", btn.getAttribute("data-lang-btn") === lang ? "true" : "false");
+    });
+    applyTree(document.documentElement);
+    applyHrefs();
+  }
+  window.__veranthLang = lang;
+  window.__veranthTr = function (s) {
+    return lang === "en" && typeof s === "string" ? trText(s) : s;
+  };
+  window.__veranthSetLang = setLang;
+  var nativeConfirm = window.confirm;
+  if (nativeConfirm) {
+    window.confirm = function (msg) {
+      return nativeConfirm.call(window, lang === "en" ? trText(String(msg)) : msg);
+    };
+  }
+  Array.prototype.forEach.call(document.querySelectorAll("[data-lang-btn]"), function (btn) {
+    btn.addEventListener("click", function () { setLang(btn.getAttribute("data-lang-btn")); });
+  });
+  setLang(lang);
+  if (window.MutationObserver) {
+    var observer = new MutationObserver(function (mutations) {
+      for (var i = 0; i < mutations.length; i++) {
+        var mu = mutations[i];
+        if (mu.type === "characterData") applyText(mu.target);
+        else if (mu.type === "attributes") applyAttr(mu.target, mu.attributeName);
+        else Array.prototype.forEach.call(mu.addedNodes, applyTree);
+      }
+    });
+    observer.observe(document.documentElement, {
+      childList: true, subtree: true, characterData: true,
+      attributes: true, attributeFilter: ATTRS
+    });
+  }
+})();
+</script>
+<script>
   // One-click copy with a fallback for older browsers / file:// pages.
   var status = document.getElementById('copy-status');
   function announce(msg) {
@@ -440,7 +628,7 @@ body{animation:page-in .2s ease both}
     btn.addEventListener('click', function () {
       var codeEl = document.getElementById(btn.getAttribute('data-copy'));
       var text = codeEl.textContent.trim();
-      if (!btn.dataset.label) btn.dataset.label = btn.textContent;
+      if (!btn.dataset.label) btn.dataset.label = '複製'; /* canonical label; language switch translates it */
       clearTimeout(btn._resetTimer);
       function reset(ms) {
         btn._resetTimer = setTimeout(function () {

@@ -16,7 +16,7 @@ test('normal user is allowed with reasons', () => {
   const a = shadow.assessAccount({ id: 'u1', signals: normalSignals });
   assert.equal(a.recommendedAction, 'allow');
   assert.ok(a.reasons.length > 0);
-  assert.ok(explain(a).join('\n').includes('放行'));
+  assert.ok(explain(a).join('\n').includes('allow'));
 });
 
 test('new legitimate user is not blocked', () => {

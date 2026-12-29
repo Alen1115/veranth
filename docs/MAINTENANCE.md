@@ -121,7 +121,11 @@ for you. Written by Muse.
   reasons) stay in the Discord admin channel and logs stay wherever
   you run the bot until **you** delete them. Pick a retention
   window (for example 30 days), delete old cards/logs on schedule,
-  and keep the channel moderators-only. ⚠️ Widening that channel's
+  and keep the channel private for reviewers. Honestly, the program
+  only proves `@everyone` is explicitly denied View Channel (and logs
+  the roles allowed to view); it cannot prove only moderators can see
+  it — who holds an allowed role is the admin's responsibility to
+  check. ⚠️ Widening that channel's
   permissions publishes **all historical cards** to the new audience;
   the bot's fresh re-check only stops new cards. Delete old cards or
   start a new channel before widening access; if you already widened

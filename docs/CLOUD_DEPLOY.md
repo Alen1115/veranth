@@ -71,9 +71,14 @@ footprint), so the smallest machine size is enough — do not buy a big one.
    | `DISCORD_BOT_TOKEN` | The token from Step 2 (the whole string, no extra spaces) |
    | `VERANTH_ADMIN_CHANNEL_ID` | The admin channel ID (a string of 17–20 digits) |
    | `VERANTH_GUILD_ID` | The server ID (**required**; the bot is bound to this one server and ignores joins from any other) |
+   | `VERANTH_LOCALE` | Optional language: unset or `en` = English (default, success line `✅ VERANTH bot online`); `zh-TW` = Traditional Chinese |
 
-   > ⚠️ **Warning:** `VERANTH_ADMIN_CHANNEL_ID` must point to a private,
-   > moderators-only channel **in the bound server** (`VERANTH_GUILD_ID`).
+   > ⚠️ **Warning:** `VERANTH_ADMIN_CHANNEL_ID` must point to a private
+   > channel meant only for moderators/reviewers, **in the bound
+   > server** (`VERANTH_GUILD_ID`). Honestly, the program only proves
+   > `@everyone` is explicitly denied View Channel (and logs the roles
+   > allowed to view); it cannot prove only moderators can see it —
+   > who holds an allowed role is the admin's responsibility to check.
    > Suggestion cards contain member names, scores, and reasons — never
    > use a public channel such as `#general`. The bot checks at startup,
    > periodically, and before posting every card that `@everyone` is
@@ -124,7 +129,7 @@ remember to change the app name).
    Variables first, then deploy.
 4. Click Deploy (or Redeploy, if the first attempt already failed), wait
    for it to finish, and check **Logs** for
-   `✅ VERANTH bot 上線` ("VERANTH bot is online") — that means success.
+   `✅ VERANTH bot online` — that means success.
 5. Afterwards, pushing code changes to GitHub redeploys automatically. To
    stop it, use Pause/Remove on the service page.
 
@@ -147,7 +152,7 @@ first so it does not surprise you.
    the admin channel ID, and `VERANTH_GUILD_ID` (the server ID the bot is
    bound to; the token goes only here, never into the repository). All
    three are required — without the server ID the bot will not start.
-4. Wait for deployment to finish and check Logs for `✅ VERANTH bot 上線`.
+4. Wait for deployment to finish and check Logs for `✅ VERANTH bot online`.
 5. Afterwards, pushing code to GitHub redeploys automatically.
 
 ## Option C: Fly.io (cheap, command-line based)
@@ -180,7 +185,7 @@ first so it does not surprise you.
    is to afterwards Reset Token in the Developer Portal to get a fresh token
    and update the secret with it.
 4. Deploy: `fly deploy` (it reads the `Dockerfile`). When it finishes, check
-   `fly logs` for `✅ VERANTH bot 上線` — that means success.
+   `fly logs` for `✅ VERANTH bot online` — that means success.
 5. Confirm only one instance runs: `fly scale count 1`. To stop: first
    `fly scale count 0`, or delete everything with
    `fly apps destroy your-chosen-name`.
@@ -271,7 +276,7 @@ monthly for stability.
    journalctl -u veranth-bot -f
    ```
 
-   The last line follows the live log; seeing `✅ VERANTH bot 上線` means
+   The last line follows the live log; seeing `✅ VERANTH bot online` means
    success, and Ctrl+C leaves the log view (the bot keeps running). Common
    commands afterwards: `sudo systemctl restart veranth-bot` (restart) and
    `sudo systemctl stop veranth-bot` (stop).
@@ -281,7 +286,7 @@ monthly for stability.
 
 ## Post-launch checks (same on every platform)
 
-1. Check the platform Logs for `✅ VERANTH bot 上線`.
+1. Check the platform Logs for `✅ VERANTH bot online`.
 2. **Stop the local terminal copy of the bot** (if it is still running) to
    avoid duplicate suggestion cards.
 3. Join the server with an alt account, or ask a friend to join, and check
@@ -327,7 +332,7 @@ monthly for stability.
   the admin channel; private channels most often miss Embed Links. Recheck
   all three permissions in Step 4 of [bot/SETUP.md](../bot/SETUP.md) and the
   channel's own permission overwrites; 404 means the channel ID is wrong.
-- **Logs never show `✅ VERANTH bot 上線`**: check in order — is the start
+- **Logs never show `✅ VERANTH bot online`**: check in order — is the start
   command `node bot/index.js`, is Node 22 or newer, are all three
   environment variables filled in (extra spaces in the token are the most
   common cause), and is SERVER MEMBERS INTENT on? After changing environment

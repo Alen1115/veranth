@@ -7,7 +7,7 @@
 ## Start here (30 seconds)
 
 - **Just want to understand what it does**: the 30-second example at the top of [../README.md](../README.md)
-- **Want to try it yourself**: Route A (no install) or Route B (run the examples; seeing the "✅ 跑完了 / ✅ 完成（Done）" line means success) in [QUICKSTART.md](QUICKSTART.md)
+- **Want to try it yourself**: Route A (no install) or Route B (run the examples; seeing the "✅ done" line means success — English by default, `VERANTH_LOCALE=zh-TW` for Traditional Chinese) in [QUICKSTART.md](QUICKSTART.md)
 - **Want to install the Discord bot for testing**: [../bot/SETUP.md](../bot/SETUP.md) (plain-language steps; recommends only, never kicks)
 - **Worried about false bans, privacy, or appeals**: [FAQ.md](FAQ.md) (plain-language Q&A), then the opening of [PRIVACY_SECURITY.md](PRIVACY_SECURITY.md)
 
@@ -43,7 +43,7 @@
 - [../LICENSE](../LICENSE) / [../NOTICE](../NOTICE) — Apache-2.0 license and attribution (Muse)
 - [../CHANGELOG.md](../CHANGELOG.md) — release history
 
-## Honest limits at a glance (check any public claim against these four)
+## Honest limits at a glance (check any public claim against these)
 
 1. **Synthetic is not real**: synthetic metrics do not represent real-world accuracy; any citation must include the problem-account rate.
 2. **The 1% conversion**: synthetic precision of 98.3% (problem accounts at 52% of labeled accounts) becomes about 34.7% at a realistic 1% rate;
@@ -52,6 +52,20 @@
    effectiveness drops after publication, and marketing must not claim more than this. See [../BENCHMARK.md](../BENCHMARK.md).
 4. **Shadow only**: recommends only, enforces nothing, never auto-blocks; the admin is always the final decision-maker,
    and anyone flagged must have an appeal path. A challenge is a soft action; see [CHALLENGE_MENU.md](CHALLENGE_MENU.md).
+5. **Batch pitch vs. real bot**: "14 accounts → 1 unit" is the SDK/dashboard batch view; the real bot posts one card
+   per join, with a burst summary added only from the 12th join within 60 seconds.
+6. **Aged farms / join-only cap**: 400+ day aged-account farms may all be allowed (12/12 in the bot join benchmark);
+   join-time evidence alone caps at review and never recommends block.
+7. **Pass not yet real-tested**: the VERANTH Pass join flow is not yet validated end to end on real Discord
+   (unit + mock tests only) — own private server first.
+8. **npm = SDK only**: the npm package contains no bot, examples, or demo pages; download the whole repository for those.
+9. **Phone/screen reader untested**: responsive layout is implemented, but real-phone and screen-reader testing
+   has not been done.
+10. **Channel privacy**: the program only proves `@everyone` is denied View Channel (and logs allowed roles);
+    it cannot prove only moderators can see the channel — allowed-role holders are the admin's responsibility.
+11. **Language**: English by default everywhere (SDK `locale: 'en'`, examples/mock/bot `VERANTH_LOCALE=en`,
+    demo pages open in English with a switch); Traditional Chinese via `locale: 'zh-TW'` /
+    `VERANTH_LOCALE=zh-TW` / the demo switch.
 
 ## Documentation maintenance rules (avoid bilingual and volume blow-up)
 

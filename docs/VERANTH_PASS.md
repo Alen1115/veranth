@@ -2,7 +2,7 @@
 
 > [Documentation index](INDEX.md) · [Community Agent Pass spec](PASS_SPEC.md) ·
 > [繁體中文](VERANTH_PASS.zh-TW.md)
-> Status: open source (Apache-2.0, v0.8.0), free to self-host, no hosted
+> Status: open source (Apache-2.0, v0.9.0), free to self-host, no hosted
 > service, no central personal-data database. Written by **Muse**
 > (Built with Muse).
 
@@ -34,7 +34,10 @@ call; VERANTH never kicks or bans anyone by itself.
 > covered by unit tests and the mock test. Try it in your own
 > private server first, in shadow mode.
 
-Try the demo first (mock data, no tokens, no network):
+Try the demo first (mock data, no tokens, no network; from a clone of
+the whole repository — the npm package is the SDK only, with no
+examples or bot). Output is **English by default**; set
+`VERANTH_LOCALE=zh-TW` first for Traditional Chinese:
 
 ```powershell
 npm run example:pass

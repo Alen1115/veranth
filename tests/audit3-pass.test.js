@@ -427,8 +427,8 @@ function cliHarness() {
   const keygen = (name, role) => {
     assert.equal(run(['keygen', '--out', join(dir, name),
       ...(role ? ['--role', role] : [])]), 0, lines.join('\n'));
-    const match = lines.join('\n').match(/公鑰[^：]*：(\S+)/g);
-    return match.at(-1).split('：')[1];
+    const match = lines.join('\n').match(/(?:Public key[^:]*|公鑰[^：]*)[:：]\s*(\S+)/g);
+    return match.at(-1).split(/[:：]\s*/).at(-1);
   };
   return { dir, lines, run, keygen };
 }
@@ -467,7 +467,7 @@ test('audit3-2/doc: CLI register resets identity change, refuses revoked/expired
   assert.equal(h.run(['register', '--registry', registry,
     '--agent-id', AGENT_ID, '--owner-public-key', owner2Pub,
     '--pass', join(h.dir, 'pass.json')]), 0, h.lines.join('\n'));
-  assert.match(h.lines.join('\n'), /警告.*重置/);
+  assert.match(h.lines.join('\n'), /WARNING.*reset/);
   assert.match(h.lines.join('\n'), /WARNING/);
   const data = JSON.parse(readFileSync(registry, 'utf8'));
   assert.equal(data.entries[0].communityApprovedOfficial, false);
@@ -508,7 +508,7 @@ test('audit3-10: CLI challenge --registry flow; self-minted register refused', (
   // Self-minted challenge (no --registry): present ok, register refused.
   assert.equal(h.run(['challenge', '--community', GUILD,
     '--out', join(h.dir, 'challenge.json')]), 0);
-  assert.match(h.lines.join('\n'), /警告.*--registry/);
+  assert.match(h.lines.join('\n'), /WARNING.*--registry/);
   assert.equal(h.run(['present', '--pass', join(h.dir, 'pass.json'),
     '--challenge', join(h.dir, 'challenge.json'),
     '--agent-key', join(h.dir, 'agent.private.pem'),

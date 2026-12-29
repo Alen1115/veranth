@@ -4,8 +4,12 @@
 
 > ⚠️ **Upgrading from v0.4.x?** Since v0.5.0, `VERANTH_GUILD_ID` (your
 > server ID) is required in the config, and the suggestion channel must be
-> a private, moderators-only channel that `@everyone` cannot see. If either
-> is missing, the bot refuses to post cards — that is the safety guard
+> a private channel that `@everyone` cannot see. Honestly, the
+> program only proves `@everyone` is explicitly denied View Channel
+> (and logs the roles allowed to view); it cannot prove only
+> moderators can see it — who holds an allowed role is the admin's
+> responsibility to check. If either is missing, the bot refuses to
+> post cards — that is the safety guard
 > working, not a bug. See Step 5 and Step 6 below.
 
 **Whose names appear on the cards?** Only people who join **after** the bot
@@ -109,7 +113,7 @@ either way; only where the bot runs and where the token goes differ.
    - **View Channels**
    - **Send Messages**
    - **Embed Links** — the suggestion card is an embed; without this
-     permission, posting to a private admin-only channel fails (403)
+     permission, posting to a private admin channel fails (403)
    - ⚠️ Do not tick Administrator, Kick Members, or Ban Members. Least
      privilege means even a bug cannot hurt anyone.
 4. Copy the generated link at the bottom, open it in your browser, choose
@@ -118,7 +122,11 @@ either way; only where the bot runs and where the token goes differ.
 
 ## Step 5: Prepare the admin channel
 
-> ⚠️ **Warning: suggestion cards must go to a private, moderators-only channel.**
+> ⚠️ **Warning: suggestion cards must go to a private channel meant
+> only for moderators/reviewers.** Honestly, the program only proves
+> `@everyone` is explicitly denied View Channel (and logs the roles
+> allowed to view); it cannot prove only moderators can see it — who
+> holds an allowed role is the admin's responsibility to check.
 > Each card contains a member's name, score, and the reasons behind the
 > suggestion. Never use a public channel such as `#general`. In the
 > channel's permission settings, `@everyone` must be explicitly denied
@@ -597,7 +605,7 @@ and only decide for yourself if a file is still blocked.
 Pass commands later go in a **second** terminal in the
 same project root; leave this bot terminal running.)
 
-Seeing `✅ VERANTH bot 上線` ("VERANTH bot is online") plus a message saying
+Seeing `✅ VERANTH bot online` plus a message saying
 suggestion cards will be posted to the admin channel when someone joins
 means it worked. The startup log also names the bound server and admin
 channel and lists the roles allowed to see that channel — check that
@@ -630,8 +638,12 @@ proof earns allow; registered-but-unproven claim is restricted,
 never allowed; twenty genuine same-owner passes are restricted as
 a coordinated pattern), plus one join-burst scenario (30 joins in 30
 seconds aggregate into summary cards instead of 30 separate cards).
-Success means both "✅ …假測試跑完"
-("mock test finished") lines print.
+Mock-test output is **English by default**; set
+`VERANTH_LOCALE=zh-TW` before running for Traditional Chinese
+(PowerShell: `$env:VERANTH_LOCALE="zh-TW"` first; bash:
+`VERANTH_LOCALE=zh-TW node bot/mock-test.js`).
+Success means both "✅ … mock test finished" lines print, in the
+selected language.
 
 ## Restarting later (plain language)
 
@@ -642,7 +654,7 @@ Success means both "✅ …假測試跑完"
 - **After a shutdown or closing the window**: press Win + R, type `cmd`,
   press Enter to open a terminal, then paste the two lines above **one at a
   time** (paste one, press Enter, then paste the next). Seeing
-  `✅ VERANTH bot 上線` means it is back.
+  `✅ VERANTH bot online` means it is back.
 - **To stop it**: press Ctrl+C in the terminal, or just close the window.
 
 ## Step 8: Test it
@@ -663,20 +675,19 @@ Success means both "✅ …假測試跑完"
 5. Share the results afterwards by opening a GitHub issue at
    https://github.com/Alen1115/veranth/issues (synthetic data only;
    never paste your token). Quote log lines exactly as printed —
-   bot logs are Traditional Chinese, config/pass-cli errors also
-   carry an English `EN:` sentence; paste both halves, they are
-   designed to be reported. Replace names/IDs with made-up ones.
+   bot logs are in the selected language (English by default;
+   `VERANTH_LOCALE=zh-TW` for Traditional Chinese). Replace
+   names/IDs with made-up ones.
 
 ## Common problems
 
-> **Language note:** the bot's startup messages, cards, and most log
-> lines print in Traditional Chinese (with English action codes).
-> Configuration and `pass-cli` errors are bilingual: a Traditional
-> Chinese sentence plus an English sentence marked `EN:` saying what
-> to fix, and where a setting must change they
-> name both places: `bot/.env` locally, or your cloud platform's
-> environment variables. Quick translation of the messages you are most
-> likely to see:
+> **Language note:** the bot's startup messages, cards, and log
+> lines print in **English by default** (success line:
+> `✅ VERANTH bot online`). Set `VERANTH_LOCALE=zh-TW` in `bot/.env`
+> (or your cloud platform's environment variables) and restart for
+> Traditional Chinese; `VERANTH_LOCALE=en` or unset is English.
+> If you see Chinese messages, you are in zh-TW mode — quick
+> translation of the ones you are most likely to see:
 >
 > | You see (Chinese) | It means |
 > |---|---|
@@ -685,7 +696,7 @@ Success means both "✅ …假測試跑完"
 > | 還沒填伺服器 ID（必填） | `VERANTH_GUILD_ID` is required and missing |
 > | 鑰匙錯誤 | Token is wrong or was reset (Step 2) |
 > | 建議卡已暫停 | Cards paused: admin channel is public or unverifiable (Step 5) |
-> | ✅ VERANTH bot 上線 | The bot is online — it worked |
+> | ✅ VERANTH bot online | The bot is online — it worked |
 
 - **"node" is not recognized**: Node.js (version 22 or newer) is not
   installed yet, or the terminal was not reopened after installing. Close and

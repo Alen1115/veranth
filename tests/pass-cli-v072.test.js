@@ -47,7 +47,7 @@ function tmp() {
 function keygen(dir, prefix, role) {
   const out = ok(dir, ['keygen', '--out', prefix,
     ...(role ? ['--role', role] : [])]);
-  const match = /公鑰（可以給管理員登記）：(\S+)/.exec(out);
+  const match = /(?:Public key \(give it to the admin to register\)|公鑰（可以給管理員登記）)[:：]\s*(\S+)/.exec(out);
   assert.ok(match, out);
   return { publicKey: match[1], out };
 }
@@ -63,7 +63,7 @@ test('attest end-to-end: keygen attester, issue tier3 attested, verify attested'
   const owner = keygen(dir, 'owner', 'owner');
   const agent = keygen(dir, 'agent', 'agent');
   const attester = keygen(dir, 'attester', 'attester');
-  assert.match(attester.out, /第三方證明者鑰匙/);
+  assert.match(attester.out, /Attester key/);
   assert.match(attester.out, /--trusted-attester/);
 
   // Draft tier-3 pass (self-claimed), attest it, re-issue attested.
@@ -74,7 +74,7 @@ test('attest end-to-end: keygen attester, issue tier3 attested, verify attested'
   const attestOut = ok(dir, ['attest',
     '--attester-key', 'attester.private.pem', '--pass', 'draft.json',
     '--out', 'attestation.json']);
-  assert.match(attestOut, /身分證明簽好了/);
+  assert.match(attestOut, /Identity attestation signed/);
   const attestation = JSON.parse(
     readFileSync(join(dir, 'attestation.json'), 'utf8'));
   assert.equal(attestation.type,
@@ -90,7 +90,7 @@ test('attest end-to-end: keygen attester, issue tier3 attested, verify attested'
 
   const issueOut = ok(dir, issueArgs(owner.publicKey, agent.publicKey,
     [...tier3, '--attestation', 'attestation.json', '--out', 'pass.json']));
-  assert.match(issueOut, /簽名已對照提供的證明者公鑰驗證通過/);
+  assert.match(issueOut, /attestation signature verified/);
   assert.match(issueOut, /--trusted-attester/);
   const pass = JSON.parse(readFileSync(join(dir, 'pass.json'), 'utf8'));
   assert.equal(pass.payload.accountability.identityVerified, true);
@@ -114,10 +114,10 @@ test('attest end-to-end: keygen attester, issue tier3 attested, verify attested'
     '--proof', 'proof.json']);
   const verifyOut = ok(dir, ['verify-registry', '--registry', registry,
     '--guild', GUILD]);
-  assert.match(verifyOut, /身分已經第三方證明/);
-  assert.match(verifyOut, /建議：放行/);
+  assert.match(verifyOut, /identity attested/);
+  assert.match(verifyOut, /Recommendation: Allow/);
   // Item 6: bot-account warning, bilingual.
-  assert.match(verifyOut, /必須是 Discord bot 帳號/);
+  assert.match(verifyOut, /must be a Discord bot account/);
   assert.match(verifyOut, /must be a Discord bot account/);
 
   // Attested renewal: attest the same fields under the NEW passId,
@@ -189,7 +189,7 @@ test('register refuses older pass (renewal undone); renew prints exact next comm
     `register --registry ${registry.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} ` +
     `--agent-id ${AGENT_ID} --owner-public-key ${owner.publicKey} ` +
     '--pass renewed\\.json --proof proof\\.json'));
-  assert.match(renewOut, /不要用舊證檔/);
+  assert.match(renewOut, /not the old one/);
   const renewed = JSON.parse(readFileSync(join(dir, 'renewed.json'), 'utf8'));
   const old = JSON.parse(readFileSync(join(dir, 'pass.json'), 'utf8'));
   assert.ok(Date.parse(renewed.payload.issuedAt) >
@@ -203,7 +203,7 @@ test('register refuses older pass (renewal undone); renew prints exact next comm
   const forced = ok(dir, ['register', '--registry', registry,
     '--agent-id', AGENT_ID, '--owner-public-key', owner.publicKey,
     '--pass', 'pass.json', '--force']);
-  assert.match(forced, /警告/);
+  assert.match(forced, /WARNING|警告/);
   assert.match(forced, /WARNING/);
   // Renewed pass registers again without force.
   ok(dir, ['register', '--registry', registry, '--agent-id', AGENT_ID,
@@ -284,7 +284,7 @@ test('verify-registry warns the agent account must be a Discord bot account', ()
     JSON.stringify({ version: 1, entries: [], revocations: [] }));
   const out = ok(dir, ['verify-registry', '--registry', registry,
     '--guild', GUILD]);
-  assert.match(out, /必須是 Discord bot 帳號/);
   assert.match(out, /must be a Discord bot account/);
-  assert.match(out, /真人帳號不會走 Pass/);
+  assert.match(out, /must be a Discord bot account/);
+  assert.match(out, /human account never takes the pass path/);
 });

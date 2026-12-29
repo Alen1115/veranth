@@ -27,8 +27,12 @@ Traditional Chinese version: [README.zh-TW.md](README.zh-TW.md).
   role-change API calls; it only ever suggests. Cards include the score
   direction, the admin's next step, and an appeal reminder.
 - ⚠️ **Private channel only, enforced**: suggestion cards contain member
-  names, scores, and reasons. The admin channel must be visible only to
-  admins/moderators — never a public channel such as `#general`. The bot
+  names, scores, and reasons. The admin channel must be a private
+  channel meant only for admins/moderators — never a public channel
+  such as `#general`. Honestly, the program only proves `@everyone`
+  is explicitly denied View Channel (and logs the roles allowed to
+  view); it cannot prove only moderators can see it — who holds an
+  allowed role is the admin's responsibility to check. The bot
   verifies this itself at startup, periodically, and **fresh right
   before posting every card** (the posting path has no cache — TTL 0 —
   and every post and retry forces a fresh check, so a channel turned
@@ -37,15 +41,13 @@ Traditional Chinese version: [README.zh-TW.md](README.zh-TW.md).
   bound guild, and the roles allowed to view are logged for
   confirmation. Public or unverifiable means no card is posted
   (fail closed). Honest limit: this is a re-check at post time, not
-  an absolute guarantee — the bot cannot prove only reviewers can
-  see the channel (who holds an allowed role is your server's
-  business), so confirm the logged role list yourself.
+  an absolute guarantee — confirm the logged role list yourself.
 - **Bound to one guild**: `VERANTH_GUILD_ID` is required; joins from any
   other guild are ignored. Turn **Public Bot** off in the Developer
   Portal so only you can add the bot to a server (SETUP.md Step 3).
 - Minimal permissions: View Channels + Send Messages + Embed Links (the
   suggestion card is an embed; without this permission, posting to a private
-  admin-only channel fails with 403) + SERVER MEMBERS INTENT. MESSAGE
+  admin channel fails with 403) + SERVER MEMBERS INTENT. MESSAGE
   CONTENT INTENT stays off; message content is never read.
 - Robustness: reconnect with backoff and jitter (random spread so clients do
   not all reconnect at once), session resume, heartbeat-ACK zombie
@@ -64,10 +66,11 @@ files `Dockerfile` / `Procfile` / `render.yaml` / `fly.toml` live in the
 project root; the token goes in the platform's environment variables, never
 in code.
 Mock test (no token, no network; seven scenarios — three join, three
-VERANTH Pass, one join-burst summary; success means both "✅ …假測試跑完" / "mock test
-finished" lines print; CLI output is Traditional Chinese with
-English action codes, config/pass-cli errors also carry an English
-`EN:` sentence): `node bot/mock-test.js`
+VERANTH Pass, one join-burst summary; success means both
+"✅ … mock test finished" lines print; output is **English by
+default** — set `VERANTH_LOCALE=zh-TW` for Traditional Chinese,
+`VERANTH_LOCALE=en` or unset for English, same switch as the
+examples): `node bot/mock-test.js`
 During a join burst the bot also posts one summary card for the
 wave (counts by recommendation, who to look at first); it never
 batch-bans or batch-allows, and join traits alone still cap at

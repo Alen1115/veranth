@@ -114,7 +114,7 @@ test('client feedback loop: record, summarize, export events, dedupe', () => {
   assert.equal(summary.observedPrecision, 0.5);
   assert.equal(summary.observedRecall, 0.5);
   assert.equal(summary.appeals.approvalRate, 1);
-  assert.ok(summary.notes.some(n => n.includes('不會自動改門檻')));
+  assert.ok(summary.notes.some(n => /never changes thresholds automatically|不會自動改門檻/.test(n)));
   const events = client.feedbackEvents();
   assert.equal(events.length, 1);
   assert.equal(events[0].type, 'appeal.submitted');

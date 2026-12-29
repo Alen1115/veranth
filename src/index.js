@@ -12,8 +12,8 @@
 // client-supplied claims trustworthy.
 import { createHmac } from 'node:crypto';
 import {
-  assessAll, POLICY_PRESETS, ACTION_LABEL, DEFAULT_THRESHOLDS,
-  VERANTH_API_VERSION
+  assessAll, POLICY_PRESETS, ACTION_LABEL, ACTION_LABEL_EN,
+  DEFAULT_THRESHOLDS, VERANTH_API_VERSION, VERANTH_LOCALES, resolveLocale
 } from './engine.js';
 import {
   validateAccount as validateAccountCore,
@@ -30,7 +30,11 @@ import {
   FEEDBACK_SOURCES, HUMAN_LABELS, APPEAL_OUTCOMES
 } from './feedback.js';
 import { parseEventsCsv, parseEventsJson, eventsToAccounts } from './signals.js';
-import { verifyAgentAuthorization, issueAgentCredential, createAgentIssuer, agentFromVerification, AGENT_VERIFICATION_TTL_MS } from './agent.js';
+import {
+  verifyAgentAuthorization as verifyAgentAuthorizationCore,
+  issueAgentCredential, createAgentIssuer, agentFromVerification,
+  AGENT_VERIFICATION_TTL_MS
+} from './agent.js';
 import { aggregateValidatedEvents } from './events.js';
 import {
   PERMISSION_PACKS, COMMUNITY_PRESETS, PASS_TYPE, PASS_VERSION,
@@ -53,9 +57,10 @@ import {
 
 export {
   VeranthValidationError, VERANTH_ERROR_CODES, VERANTH_API_VERSION,
-  verifyAgentAuthorization, issueAgentCredential, createAgentIssuer, agentFromVerification,
+  issueAgentCredential, createAgentIssuer, agentFromVerification,
   AGENT_VERIFICATION_TTL_MS,
-  ACTION_LABEL, SIGNAL_FIELDS, UNIT_FIELDS, COUNT_FIELDS, EVENT_TYPES,
+  ACTION_LABEL, ACTION_LABEL_EN, VERANTH_LOCALES,
+  SIGNAL_FIELDS, UNIT_FIELDS, COUNT_FIELDS, EVENT_TYPES,
   validateFeedbackRecord, applyAppealOutcome, summarizeFeedback,
   feedbackToEvents, createFeedbackStore,
   FEEDBACK_SOURCES, HUMAN_LABELS, APPEAL_OUTCOMES,
@@ -73,7 +78,7 @@ export {
   isOfficialImpersonationName, isPassId, normalizePassId
 };
 
-export const VERANTH_VERSION = '0.8.0';
+export const VERANTH_VERSION = '0.9.0';
 
 /** Every `reasons[].code` an assessment can carry. Branch on these
  *  stable codes in your UI/logs; `reasons[].text` is human wording and
@@ -316,6 +321,24 @@ function optionError(message) {
   return e;
 }
 
+/** SDK locale (written by Muse): human-readable output (reason text,
+ *  riskBand, cluster evidence, explain lines) is English by default;
+ *  pass locale:'zh-TW' for Traditional Chinese. Anything else is a
+ *  loud option error — a typo'd locale never silently falls back. */
+function sdkLocale(value, fallback = 'en') {
+  try {
+    return resolveLocale(value, fallback);
+  } catch {
+    throw optionError("locale must be 'en' or 'zh-TW'");
+  }
+}
+/** Resolve an optional { locale } options bag against a default. */
+function localeOption(rawOptions, fallback, label) {
+  if (rawOptions === undefined) return fallback;
+  const options = strictOptions(rawOptions, ['locale'], label);
+  return sdkLocale(options.locale, fallback);
+}
+
 /**
  * Aggregate one account's events into prototype signals + group ids.
  * Events are pre-validated with the whitelisting validateEvent above
@@ -492,7 +515,7 @@ export function hashIdentifier(value, rawOptions = {}) {
   return 'h_' + createHmac('sha256', salt).update(input).digest('hex').slice(0, 32);
 }
 
-function decorate(assessment, { mode, policy }, account) {
+function decorate(assessment, { mode, policy, locale }, account) {
   let recommendedAction = assessment.recommendedAction;
   let reasons = assessment.reasons;
   if ((account?.signals?.sharedHashClusterSize ?? 1) < 4) {
@@ -507,7 +530,9 @@ function decorate(assessment, { mode, policy }, account) {
     recommendedAction = 'challenge';
     reasons = [...reasons, {
       code: 'agent-unverified-action', direction: 'neutral', strength: 0.7,
-      text: 'AI 代理授權未證明／已失效卻在自動做事，先多驗證，不直接阻擋。'
+      text: locale === 'en'
+        ? 'AI agent authorization is unproven or no longer valid, yet it is acting automatically; extra-verify first, do not block outright.'
+        : 'AI 代理授權未證明／已失效卻在自動做事，先多驗證，不直接阻擋。'
     }];
   }
   return {
@@ -542,7 +567,7 @@ function rawIdOf(input) {
   catch { return undefined; }
 }
 
-function fallbackAssessment(accountId, error, { mode, policy, failMode }) {
+function fallbackAssessment(accountId, error, { mode, policy, failMode, locale }) {
   // On internal/validation failure we never block: fail-open lets the user
   // proceed, fail-closed routes to human review. Both are explicit.
   // Registration / reward flows should use failMode:'closed' (or reject
@@ -599,8 +624,12 @@ function fallbackAssessment(accountId, error, { mode, policy, failMode }) {
     reasons: [{
       code: 'assessment-failed', direction: 'neutral', strength: 1,
       text: recommendedAction === 'review'
-        ? '評估失敗或輸入不合法：送人工審核，不自動阻擋，也不因壞輸入放行。'
-        : '評估失敗：先放行並記錄錯誤，不因系統故障懲罰用戶。'
+        ? (locale === 'en'
+          ? 'Assessment failed or input is invalid: route to human review; do not auto-block, and do not allow bad input through.'
+          : '評估失敗或輸入不合法：送人工審核，不自動阻擋，也不因壞輸入放行。')
+        : (locale === 'en'
+          ? 'Assessment failed: allow for now and record the error; do not punish the user for a system failure.'
+          : '評估失敗：先放行並記錄錯誤，不因系統故障懲罰用戶。')
     }]
   };
 }
@@ -628,7 +657,11 @@ function countActions(list) {
  * // Human-readable lines for an admin page / audit log:
  * console.log(client.explain(result.assessments[0]).join('\n'));
  *
- * options: { policy='balanced', mode='shadow', failMode='open', thresholds }
+ * options: { policy='balanced', mode='shadow', failMode='open',
+ *   locale='en', thresholds }
+ * locale: 'en' (default) or 'zh-TW' — language of reason text,
+ * riskBand, cluster evidence and client.explain() lines. Branch on
+ * reasons[].code / recommendedAction, never on localized text.
  * thresholds: partial overrides over the policy preset (see
  * resolveThresholds); safety floors for blocking cannot be lowered.
  * Shadow is the default and the intended starting point. failMode only
@@ -637,10 +670,11 @@ function countActions(list) {
  */
 export function createVeranthClient(rawOptions = {}) {
   const options = strictOptions(rawOptions,
-    ['policy', 'mode', 'failMode', 'thresholds'], 'createVeranthClient');
+    ['policy', 'mode', 'failMode', 'thresholds', 'locale'], 'createVeranthClient');
   const policy = options.policy ?? 'balanced';
   const mode = options.mode ?? 'shadow';
   const failMode = options.failMode ?? 'open';
+  const locale = sdkLocale(options.locale);
   if (!POLICY_NAMES.includes(policy)) {
     throw optionError(`policy must be one of ${POLICY_NAMES.join('|')}`);
   }
@@ -649,14 +683,14 @@ export function createVeranthClient(rawOptions = {}) {
   const { thresholds, custom } = resolveThresholds(policy, options.thresholds);
   const feedbackStore = createFeedbackStore();
   const config = Object.freeze({
-    policy, mode, failMode, version: VERANTH_VERSION,
+    policy, mode, failMode, locale, version: VERANTH_VERSION,
     apiVersion: VERANTH_API_VERSION,
     thresholds: Object.freeze({ ...thresholds }),
     customThresholds: custom
   });
 
   function assessValidatedBatch(accounts) {
-    const { graph, assessments } = assessAll(accounts, thresholds);
+    const { graph, assessments } = assessAll(accounts, thresholds, locale);
     // Cluster ids are member hashes; on the (crafted) chance two
     // distinct clusters collide, disambiguate instead of merging
     // their review units.
@@ -953,8 +987,17 @@ export function createVeranthClient(rawOptions = {}) {
     validateAccountSignals,
     validateAccount,
     validateEvent,
-    verifyAgentAuthorization,
-    explain,
+    /** Verify an agent credential; reason text follows the client
+     *  locale unless options.locale overrides it. */
+    verifyAgentAuthorization(credential, options) {
+      return verifyAgentAuthorizationWithLocale(credential, options, locale);
+    },
+    /** Explain an assessment in the client locale (override with
+     *  { locale }). Explain in the locale the assessment was
+     *  produced with: reason text is rendered as stored. */
+    explain(assessment, options) {
+      return explainWithLocale(assessment, options, locale);
+    },
     /**
      * Record one human decision (appeal outcome / manual label) for
      * calibration. In-memory per client; export with listFeedback() and
@@ -964,14 +1007,23 @@ export function createVeranthClient(rawOptions = {}) {
     recordFeedback(input) { return feedbackStore.record(input); },
     listFeedback() { return feedbackStore.list(); },
     /** Observed precision/recall + appeal rates from recorded feedback.
-     *  Reporting only: never changes thresholds automatically. */
-    summarizeFeedback() { return feedbackStore.summarize(); },
+     *  Reporting only: never changes thresholds automatically. Notes
+     *  follow the client locale unless { locale } overrides it. */
+    summarizeFeedback(options) {
+      return feedbackStore.summarize(
+        { locale: localeOption(options, locale, 'summarizeFeedback') });
+    },
     /** Decided appeals as aggregateEvents()-compatible events. */
     feedbackEvents() { return feedbackStore.toEvents(); },
     clearFeedback() { feedbackStore.clear(); },
     /** Resolve an assessment against an appeal outcome (approved ->
-     *  allow; anything else keeps the original recommendation). */
-    applyAppealOutcome
+     *  allow; anything else keeps the original recommendation). The
+     *  appended appeal reason follows the client locale unless
+     *  { locale } overrides it. */
+    applyAppealOutcome(assessment, appealOutcome, options) {
+      return applyAppealOutcome(assessment, appealOutcome,
+        { locale: localeOption(options, locale, 'applyAppealOutcome') });
+    }
   };
 }
 
@@ -980,14 +1032,46 @@ function sanitizeForLog(value, maxLength) {
 }
 
 /**
- * Human-readable explanation lines for admin UI / audit logs.
- * Defensive against malformed assessments (M16): unknown actions,
- * non-array reasons, and non-finite scores are rendered safely, and
- * control characters are stripped so a crafted reason cannot forge
- * log lines. When showing these in a web page, insert them with
- * textContent, never innerHTML (L6).
+ * Verify an agent credential. options.locale ('en' default, or
+ * 'zh-TW') selects the language of the returned reason text; an
+ * unsupported locale fails closed as 'invalid'
+ * (agent-options-malformed), like every other malformed option.
+ * Developer-facing malformed-input messages stay English in both
+ * locales, matching the rest of the SDK's validation errors.
  */
-export function explain(rawAssessment) {
+export function verifyAgentAuthorization(credential, options) {
+  return verifyAgentAuthorizationWithLocale(credential, options, 'en');
+}
+function verifyAgentAuthorizationWithLocale(credential, options, fallbackLocale) {
+  if (!isObject(options)) {
+    return verifyAgentAuthorizationCore(credential, options);
+  }
+  let loc;
+  try { loc = options.locale; } catch {
+    return verifyAgentAuthorizationCore(credential, options);
+  }
+  return verifyAgentAuthorizationCore(credential,
+    loc === undefined ? { ...options, locale: fallbackLocale } : options);
+}
+
+/**
+ * Human-readable explanation lines for admin UI / audit logs.
+ * options.locale: 'en' (default) or 'zh-TW'. Labels follow the
+ * locale; reason text is rendered as stored, so explain an
+ * assessment in the locale it was produced with (client.explain
+ * does this automatically). Defensive against malformed
+ * assessments (M16): unknown actions, non-array reasons, and
+ * non-finite scores are rendered safely, and control characters
+ * are stripped so a crafted reason cannot forge log lines. When
+ * showing these in a web page, insert them with textContent,
+ * never innerHTML (L6).
+ */
+export function explain(rawAssessment, rawOptions) {
+  return explainWithLocale(rawAssessment, rawOptions, 'en');
+}
+function explainWithLocale(rawAssessment, rawOptions, fallbackLocale) {
+  const locale = localeOption(rawOptions, fallbackLocale, 'explain');
+  const en = locale === 'en';
   if (!isObject(rawAssessment)) {
     throw new TypeError('explain requires an assessment object');
   }
@@ -1004,13 +1088,20 @@ export function explain(rawAssessment) {
   const lines = [];
   const action = Object.prototype.hasOwnProperty.call(ACTION_LABEL, assessment.recommendedAction)
     ? assessment.recommendedAction : null;
-  lines.push(`建議結果：${action ? ACTION_LABEL[action] : '未知（評估資料不完整）'}` +
-    (assessment.shadow === true ? '（只建議模式：只記錄，不執行）' : ''));
+  lines.push(en
+    ? `Recommended action: ${action ? ACTION_LABEL_EN[action] : 'unknown (assessment data incomplete)'}` +
+      (assessment.shadow === true ? ' (shadow mode: recorded only, not enforced)' : '')
+    : `建議結果：${action ? ACTION_LABEL[action] : '未知（評估資料不完整）'}` +
+      (assessment.shadow === true ? '（只建議模式：只記錄，不執行）' : ''));
   const scoreFields = ['trustScore', 'automationRisk', 'coordinationRisk', 'identityAssurance', 'confidence'];
   if (scoreFields.every(f => typeof assessment[f] === 'number' && Number.isFinite(assessment[f]))) {
-    lines.push(`信任 ${assessment.trustScore}｜像機器人程度（越高越危險） ${assessment.automationRisk}` +
-      `｜一起行動風險（越高越危險） ${assessment.coordinationRisk}｜身分可信程度 ${assessment.identityAssurance}` +
-      `｜判斷把握 ${assessment.confidence}`);
+    lines.push(en
+      ? `trust ${assessment.trustScore} | automation (higher = riskier) ${assessment.automationRisk}` +
+        ` | coordination risk (higher = riskier) ${assessment.coordinationRisk} | identity assurance ${assessment.identityAssurance}` +
+        ` | confidence ${assessment.confidence}`
+      : `信任 ${assessment.trustScore}｜像機器人程度（越高越危險） ${assessment.automationRisk}` +
+        `｜一起行動風險（越高越危險） ${assessment.coordinationRisk}｜身分可信程度 ${assessment.identityAssurance}` +
+        `｜判斷把握 ${assessment.confidence}`);
   }
   let reasonList = [];
   try {
@@ -1025,8 +1116,11 @@ export function explain(rawAssessment) {
         { knownOnly: true });
     } catch { continue; }
     if (!reason) continue;
-    const mark = reason.direction === 'risk' ? '風險'
-      : (reason.direction === 'trust' ? '信任' : '中性');
+    const mark = en
+      ? (reason.direction === 'risk' ? 'risk'
+        : (reason.direction === 'trust' ? 'trust' : 'neutral'))
+      : (reason.direction === 'risk' ? '風險'
+        : (reason.direction === 'trust' ? '信任' : '中性'));
     const text = typeof reason.text === 'string' ? sanitizeForLog(reason.text, 1000) : '';
     const code = typeof reason.code === 'string' ? sanitizeForLog(reason.code, 128) : 'unknown';
     lines.push(`[${mark}] ${text} (${code})`);

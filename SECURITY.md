@@ -35,7 +35,7 @@ deploys it. Written by **Muse**.
 
 | Version | Support |
 |---|---|
-| 0.8.x (current) | Security fixes (best effort); no compatibility promise before 1.0 |
+| 0.9.x (current) | Security fixes (best effort); no compatibility promise before 1.0 |
 | Older versions | Not supported; please upgrade or fork and maintain your own copy |
 
 See [docs/MAINTENANCE.md](docs/MAINTENANCE.md) for the full version policy.

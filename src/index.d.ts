@@ -4,6 +4,17 @@
 import type { KeyObject } from 'node:crypto';
 
 export type PolicyName = 'conservative' | 'balanced' | 'high-recall';
+/** Language of human-readable output (reason text, riskBand, cluster
+ *  evidence, explain lines). English by default everywhere in the
+ *  SDK; 'zh-TW' is Traditional Chinese. Branch on codes/actions,
+ *  never on localized text. (Written by Muse.) */
+export type VeranthLocale = 'en' | 'zh-TW';
+/** Localized risk band: en low|medium-low|high|very-high, or the
+ *  zh-TW equivalents, matching the locale the assessment was
+ *  produced with. Null on fallback assessments. */
+export type RiskBand =
+  | 'low' | 'medium-low' | 'high' | 'very-high'
+  | '低' | '中低' | '高' | '極高';
 export type ClientMode = 'shadow' | 'enforce';
 export type FailMode = 'open' | 'closed';
 export type Action = 'allow' | 'challenge' | 'review' | 'block';
@@ -225,7 +236,7 @@ export interface Assessment {
   /** Measured harm evidence present (upheld reports / abuse / scope). */
   harmEvidence: boolean;
   uncertaintyProfile: boolean;
-  riskBand: '低' | '中低' | '高' | '極高' | null;
+  riskBand: RiskBand | null;
   reviewPriority: number;
   agentAuthorization: AgentAuthorizationStatus;
   /** Effective (computed) completeness 0..1, or null on fallback. */
@@ -294,6 +305,7 @@ export interface ClientConfig {
   policy: PolicyName;
   mode: ClientMode;
   failMode: FailMode;
+  locale: VeranthLocale;
   version: string;
   apiVersion: string;
   thresholds: Readonly<Thresholds>;
@@ -431,6 +443,9 @@ export interface VerifyAgentOptions {
   now?: string | number | Date;
   revocations?: Array<string | { credentialId?: string; id?: string }>;
   publicKey?: KeyObject;
+  /** Reason-text language; 'en' by default. An unsupported locale
+   *  fails closed as invalid (agent-options-malformed). */
+  locale?: VeranthLocale;
 }
 
 export interface IssueAgentCredentialInput {
@@ -501,7 +516,7 @@ export interface FeedbackSummary {
 export interface FeedbackStore {
   record(input: FeedbackRecordInput): FeedbackRecord;
   list(): FeedbackRecord[];
-  summarize(): FeedbackSummary;
+  summarize(options?: { locale?: VeranthLocale }): FeedbackSummary;
   toEvents(): AccountEvent[];
   clear(): void;
   readonly size: number;
@@ -531,16 +546,20 @@ export interface VeranthClient {
     credential: AgentCredential | { proofLevel?: string; payload?: AgentCredentialPayload } | null,
     options: VerifyAgentOptions
   ): AgentVerificationResult;
-  explain(assessment: Assessment): string[];
+  /** Explain in the client locale; { locale } overrides per call.
+   *  Reason text is rendered as stored, so explain an assessment in
+   *  the locale it was produced with. */
+  explain(assessment: Assessment, options?: { locale?: VeranthLocale }): string[];
   /** Record one human decision for calibration (in-memory per client). */
   recordFeedback(input: FeedbackRecordInput): FeedbackRecord;
   listFeedback(): FeedbackRecord[];
   /** Observed precision/recall + appeal rates; never auto-tunes. */
-  summarizeFeedback(): FeedbackSummary;
+  summarizeFeedback(options?: { locale?: VeranthLocale }): FeedbackSummary;
   feedbackEvents(): AccountEvent[];
   clearFeedback(): void;
   applyAppealOutcome(
-    assessment: Assessment, appealOutcome: AppealOutcome
+    assessment: Assessment, appealOutcome: AppealOutcome,
+    options?: { locale?: VeranthLocale }
   ): Assessment & { appealOutcome: AppealOutcome; finalAction: Action };
 }
 
@@ -588,12 +607,16 @@ export type CountSignalField =
  */
 export function createVeranthClient(options?: {
   policy?: PolicyName; mode?: ClientMode; failMode?: FailMode;
+  /** Human-readable output language; 'en' by default. */
+  locale?: VeranthLocale;
   /** Partial overrides over the policy preset. Blocking safety floors
    *  (blockCoordination/blockAutomation/minBlockConfidence >= 50)
    *  cannot be lowered. */
   thresholds?: Partial<Thresholds>;
 }): VeranthClient;
-export function explain(assessment: Assessment): string[];
+export function explain(
+  assessment: Assessment, options?: { locale?: VeranthLocale }
+): string[];
 /**
  * HMAC-SHA256 group id for an identifier. `salt` must be a
  * per-tenant secret of at least 32 random bytes; salts under
@@ -642,9 +665,12 @@ export function validateFeedbackRecord(
 /** Approved: finalAction and effectiveAction both become 'allow'.
  *  assessment.reasons must be an array of at most 100 when present. */
 export function applyAppealOutcome(
-  assessment: Assessment, appealOutcome: AppealOutcome
+  assessment: Assessment, appealOutcome: AppealOutcome,
+  options?: { locale?: VeranthLocale }
 ): Assessment & { appealOutcome: AppealOutcome; finalAction: Action };
-export function summarizeFeedback(records: FeedbackRecordInput[]): FeedbackSummary;
+export function summarizeFeedback(
+  records: FeedbackRecordInput[], options?: { locale?: VeranthLocale }
+): FeedbackSummary;
 export function feedbackToEvents(records: FeedbackRecordInput[]): AccountEvent[];
 export function createFeedbackStore(options?: { maxRecords?: number }): FeedbackStore;
 export function parseEventsCsv(text: string): AccountEvent[];
@@ -669,7 +695,11 @@ export const SIGNAL_FIELDS: readonly SignalField[];
 export const UNIT_FIELDS: readonly UnitSignalField[];
 export const COUNT_FIELDS: readonly CountSignalField[];
 export const EVENT_TYPES: readonly EventType[];
+/** Traditional Chinese (zh-TW) action labels. */
 export const ACTION_LABEL: Readonly<Record<Action, string>>;
+/** English action labels. */
+export const ACTION_LABEL_EN: Readonly<Record<Action, string>>;
+export const VERANTH_LOCALES: readonly VeranthLocale[];
 /** Every reasons[].code an assessment can carry (stable; branch on these). */
 export const VERANTH_REASON_CODES: readonly string[];
 /** Every reasons[].code verifyAgentAuthorization can return. */

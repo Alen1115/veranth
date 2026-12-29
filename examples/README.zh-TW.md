@@ -4,7 +4,7 @@
 
 > [文件總覽](../docs/INDEX.zh-TW.md) · [快速開始](../docs/QUICKSTART.zh-TW.md) · [開發者接入](../docs/DEVELOPER.zh-TW.md)
 > 全部 mock（假資料示範）／合成資料，無 token（鑰匙）、不連網、不真的封任何人。預設 shadow mode（只建議、不執行）。
-> 輸出以白話為主，括號裡的英文是給開發者對照的代碼（allow＝放行、challenge＝先多驗證、review＝管理員親自看、block＝阻擋建議），一般讀者不用管。跑完每個範例最後都會有一行「✅ 跑完了」加下一步，看到就是成功。
+> 輸出以白話為主，括號裡的英文是給開發者對照的代碼（allow＝放行、challenge＝先多驗證、review＝管理員親自看、block＝阻擋建議），一般讀者不用管。**語言預設英文**——先設 `VERANTH_LOCALE=zh-TW` 才是繁體中文（`VERANTH_LOCALE=en` 或不設就是英文；bot 假測試 `node bot/mock-test.js` 用同一個開關）。跑完每個範例最後都會有一行成功確認加下一步（預設英文「✅ done」；中文是「✅ 跑完了」），看到就是成功。由 Muse 撰寫。
 
 ## 怎麼跑
 
@@ -21,6 +21,12 @@ npm run example:pass      # 只跑 VERANTH Pass（三個 AI 進社群）
 ```
 
 macOS／Linux 指令相同。中文亂碼先跑 `chcp 65001` 或用 Windows Terminal。
+**語言切換：**輸出預設英文。要繁體中文先設 `VERANTH_LOCALE=zh-TW`——
+PowerShell `$env:VERANTH_LOCALE="zh-TW"; npm run examples`；bash
+`VERANTH_LOCALE=zh-TW npm run examples`。`VERANTH_LOCALE=en`（或不設）
+就是英文。bot 假測試用同一個開關：
+`VERANTH_LOCALE=zh-TW node bot/mock-test.js`。下面預期輸出是中文版，
+記得先設好再對照。
 切換執行模式（只影響範例的 mock 動作，仍是假資料）：
 PowerShell `$env:VERANTH_MODE="enforce"; npm run example:web`；
 bash `VERANTH_MODE=enforce npm run example:web`。
@@ -157,4 +163,4 @@ VERANTH signal pipeline（訊號管線範例）：365 筆事件 → 11 個帳號
 欄位定義與推估方向見 [../docs/DEVELOPER.md](../docs/DEVELOPER.zh-TW.md) 與
 [../schemas/account-signals.schema.json](../schemas/account-signals.schema.json)。
 
-補充（v0.7.6，2026-12-29 實跑更新）：98.3% 是問題帳號佔**有標籤帳號** 52% 時的合成數字（共 360、有標籤 330、模稜 30 不進精確率／召回且全部被標記為挑戰）；程式輸出是繁中加英文處置碼，設定／pass-cli 錯誤另附英文 `EN:` 句。
+補充（v0.7.6，2026-12-29 實跑更新）：98.3% 是問題帳號佔**有標籤帳號** 52% 時的合成數字（共 360、有標籤 330、模稜 30 不進精確率／召回且全部被標記為挑戰）；程式輸出預設英文，設 `VERANTH_LOCALE=zh-TW` 才是繁中加英文處置碼。

@@ -586,7 +586,7 @@ test('audit4-12: CLI trusted-attester, challenge, attest, renew guards', () => {
   const keygen = (prefix, role) => {
     const r = runCli(dir, ['keygen', '--out', prefix, '--role', role]);
     assert.equal(r.status, 0, r.out);
-    return /公鑰（可以給管理員登記）：(\S+)/.exec(r.out)[1];
+    return /(?:Public key \(give it to the admin to register\)|公鑰（可以給管理員登記）)[:：]\s*(\S+)/.exec(r.out)[1];
   };
   const ownerPub = keygen('owner', 'owner');
   const agentPub = keygen('agent', 'agent');
@@ -606,14 +606,14 @@ test('audit4-12: CLI trusted-attester, challenge, attest, renew guards', () => {
   // Tier-2 without owner member id: loud warning.
   const noOwner = register([]);
   assert.equal(noOwner.status, 0, noOwner.out);
-  assert.match(noOwner.out, /第二級證.*沒有登記主人成員帳號/);
-  assert.match(noOwner.out, /未登記、未驗證本人/);
+  assert.match(noOwner.out, /tier-2 pass registered without --owner-member-id/);
+  assert.match(noOwner.out, /not recorded or verified/);
   // Trusted attester: loud global/permanent warning.
   const trusted = register(['--trusted-attester', attesterPub,
     '--owner-member-id', '333333333333333333']);
   assert.equal(trusted.status, 0, trusted.out);
-  assert.match(trusted.out, /全域、永久/);
-  assert.match(trusted.out, /未驗證本人/);
+  assert.match(trusted.out, /global and permanent/);
+  assert.match(trusted.out, /not verified as the owner/);
   let data = JSON.parse(readFileSync(registry, 'utf8'));
   assert.deepEqual(data.trustedAttesters, [attesterPub]);
   // Untrust removes it; trust+untrust together is an error.
@@ -622,7 +622,7 @@ test('audit4-12: CLI trusted-attester, challenge, attest, renew guards', () => {
   assert.notEqual(both.status, 0, both.out);
   const untrusted = register(['--untrust-attester', attesterPub]);
   assert.equal(untrusted.status, 0, untrusted.out);
-  assert.match(untrusted.out, /從信任名單移除/);
+  assert.match(untrusted.out, /Removed .* from the trust list/);
   data = JSON.parse(readFileSync(registry, 'utf8'));
   assert.deepEqual(data.trustedAttesters ?? [], []);
 
@@ -649,7 +649,7 @@ test('audit4-12: CLI trusted-attester, challenge, attest, renew guards', () => {
     '--attester-key', 'attester.private.pem', '--pass', 'draft.json',
     '--out', 'attestation.json']);
   assert.equal(attestWarn.status, 0, attestWarn.out);
-  assert.match(attestWarn.out, /警告.*沒有被驗證/);
+  assert.match(attestWarn.out, /WARNING.*NOT verified|警告.*沒有被驗證/);
   const forged = JSON.parse(readFileSync(join(dir, 'draft.json'), 'utf8'));
   forged.payload.purpose = '冒充用途';
   writeFileSync(join(dir, 'forged.json'), JSON.stringify(forged));

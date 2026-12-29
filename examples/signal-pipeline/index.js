@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 import {
   createVeranthClient, parseEventsCsv, parseEventsJson, eventsToAccounts
 } from '../../src/index.js';
+import { localeFromEnv, L, actionLabel, reasonText, runDemo } from '../locale.js';
 
 export function runSignalPipeline(events, { now = '2026-12-27T00:00:00Z' } = {}) {
   const { accounts, report, notes } = eventsToAccounts(events, { now });
@@ -22,16 +23,24 @@ export function runSignalPipeline(events, { now = '2026-12-27T00:00:00Z' } = {})
 }
 
 // Display-only plain labels; engine field names stay in parentheses.
-const ACTION_ZH = { allow: '放行', challenge: '先多驗證（軟性，不封鎖）', review: '管理員親自看', block: '阻擋建議' };
 const MISSING_ZH = {
   cadenceRegularity: '活動節奏規律程度', behaviorEntropy: '行為多樣性',
   contentSimilarity: '內容相似度', goalCoordinationScore: '共同目標協同',
   beneficiaryConcentration: '受益者集中', scopeViolationScore: '越界分數',
   networkClustering: '關係網絡聚集', syncScore: '同步活動'
 };
+const MISSING_EN = {
+  cadenceRegularity: 'cadence regularity', behaviorEntropy: 'behavior diversity',
+  contentSimilarity: 'content similarity',
+  goalCoordinationScore: 'goal coordination',
+  beneficiaryConcentration: 'beneficiary concentration',
+  scopeViolationScore: 'scope violation score',
+  networkClustering: 'network clustering', syncScore: 'sync activity'
+};
 // Engine notes arrive in English from src/; translate the known ones
-// for display, fall back to the original text for anything new.
-function noteZh(note) {
+// for zh-TW display, fall back to the original text for anything new.
+function noteText(locale, note) {
+  if (locale !== 'zh-TW') return note;
   if (note.includes('cannot measure are omitted')) {
     return '量不到的訊號直接省略（不假造）：省略只會降低完整度與判斷把握，不代表清白。';
   }
@@ -45,35 +54,66 @@ function noteZh(note) {
 }
 
 function main() {
+  const locale = localeFromEnv();
   const path = process.argv[2]
     ?? fileURLToPath(new URL('./events.csv', import.meta.url));
   const text = readFileSync(path, 'utf8');
   const events = path.endsWith('.json') ? parseEventsJson(text) : parseEventsCsv(text);
   const { report, notes, result } = runSignalPipeline(events);
 
-  console.log(`VERANTH signal pipeline（訊號管線範例）：${events.length} 筆事件 → ` +
-    `${report.length} 個帳號（只建議模式 shadow：只記錄、不執行）`);
-  console.log('每個帳號量到什麼、缺什麼（缺的訊號不假造，只降低把握）：');
+  console.log(L(locale,
+    `VERANTH signal pipeline example: ${events.length} events → ` +
+      `${report.length} accounts (shadow mode: recorded only, nothing enforced)`,
+    `VERANTH signal pipeline（訊號管線範例）：${events.length} 筆事件 → ` +
+      `${report.length} 個帳號（只建議模式 shadow：只記錄、不執行）`));
+  console.log(L(locale,
+    'What was measured per account, and what is missing (missing signals are never faked; they only lower confidence):',
+    '每個帳號量到什麼、缺什麼（缺的訊號不假造，只降低把握）：'));
+  const missingLabels = locale === 'zh-TW' ? MISSING_ZH : MISSING_EN;
   for (const row of report) {
-    const missing = row.missingSignals.map(m => MISSING_ZH[m] ?? m).join('、') || '無';
-    console.log(`  ${row.accountId}：${row.eventCount} 筆事件，` +
-      `共用雜湊群集大小 ${row.sharedHashClusterSize ?? '量不到'}（同一個雜湊網路代號的帳號數），` +
-      `缺：${missing}`);
+    const missing = row.missingSignals
+      .map(m => missingLabels[m] ?? m)
+      .join(locale === 'zh-TW' ? '、' : ', ') ||
+      L(locale, 'none', '無');
+    console.log(L(locale,
+      `  ${row.accountId}: ${row.eventCount} events, ` +
+        `shared-hash cluster size ${row.sharedHashClusterSize ?? 'not measurable'} (accounts sharing one hashed network id), ` +
+        `missing: ${missing}`,
+      `  ${row.accountId}：${row.eventCount} 筆事件，` +
+        `共用雜湊群集大小 ${row.sharedHashClusterSize ?? '量不到'}（同一個雜湊網路代號的帳號數），` +
+        `缺：${missing}`));
   }
-  console.log('建議處置（只建議模式：實際一律放行，先跟人工決定比對）：');
+  console.log(L(locale,
+    'Suggested actions (shadow mode: everyone is effectively allowed; compare with human decisions first):',
+    '建議處置（只建議模式：實際一律放行，先跟人工決定比對）：'));
   for (const a of result.assessments) {
-    console.log(`  ${a.accountId}：${ACTION_ZH[a.recommendedAction] ?? a.recommendedAction}（${a.recommendedAction}）` +
-      `（信任 ${a.trustScore} 越高越好、判斷把握 ${a.confidence}、資料完整度 ${a.dataCompleteness}）— ${a.reasons[0]?.text ?? ''}`);
+    console.log(L(locale,
+      `  ${a.accountId}: ${actionLabel(locale, a.recommendedAction)} ` +
+        `(trust ${a.trustScore} higher is better, confidence ${a.confidence}, data completeness ${a.dataCompleteness}) — ${reasonText(locale, a.reasons[0])}`,
+      `  ${a.accountId}：${actionLabel(locale, a.recommendedAction)}` +
+        `（信任 ${a.trustScore} 越高越好、判斷把握 ${a.confidence}、資料完整度 ${a.dataCompleteness}）— ${reasonText(locale, a.reasons[0])}`));
   }
   const sum = result.summary;
-  console.log(`摘要：共 ${sum.total} 個帳號 → 放行 ${sum.allow}、先多驗證 ${sum.challenge}、` +
-    `管理員親自看 ${sum.review}、阻擋建議 ${sum.block}；群集 ${sum.clusterCount} 個。`);
-  console.log(`批次審核單位：${result.reviewQueue.length} 個` +
-    (result.reviewQueue.length
-      ? `（${result.reviewQueue.map(u => `${u.unitType === 'cluster' ? '群集' : '單一帳號'}：${u.accountIds.join('+')}`).join('；')}）`
-      : '（這批沒有需要整群審的單位）'));
-  for (const note of notes) console.log('說明：', noteZh(note));
-  console.log('✅ 跑完了。下一步：把這些建議跟管理員的實際決定比對（recordFeedback／summarizeFeedback），確認誤判狀況後再談執行，不要直接封人。');
+  console.log(L(locale,
+    `Summary: ${sum.total} accounts → allow ${sum.allow}, extra verification ${sum.challenge}, ` +
+      `admin review ${sum.review}, block suggestion ${sum.block}; ${sum.clusterCount} cluster(s).`,
+    `摘要：共 ${sum.total} 個帳號 → 放行 ${sum.allow}、先多驗證 ${sum.challenge}、` +
+      `管理員親自看 ${sum.review}、阻擋建議 ${sum.block}；群集 ${sum.clusterCount} 個。`));
+  console.log(L(locale,
+    `Batch review units: ${result.reviewQueue.length}` +
+      (result.reviewQueue.length
+        ? ` (${result.reviewQueue.map(u => `${u.unitType === 'cluster' ? 'cluster' : 'single account'}: ${u.accountIds.join('+')}`).join('; ')})`
+        : ' (no group needs batch review in this export)'),
+    `批次審核單位：${result.reviewQueue.length} 個` +
+      (result.reviewQueue.length
+        ? `（${result.reviewQueue.map(u => `${u.unitType === 'cluster' ? '群集' : '單一帳號'}：${u.accountIds.join('+')}`).join('；')}）`
+        : '（這批沒有需要整群審的單位）')));
+  for (const note of notes) {
+    console.log(L(locale, 'Note:', '說明：'), noteText(locale, note));
+  }
+  console.log(L(locale,
+    '✅ Done. Next: compare these suggestions with admin decisions (recordFeedback / summarizeFeedback) and check false positives before enforcing anything; do not block people directly.',
+    '✅ 跑完了。下一步：把這些建議跟管理員的實際決定比對（recordFeedback／summarizeFeedback），確認誤判狀況後再談執行，不要直接封人。'));
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) main();
+if (process.argv[1] === fileURLToPath(import.meta.url)) runDemo(main);

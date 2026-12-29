@@ -4,7 +4,7 @@ English · [繁體中文](README.zh-TW.md)
 
 <img src="https://raw.githubusercontent.com/Alen1115/veranth/main/assets/logo.svg" alt="VERANTH — Account Trust Infrastructure (logo A: a person inside the network)" width="320">
 
-`Open source · Apache-2.0` `Recommend-only (shadow)` `Offline demo` `Free self-hosted (cloud may cost)` `452 tests passing` `Built with Muse`
+`Open source · Apache-2.0` `Recommend-only (shadow)` `Offline demo` `Free self-hosted (cloud may cost)` `472 tests passing` `Built with Muse`
 
 **For moderators of mid-sized Discord communities: when a raid or a
 fake-account farm floods in, you should not have to review accounts one by
@@ -21,6 +21,29 @@ always makes the final call.
 
 **VERANTH Pass** lets an authorized AI agent enter a community with a named
 human accountable for it — [guide](docs/VERANTH_PASS.md).
+
+> **Honest scope, up front (read before the pitch below):**
+> - **Batch vs. real bot:** "14 accounts → 1 unit to review" is the
+>   SDK/dashboard batch view. The real Discord bot posts **one card per
+>   join** (with "this wave" context); a burst **summary card is added
+>   only from the 12th join within 60 seconds** (one summary per 25
+>   aggregated joins, within 10 seconds). It does not collapse a raid
+>   into one card from the first join.
+> - **Aged-account farms can slip through:** 12 accounts aged 400+ days
+>   with avatars and diverse names may **all be allowed** (12/12 in the
+>   bot join benchmark) — on join traits they look like old friends.
+>   Join-time evidence alone caps the recommendation at review; it
+>   **never recommends block** without beyond-join harm evidence.
+> - **VERANTH Pass is not yet validated end to end on real Discord**
+>   (unit tests + mock test only) — try it in your own private server
+>   first, not in a live community.
+> - **The npm package contains the SDK only — no bot, no examples, no
+>   demo pages.** To run the Discord bot (or the examples/demo), download
+>   the whole repository (clone or ZIP from GitHub); `npm install
+>   veranth` alone will not give you a bot.
+> - **Language:** English is the default everywhere (bot cards, SDK
+>   reason lines, examples/mock test, demo pages); Traditional Chinese
+>   is one switch away — see "Language" notes below. Written by Muse.
 
 ![VERANTH product showcase illustration: 14 accounts join in one batch, the moderator reviews 1 cluster unit, 2 shared-network real users are allowed](https://raw.githubusercontent.com/Alen1115/veranth/main/assets/showcase.svg)
 
@@ -41,9 +64,12 @@ risk 5), translated word for word; since v0.8.0 the bot posts cards in
 English by default (`VERANTH_LOCALE=zh-TW` for Traditional Chinese), and
 the original screenshot is in the
 [Traditional Chinese README](README.zh-TW.md). A new account joined and
-the bot posted the card in the private admin channel. **Only moderators
-can see it**: cards go to a private, moderators-only channel, so the
-person who joined never sees their own card. The card explains itself in
+the bot posted the card in the private admin channel, meant only for
+moderators, so the person who joined does not see their own card —
+honestly, the program only proves `@everyone` is explicitly denied
+View Channel (and logs the roles allowed to view); it cannot prove
+only moderators can see it, so who holds an allowed role is the
+admin's responsibility to check. The card explains itself in
 plain language and only recommends; a human decides. (Built with Muse.)*
 
 ## 30-second example
@@ -51,9 +77,12 @@ plain language and only recommends; a human decides. (Built with Muse.)*
 12 coordinated raid accounts + 2 real users on a shared dorm network join in one
 batch. Below is an **excerpt** of the output of
 `npm run example:discord` (from a clone of this repository —
-`npm install veranth` alone does not include the examples; the CLI
-prints Traditional Chinese with English action codes; the gloss after
-the block is ours, not program output). The cluster id is derived
+`npm install veranth` alone does not include the examples or the bot;
+download the whole repository for those). Example output is in
+**English by default**; the excerpt below is the Traditional Chinese
+output (`VERANTH_LOCALE=zh-TW npm run example:discord`; on PowerShell
+set `$env:VERANTH_LOCALE="zh-TW"` first), and the gloss after the
+block is ours, not program output. The cluster id is derived
 from the member account ids, so a different batch shows a different
 id:
 
@@ -75,15 +104,16 @@ into the Discord bot** — you can practice them in the offline
 dashboard (`index.html`) and record decisions through the SDK
 feedback API, but your community must provide its own appeal channel
 (a form or a moderator people can message). Run it yourself:
-`npm run example:discord` (from a clone of this repository; the last lines are a "✅ 跑完了 / ✅ 完成（Done）" confirmation
-plus a next step, in Chinese — that means it worked; CLI messages
-print in Traditional Chinese, config/pass-cli errors also carry an
-English `EN:` sentence) (expected output:
+`npm run example:discord` (from a clone of this repository; output is
+English by default — set `VERANTH_LOCALE=zh-TW` for Traditional
+Chinese, as in the excerpt above; each example ends with a "✅ done"
+confirmation line plus a next step, in the selected language — that
+means it worked) (expected output:
 [examples/README.md](https://github.com/Alen1115/veranth/blob/main/examples/README.md)).
 
 ## Status and honest limits
 
-> Status: **open source (Apache-2.0), free to self-host** (v0.8.0; running
+> Status: **open source (Apache-2.0), free to self-host** (v0.9.0; running
 > the bot on a cloud platform may cost money — see [docs/CLOUD_DEPLOY.md](https://github.com/Alen1115/veranth/blob/main/docs/CLOUD_DEPLOY.md)).
 > Practice data is synthetic, the demo pages run offline, there is no hosted
 > service, no payment, and no contracts. See [LICENSE](LICENSE) and [NOTICE](NOTICE). 繁體中文版：[README.zh-TW.md](README.zh-TW.md)
@@ -116,8 +146,12 @@ never claim it catches every fake account
 
 > ⚠️ **Upgrading the bot from v0.4.x to v0.5.0? Two things are now required.**
 > Add `VERANTH_GUILD_ID` (your server ID) to the bot config, and make sure
-> the suggestion channel is a private, moderators-only channel that
-> `@everyone` cannot see. If either is missing, the bot will refuse to post
+> the suggestion channel is a private channel that `@everyone` cannot
+> see. Honestly, the program only proves `@everyone` is explicitly
+> denied View Channel (and logs the roles allowed to view); it cannot
+> prove only moderators can see it — who holds an allowed role is the
+> admin's responsibility to check. If either requirement is missing,
+> the bot will refuse to post
 > cards — that is the safety guard working, not a bug. Details:
 > [bot/SETUP.md](https://github.com/Alen1115/veranth/blob/main/bot/SETUP.md) and [CHANGELOG.md](CHANGELOG.md).
 
@@ -145,9 +179,10 @@ state file persist on the admin's machine. Details:
 | Full document map | [docs/INDEX.md](https://github.com/Alen1115/veranth/blob/main/docs/INDEX.md) |
 
 Documentation is in English, with Traditional Chinese versions alongside
-(`*.zh-TW.md`). The offline demo pages (`home.html`, `index.html`,
-`simulation/index.html`, `launch.html`) are currently in Traditional Chinese;
-`home.html` carries an English summary at the top.
+(`*.zh-TW.md`). The demo pages (`home.html`, `index.html`,
+`simulation/index.html`, `launch.html`) **open in English by default
+and have a language switch** to Traditional Chinese — use the switch
+on the page; no setting or reload trick is needed.
 
 ## Open it (no install)
 
@@ -194,13 +229,20 @@ Repository: https://github.com/Alen1115/veranth
 2. First time: play `simulation/index.html` (~10 minutes;
    [simulation/README.md](https://github.com/Alen1115/veranth/blob/main/simulation/README.md)). It is a simplified demo with
    different formulas from the main engine — do not infer engine behavior from it.
-3. Works on phones; pair the relationship graph with the account list on small screens.
+3. The demo pages have a responsive layout for small screens (pair the
+   relationship graph with the account list there) — honestly, that
+   layout has **not yet been tested on a real phone or with a screen
+   reader**, so treat phone use as untested, not guaranteed.
 
 Use the SDK in your own project (Node.js 20+):
 
 ```bash
 npm install veranth
 ```
+
+Honestly: the npm package is the **SDK only — it contains no Discord
+bot, no examples, and no demo pages**. For the bot/examples/demo,
+download the whole repository (clone or ZIP from GitHub) instead.
 
 Releases publish to npm automatically via Trusted Publishing (OIDC) — no npm token is stored anywhere.
 
@@ -210,7 +252,8 @@ import { createVeranthClient, explain } from "veranth";
 const veranth = createVeranthClient({
   policy: 'balanced',   // conservative | balanced | high-recall
   mode: 'shadow',       // start in shadow: record recommendations only
-  failMode: 'closed'    // assessment failure -> review, never auto-block
+  failMode: 'closed',   // assessment failure -> review, never auto-block
+  locale: 'en'          // reason-line language: 'en' (default) | 'zh-TW'
 });
 
 // Signals are computed by YOUR server from your own events — never
@@ -225,13 +268,17 @@ const assessment = veranth.assessAccountSafe({
 
 console.log(assessment.recommendedAction); // allow | challenge | review | block
 console.log(assessment.effectiveAction);   // always allow in shadow mode
-console.log(explain(assessment).join('\n'));
+console.log(explain(assessment).join('\n')); // client locale ('en' default)
+// One-off override: explain(assessment, { locale: 'zh-TW' })
 ```
 
 That prints `allow` twice (recommended allow; in shadow mode effectively
-allow too), then plain-language reasons — note the reason lines print in
-Traditional Chinese, with the English reason code in parentheses; the
-action codes themselves are English. Full API:
+allow too), then plain-language reasons. **Language:** reason lines are
+in **English by default** (`locale: 'en'`, or omit it); pass
+`locale: 'zh-TW'` to `createVeranthClient({...})` for Traditional
+Chinese, or override a single call with
+`explain(assessment, { locale: 'zh-TW' })`. Action/reason codes stay
+English in both languages. Full API:
 [docs/API.md](https://github.com/Alen1115/veranth/blob/main/docs/API.md); batch scoring and agent credentials:
 [docs/DEVELOPER.md](https://github.com/Alen1115/veranth/blob/main/docs/DEVELOPER.md).
 
@@ -242,7 +289,7 @@ Developers working from this repository (Node.js 20+, zero external dependencies
 ```powershell
 # Windows PowerShell: Shift+right-click in the project folder -> "Open terminal here", or cd in
 node --version
-npm test            # 452 tests (452/452 passing as of 2026-12-30, v0.8.0)
+npm test            # 472 tests (472/472 passing as of 2026-12-30, v0.9.0)
 npm run benchmark   # re-run the synthetic benchmark (see BENCHMARK.md)
 npm run examples    # web signup / Discord join (mock) / agent authorization / signal pipeline / VERANTH Pass
 ```
@@ -430,9 +477,12 @@ becomes unacceptable; what is still missing before relying on it in a large comm
 
 - See the [online demo](https://alen1115.github.io/veranth/home.html) first (synthetic practice data), or play the simulation offline: `simulation/index.html` (10 minutes).
 - Moderators: self-host the bot via [bot/SETUP.md](https://github.com/Alen1115/veranth/blob/main/bot/SETUP.md), shadow mode first.
-  ⚠️ Suggestion cards (member names, scores, reasons) must go to a private,
-  moderators-only channel — never a public channel such as `#general`;
-  confirm `@everyone` cannot see it before starting.
+  ⚠️ Suggestion cards (member names, scores, reasons) must go to a
+  private channel — never a public channel such as `#general`.
+  Honestly, the program only proves `@everyone` is explicitly denied
+  View Channel (and logs the roles allowed to view); it cannot prove
+  only moderators can see it, so the admin must check who holds an
+  allowed role before starting.
   for real use deploy to the cloud: [docs/CLOUD_DEPLOY.md](https://github.com/Alen1115/veranth/blob/main/docs/CLOUD_DEPLOY.md).
 - Developers: [docs/QUICKSTART.md](https://github.com/Alen1115/veranth/blob/main/docs/QUICKSTART.md) → [docs/DEVELOPER.md](https://github.com/Alen1115/veranth/blob/main/docs/DEVELOPER.md) → [docs/API.md](https://github.com/Alen1115/veranth/blob/main/docs/API.md).
 

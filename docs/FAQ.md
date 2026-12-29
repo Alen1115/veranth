@@ -41,7 +41,11 @@ crowd is flooding in at once, and the like. The Discord bot version only looks
 at public data available at join time. Identifiers (IP, device, etc.) are
 hashed into codes before use; hashing is pseudonymization, not full anonymity,
 and the documentation says so honestly. Suggestion cards stay in your
-private admin channel until you delete them — if that channel is ever
+private admin channel until you delete them (honestly, the program
+only proves `@everyone` is explicitly denied View Channel and logs
+the roles allowed to view; it cannot prove only moderators can see
+the channel — who holds an allowed role is the admin's
+responsibility to check) — if that channel is ever
 made public, its full history (names, scores, reasons) becomes visible,
 so clear it before changing it to public. See
 [PRIVACY_SECURITY.md](PRIVACY_SECURITY.md) for details.
@@ -219,7 +223,9 @@ claim every coordinated pass is restricted upfront.
 
 Mostly you should see **no** warning: VERANTH has no `.exe`/`.msi`
 installer and no install scripts, and the online demo, `git clone`,
-and `npm install veranth` show no "unknown publisher" warning. The
+and `npm install veranth` show no "unknown publisher" warning.
+(Honestly, the npm package is the SDK only — no bot, examples, or
+demo pages; for those, download the whole repository.) The
 one expected warning is Windows SmartScreen ("Windows protected
 your PC / unknown publisher") when you double-click `bot/start.bat`
 from a ZIP downloaded from GitHub — an unsigned `.bat` file from the

@@ -4,7 +4,7 @@
 
 > [Documentation index](INDEX.md) · [README (English)](../README.md) · [Quickstart](QUICKSTART.md) · [Traditional Chinese](DEVELOPER.zh-TW.md)
 
-> Open source (Apache-2.0, v0.8.0): published on npm as `veranth` (`npm install veranth`), no hosted API, calibrated on synthetic data.
+> Open source (Apache-2.0, v0.9.0): published on npm as `veranth` (`npm install veranth`), no hosted API, calibrated on synthetic data.
 > The goal is to prove that "an external developer can integrate locally in 10 minutes and get explainable scores",
 > not to claim production readiness. Start with **shadow mode (recommendations only: record them, enforce nothing)**; do not start by banning people.
 >
@@ -56,7 +56,9 @@ Save this as an `.mjs` file in the project root and run it (`./src/index.js` is 
 
 Using the npm package in your own project instead? Run `npm install veranth`
 and change only the import line to `from "veranth"` — everything else in
-this example is identical:
+this example is identical. Honestly, the npm package is the **SDK only
+(no bot, no examples, no demo pages)**; for those, download the whole
+repository.
 
 ```js
 import { createVeranthClient, explain } from './src/index.js'; // npm: from "veranth"
@@ -64,7 +66,8 @@ import { createVeranthClient, explain } from './src/index.js'; // npm: from "ver
 const veranth = createVeranthClient({
   policy: 'balanced',   // conservative | balanced | high-recall
   mode: 'shadow',       // start in shadow: record recommendations, enforce nothing
-  failMode: 'closed'    // signup/reward flows should use closed: failure -> review (never auto-block); open only for low-risk flows
+  failMode: 'closed',   // signup/reward flows should use closed: failure -> review (never auto-block); open only for low-risk flows
+  locale: 'en'          // reason-line language: 'en' (default) | 'zh-TW'
 });
 
 const assessment = veranth.assessAccountSafe({
@@ -89,8 +92,14 @@ const assessment = veranth.assessAccountSafe({
 
 console.log(assessment.recommendedAction); // allow | challenge (verify more first) | review (admin looks personally) | block (block recommended)
 console.log(assessment.effectiveAction);   // always allow in shadow mode
-console.log(explain(assessment).join('\n'));
+console.log(explain(assessment).join('\n')); // client locale ('en' default)
+// One-off override: explain(assessment, { locale: 'zh-TW' })
 ```
+
+**Language:** reason lines are English by default
+(`createVeranthClient({ locale: 'en' })`, or omit it); use
+`locale: 'zh-TW'` for Traditional Chinese, or override one call with
+`explain(assessment, { locale: 'zh-TW' })`. Codes stay English.
 
 ## 3. Batches and clusters (raids / giveaway farms)
 

@@ -7,7 +7,7 @@
 ## 30 秒入口（不知道從哪開始就看這裡）
 
 - **只想看懂它在幹嘛**：[../README.zh-TW.md](../README.zh-TW.md) 開頭 30 秒範例
-- **想自己跑跑看**：[QUICKSTART.zh-TW.md](QUICKSTART.zh-TW.md) 路線 A（不用裝）或 B（跑範例，看到「✅ 跑完了」就是成功）
+- **想自己跑跑看**：[QUICKSTART.zh-TW.md](QUICKSTART.zh-TW.md) 路線 A（不用裝）或 B（跑範例，看到成功行就是成功——預設英文「✅ done」，設 `VERANTH_LOCALE=zh-TW` 才是「✅ 跑完了」）
 - **想裝 Discord bot 測試**：[../bot/SETUP.zh-TW.md](../bot/SETUP.zh-TW.md)（白話步驟；只建議、不踢人）
 - **擔心誤封／隱私／申訴**：[FAQ.zh-TW.md](FAQ.zh-TW.md)（白話問答），再看 [PRIVACY_SECURITY.zh-TW.md](PRIVACY_SECURITY.zh-TW.md) 開頭白話版
 
@@ -43,7 +43,7 @@
 - [../LICENSE](../LICENSE) / [../NOTICE](../NOTICE) — Apache-2.0 授權與署名（Muse）
 - [../CHANGELOG.zh-TW.md](../CHANGELOG.zh-TW.md) — 版本紀錄
 
-## 誠實限制速查（任何對外說法先對這四條）
+## 誠實限制速查（任何對外說法先對這幾條）
 
 1. **合成 ≠ 真實**：合成指標不代表真實準確率，引用必附問題帳號比例。
 2. **1% 換算**：合成精確率 98.3%（問題帳號佔有標籤帳號 52%）→ 真實 1% 時約 34.7%；
@@ -52,6 +52,19 @@
    公開後效果下降，宣傳不得超過這條。詳見 [../BENCHMARK.zh-TW.md](../BENCHMARK.zh-TW.md)。
 4. **Shadow only**：只建議、不執行、不自動封鎖；管理員永遠是最後決定者，
    被標記者要有申訴路徑。挑戰是軟性處置，見 [CHALLENGE_MENU.zh-TW.md](CHALLENGE_MENU.zh-TW.md)。
+5. **批次賣點與真 bot 落差**：「14 個帳號 → 看 1 個單位」是 SDK／儀表板批次畫面；
+   真 bot 逐張貼卡，湧入摘要要到 60 秒內第 12 個加入才開始彙總。
+6. **老帳號農場／加入證據上限**：400 天以上老帳號農場可能全放行（bot 加入基準
+   12/12）；加入證據單獨最高只建議 review，不建議封鎖。
+7. **Pass 未真測**：VERANTH Pass 加入流程尚未在真 Discord 端到端驗證
+   （只有單元＋假測試）——先在自己的私人伺服器試。
+8. **npm 只有 SDK**：npm 套件不含 bot、範例、示範頁；要那些下載整個倉庫。
+9. **手機／螢幕閱讀器未測**：響應式版面已做，真手機與螢幕閱讀器尚未實測。
+10. **頻道隱私**：程式只證明 `@everyone` 被拒絕「看頻道」（並印出被允許身分組）；
+    證明不了只有管理員看得到，誰有被允許身分組由管理員負責確認。
+11. **語言**：所有地方預設英文（SDK `locale: 'en'`、範例／假測試／bot
+    `VERANTH_LOCALE=en`、示範網頁預設英文開啟附切換）；繁體中文用
+    `locale: 'zh-TW'`／`VERANTH_LOCALE=zh-TW`／示範頁切換。
 
 ## 文件維護規則（防雙語與文件量爆炸）
 

@@ -4,7 +4,7 @@
 
 > [文件總覽](INDEX.zh-TW.md) · [README（繁中）](../README.zh-TW.md) · [快速開始](QUICKSTART.zh-TW.md)
 
-> 開源專案（Apache-2.0，v0.8.0）：已發布到 npm（`npm install veranth`）、沒有託管 API、合成資料校準。
+> 開源專案（Apache-2.0，v0.9.0）：已發布到 npm（`npm install veranth`）、沒有託管 API、合成資料校準。
 > 目標是證明「外部開發者 10 分鐘能在本機接上並得到可解釋分數」，
 > 不是宣稱可直接上線。先用 **shadow mode（只建議模式：只記錄建議、不執行處置）**，不要一開始就封人。
 >
@@ -52,7 +52,9 @@ PASS_SPEC.zh-TW.md）、未證明永不放行，沒命中也不保證沒冒充�
 把下面這段存成專案根目錄的 `.mjs` 檔再跑（`./src/index.js` 相對專案根目錄）：
 
 在自己的專案用 npm 套裝的話，先 `npm install veranth`，再把 import
-那行換成 `from "veranth"` 就好——範例其餘部分完全相同：
+那行換成 `from "veranth"` 就好——範例其餘部分完全相同。老實說，
+npm 套件**只有 SDK（沒有 bot、沒有範例、沒有示範頁）**；要那些
+請下載整個倉庫。
 
 ```js
 import { createVeranthClient, explain } from './src/index.js'; // npm 版：from "veranth"
@@ -60,7 +62,8 @@ import { createVeranthClient, explain } from './src/index.js'; // npm 版：from
 const veranth = createVeranthClient({
   policy: 'balanced',   // conservative | balanced | high-recall
   mode: 'shadow',       // 先 shadow：只記錄建議，不執行處置
-  failMode: 'closed'    // 註冊／獎勵流程建議 closed：失敗送審核（永不自動阻擋）；open 僅限低風險流程
+  failMode: 'closed',   // 註冊／獎勵流程建議 closed：失敗送審核（永不自動阻擋）；open 僅限低風險流程
+  locale: 'zh-TW'       // 理由行語言：'en'（預設英文）| 'zh-TW'（繁體中文）
 });
 
 const assessment = veranth.assessAccountSafe({
@@ -85,8 +88,13 @@ const assessment = veranth.assessAccountSafe({
 
 console.log(assessment.recommendedAction); // allow 放行 | challenge 先多驗證 | review 管理員親自看 | block 阻擋建議
 console.log(assessment.effectiveAction);   // shadow mode 永遠 allow
-console.log(explain(assessment).join('\n'));
+console.log(explain(assessment).join('\n')); // 用 client 的 locale
+// 單次覆寫：explain(assessment, { locale: 'en' })
 ```
+
+**語言設定：**理由行預設英文（`createVeranthClient({ locale: 'en' })`
+或不填）；填 `locale: 'zh-TW'` 就是繁體中文，也可以單次覆寫
+`explain(assessment, { locale: 'zh-TW' })`。代碼兩種語言都是英文。
 
 ## 3. 批次與群集（raid／抽獎農場）
 

@@ -8,8 +8,12 @@
 > enforce). Output is written in plain language, with the English code in
 > parentheses for developers to cross-reference (allow, challenge = extra
 > verification first, review = a moderator looks personally, block = block
-> recommendation); general readers can ignore the codes. Every example ends
-> with a "✅ 跑完了 / ✅ 完成（Done）" line plus a next step — seeing it means it worked.
+> recommendation); general readers can ignore the codes. **Language:
+> English by default** — set `VERANTH_LOCALE=zh-TW` before running for
+> Traditional Chinese (`VERANTH_LOCALE=en` or unset is English; the same
+> switch applies to the bot mock test, `node bot/mock-test.js`). Every
+> example ends with a "✅ done" line plus a next step, in the selected
+> language — seeing it means it worked. Written by Muse.
 
 ## How to run
 
@@ -28,6 +32,12 @@ npm run example:pass      # VERANTH Pass only (three AIs enter a community)
 
 The commands are the same on macOS/Linux. If Chinese text renders as garbled
 characters, run `chcp 65001` first or use Windows Terminal.
+**Language switch:** output is English by default. For Traditional
+Chinese, set `VERANTH_LOCALE=zh-TW` first — PowerShell
+`$env:VERANTH_LOCALE="zh-TW"; npm run examples`; bash
+`VERANTH_LOCALE=zh-TW npm run examples`. `VERANTH_LOCALE=en` (or
+unset) is English. The bot mock test uses the same switch:
+`VERANTH_LOCALE=zh-TW node bot/mock-test.js`.
 Switching the run mode (only affects the examples' mock actions; still fake data):
 PowerShell `$env:VERANTH_MODE="enforce"; npm run example:web`;
 bash `VERANTH_MODE=enforce npm run example:web`.
@@ -37,10 +47,10 @@ bash `VERANTH_MODE=enforce npm run example:web`.
 Numbers may differ slightly with random salts/timestamps; the **direction of
 each recommendation** should match. Seeing "recommended: block recommendation
 / actual: allow" is recommend-only mode working as intended, not a bug.
-(Console wording below is glossed in English; the programs print
-Traditional Chinese with English action codes — config/pass-cli
-errors also carry an English `EN:` sentence. Excerpted batch lines
-are in the README/Quickstart.)
+(Console wording below is glossed in English. The programs print
+**English by default**; set `VERANTH_LOCALE=zh-TW` for Traditional
+Chinese with English action codes. Excerpted batch lines are in the
+README/Quickstart.)
 
 ### 1. Website signup `example:web`
 
@@ -146,8 +156,10 @@ a slow drip can evade it). Then an honest appeal scene (a real new
 human flagged by mistake, admin allows after appeal), a self-claimed
 tier-3 identity shown as 自稱 (self-claimed) next to an attested one,
 and a separate pass for the same kind of helper verifying on a web
-forum — one pass per community. Cards print in Traditional Chinese
-with English labels; the member label and buttons are text for the
+forum — one pass per community. Cards print in the selected
+language (English by default; `VERANTH_LOCALE=zh-TW` for Traditional
+Chinese — the excerpt below is the zh-TW output); the member label
+and buttons are text for the
 admin to apply manually. A pass proves authorization, not behavior.
 Guide: [../docs/VERANTH_PASS.md](../docs/VERANTH_PASS.md); spec:
 [../docs/PASS_SPEC.md](../docs/PASS_SPEC.md).
@@ -194,5 +206,5 @@ For field definitions and estimation guidance, see
 Supplement (re-run and updated on v0.7.6, 2026-12-29): 98.3% is the synthetic figure at 52% of labeled accounts being problem-account
 rate **among labeled accounts** (360 total, 330 labeled, 30 ambiguous
 excluded from precision/recall and all flagged as challenges); program
-output is Traditional Chinese with English action codes, and
-configuration/pass-cli errors also carry an English `EN:` sentence.
+output is English by default (`VERANTH_LOCALE=zh-TW` for Traditional
+Chinese with English action codes).

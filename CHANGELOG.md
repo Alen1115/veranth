@@ -14,6 +14,23 @@ a more realistic 1% share, only about 34.7% of flagged people are actually
 problem accounts (see "base rates first" in [BENCHMARK.md](BENCHMARK.md)).
 That is why the default is shadow mode: suggestions only, no enforcement.
 
+## v0.9.0 — 2026-12-30 (English everywhere, honest limits up front)
+
+Language is no longer bot-card-only. The SDK now defaults to English:
+`createVeranthClient({ locale: 'en' | 'zh-TW' })` controls reason text,
+risk bands, and `explain()` (standalone `explain(assessment, { locale })`
+too); Traditional Chinese is retained word for word. The demo pages
+(home, dashboard, simulation, launch) default to English with an
+EN | 中文 switch. Examples, the mock test, and the Pass CLI honor
+`VERANTH_LOCALE` (default English), including the private-key warning
+labels; Pass cards default to English with no Chinese warning mixed in.
+Docs now state the honest limits on the first screen: the bot posts
+per-join cards (batch summary from the 12th join), old-account farms may
+pass, Pass has not been verified end to end on a real Discord server,
+the npm package is the SDK only (no bot), and card privacy proves only
+that @everyone cannot see the channel. 472/472 tests pass.
+Written by Muse.
+
 ## v0.8.0 — 2026-12-30 (bot cards in English by default)
 
 The Discord bot now speaks English first. Suggestion cards, alert and

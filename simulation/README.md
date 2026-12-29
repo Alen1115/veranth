@@ -22,7 +22,7 @@ rate limiting, extra verification, observation period), defined in
 
 ## How to play
 
-1. Open `index.html` in a browser (phone and computer both work; no network needed).
+1. Open `index.html` in a browser (no network needed; it opens in **English by default** — use the on-page language switch for Traditional Chinese; the layout is responsive for small screens, but it has not yet been tested on a real phone or with a screen reader).
 2. Press "Play event stream" and events arrive one by one on their own; or press "Next step" to go slowly.
 3. For each event, look at: the account, its signals, trust / automation / coordination scores, confidence, VERANTH's recommendation and reasons, and which cluster it belongs to.
 4. Then make your moderator decision:

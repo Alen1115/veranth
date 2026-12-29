@@ -1,4 +1,4 @@
-# VERANTH API 參考（v0.8.0）
+# VERANTH API 參考（v0.9.0）
 
 > 由 Muse 撰寫（Built with Muse）。
 
@@ -23,8 +23,8 @@ JSON Schema 見 `../schemas/`。
 
 | 匯出 | 用途 | 詳細章節 |
 |---|---|---|
-| `createVeranthClient` | 建立 SDK client（policy／mode／failMode） | createVeranthClient |
-| `explain` | 把評估結果轉成白話理由行 | explain |
+| `createVeranthClient` | 建立 SDK client（policy／mode／failMode／locale） | createVeranthClient |
+| `explain` | 把評估結果轉成白話理由行（`explain(assessment, {locale})`） | explain |
 | `hashIdentifier` | 把識別碼 HMAC 雜湊成群組 id | hashIdentifier |
 | `validateAccount` | 驗證／正規化單一帳號輸入 | 驗證函式 |
 | `validateAccountSignals` | 驗證 signals 物件 | 驗證函式 |
@@ -101,7 +101,8 @@ import { createVeranthClient } from "veranth";
 const veranth = createVeranthClient({
   policy: 'balanced',  // 'conservative' | 'balanced' | 'high-recall'
   mode: 'shadow',      // 'shadow'（預設，只記錄）| 'enforce'（執行建議）
-  failMode: 'closed'   // 註冊／獎勵／權限提升建議 'closed'（失敗送審核，永不自動阻擋）；'open' 僅限低風險、可用性優先流程
+  failMode: 'closed',  // 註冊／獎勵／權限提升建議 'closed'（失敗送審核，永不自動阻擋）；'open' 僅限低風險、可用性優先流程
+  locale: 'zh-TW'      // 理由行語言：'en'（預設英文）| 'zh-TW'（繁體中文）
 })
 ```
 
@@ -113,7 +114,12 @@ const veranth = createVeranthClient({
 | balanced | 預設，批次審核 + 高危害優先 | Precision 98.3%、Recall 100.0%、Batch 12.8% |
 | high-recall | 攻擊期間，多挑戰多審核 | Precision 97.2%、Recall 100.0%、Batch 13.9% |
 
-合成指標不代表真實世界準確率（見 `../BENCHMARK.zh-TW.md`）。
+> ⚠️ **上面的 98.3% 要誠實讀**：它是**合成數字**，量測時問題帳號佔
+> **有標籤帳號**的 52%（共 360、有標籤 330、模稜 30 不進精確率／
+> 召回、全部被標記為挑戰）——**不代表真實準確率**。真實比例 1% 時
+> 同一組數字換算精確率約 **34.7%**，每 1000 名正常新成員約 19 人
+> 被挑戰。引用 98.3% 必須同時講這個比例；完整換算見
+> `../BENCHMARK.zh-TW.md`。
 
 ## client.assessAccount(input) → Assessment
 
@@ -377,9 +383,17 @@ payload 裡的 `agentId`——絕不能從憑證本身抄，否則別人憑證�
 不要跨動作／時間快取（5 分鐘新鮮度、單一範圍）。複製／序列化會讓
 品牌與保護一起消失——這是刻意的，不要改去信任純欄位來繞過。
 
-## explain(assessment) → string[]
+## explain(assessment, {locale}?) → string[]
 
 給管理員介面／稽核紀錄的人類可讀說明行。
+
+**語言設定：**理由行**預設英文**。在 client 設定一次——
+`createVeranthClient({ locale: 'en' })`（預設）或
+`createVeranthClient({ locale: 'zh-TW' })`（繁體中文）——
+`explain(assessment)`／`client.explain(assessment)` 就跟著 client
+的 locale。單次覆寫用 `explain(assessment, { locale: 'zh-TW' })`
+（或 `'en'`）。處置與理由代碼兩種語言都是英文；程式判斷看代碼，
+不要看人類可讀文字。
 
 ## hashIdentifier(value, {salt, purpose}) → string
 
@@ -422,8 +436,8 @@ v0.7.4 新增：`agent-credential-shared`（同一已驗證憑證在一批裡
 
 ## 錯誤與版本
 
-- 輸入錯誤：`VeranthValidationError`（`code: 'VERANTH_VALIDATION_FAILED'`），`errors[]` 逐欄位 `{path, message, code}`；欄位碼：`required`、`unknown_field`、`invalid_type`、`invalid_enum`、`invalid_value`、`out_of_range`、`too_large`、`duplicate`。設定錯誤（policy/mode/failMode/options 不合法）：`TypeError` 加 `code: 'VERANTH_INVALID_OPTION'`；其他穩定碼 `VERANTH_ASSESSMENT_FAILED`、`VERANTH_FEEDBACK_STORE_FULL`、`VERANTH_DUPLICATE_FEEDBACK`，完整清單匯出為 `VERANTH_ERROR_CODES`，用 `code` 判斷、不要看訊息文字。理由方向看每條 `reasons[].direction`（`risk`｜`trust`｜`neutral`），不要用代碼名猜——尤其 `agent-out-of-scope` 是 **risk** 不是 trust；完整清單匯出為 `VERANTH_REASON_CODES`。
-- 版本 `0.8.0`（`VERANTH_VERSION`）：1.0 之前無相容性承諾；API 可能調整，棄用政策尚待定義。
+- 輸入錯誤：`VeranthValidationError`（`code: 'VERANTH_VALIDATION_FAILED'`），`errors[]` 逐欄位 `{path, message, code}`；欄位碼：`required`、`unknown_field`、`invalid_type`、`invalid_enum`、`invalid_value`、`out_of_range`、`too_large`、`duplicate`。設定錯誤（policy/mode/failMode/locale/options 不合法）：`TypeError` 加 `code: 'VERANTH_INVALID_OPTION'`；其他穩定碼 `VERANTH_ASSESSMENT_FAILED`、`VERANTH_FEEDBACK_STORE_FULL`、`VERANTH_DUPLICATE_FEEDBACK`，完整清單匯出為 `VERANTH_ERROR_CODES`，用 `code` 判斷、不要看訊息文字。理由方向看每條 `reasons[].direction`（`risk`｜`trust`｜`neutral`），不要用代碼名猜——尤其 `agent-out-of-scope` 是 **risk** 不是 trust；完整清單匯出為 `VERANTH_REASON_CODES`。
+- 版本 `0.9.0`（`VERANTH_VERSION`）：1.0 之前無相容性承諾；API 可能調整，棄用政策尚待定義。
 
 ## 處置與顯示提醒
 

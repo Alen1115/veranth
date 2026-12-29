@@ -41,7 +41,7 @@
 //    authorized label
 import { createVeranthClient } from '../src/index.js';
 import { loadConfig, validateBotConfig, resolveLogger } from './config.js';
-import { resolveLocale, t } from './i18n.js';
+import { resolveLocale, t, localizeBilingualMessage } from './i18n.js';
 import { createHash } from 'node:crypto';
 import {
   memberToAccount, membersToAccounts, cheapJoinPrecheck,
@@ -80,7 +80,10 @@ const AUTH_DEADLINE_MS = 45000;
 const STABLE_SESSION_MS = 60000;
 const SMALL_CLOCK_STEP_MS = 5 * 60 * 1000;
 
-const client = createVeranthClient({ policy: 'balanced', mode: 'shadow', failMode: 'closed' });
+const clientsByLocale = {
+  en: createVeranthClient({ policy: 'balanced', mode: 'shadow', failMode: 'closed', locale: 'en' }),
+  'zh-TW': createVeranthClient({ policy: 'balanced', mode: 'shadow', failMode: 'closed', locale: 'zh-TW' })
+};
 
 const clampRandomValue = random => {
   let r;
@@ -264,7 +267,7 @@ export function createJoinTracker({
   function fullAssess(accounts) {
     stats.fullAssessments++;
     return typeof assessBatch === 'function'
-      ? assessBatch(accounts) : client.assessBatchSafe(accounts);
+      ? assessBatch(accounts) : clientsByLocale[lang].assessBatchSafe(accounts);
   }
   const fallbackAssessment = userId => ({
     accountId: userId, recommendedAction: 'review', trustScore: 0,
@@ -1529,7 +1532,7 @@ export function createBot(config, deps = {}) {
       passRegistry: cfg.passRegistryFile
         ? createBotPassRegistry({
           filePath: cfg.passRegistryFile, preset: cfg.passPreset,
-          log, errorLog
+          log, errorLog, locale: cfg.locale
         })
         : null
     });
@@ -2006,7 +2009,8 @@ if (isMain) {
     bot.start();
   } catch (err) {
     const lang = resolveLocale(process.env.VERANTH_LOCALE);
-    console.error(t(lang, '❌ The bot did not start (no member is affected):', '❌ bot 沒有啟動（不會影響任何成員）：'), err.message);
+    console.error(t(lang, '❌ The bot did not start (no member is affected):', '❌ bot 沒有啟動（不會影響任何成員）：'),
+      localizeBilingualMessage(err.message, lang));
     console.error(t(lang, 'Fix the line above and run it again; see bot/SETUP.md FAQ if it is unclear.', '照上面那行修好再重跑；看不懂就查 bot/SETUP.md「常見問題」。'));
     process.exit(1);
   }

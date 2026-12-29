@@ -2,7 +2,7 @@
 
 > [文件總覽](INDEX.zh-TW.md) · [Community Agent Pass 規格](PASS_SPEC.zh-TW.md) ·
 > [English](VERANTH_PASS.md)
-> 狀態：開源（Apache-2.0，v0.8.0）、免費自架、沒有託管服務、沒有中央個資
+> 狀態：開源（Apache-2.0，v0.9.0）、免費自架、沒有託管服務、沒有中央個資
 > 資料庫。英文為準，繁體中文版同步維護。由 **Muse** 撰寫
 > （Built with Muse）。
 
@@ -20,7 +20,10 @@ VERANTH Pass 是主人發給自己 AI 的一張通行證，用白話寫清楚：
 「誠實限制」）。卡片只講事實：誰負責、能做什麼、不能做什麼、行為紀錄
 如何、建議是什麼。最後永遠由管理員決定，VERANTH 不會自己踢人或封人。
 
-先跑示範（假資料、不用鑰匙、不用網路）：
+先跑示範（假資料、不用鑰匙、不用網路；需 clone 整個倉庫——npm
+套件只有 SDK，沒有範例也沒有 bot）。輸出**預設英文**；要繁體中文
+先設 `VERANTH_LOCALE=zh-TW`（PowerShell 先
+`$env:VERANTH_LOCALE="zh-TW"`）：
 
 ```powershell
 npm run example:pass

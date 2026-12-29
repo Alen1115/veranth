@@ -104,6 +104,7 @@ import {
 } from '../src/pass.js';
 import { honestPassCardText } from './card.js';
 import { resolvePassRegistryPath } from './config.js';
+import { resolveLocale, t, bilingualMessage } from './i18n.js';
 
 export const PASS_REGISTRY_VERSION = 1;
 export const PASS_STATE_VERSION = 1;
@@ -1802,8 +1803,11 @@ function failClosedResult({ code, zh, en, error }) {
 export function createBotPassRegistry({
   filePath = null, data = null, preset,
   stateFilePath = null, stateData = null,
-  log = console.log, errorLog = console.error, now = null
+  log = console.log, errorLog = console.error, now = null,
+  locale = 'en'
 } = {}) {
+  const loc = resolveLocale(locale);
+  const L = (en, zh) => t(loc, en, zh);
   const safeErrorLog = (...a) => {
     try { (typeof errorLog === 'function' ? errorLog : console.error)(...a); }
     catch { /* logging must never break the bot */ }
@@ -1828,11 +1832,12 @@ export function createBotPassRegistry({
       const key = `${entry.agentId}:${expiresAt}`;
       if (warnedExpiredProofs.has(key)) continue;
       warnedExpiredProofs.add(key);
-      safeErrorLog(
+      safeErrorLog(L(
+        `⚠️ Expired pass proof for agent ${entry.agentId}: the saved proof expired at ${expiresAt} ` +
+        '(challenges live five minutes), so it cannot earn an allow. Ask the owner to answer a ' +
+        'fresh challenge, save the new proof into the registry, and let the agent join within five minutes.',
         `⚠️ Pass 即時證明已過期：帳號 ${entry.agentId} 登記的證明在 ${expiresAt} 已過期（挑戰只有五分鐘），` +
-        '它加入時不會被放行。請主人重新回答一次挑戰，把新證明存進登記檔，再讓 AI 在五分鐘內加入。' +
-        ` (EN: expired pass proof for agent ${entry.agentId} — the saved proof expired at ${expiresAt}; ` +
-        'it cannot earn an allow. Answer a fresh challenge, save the new proof, and join within five minutes.)');
+        '它加入時不會被放行。請主人重新回答一次挑戰，把新證明存進登記檔，再讓 AI 在五分鐘內加入。'));
     }
   }
   if (!filePath && !data) {
@@ -1959,16 +1964,20 @@ export function createBotPassRegistry({
     delete entry.cleanRecordAt;
     delete entry.ownerMemberId;
   };
-  const identityWarningText = (agentId, changed) =>
-    `⚠️ 帳號 ${agentId} 的${changed.join('/')}變了，` +
-    '舊的官方核准、乾淨紀錄、主人聯絡人與觀察期已重置、不會繼承；' +
-    '違規紀錄保留。管理員確認新主人後，先把登記檔裡的核准／乾淨紀錄／聯絡人刪掉存檔，再重新登記。' +
-    ` (EN: WARNING: ${changed.join('/')} changed for agent ` +
-    `${agentId}; inherited official approval, clean record, owner ` +
-    'contact, and observation were reset and do not carry over. ' +
-    'Violations are kept. After confirming the new owner, remove ' +
-    'the approval/clean-record/contact from the registry, save, ' +
-    'then re-register them.)';
+  // Separate zh/en texts: the English card must not carry the
+  // Chinese warning (and vice versa); the log line follows the
+  // registry locale. Written by Muse.
+  const identityWarningText = (agentId, changed) => ({
+    zh: `⚠️ 帳號 ${agentId} 的${changed.join('/')}變了，` +
+      '舊的官方核准、乾淨紀錄、主人聯絡人與觀察期已重置、不會繼承；' +
+      '違規紀錄保留。管理員確認新主人後，先把登記檔裡的核准／乾淨紀錄／聯絡人刪掉存檔，再重新登記。',
+    en: `⚠️ WARNING: ${changed.join('/')} changed for agent ${agentId}; ` +
+      'inherited official approval, clean record, owner contact, and ' +
+      'observation were reset and do not carry over. Violations are ' +
+      'kept. After confirming the new owner, remove the ' +
+      'approval/clean-record/contact from the registry, save, then ' +
+      're-register them.'
+  });
   /** Apply identity bindings to a parsed registry. Returns true
    *  when state changed and should be persisted. */
   function applyIdentityBindings(reg, at) {
@@ -1997,7 +2006,7 @@ export function createBotPassRegistry({
         binding.firstSeenResetAtMs = at;
         const warning = identityWarningText(entry.agentId, forcedChange);
         identityChangeWarnings.set(entry.agentId, warning);
-        safeErrorLog(warning);
+        safeErrorLog(L(warning.en, warning.zh));
         changed = true;
         continue;
       }
@@ -2037,7 +2046,7 @@ export function createBotPassRegistry({
         binding.updatedAtMs = at;
         const warning = identityWarningText(entry.agentId, changedFields);
         identityChangeWarnings.set(entry.agentId, warning);
-        safeErrorLog(warning);
+        safeErrorLog(L(warning.en, warning.zh));
         changed = true;
         continue;
       }
@@ -2197,8 +2206,9 @@ export function createBotPassRegistry({
     bindingsAppliedKey = `${loadedHash}|${stateStamp}`;
     if (bindingsDirty && statePath &&
         !persistState(loadNowMs())) {
-      safeErrorLog('⚠️ Pass 狀態檔寫不進去，身分綁定還沒存下來；請檢查 bot 對登記檔資料夾的寫入權限。' +
-        ' (EN: the pass state file could not be written; identity bindings are not persisted yet — check write permission on the registry folder.)');
+      safeErrorLog(L(
+        '⚠️ The pass state file could not be written; identity bindings are not persisted yet — check write permission on the registry folder.',
+        '⚠️ Pass 狀態檔寫不進去，身分綁定還沒存下來；請檢查 bot 對登記檔資料夾的寫入權限。'));
     }
   }
 
@@ -2380,11 +2390,11 @@ export function createBotPassRegistry({
       if (identityWarning) {
         result.reasons = [...result.reasons, {
           code: 'pass-identity-changed',
-          textZh: identityWarning,
-          textEn: identityWarning
+          textZh: identityWarning.zh,
+          textEn: identityWarning.en
         }];
-        result.cardTextZh += `\n${identityWarning}`;
-        result.cardTextEn += `\n${identityWarning}`;
+        result.cardTextZh += `\n${identityWarning.zh}`;
+        result.cardTextEn += `\n${identityWarning.en}`;
         result.identityChanged = true;
       }
       if (degraded?.phase === 'grace') {
@@ -2422,7 +2432,7 @@ export function createBotPassRegistry({
           !NONCE_RE.test(pending.nonce)) {
         return {
           ok: false, reason: 'no-pending-proof',
-          message: '沒有待燒掉的證明（這次加入沒有通過即時證明）。(EN: no pending proof to commit.)'
+          message: bilingualMessage(loc, 'No pending proof to commit (this join did not pass real-time proof).', '沒有待燒掉的證明（這次加入沒有通過即時證明）。')
         };
       }
       const reservedHere = inFlightReservations.has(pending.nonce);
@@ -2430,7 +2440,7 @@ export function createBotPassRegistry({
       if (stateErr) {
         return {
           ok: false, reason: 'state-corrupt',
-          message: 'Pass 狀態檔有問題，證明沒有燒掉，請管理員修好狀態檔。(EN: the pass state file is malformed; the proof was not burned.)'
+          message: bilingualMessage(loc, 'The pass state file is malformed; the proof was not burned. Admin: fix the state file.', 'Pass 狀態檔有問題，證明沒有燒掉，請管理員修好狀態檔。')
         };
       }
       prunePassState(state, at);
@@ -2448,7 +2458,7 @@ export function createBotPassRegistry({
           if (!persistState(at)) {
             return {
               ok: false, reason: 'state-write-failed',
-              message: 'Pass 狀態檔寫不進去，證明沒有燒掉，請檢查寫入權限。(EN: the pass state file could not be written; the proof was not burned.)'
+              message: bilingualMessage(loc, 'The pass state file could not be written; the proof was not burned. Check write permission.', 'Pass 狀態檔寫不進去，證明沒有燒掉，請檢查寫入權限。')
             };
           }
           inFlightReservations.delete(pending.nonce);
@@ -2456,13 +2466,13 @@ export function createBotPassRegistry({
         }
         return {
           ok: false, reason: 'already-consumed',
-          message: '這個即時證明已經被用過了（可能是另一個 bot 實例先燒掉），請管理員留意。(EN: this proof was already consumed, possibly by another bot instance.)'
+          message: bilingualMessage(loc, 'This proof was already consumed, possibly by another bot instance; admin, please note.', '這個即時證明已經被用過了（可能是另一個 bot 實例先燒掉），請管理員留意。')
         };
       }
       if (state.consumedNonces.length >= MAX_CONSUMED_NONCES) {
         return {
           ok: false, reason: 'state-full',
-          message: 'Pass 狀態檔的已用證明已達上限，未過期的紀錄不會被淘汰洗掉單次使用；證明沒有燒掉，先降級等管理員處理。(EN: the consumed-nonce store is full; unexpired records are never evicted to wash single-use, so the proof was not burned — downgrade for admin review.)'
+          message: bilingualMessage(loc, 'The consumed-nonce store is full; unexpired records are never evicted to wash single-use, so the proof was not burned — downgrade for admin review.', 'Pass 狀態檔的已用證明已達上限，未過期的紀錄不會被淘汰洗掉單次使用；證明沒有燒掉，先降級等管理員處理。')
         };
       }
       const expiresAtMs = Number.isFinite(pending.expiresAtMs)
@@ -2473,7 +2483,7 @@ export function createBotPassRegistry({
       if (!persistState(at)) {
         return {
           ok: false, reason: 'state-write-failed',
-          message: 'Pass 狀態檔寫不進去，證明沒有燒掉，請檢查寫入權限。(EN: the pass state file could not be written; the proof was not burned.)'
+          message: bilingualMessage(loc, 'The pass state file could not be written; the proof was not burned. Check write permission.', 'Pass 狀態檔寫不進去，證明沒有燒掉，請檢查寫入權限。')
         };
       }
       inFlightReservations.delete(pending.nonce);

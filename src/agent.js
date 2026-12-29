@@ -41,7 +41,7 @@ import { generateKeyPairSync, sign as cryptoSign, verify as cryptoVerify, random
 import {
   __brandAgentAuthorization, __brandVerificationResult, __getVerificationBrand,
   __revokeCredential, __isCredentialRevoked, agentAuthorizationStatus,
-  AGENT_VERIFICATION_TTL_MS
+  AGENT_VERIFICATION_TTL_MS, resolveLocale
 } from './engine.js';
 
 export { AGENT_VERIFICATION_TTL_MS };
@@ -258,16 +258,27 @@ function verifyInner(credential, rawOptions, reasons, done, invalid, meta) {
     return invalid('agent-options-malformed', 'Verification options must be an object.');
   }
   const options = snapshotObject(rawOptions, 16,
-    ['scope', 'expectedAgentId', 'now', 'revocations', 'publicKey']);
+    ['scope', 'expectedAgentId', 'now', 'revocations', 'publicKey', 'locale']);
   if (!options) {
     return invalid('agent-options-malformed', 'Verification options have too many fields.');
   }
   for (const key of Object.keys(options)) {
-    if (!['scope', 'expectedAgentId', 'now', 'revocations', 'publicKey'].includes(key)) {
+    if (!['scope', 'expectedAgentId', 'now', 'revocations', 'publicKey', 'locale'].includes(key)) {
       // A typo like `revocation:` must not silently skip revocation.
       return invalid('agent-options-malformed',
         `Unknown verification option "${String(key).slice(0, 64)}".`);
     }
+  }
+  // Locale for reason text (written by Muse): 'en' by default,
+  // 'zh-TW' for Traditional Chinese. An unsupported locale fails
+  // closed like every other malformed option. Developer-facing
+  // malformed-input messages stay English in both locales.
+  let en;
+  try {
+    en = resolveLocale(options.locale, 'en') === 'en';
+  } catch {
+    return invalid('agent-options-malformed',
+      "locale must be 'en' or 'zh-TW'.");
   }
   if (!isNonEmptyString(options.scope, MAX_SCOPE_LENGTH)) {
     return invalid('agent-scope-required',
@@ -334,7 +345,9 @@ function verifyInner(credential, rawOptions, reasons, done, invalid, meta) {
         `Declared credential names agent "${String(p.agentId).slice(0, 128)}", ` +
         `not the expected agent "${options.expectedAgentId}".`, p);
     }
-    reasons.push({ code: 'agent-declared-only', text: '僅宣稱經授權、未提出可驗證證明，不享有授權保護。' });
+    reasons.push({ code: 'agent-declared-only', text: en
+      ? 'Authorization is only claimed, with no verifiable proof presented; no authorization protection applies.'
+      : '僅宣稱經授權、未提出可驗證證明，不享有授權保護。' });
     return done('declared', p);
   }
   for (const key of Object.keys(cred)) {
@@ -426,11 +439,15 @@ function verifyInner(credential, rawOptions, reasons, done, invalid, meta) {
     // invalidation); later verifies stay revoked even if a caller
     // forgets to pass the revocation list again.
     __revokeCredential(payload.credentialId);
-    reasons.push({ code: 'agent-revoked', text: 'AI 代理授權已被撤銷，失去授權保護。' });
+    reasons.push({ code: 'agent-revoked', text: en
+      ? 'AI agent authorization has been revoked; authorization protection no longer applies.'
+      : 'AI 代理授權已被撤銷，失去授權保護。' });
     return done('revoked', payload);
   }
   if (expiresAtMs <= now) {
-    reasons.push({ code: 'agent-expired', text: 'AI 代理授權已過期，失去授權保護。' });
+    reasons.push({ code: 'agent-expired', text: en
+      ? 'AI agent authorization has expired; authorization protection no longer applies.'
+      : 'AI 代理授權已過期，失去授權保護。' });
     return done('expired', payload);
   }
   // From here the result is branded, bound to this one requested
@@ -447,8 +464,11 @@ function verifyInner(credential, rawOptions, reasons, done, invalid, meta) {
   }
   reasons.push({
     code: 'agent-verified',
-    text: `AI 代理授權已證明（授權者 ${payload.principalId}，代理 ${payload.agentId}，` +
-      `本次動作範圍 ${options.scope}；保護僅限此範圍、驗證後 5 分鐘內）。`
+    text: en
+      ? `AI agent authorization is proven (principal ${payload.principalId}, agent ${payload.agentId}, ` +
+        `requested scope ${options.scope}; protection covers only this scope, for 5 minutes after verification).`
+      : `AI 代理授權已證明（授權者 ${payload.principalId}，代理 ${payload.agentId}，` +
+        `本次動作範圍 ${options.scope}；保護僅限此範圍、驗證後 5 分鐘內）。`
   });
   return done('verified', payload, brandInfo('verified'));
 }

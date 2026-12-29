@@ -4,7 +4,7 @@
 
 <img src="https://raw.githubusercontent.com/Alen1115/veranth/main/assets/logo.svg" alt="VERANTH — Account Trust Infrastructure（logo A：人，在網絡裡）" width="320">
 
-`開源 · Apache-2.0` `只建議模式（shadow）` `離線示範` `免費自架（雲端可能付費）` `452 個測試全過` `Built with Muse`
+`開源 · Apache-2.0` `只建議模式（shadow）` `離線示範` `免費自架（雲端可能付費）` `472 個測試全過` `Built with Muse`
 
 **給中型 Discord 社群的管理員：raid／假帳號農場灌進來時，不用再一個
 一個看帳號。** VERANTH 把一批新帳號先分群，**14 個帳號變成只要看
@@ -19,6 +19,25 @@
 
 **VERANTH Pass** 讓經授權的 AI 帶著責任進社群，出事知道找哪位主人——[教學](docs/VERANTH_PASS.zh-TW.md)。
 
+> **誠實範圍，先講在第一屏（看下面賣點之前先讀）：**
+> - **批次賣點與真 bot 的落差：**「14 個帳號 → 看 1 個單位」是
+>   SDK／儀表板的批次畫面。真 Discord bot 是**逐張貼卡**（每人加入
+>   一張，附「這波加入」上下文）；湧入**摘要卡要到 60 秒內第 12 個
+>   加入才開始彙總**（每 25 個一張摘要、10 秒內貼出）。它不會從
+>   第一個加入就把 raid 變成一張卡。
+> - **老帳號農場可能全放行：** 12 個 400 天以上老帳號、有頭像、名字
+>   多樣，可能**全部被放行**（bot 加入基準 12/12）——只看加入特徵
+>   跟老朋友分不出來。加入證據單獨最高只建議管理員親自看（review），
+>   沒有加入之後的危害證據就**不建議封鎖**。
+> - **VERANTH Pass 尚未在真 Discord 端到端驗證**（只有單元測試＋
+>   假測試）——先在你自己的私人伺服器試，不要直接用在正式社群。
+> - **npm 套件只有 SDK——沒有 bot、沒有範例、沒有示範頁。**要跑
+>   Discord bot（或範例／示範頁）必須下載整個倉庫（從 GitHub clone
+>   或下載 ZIP）；只 `npm install veranth` 是拿不到 bot 的。
+> - **語言：** 所有地方預設英文（bot 卡片、SDK 理由行、範例／假
+>   測試、示範網頁），繁體中文都是一個開關切換——見下方語言說明。
+>   由 Muse 撰寫。
+
 ![VERANTH 產品展示示意圖：14 個帳號同批加入，管理員只看 1 個群集單位，2 名共用網路真人放行](https://raw.githubusercontent.com/Alen1115/veranth/main/assets/showcase.zh-TW.svg)
 
 *上圖是照下方範例實跑數字畫的**示意圖，不是截圖**，資料是練習資料；
@@ -31,8 +50,10 @@
 <img src="https://raw.githubusercontent.com/Alen1115/veranth/main/assets/real-card-example.svg" alt="真實 Discord 伺服器跑出來的 VERANTH 建議卡：建議放行、信任 81、像機器人 14、一起行動風險 5，附白話理由" width="420">
 
 *這是**真實伺服器跑出來的卡**，不是示意圖——一個新帳號加入，bot 就把
-這張卡貼進私人管理員頻道。**只有管理員看得到**：
-卡貼在只有管理員能進的私人頻道，加入的人看不到自己的卡。卡上白話
+這張卡貼進私人管理員頻道，設計上只給管理員／審核人員看，
+加入的人看不到自己的卡。老實說，程式只證明 `@everyone` 被明確
+拒絕「看頻道」（並印出被允許看的身分組清單）；它證明不了只有
+管理員看得到——誰有被允許的身分組，由管理員自己負責確認。卡上白話
 寫清楚：信任 81、像機器人 14、一起行動風險 5，還有為什麼——而且它
 只給建議，最後由人決定。卡片語言預設英文，設
 `VERANTH_LOCALE=zh-TW` 就是這張繁體中文卡（見 bot/SETUP.zh-TW.md
@@ -42,7 +63,12 @@
 
 12 個協同 raid 帳號 + 2 名共用宿舍網路的真人，同一批加入。下面是
 `npm run example:discord` 的**輸出節錄**（需先 clone 倉庫；只
-`npm install veranth` 不含範例）。群集 id 由成員帳號 id 推導，
+`npm install veranth` 不含範例也不含 bot，要下載整個倉庫）。
+範例輸出**預設英文**；下面節錄是繁體中文輸出，先設
+`VERANTH_LOCALE=zh-TW` 再跑（PowerShell 先
+`$env:VERANTH_LOCALE="zh-TW"`，bash 用
+`VERANTH_LOCALE=zh-TW npm run example:discord`）才會印這樣。
+群集 id 由成員帳號 id 推導，
 換一批帳號 id 就不同：
 
 ```text
@@ -56,12 +82,12 @@
 也就是：**14 個帳號 → 管理員看 1 個單位**，每條建議都附白話理由。
 誠實範圍：申訴與管理員改判**不是 Discord bot 內建功能**——可以在
 離線儀表板（`index.html`）練習、用 SDK 回饋 API 記錄決定，但社群
-要自己提供申訴管道（表單或能私訊的管理員）。自己跑一次（需先 clone 倉庫）：`npm run example:discord`，最後看到「✅ 跑完了」就是成功
+要自己提供申訴管道（表單或能私訊的管理員）。自己跑一次（需先 clone 倉庫）：`npm run example:discord`，輸出預設英文、最後有「✅ done」確認行就是成功；想看中文先設 `VERANTH_LOCALE=zh-TW`，最後看到「✅ 跑完了」就是成功
 （預期輸出見 [examples/README.zh-TW.md](https://github.com/Alen1115/veranth/blob/main/examples/README.zh-TW.md)）。
 
 ## 狀態與誠實限制
 
-> 狀態：**開源（Apache-2.0）、免費自架**（v0.8.0；bot 放雲端平台可能
+> 狀態：**開源（Apache-2.0）、免費自架**（v0.9.0；bot 放雲端平台可能
 > 要付費，見 [docs/CLOUD_DEPLOY.zh-TW.md](https://github.com/Alen1115/veranth/blob/main/docs/CLOUD_DEPLOY.zh-TW.md)）。
 > 練習資料為合成資料、示範頁離線可用、不託管、不收款、不簽約。授權見 [LICENSE](LICENSE) 與 [NOTICE](NOTICE)。英文版：[README.md](README.md)
 > 署名：本專案由 **Muse** 撰寫（Built with Muse）。
@@ -87,7 +113,10 @@ shadow mode（只建議模式：只給建議、不執行）。還有知規則底
 
 > ⚠️ **從舊版（v0.4.x）升級 bot 到 v0.5.0？有兩件事變成必填。**
 > 設定裡要補上 `VERANTH_GUILD_ID`（你的伺服器 ID），並確認建議頻道是
-> 只有管理員／審核人員看得到的私人頻道、`@everyone` 看不到。少了任何
+> 私人頻道、`@everyone` 看不到。老實說，程式只證明 `@everyone`
+> 被明確拒絕「看頻道」（並印出被允許看的身分組清單）；它證明不了
+> 只有管理員看得到——誰有被允許的身分組，由管理員自己負責確認。
+> 少了任何
 > 一件，bot 會拒絕貼卡——這是防呆在工作，不是壞掉。細節見
 > [bot/SETUP.zh-TW.md](https://github.com/Alen1115/veranth/blob/main/bot/SETUP.zh-TW.md) 與 [CHANGELOG.zh-TW.md](https://github.com/Alen1115/veranth/blob/main/CHANGELOG.zh-TW.md)。
 
@@ -101,6 +130,11 @@ shadow mode（只建議模式：只給建議、不執行）。還有知規則底
 | 評估可信度／隱私 | [docs/FAQ.zh-TW.md](https://github.com/Alen1115/veranth/blob/main/docs/FAQ.zh-TW.md)（白話問答）→ [BENCHMARK.zh-TW.md](https://github.com/Alen1115/veranth/blob/main/BENCHMARK.zh-TW.md)、[docs/PRIVACY_SECURITY.zh-TW.md](https://github.com/Alen1115/veranth/blob/main/docs/PRIVACY_SECURITY.zh-TW.md)、[SECURITY.zh-TW.md](https://github.com/Alen1115/veranth/blob/main/SECURITY.zh-TW.md) |
 | 想貢獻／看維護節奏 | [CONTRIBUTING.zh-TW.md](https://github.com/Alen1115/veranth/blob/main/CONTRIBUTING.zh-TW.md)、[docs/MAINTENANCE.zh-TW.md](https://github.com/Alen1115/veranth/blob/main/docs/MAINTENANCE.zh-TW.md) |
 | 全部文件地圖 | [docs/INDEX.zh-TW.md](https://github.com/Alen1115/veranth/blob/main/docs/INDEX.zh-TW.md) |
+
+文件以英文為準、繁體中文版在旁邊（`*.zh-TW.md`）。示範網頁
+（`home.html`、`index.html`、`simulation/index.html`、`launch.html`）
+**預設英文開啟、頁面上有語言切換**可切繁體中文——直接用頁面上的
+切換就好，不用改設定。
 
 ## 怎麼打開（不用安裝）
 
@@ -139,13 +173,19 @@ shadow mode（只建議模式：只給建議、不執行）。還有知規則底
 2. 第一次來先玩 `simulation/index.html`（自己伺服器模擬，約 10 分鐘，
    說明見 [simulation/README.zh-TW.md](https://github.com/Alen1115/veranth/blob/main/simulation/README.zh-TW.md)；它是簡化演示，
    公式與主引擎不同，結果不能推論主引擎）。
-3. 手機也能開，版面自動調整；關係圖在手機上建議搭配帳號列表看。
+3. 示範頁已做響應式版面（小螢幕自動調整；關係圖在手機上建議搭配
+   帳號列表看）——老實說，**尚未在真手機或螢幕閱讀器上實測**，
+   手機體驗請當未驗證，不要當保證可用。
 
 在自己的專案使用 SDK（需 Node.js 20+）：
 
 ```bash
 npm install veranth
 ```
+
+老實說：npm 套件**只有 SDK——不含 Discord bot、不含範例、不含
+示範頁**。要 bot／範例／示範頁，請下載整個倉庫（從 GitHub clone
+或下載 ZIP）。
 
 之後每次發行（Release）都會透過 Trusted Publishing（OIDC）自動同步發布到 npm，不需要、也不儲存任何 npm token。
 
@@ -155,7 +195,8 @@ import { createVeranthClient, explain } from "veranth";
 const veranth = createVeranthClient({
   policy: 'balanced',   // conservative | balanced | high-recall
   mode: 'shadow',       // 先用只建議模式：只記錄建議、不執行處置
-  failMode: 'closed'    // 評估失敗送管理員親自看，永不自動阻擋
+  failMode: 'closed',   // 評估失敗送管理員親自看，永不自動阻擋
+  locale: 'zh-TW'       // 理由行語言：'en'（預設英文）| 'zh-TW'（繁體中文）
 });
 
 // 訊號由「你的伺服器」依自己的事件計算，永遠不要接受註冊者自填的值。
@@ -170,10 +211,15 @@ const assessment = veranth.assessAccountSafe({
 
 console.log(assessment.recommendedAction); // allow | challenge | review | block
 console.log(assessment.effectiveAction);   // 只建議模式下永遠是 allow
-console.log(explain(assessment).join('\n'));
+console.log(explain(assessment).join('\n')); // 用 client 的 locale
+// 單次覆寫：explain(assessment, { locale: 'en' })
 ```
 
 會印出兩行 `allow`（建議放行；只建議模式下實際也放行），接著是白話理由。
+**語言設定：**理由行**預設英文**（`locale: 'en'` 或不填）；在
+`createVeranthClient({...})` 填 `locale: 'zh-TW'` 就是繁體中文，
+也可以單次覆寫：`explain(assessment, { locale: 'zh-TW' })`。
+處置／理由代碼兩種語言都是英文。
 完整 API 見 [docs/API.zh-TW.md](https://github.com/Alen1115/veranth/blob/main/docs/API.zh-TW.md)；批次評分與
 Agent 憑證見 [docs/DEVELOPER.zh-TW.md](https://github.com/Alen1115/veranth/blob/main/docs/DEVELOPER.zh-TW.md)。
 
@@ -184,7 +230,7 @@ Agent 憑證見 [docs/DEVELOPER.zh-TW.md](https://github.com/Alen1115/veranth/bl
 ```powershell
 # Windows PowerShell：在專案資料夾空白處 Shift+右鍵「在終端機中開啟」，或 cd 進來
 node --version
-npm test            # 452 個測試（2026-12-30、v0.8.0 實跑 452/452 全過）
+npm test            # 472 個測試（2026-12-30、v0.9.0 實跑 472/472 全過）
 npm run benchmark   # 重跑合成基準（數字見 BENCHMARK.md）
 npm run examples    # 網站註冊 / Discord 加入（mock）/ Agent 授權 / 訊號管線 / VERANTH Pass
 ```
@@ -321,9 +367,10 @@ bot 是每有人加入貼一張建議卡（附「這波加入」上下文），�
 
 - 先看[線上示範](https://alen1115.github.io/veranth/home.html)（合成練習資料），或離線玩模擬器：clone 倉庫後雙擊本機的 `simulation/index.html`（10 分鐘；在 GitHub 網頁上點該檔只會看到原始碼，要下載到本機開）。
 - 社群管理員：照 [bot/SETUP.zh-TW.md](https://github.com/Alen1115/veranth/blob/main/bot/SETUP.zh-TW.md) 自架 bot，先 shadow 只建議觀察；
-  ⚠️ 建議卡有成員名稱、分數和理由，只能放在只有管理員／審核人員看得到
-  的私人頻道，絕對不要用 `#general` 這類公開頻道；啟動前確認
-  `@everyone` 看不到。
+  ⚠️ 建議卡有成員名稱、分數和理由，只能放在私人頻道，絕對不要用
+  `#general` 這類公開頻道。老實說，程式只證明 `@everyone` 被明確
+  拒絕「看頻道」（並印出被允許看的身分組清單）；它證明不了只有
+  管理員看得到，啟動前請管理員自己確認誰有被允許的身分組。
   正式用放雲端，見 [docs/CLOUD_DEPLOY.zh-TW.md](https://github.com/Alen1115/veranth/blob/main/docs/CLOUD_DEPLOY.zh-TW.md)。
 - 開發者：[docs/QUICKSTART.zh-TW.md](https://github.com/Alen1115/veranth/blob/main/docs/QUICKSTART.zh-TW.md) → [docs/DEVELOPER.zh-TW.md](https://github.com/Alen1115/veranth/blob/main/docs/DEVELOPER.zh-TW.md) → [docs/API.zh-TW.md](https://github.com/Alen1115/veranth/blob/main/docs/API.zh-TW.md)。
 

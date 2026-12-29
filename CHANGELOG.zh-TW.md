@@ -11,6 +11,19 @@ VERANTH 以 **Apache-2.0** 開源（見 [LICENSE](LICENSE)、[NOTICE](NOTICE)）
 被標記的人裡真的有問題的只剩約 34.7%（見 [BENCHMARK.zh-TW.md](BENCHMARK.zh-TW.md)
 「先講比例」）。這也是為什麼預設是只建議模式：只給建議、不執行。
 
+## v0.9.0 — 2026-12-30（全面英文、誠實限制前移）
+
+語言不再只有 bot 卡片。SDK 預設英文：
+`createVeranthClient({ locale: 'en' | 'zh-TW' })` 控制理由文字、
+風險等級與 `explain()`（單獨呼叫 `explain(assessment, { locale })`
+也可以）；繁體中文逐字保留。示範網頁（首頁、儀表板、模擬、啟動頁）
+預設英文，有 EN | 中文 切換。範例、假測試與 Pass 指令吃
+`VERANTH_LOCALE`（預設英文），含私鑰警告標籤；Pass 卡預設英文、
+不再夾中文警告。說明第一屏就講誠實限制：bot 是逐張卡（第 12 人
+才彙總）、老帳號農場可能放行、Pass 未在真 Discord 端到端驗證、
+npm 套件只有 SDK 沒有 bot、卡片隱私只證明 @everyone 看不到頻道。
+472/472 測試全過。由 Muse 撰寫。
+
 ## v0.8.0 — 2026-12-30（bot 卡片預設英文）
 
 Discord bot 改為英文優先：建議卡、警示卡、爆量摘要、頻道隱私警告、

@@ -533,6 +533,17 @@ body{animation:page-in .2s ease both}
   @media (max-width:600px){.legend{border-radius:14px;padding:8px 12px}}
   @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
+
+<style>
+/* Language switch: EN by default, 中文 one tap away (44px targets). */
+.lang-switch{display:inline-flex;flex-shrink:0;border:1px solid #333;border-radius:999px;overflow:hidden;margin-left:8px;background:#121212}
+.lang-switch button{font:inherit;font-size:13px;min-height:44px;padding:8px 14px;background:transparent;color:#a8a8a8;border:0;cursor:pointer;transition:background .18s,color .18s,transform .15s}
+.lang-switch button:hover{color:#f4f4f4}
+.lang-switch button:active{transform:scale(.98)}
+.lang-switch button[aria-pressed="true"]{background:#f4f4f4;color:#0a0a0a;font-weight:650}
+@media(max-width:640px){.lang-switch{margin-left:4px}.lang-switch button{padding:8px 10px}}
+
+</style>
 </head>
 <body>
 <a class="skip" href="#accounts">跳到帳號審核</a>
@@ -565,6 +576,7 @@ body{animation:page-in .2s ease both}
       <a href="#checklist">測試清單</a>
       <a href="simulation/index.html">模擬練習</a>
     </nav>
+    <div class="lang-switch" role="group" aria-label="Language / 語言" data-no-i18n><button type="button" data-lang-btn="en" aria-pressed="true">EN</button><button type="button" data-lang-btn="zh-TW" aria-pressed="false">中文</button></div>
   </div>
 </header>
 
@@ -849,6 +861,182 @@ body{animation:page-in .2s ease both}
   </div>
 </footer>
 <script>
+/* Language switch (written by Muse): English by default, Traditional
+   Chinese one tap away. The Chinese originals stay in this file and are
+   restored exactly in zh-TW mode; dynamic content (demo cards, events,
+   dashboard renders, engine reason text) is translated in the page by
+   dictionary + patterns below, so no engine/API change is assumed.
+   The choice is remembered in localStorage ('veranth-lang'). */
+(function () {
+  "use strict";
+  if (typeof window === "undefined" || typeof document === "undefined") return;
+  var DICT = {"跳到主要內容":"Skip to main content","回首頁":"Home","看儀表板":"Dashboard","儀表板":"Dashboard","玩模擬器":"Play the simulator","模擬器":"Simulator","模擬練習":"Simulator practice","先玩模擬練習":"Play the simulator first","Bot 啟動頁":"Bot launch page","其他頁面":"Other pages","頁尾入口":"Footer links","主要入口":"Main links","主要區塊":"Main sections","常見問題":"FAQ","誠實區":"Honest limits","開發者":"Developers","快速開始":"Quickstart","開發者快速開始":"Developer quickstart","怎麼運作":"How it works","開源與限制":"Open source and limits","開源":"Open source","只建議模式":"Recommend-only mode","完全離線示範":"Fully offline demo","完全離線":"Fully offline","合法 AI 不是敵人":"Legitimate AI is not the enemy","分辨真人、協同假帳號與經授權的 AI 代理，並說明理由。":"Tell real users, coordinated fake accounts, and authorized AI agents apart — with reasons.","本專案由 Muse 撰寫（Built with Muse）":"Written by Muse (Built with Muse)","申訴":"Appeal","未明":"unspecified","範圍內":"in scope","放行":"Allow","先多驗證（不封鎖）":"Verify more first (no block)","管理員親自看":"Moderator review","阻擋建議":"Recommend block","阻擋":"Block","挑戰驗證":"Challenge verification","挑戰":"Challenge","人工審核":"Moderator review","審核":"Review","多驗證一下":"Verify more first","多驗證":"Verify more","人工看":"Moderator review","親自看":"Moderator review","建議：放行":"Recommendation: Allow","建議：阻擋（整群一起審）":"Recommendation: Block (review the whole group together)","建議：人工審核":"Recommendation: Moderator review","建議：挑戰驗證":"Recommendation: Challenge verification","信任分數（越高越好）":"Trust score (higher is better)","像機器人程度（越高越危險）":"Bot-like score (higher is riskier)","一起行動風險（越高越危險）":"Coordination risk (higher is riskier)","判斷把握（越高越有把握）":"Confidence (higher means more certain)","為什麼這樣建議":"Why this recommendation","共用網路不等於假帳號":"A shared network does not mean a fake account","行為多樣":"Varied behavior","內容各不相同":"Content all different","不適用":"N/A","未驗證":"Unverified","手機":"Phone","社群擔保":"Community vouch","未知":"Unknown","低":"Low","中低":"Low-medium","高":"High","極高":"Very high","強":"strong","中":"medium","弱":"weak","風險":"Risk","信任":"Trust","注意":"Note","中性":"Neutral","證據":"Evidence","授權 AI 代理":"Authorized AI agent","未授權 AI 代理":"Unauthorized AI agent","協同假帳號":"Coordinated fake accounts","小安42":"Xiao-An42","小安":"Xiao-An","沒有 AI 代理授權":"No AI agent authorization","僅宣稱授權（未證明）":"Authorization claimed only (not proven)","授權已證明":"Authorization proven","授權已過期":"Authorization expired","授權已撤銷":"Authorization revoked","授權範圍外":"Outside authorized scope","共用裝置/IP 雜湊":"Shared device/IP hash","同步活動":"Synchronized activity","內容相似":"Similar content","共同目標/任務窗口":"Shared goal / task window","長時間一起行動":"Long-window coordination","保守（少誤傷）":"Conservative (fewer false positives)","審核人力有限、真人體驗優先；漏判較多":"Limited moderator time, real-user experience first; misses more","平衡（預設）":"Balanced (default)","一群一起審 + 高危害優先；兼顧抓到比例與人力":"Review groups together + highest harm first; balances catch rate and workload","抓更多（多審核）":"Catch more (more reviews)","攻擊期間使用；抓更多，但挑戰與審核負擔上升":"Use during an attack; catches more, but challenge and review load rises","輸入驗證失敗：送人工審核，不因資料格式錯誤直接放行，也不自動阻擋。":"Input validation failed: sent to moderator review. A data-format error never earns an automatic allow, and never an automatic block either.","評估失敗：送人工審核，不自動阻擋。":"Assessment failed: sent to moderator review, no automatic block.","評估失敗：先放行並記錄錯誤，不因系統故障懲罰用戶。":"Assessment failed: allowed for now and the error is logged; users are not punished for a system fault.","AI 代理授權未證明／已失效卻在自動做事，先多驗證，不直接阻擋。":"This AI agent is acting automatically with unproven or lapsed authorization. Verify more first; do not block outright.","未知結果":"Unknown result","（只建議模式：只記錄，不執行）":" (recommend-only mode: recorded, not enforced)","身分可信程度":"Identity assurance","判斷把握":"Confidence","行為多樣性低，動作模式單一，像照同一個模板做事。":"Low behavior diversity and a single action pattern, as if following one template.","短時間看不出來，但長時間一起行動的跡象與共同目標疊在一起，累積成證據。":"Not visible in a short window, but long-window coordination signs plus a shared goal add up into evidence.","共用網路但共同目標與長窗證據低、無濫用紀錄，符合宿舍／公司出口的正常型態，自動降級處理。":"Shared network, but shared-goal and long-window evidence are low with no abuse record. This matches a normal dorm/office exit, so it is automatically downgraded.","資料不多，但沒有一起行動、濫用或行為突變的證據；不要為難新用戶，傾向放行並持續觀察。":"Not much data, but no evidence of coordination, abuse, or behavior change. Do not make life hard for new users: lean allow and keep watching.","共用網路的常駐帳號：身分穩定、行為多樣，沒有假帳號群的證據，不因為共用網路就多驗證他。":"A regular account on a shared network: stable identity, varied behavior, no fake-account-group evidence. Do not add extra verification just for the shared network.","目前只有加入當下的公開特徵（帳號年齡、名字模板、頭像、加入速度），還沒有實際危害證據（檢舉成立、越界行為、行為突變、誰受益、裝置／網路雜湊都量不到）。班級、迎新、粉絲活動整批加入也會長這樣，所以最高送管理員親自看，不直接建議阻擋；之後出現危害證據可再重新評估。":"So far there are only join-time public features (account age, name template, avatar, join speed) and no actual harm evidence yet (upheld reports, out-of-scope behavior, behavior change, who benefits, and device/network hashes are all unmeasured). A class, orientation, or fan event joining in a batch looks the same, so this goes to moderator review at most, never a direct block recommendation. Re-assess if harm evidence appears later.","同一張已驗證的 AI 代理憑證在這一批被多個不同帳號共用；授權保護只給其中一個帳號，這個帳號以未證明處理。請逐帳號重新驗證，不要跨帳號快取驗證結果。":"The same verified AI agent credential is shared by several different accounts in this batch. Authorization protection goes to only one of them; this account is treated as unproven. Re-verify per account and do not cache verification results across accounts.","AI 代理授權驗證已超過 5 分鐘新鮮度上限，保護失效；請重新驗證憑證，不要快取舊的驗證結果。":"The AI agent authorization verification is older than the 5-minute freshness limit, so protection has lapsed. Re-verify the credential; do not cache old verification results.","本次動作範圍與憑證驗證時綁定的單一範圍不一致，保護失效；請針對本次動作範圍重新驗證。":"This action scope does not match the single scope bound at credential verification time, so protection has lapsed. Re-verify for this action scope.","輸入自填的「已驗證／已簽章」宣稱未經內部憑證驗證，不予採信；授權狀態以未證明處理。":"A self-filled \"verified / signed\" claim in the input has not passed internal credential verification and is not trusted. Authorization status is treated as unproven.","像機器人的線索偏高，但沒有一起行動或濫用證據、身分穩定，可能是真人用 AI 輔助；不因為像機器人就定罪。":"Bot-like signals are high, but there is no coordination or abuse evidence and the identity is stable. This may be a real person using AI assistance; looking like a bot is not a conviction.","僅宣稱經授權、未提出證明，不享有授權保護。":"Authorization is claimed but not proven, so there is no authorization protection.","AI 代理授權已過期，失去授權保護。":"The AI agent authorization has expired, so authorization protection is gone.","AI 代理授權已被撤銷，失去授權保護。":"The AI agent authorization has been revoked, so authorization protection is gone.","AI 代理授權本身已證明，但行為疑似越界；授權保護已減弱，需管理員看範圍與授權者責任。":"The AI agent authorization itself is proven, but the behavior looks out of scope. Authorization protection is weakened; a moderator should check the scope and the authorizer’s accountability.","AI 代理授權已證明，但越界跡象偏高且行為異常；先多驗證確認範圍，不直接放行也不阻擋。":"The AI agent authorization is proven, but out-of-scope signs are high and behavior is abnormal. Verify more to confirm scope first; neither allow nor block outright.","線索互相矛盾，把握降低，傾向先多驗證或請管理員親自看，不硬封。":"Signals contradict each other, so confidence drops. Lean toward verifying more or moderator review; do not hard-block.","沒發現明顯異常。":"No obvious anomaly found.","VERANTH — 帳號審核儀表板":"VERANTH — Account Review Dashboard","VERANTH 帳號信任基礎建設（開源 Apache-2.0）。假帳號示範、完全離線、不上傳。由 Muse 撰寫（Built with Muse）。":"VERANTH account trust infrastructure (open source Apache-2.0). Fake-account demo, fully offline, nothing uploaded. Written by Muse (Built with Muse).","VERANTH 帳號信任基礎建設（開源 Apache-2.0）。假帳號示範、完全離線、不上傳。":"VERANTH account trust infrastructure (open source Apache-2.0). Fake-account demo, fully offline, nothing uploaded.","跳到帳號審核":"Skip to account review","這個頁面需要 JavaScript 才能評分與顯示帳號。請開啟 JavaScript 後重新整理；資料只在你的裝置上處理，不會上傳。":"This page needs JavaScript to score and show accounts. Turn JavaScript on and refresh; data is processed only on your device and never uploaded.","VERANTH 回首頁":"VERANTH home","選情境":"Pick a scenario","帳號審核":"Account review","關係圖":"Relationship graph","成績單":"Report card","申訴與紀錄":"Appeals and log","匯入匯出":"Import / export","測試清單":"Test checklist","假帳號示範（合成資料）":"Fake-account demo (synthetic data)","不上傳 · 不追蹤":"Nothing uploaded · nothing tracked","VERANTH 看帳號的長期行為與彼此關係，給出信任分數、像機器人的程度、一起行動的風險、AI 代理（替人做事的程式）有沒有授權，以及建議結果（放行／多驗證／人工看／阻擋）和理由。合法 AI 不是敵人；沒授權、一起操縱才是風險。這頁全是假帳號，放心點、放心試，不會影響任何真人；系統也只給建議，不會自己封鎖任何人。":"VERANTH looks at accounts’ long-term behavior and relationships, and gives a trust score, a bot-like score, coordination risk, whether an AI agent (a program acting for a person) is authorized, plus a recommended result (allow / verify more / moderator review / block) with reasons. Legitimate AI is not the enemy; unauthorized, coordinated manipulation is the risk. Every account on this page is fake — click and experiment freely; no real person is affected. The system only recommends; it never blocks anyone by itself.","範例帳號卡（示意）":"Example account cards (illustration)","和朋友共用宿舍網路，但內容各不相同、行為自然。":"Shares the dorm network with friends, but content is all different and behavior is natural.","共用網路不等於假帳號，不該連坐。":"A shared network does not mean a fake account; no collective punishment.","和 12 個帳號同步加入、訊息像同一套模板、都推同一個連結。":"Joined in sync with 12 accounts, messages look like one template, all push the same link.","一群只審一次，管理員不用逐個看 12 次。":"Review the group once; a moderator does not need to look 12 times.","行為很規律、自稱是 AI 助理，但拿不出授權證明。":"Very regular behavior, claims to be an AI assistant, but cannot produce authorization proof.","先多驗證一下，不直接封鎖；證明授權就放行。":"Verify more first; do not block outright. Prove authorization and it is allowed.","上面是示意範例卡，幫你 10 秒看懂 VERANTH 怎麼給建議和理由；下面是可操作的假帳號。":"The cards above are illustrations to show in 10 seconds how VERANTH gives recommendations and reasons. Below are the fake accounts you can operate on.","先講比例，免得被數字騙：":"Base rates first, so the numbers cannot fool you: ","這頁的合成示範裡，問題帳號比例故意拉得很高。真實社群若只有約 1% 帳號有問題，就算抓得很準，被標記的人裡真的有問題的也可能只剩約 34.7%（用合成基準的抓到率與誤標率換算的示意，不是真實預測）。所以 VERANTH 只給建議、挑戰優先、不自動封鎖，最後由管理員決定。":"In this page’s synthetic demo the problem-account share is deliberately pushed very high. If only about 1% of accounts in a real community are a problem, even with very accurate catching, only about 34.7% of flagged people may actually be a problem (an illustration converted from the synthetic benchmark’s catch and false-flag rates, not a real prediction). That is why VERANTH only recommends, prefers challenges, never auto-blocks, and leaves the final decision to a moderator.","直接看帳號審核 ↓":"Go straight to account review ↓","新手三步驟":"Three steps for newcomers","1. 選情境與嚴格程度":"1. Pick a scenario and strictness","在":"Below, ","下方":"pick","選一種假社群狀況，再選要多嚴格。預設「平衡」就好，不用先懂任何術語；想更小心可以改選「保守」。":" a fake community situation, then choose how strict to be. The default \"Balanced\" is fine; no jargon needed first. For extra caution, choose \"Conservative\".","2. 點一個帳號":"2. Click an account","到":"In ","點任一帳號，先自己判斷，再看系統怎麼說。答案預設藏起來，是練習模式。":", click any account, judge first yourself, then see what the system says. Answers are hidden by default; this is practice mode.","3. 看理由，再決定":"3. Read the reasons, then decide","每個建議都附理由。不認同時可以「管理員改判（我不聽建議）」；被標記者可以申訴。最後決定永遠是人，不是系統。":"Every recommendation comes with reasons. If you disagree, use \"Moderator override (ignore the recommendation)\"; flagged people can appeal. The final decision is always a human, never the system.","這批假帳號的限制（誠實說明，點開看）":"Limits of this fake-account batch (honest notes, click to open)","本頁所有帳號皆為合成假資料。裡面專門放入會讓系統犯錯的狀況：共用網路真人、慢速假帳號群、真人代操、AI 輔助真人、授權 AI 代理越界、老帳號被盜與線索互相矛盾。數字不完美是預期結果，只用來暴露弱點，不代表真實世界準確率，也不宣稱能 100% 偵測。":"Every account on this page is synthetic fake data, deliberately including situations that make the system err: real users on shared networks, slow fake-account groups, human-operated farms, AI-assisted real users, authorized AI agents going out of scope, taken-over old accounts, and contradictory signals. Imperfect numbers are the expected result; they only expose weaknesses, do not represent real-world accuracy, and make no 100% detection claim.","選情境與嚴格程度":"Pick a scenario and strictness","先選情境，再選嚴格程度。預設是「平衡」，和下方亮起的按鈕一致；進階滑桿收在下面，多數人不用動。":"Pick a scenario first, then strictness. The default is \"Balanced\", matching the lit button below. Advanced sliders are tucked underneath; most people never need them.","1. 選情境":"1. Pick a scenario","假裝現在是哪一種社群狀況（全部是合成假帳號）":"Pretend which community situation this is (all synthetic fake accounts)","情境選擇":"Scenario selection","2. 選嚴格程度":"2. Pick strictness","越嚴抓越多，但也越容易誤傷真人":"Stricter catches more, but also harms real users more easily","嚴格程度":"Strictness","3. 微調標準（進階）":"3. Fine-tune thresholds (advanced)","多數人不用動；拉動後停下來才重算":"Most people never need this; it recomputes after you stop dragging","點任一帳號先看理由、再看分數（手機會跳出詳情卡）。正確答案預設藏起，先自己判斷；不認同建議時管理員可以改判，被標記者可以申訴。":"Click any account to read reasons first, then scores (on phones a detail card pops up). Correct answers are hidden by default; judge first yourself. Moderators can override a recommendation they disagree with, and flagged people can appeal.","搜尋名稱或帳號代號":"Search name or account ID","搜尋帳號":"Search accounts","依建議結果篩選":"Filter by recommended result","全部結果":"All results","依平台篩選":"Filter by platform","全部平台":"All platforms","網站註冊":"Website signup","排序方式":"Sort order","風險高 → 低":"Risk high → low","信任低 → 高":"Trust low → high","信任高 → 低":"Trust high → low","一起行動風險高 → 低":"Coordination risk high → low","先審程度高 → 低":"Review priority high → low","名稱 A → Z":"Name A → Z","練習模式：先藏答案，自己判斷（取消勾選看答案）":"Practice mode: hide answers first and judge yourself (uncheck to see answers)","帳號列表（方向鍵上下移動，Enter 看詳情）":"Account list (arrow keys move, Enter shows details)","帳號":"Account","平台":"Platform","像機器人":"Bot-like","一起行動":"Coordination","結果":"Result","沒有符合條件的帳號。換個搜尋或篩選試試，或一鍵回到全部帳號。":"No accounts match. Try a different search or filter, or return to all accounts in one click.","清除搜尋與篩選":"Clear search and filters","帳號詳情":"Account details","線代表共用裝置／網路、內容相似或同步活動；連成一群的要特別看。點圓點看詳情，手機看下方分群卡片或用放大按鈕。":"Lines mean shared device/network, similar content, or synchronized activity; connected groups deserve a close look. Click a dot for details; on phones use the group cards below or the zoom buttons.","關係圖顯示範圍":"Relationship graph display range","風險與成群的":"Risky and grouped","全部帳號":"All accounts","只看被標記":"Flagged only","關係圖縮放":"Relationship graph zoom","縮小關係圖":"Zoom out the relationship graph","放大關係圖":"Zoom in the relationship graph","關係圖回到預設大小":"Reset the relationship graph to default size","預設大小":"Default size","圖例":"Legend","分群卡片（文字版關係圖）":"Group cards (text version of the relationship graph)","下面四區是進階與紀錄，預設收合，不擋主流程；熟手可以一次全展開掃描。":"The four sections below are advanced views and logs, collapsed by default so they do not block the main flow. Experienced users can expand all at once to scan.","全部展開":"Expand all","全部收合":"Collapse all","成績單（合成假帳號）":"Report card (synthetic fake accounts)","只看這批假帳號抓得準不準、要花多少人力；不代表真實世界。":"Only how accurately this fake-account batch is caught and how much human effort it takes; it does not represent the real world.","看成績單":"View the report card","抓準多少、誤傷真人多少、要花多少人力":"How much is caught accurately, how many real users are harmed, how much human effort it takes","這是假帳號測試，不是真實世界準確率。被標記＝多驗證／人工看／阻擋。「標記準確率」看被標記的人裡真的有問題的比例，「抓到比例」看有問題的人被抓到的比例。匯入自己的資料時沒有已知答案，這區不適用。":"This is a fake-account test, not real-world accuracy. Flagged = verify more / moderator review / block. \"Flag precision\" is the share of flagged people who are actually a problem; \"catch rate\" is the share of problem accounts that get flagged. With your own imported data there is no known answer, so this section does not apply.","進階表格：分類成績、拉多嚴會怎樣、拿掉一組線索試試、判錯案例（點開／收合）":"Advanced tables: per-category results, what stricter settings do, removing one signal group, and misjudged cases (open/collapse)","申訴與決定紀錄":"Appeals and decision log","在帳號詳情中批准或拒絕申訴、管理員改判；所有決定記錄在這裡。最多保留最近 200 筆，重新整理頁面會消失（本機測試用，沒有存檔）。":"Approve or reject appeals and apply moderator overrides in the account details; every decision is recorded here. At most the latest 200 entries are kept, and refreshing the page clears them (local testing only, nothing saved).","看決定紀錄":"View the decision log","尚無紀錄":"No entries yet","決定紀錄列表，可上下捲動":"Decision log list, scrollable","尚無紀錄。切換情境、調整標準、管理員改判或處理申訴後會出現在這裡。":"No entries yet. Switching scenarios, adjusting thresholds, moderator overrides, or handling appeals will appear here.","全部在本機處理，不上傳。匯入檔案裡自己寫的「已授權／已簽章」不算數，不會因此被保護；匯入資料也不會拿來灌水成績。":"Everything is processed locally; nothing is uploaded. Self-written \"authorized / signed\" claims in an import file do not count and earn no protection, and imported data is never used to inflate the report card.","匯入自己的帳號／匯出報告":"Import your own accounts / export a report","貼上或選擇 JSON；報告下載到你的裝置":"Paste or choose JSON; the report downloads to your device","貼上 JSON 陣列（每筆是一個帳號），或選擇檔案。必填：id（帳號代號）、displayName（顯示名稱）；線索放在 signals 裡。上限：檔案 1 MB、最多 500 個帳號、名稱最多 80 字。自己寫的 label（正確答案標籤）與授權宣稱一律不採信。":"Paste a JSON array (one account per entry) or choose a file. Required: id (account ID), displayName (display name); signals go in \"signals\". Limits: file 1 MB, at most 500 accounts, names at most 80 characters. Self-written label (correct-answer label) and authorization claims are never trusted.","匯入貼上的 JSON":"Import pasted JSON","填入範例資料":"Fill in sample data","選擇 JSON 檔案":"Choose a JSON file","匯出 JSON 報告":"Export JSON report","匯出 CSV 報告":"Export CSV report","回到一開始（重置）":"Back to the start (reset)","報告會下載到你的裝置，裡面有帳號代號、名稱、理由與決定紀錄，請當個人資料妥善保管，不要隨便轉傳。匯入資料的報告不會附假帳號成績單。":"The report downloads to your device and contains account IDs, names, reasons, and the decision log. Treat it as personal data, keep it safe, and do not forward it casually. Reports for imported data do not include the fake-account report card.","照著試一輪，把不準、難懂、難用的地方記下來回報。":"Try one full round and note anything inaccurate, hard to understand, or hard to use.","照著試一輪（6 項）":"Try one round (6 items)","每項都有預期結果，對照看有沒有做到":"Each item has an expected result; compare and check","1. 最難的那批假帳號":"1. The hardest fake-account batch","切換到「最難的一批（對抗測試）」情境，展開成績單的進階表格，看新舊版本對照、另一批沒看過的假帳號、先審誰與判錯案例。":"Switch to the \"Hardest batch (adversarial test)\" scenario, expand the report card’s advanced tables, and look at the old-vs-new comparison, the unseen fake-account batch, review priority, and misjudged cases.","預期：慢速／真人代操的假帳號抓到更多，人工負擔下降；共用網路真人只應少量多驗證、零阻擋。":"Expected: more slow / human-operated fake accounts caught, lower human burden; real users on shared networks get only a little extra verification and zero blocks.","2. AI 代理授權邊界":"2. AI agent authorization boundary","在「最難的一批（對抗測試）」篩選被標記帳號，比較有授權、越界、只宣稱／過期／撤銷的 AI 代理。":"In the \"Hardest batch (adversarial test)\", filter flagged accounts and compare authorized, out-of-scope, and claim-only / expired / revoked AI agents.","預期：授權內放行；授權已證明但越界濫用仍被標記。":"Expected: in-scope authorization is allowed; proven authorization with out-of-scope abuse is still flagged.","3. 真人不被誤封":"3. Real users are not banned by mistake","在「最難的一批（對抗測試）」搜尋共用網路、AI 輔助與資料還很少的新用戶，看他們是否被大量誤標。":"In the \"Hardest batch (adversarial test)\", search shared-network, AI-assisted, and sparse-data new users and check whether they are mass-flagged by mistake.","預期：可以挑戰或審核少數，但不應成群阻擋；共用網路本身不是罪證。":"Expected: a few challenges or reviews are fine, but no group blocking; a shared network alone is not evidence of guilt.","4. 拉動標準滑桿":"4. Drag the threshold sliders","展開「微調標準」，把「阻擋需要多強的一起行動證據」拉低再拉高，觀察結果與成績單變化。":"Expand \"Fine-tune thresholds\", drag \"How strong must coordination evidence be to block\" down and up, and watch results and the report card change.","預期：標準越嚴，抓越多但誤判也上升；沒把握的帳號永遠不被直接阻擋。":"Expected: stricter thresholds catch more but also misjudge more; accounts without confidence are never blocked directly.","5. 申訴流程":"5. Appeal flow","點一個被標記的帳號，批准申訴，看結果與決定紀錄是否更新。":"Click a flagged account, approve the appeal, and check whether the result and decision log update.","預期：批准後放行，決定紀錄留下時間與決定。":"Expected: allowed after approval, with the time and decision left in the log.","6. 匯入匯出":"6. Import / export","展開匯入匯出，按「填入範例資料」後匯入，再匯出 JSON 與 CSV 報告打開檢查。":"Expand import/export, press \"Fill in sample data\", import, then export JSON and CSV reports and open them to check.","預期：範例帳號被評分；報告含分數、理由與建議結果。":"Expected: sample accounts are scored; reports contain scores, reasons, and recommended results.","Open Account Trust Infrastructure。只給建議和理由，不自動封鎖任何人；被誤會的人可以申訴，由管理員重看後決定。":"Open Account Trust Infrastructure. Recommendations and reasons only; no one is auto-blocked. Anyone flagged by mistake can appeal, and a moderator re-reviews before deciding.","開源 Apache-2.0 · 合成假帳號 · 完全離線":"Open source Apache-2.0 · synthetic fake accounts · fully offline","本專案由 Muse 撰寫（Built with Muse）。":"Written by Muse (Built with Muse).","預設混合":"Default mix","Discord + 網站註冊混合族群":"Mixed Discord + website-signup population","正常社群":"Normal community","多數真人與授權 AI 代理":"Mostly real users and authorized AI agents","Discord 大量湧入":"Discord mass flood","假帳號群突然湧入社群":"A fake-account group suddenly floods the community","抽獎農場":"Giveaway farm","網站抽獎被假帳號群盯上":"A website giveaway targeted by a fake-account group","授權 AI 代理群":"Authorized AI agent group","大量合法 AI 代理與冒充者":"Many legitimate AI agents and impostors","最難的一批（對抗測試）":"Hardest batch (adversarial test)","360 個最難的假帳號：慢速群與審核負擔":"360 hardest fake accounts: slow groups and review burden","正常真人":"Normal real user","新合法用戶":"New legitimate user","垃圾訊息機器人":"Spam bot","授權 AI 代理（範圍內）":"Authorized AI agent (in scope)","未授權／宣稱／過期／撤銷 AI 代理":"Unauthorized / claim-only / expired / revoked AI agent","模稜兩可":"Ambiguous","共用網路真人":"Real user on a shared network","共用宿舍／公司網路真人":"Real user on a shared dorm/company network","AI 輔助真人":"AI-assisted real user","慢速假帳號群":"Slow fake-account group","慢速低調假帳號群":"Slow, quiet fake-account group","真人代操假帳號群":"Human-operated fake-account group","授權 AI 代理越界":"Authorized AI agent out of scope","授權 AI 代理越界濫用":"Authorized AI agent out-of-scope abuse","疑似被盜老帳號":"Suspected taken-over old account","資料還很少的新用戶":"New user with very little data","協同假帳號（典型）":"Coordinated fake accounts (typical)","模稜兩可／線索互相矛盾":"Ambiguous / contradictory signals","真人與假帳號混在一起":"Real users and fake accounts mixed together","資料缺失／延遲／有雜訊":"Missing / delayed / noisy data","宣稱真人":"Claims to be human","宣稱是 AI 代理":"Claims to be an AI agent","未宣稱":"Not claimed","回覆訊息":"Reply to messages","排程":"Scheduling","協助管理":"Help moderate","讀取資料":"Read data","整理摘要":"Summarize","查訂單狀態":"Check order status","阻擋需要多強的「一起行動」證據":"How strong must \"acting together\" evidence be to block","數字越高越保守，越少直接阻擋":"Higher is more conservative; fewer direct blocks","阻擋需要多像機器人":"How bot-like must it be to block","數字越高越保守，越少直接阻擋；已證明授權的 AI 代理會先折減再計算":"Higher is more conservative; fewer direct blocks. Proven-authorized AI agents are discounted before this is computed","信任低到多少要人工看":"Trust below what goes to moderator review","信任分數低於這個數字就進人工審核；數字越高越嚴，越多人要人工看":"Trust below this number goes to moderator review; higher is stricter and sends more people to human review","信任低到多少要多驗證":"Trust below what gets extra verification","信任分數低於這個數字就先多驗證（不是封鎖）；數字越高越嚴，越多人先多驗證":"Trust below this number gets extra verification first (not a block); higher is stricter and verifies more people first","阻擋需要多有把握":"How confident must it be to block","數字越高越保守；沒把握就永遠不直接阻擋，先驗證或人工看":"Higher is more conservative; without confidence it never blocks directly — verify or human-review first","「一起行動」多強要人工看":"How strong must \"acting together\" be for moderator review","數字越高，越少逐個審核，改以一群一起看":"Higher means fewer one-by-one reviews, replaced by reviewing the group together","目前是「自訂標準」（你拉過進階滑桿）。點上方任一嚴格程度可以回到預設。":"Currently on \"custom thresholds\" (you dragged an advanced slider). Click any strictness above to return to a preset.","（停下來後重算…）":"(recalculates after you stop…)","帳號總數":"Total accounts","匯入資料":"Imported data","低風險或授權明確":"Low risk or clearly authorized","需要額外驗證":"Needs extra verification","模稜兩可或資料不足":"Ambiguous or insufficient data","多證據印證才阻擋":"Blocked only with corroborating evidence","疑似一起行動的群":"Suspected coordinated groups","沒發現成群的":"No groups found","平均信任分數":"Average trust score","越高越可信（滿分 100）":"Higher is more trustworthy (max 100)","一起審的單位":"Batch-review units","這個篩選組合下沒有帳號。換個結果或平台試試，或清除搜尋與篩選回到全部帳號。":"No accounts under this filter combination. Try a different result or platform, or clear search and filters to return to all accounts.","練習模式（答案已藏起）":"Practice mode (answer hidden)","系統建議":"System recommendation","管理員改判或申訴批准後與系統建議不同":"Differs from the system recommendation after a moderator override or approved appeal","尚無帳號可顯示。先選一個情境，或匯入帳號後再回來點一個帳號看理由。":"No account to show yet. Pick a scenario first, or import accounts, then come back and click an account to read its reasons.","← 回到帳號列表":"← Back to the account list","先看理由：為什麼這樣建議":"Reasons first: why this recommendation","數字細節（分數）":"Numeric details (scores)","信任分數":"Trust score","像機器人程度":"Bot-like score","一起行動風險":"Coordination risk","身分可信度":"Identity assurance","疑似被盜風險":"Takeover risk","AI 代理越界風險":"AI agent out-of-scope risk","線索互相矛盾":"Contradictory signals","長期累積證據":"Long-window accumulated evidence","所屬那一群的風險":"Risk of its group","審核優先程度":"Review priority","越高越危險":"higher is riskier","越高越好":"higher is better","AI 代理授權":"AI agent authorization","宣稱自己是 AI 代理，但沒有任何授權紀錄。":"Claims to be an AI agent, but has no authorization record at all.","平台端已驗證（合成示範）":"Verified by the platform (synthetic demo)","只是自己說已簽章／平台驗證，未驗證、不給保護":"Only self-claimed signed/platform-verified; unverified, no protection","僅宣稱，未證明":"Claimed only, not proven","無":"none","帳號線索（0–1：越接近 1 越強）":"Account signals (0–1: closer to 1 is stronger)","帳號年齡":"Account age","活躍天數":"Active days","驗證等級":"Verification level","節奏規律性":"Cadence regularity","內容相似度":"Content similarity","行為多樣性":"Behavior diversity","和別人同步程度":"Sync with others","關係聚集程度":"Network clustering","共用裝置／網路的一群":"Shared device/network group","檢舉成立":"Upheld reports","資料完整度（系統計算）":"Data completeness (system-computed)","行為突然改變":"Sudden behavior change","AI 代理越界程度":"AI agent out-of-scope level","共同目標程度":"Shared-goal level","長期一起行動":"Long-window coordination","資料新鮮度":"Data freshness","這一群的證據":"Evidence for this group","管理員改判（我不聽建議）":"Moderator override (ignore the recommendation)","不認同系統建議時，管理員可以在這裡改成別的結果，並寫下理由。改判只影響這個帳號，不會改系統標準，隨時可以取消、回到系統建議；但改判會蓋過申訴批准結果。":"When a moderator disagrees with the system recommendation, they can change it to another result here and write down why. An override affects only this account, never changes system thresholds, and can be cancelled anytime to return to the system recommendation; but an override takes precedence over an approved appeal.","改判成哪一種結果":"Override to which result","改判理由（必填）":"Override reason (required)","改判理由":"Override reason","套用改判":"Apply override","取消改判（回到系統建議）":"Cancel override (back to system recommendation)","申訴處理":"Appeal handling","批准申訴（放行）":"Approve appeal (allow)","拒絕申訴":"Reject appeal","申訴已被拒絕，維持目前結果。":"The appeal was rejected; the current result stands.","撤銷批准（回到系統建議）":"Revoke approval (back to system recommendation)","重新申訴（再審一次）":"Appeal again (review once more)","請先填寫改判理由，才能套用改判。":"Fill in an override reason first before applying the override.","改判成「阻擋」是最重的結果，會直接擋下這個帳號。理由已寫好，確定要阻擋嗎？之後仍可取消改判。":"Overriding to \"Block\" is the heaviest result and blocks this account directly. Your reason is written; are you sure you want to block? The override can still be cancelled later.","已重新申訴，等待管理員再審一次；目前結果先維持不變。":"Appealed again; waiting for a moderator to review once more. The current result stands for now.","申訴已批准並記錄，但管理員改判仍優先，帳號還沒放行；想放行請先取消改判。":"The appeal is approved and recorded, but the moderator override still takes precedence and the account is not allowed yet. To allow it, cancel the override first.","申訴已批准，這個帳號已放行，並記錄在「申訴與決定紀錄」。":"The appeal is approved, this account is allowed, and it is recorded in \"Appeals and decision log\".","關係圖等你捲到這裡再畫，避免手機卡頓。":"The relationship graph draws when you scroll here, so phones do not stutter.","手機上建議看下方分群卡片，或按＋放大關係圖後左右滑動。":"On phones, use the group cards below, or tap + to zoom the graph and swipe sideways.","目前顯示範圍沒有成群的帳號。":"No grouped accounts in the current display range.","這個顯示範圍下沒有帳號。換上方「全部帳號」看看。":"No accounts in this display range. Try \"All accounts\" above.","匯入資料沒有已知答案，不能算成績":"Imported data has no known answer, so no report card can be computed","標記準確率":"Flag precision","被標記者真的有問題的比例":"Share of flagged people who are actually a problem","抓到比例":"Catch rate","有問題帳號被標記的比例":"Share of problem accounts that get flagged","綜合分數":"Combined score","標記準確率與抓到比例的平衡":"Balance of flag precision and catch rate","真人誤標比例":"Real-user false-flag rate","真人被標記（含挑戰）的比例，越低越好":"Share of real users flagged (including challenge); lower is better","真人被重判比例":"Real-user hard-judgment rate","真人進審核／阻擋的比例，越低越好":"Share of real users sent to review/block; lower is better","被標記比例":"Flagged share","全部帳號被標記（含挑戰）的比例":"Share of all accounts flagged (including challenge)","需人工看比例":"Human-review share","進人工審核／阻擋的比例":"Share sent to moderator review/block","一起審比例":"Batch-review share","一群合併後要審的單位／全部帳號":"Review units after merging groups / all accounts","授權 AI 代理誤封率":"Authorized AI agent false-block rate","有授權的 AI 代理被阻擋的比例，應為 0":"Share of authorized AI agents blocked; should be 0","模稜兩可安全比例":"Ambiguous safe-handling share","進挑戰/審核而非硬封的比例":"Share sent to challenge/review instead of hard-block","抓對了":"Caught correctly","有問題且被標記":"Problem and flagged","誤標真人":"Real users misflagged","真人被標記":"Real user flagged","放對了":"Allowed correctly","真人且被放行":"Real user and allowed","漏掉了":"Missed","有問題卻被放行":"Problem but allowed","進階表格等你捲到這裡並點開再計算，避免拖滑桿時卡頓。":"Advanced tables compute when you scroll here and open them, so dragging sliders does not stutter.","標準已改變。進階成績單等你捲到這裡再計算，避免拖滑桿時卡頓。":"Thresholds changed. The advanced report card computes when you scroll here, so dragging sliders does not stutter.","舊版 → 新版對照與「另一批沒看過的假帳號」":"Old → new comparison and the \"unseen fake-account batch\"","固定那批同為 360 個帳號；另一批沒看過的假帳號共 1080 個（3 種變化）。被標記比例因抓更多而增加；需人工看與一起審的比例才是人力指標。":"The fixed batch is also 360 accounts; the unseen fake-account batch totals 1080 (3 variations). The flagged share rises because more is caught; the human-review and batch-review shares are the workload indicators.","數字":"Metric","舊版（固定那批）":"Old version (fixed batch)","新版（固定那批）":"New version (fixed batch)","變化":"Change","新版（另一批合計）":"New version (unseen batch total)","真人誤標比例（含多驗證）":"Real-user false-flag rate (incl. verify-more)","未量測":"Not measured","改成一群一起審":"Changed to batch review","固定那批":"Fixed batch","見分種子表":"See per-seed table","另一批編號":"Unseen batch ID","被標記":"Flagged","需人工":"Needs human","一起審":"Batch review","真人被阻擋":"Real users blocked","先審誰：一群一起審":"Review first: groups together","先審預期危害最高的帳號；一群只開一個案件一起看，但成員結果仍逐一計算。":"Review the accounts with the highest expected harm first. A group opens as one case to review together, but member results are still computed individually.","優先帳號":"Priority account","分類":"Category","建議":"Recommendation","優先程度":"Priority","所屬群風險":"Group risk","累積證據":"Accumulated evidence","一起審的群":"Batch-review group","成員":"Members","需審成員":"Members needing review","這一群的風險":"This group’s risk","看起來正常占比":"Looks-normal share","可疑占比":"Suspicious share","分類成績（每一類帳號分開看）":"Per-category results (each account type separately)","有問題的分類看抓到多少；真人類別看誤標多少。多驗證是軟處理，人工看／阻擋才是重誤判。":"For problem categories, see how much is caught; for real-user categories, see how much is misflagged. Verify-more is soft handling; moderator review/block is the hard misjudgment.","類型":"Type","總數":"Total","平均信任":"Average trust","平均把握":"Average confidence","有問題":"Problem","真人":"Real user","拉多嚴會怎樣":"What stricter settings do","用風險分數（100 − 信任）當單一標記標準，看抓更多與誤判／人力之間的交換。":"Using the risk score (100 − trust) as the single flagging threshold, see the trade-off between catching more and misjudgment/workload.","風險分數線":"Risk-score line","需人工比例":"Human-needed share","分數高真的比較有問題嗎":"Are high scores really more likely to be problems?","風險分數不是機率；這裡檢查高分區間是否真的比較多有問題帳號。":"A risk score is not a probability. This checks whether high-score bands really contain more problem accounts.","風險區間":"Risk band","已標籤":"Labeled","實際有問題比例":"Actual problem share","平均風險":"Average risk","拿掉一組線索試試":"Try removing one signal group","逐組拿掉線索後重跑。抓到比例大跌，代表那組線索是抓人主力；真人誤標比例大跌，代表它也造成誤判。":"Remove signal groups one at a time and rerun. A big catch-rate drop means that group does the catching; a big real-user false-flag drop means it also causes misjudgments.","拿掉的線索組":"Removed signal group","準確率變化":"Precision change","抓到變化":"Catch change","誤標變化":"Misflag change","網絡／成群關係":"Network / grouping relations","節奏／行為多樣性":"Cadence / behavior diversity","驗證/歷史":"Verification/history","長期累積／好處流向／模板":"Long-window accumulation / benefit flow / template","突然改變／越界／矛盾":"Sudden change / out of scope / contradiction","判錯案例":"Misjudged cases","誤標真人範例":"Misflagged real-user examples","沒有誤標。":"No misflags.","漏判範例":"Missed examples","沒有漏判。":"No misses.","模稜兩可安全處理範例":"Ambiguous safe-handling examples","沒有模稜兩可案例。":"No ambiguous cases.","錯誤集中分類":"Error-concentrated categories","誤標":"Misflagged","漏判":"Missed","模稜兩可安全處理":"Ambiguous safe handling","格式不對：最外層必須是 JSON 陣列（用 [ ] 包住，每筆是一個帳號）。":"Wrong format: the outermost level must be a JSON array (wrapped in [ ], one account per entry).","陣列是空的，沒有可匯入的帳號。":"The array is empty; there are no accounts to import.","讀取檔案失敗，原本的資料還在。請再選一次檔案，或改用貼上 JSON。":"Reading the file failed; your original data is still here. Choose the file again, or paste JSON instead.","已回到一開始：預設混合情境、平衡嚴格程度。決定紀錄還保留著。":"Back to the start: default-mix scenario, balanced strictness. The decision log is still kept.","範例已填好（8 個假帳號）。":"Sample filled in (8 fake accounts).","下一步按「匯入貼上的 JSON」就會評分；匯入前目前畫面不會變。":"Next, press \"Import pasted JSON\" to score them; the current screen does not change before importing.","假帳號（合成資料）測試報告，不代表真實世界準確率。含假帳號代號與名稱，請妥善保管。":"Fake-account (synthetic data) test report; it does not represent real-world accuracy. Contains fake account IDs and names; keep it safe.","匯入帳號的本機評分報告：沒有已知答案，不附假帳號成績單，也不代表真實世界準確率。含帳號代號與名稱，請妥善保管。":"Local scoring report for imported accounts: no known answers, no fake-account report card attached, and it does not represent real-world accuracy. Contains account IDs and names; keep it safe.","開啟 VERANTH 帳號審核儀表板（合成資料、完全離線）":"Opened the VERANTH account review dashboard (synthetic data, fully offline)","回到一開始（重置），回到預設混合情境":"Back to the start (reset), returned to the default-mix scenario","切換情境":"Switch scenario","匯入新資料":"Import new data","重置":"Reset","貼上 JSON":"Pasted JSON","檔案匯入":"File import"};
+  var PHRASES = [["signed/platform-verified（自稱）","signed/platform-verified (self-claimed)"],["管理員改判或申訴批准後與系統建議不同","differs from the system recommendation after a moderator override or approved appeal"],["管理員改判或申訴批准","moderator override or approved appeal"],["先多驗證（不封鎖）","verify more first (no block)"],["申訴與決定紀錄","Appeals and decision log"],["管理員親自看","moderator review"],["建議結果：","Recommended result: "],["多驗證一下","verify more first"],["資料整理員","Data Organizer"],["社群小幫手","Community Helper"],["客服小幫手","Support Helper"],["目前選取","currently selected"],["正確答案","correct answer"],["合成資料","synthetic data"],["匯入帳號","imported account"],["匯入資料","imported data"],["天後到期"," days until expiry"],["範例用戶","Example user"],["阻擋建議","recommend block"],["挑戰驗證","challenge verification"],["人工審核","moderator review"],["取消改判","cancel the override"],["客服助理","Support Assistant"],["排程助理","Scheduling Assistant"],["訂單助理","Order Assistant"],["提醒助理","Reminder Assistant"],["翻譯助理","Translation Assistant"],["營運助理","Operations Assistant"],["知識助理","Knowledge Assistant"],["路過的人","Passerby"],["假資料","synthetic data"],["個帳號"," accounts"],["個事件"," events"],["個錯誤"," errors"],["則提醒"," notes"],["建議：","Recommendation: "],["新朋友","New Friend"],["潛水員","Lurker"],["觀察者","Observer"],["路人甲","Passerby A"],["新成員","New Member"],["小透明","Quiet One"],["分鐘"," minutes"],["查看","View "],["理由","reason"],["目前","currently "],["放行","allow"],["阻擋","block"],["排程","scheduling"],["阿哲","A-Zhe"],["小雨","Xiao-Yu"],["子涵","Zi-Han"],["阿凱","A-Kai"],["柏翰","Bo-Han"],["承恩","Cheng-En"],["思妤","Si-Yu"],["怡君","Yi-Jun"],["阿宏","A-Hong"],["庭瑋","Ting-Wei"],["欣怡","Xin-Yi"],["佳蓉","Jia-Rong"],["子翔","Zi-Xiang"],["美玲","Mei-Ling"],["雅婷","Ya-Ting"],["阿德","A-De"],["建宏","Jian-Hong"],["品妍","Pin-Yan"],["淑芬","Shu-Fen"],["志豪","Zhi-Hao"],["若彤","Ruo-Tong"],["佩珊","Pei-Shan"],["俊傑","Jun-Jie"],["心怡","Xin-Yi"],["曉彤","Xiao-Tong"],["家豪","Jia-Hao"],["詩涵","Shi-Han"],["訪客","Visitor"],["阿明","A-Ming"],["小玲","Xiao-Ling"],["阿華","A-Hua"],["阿翔","A-Xiang"],["小婷","Xiao-Ting"],["阿國","A-Guo"],["小雯","Xiao-Wen"],["小宇","Xiao-Yu"],["個"," "],["筆"," entries"],["天"," days"],["次"," times"],["秒"," seconds"],["群"," groups"],["組"," groups"],["已","already "],["、",", "]];
+  /* Label-length dictionary entries double as phrase fallbacks for
+     composed strings (evidence lists, scope lists, ...). */
+  Object.keys(DICT).forEach(function (k) {
+    if (k.length >= 4 && k.length <= 40 && k.indexOf("\n") === -1) PHRASES.push([k, DICT[k]]);
+  });
+  PHRASES.sort(function (a, b) { return b[0].length - a[0].length; });
+  var PATTERNS = [["已更新：共 (\\d+) 個帳號，放行 (\\d+)、多驗證 (\\d+)、人工看 (\\d+)、阻擋 (\\d+)。","Updated: $1 accounts in total; allow $2, verify more $3, moderator review $4, block $5."],["（已更新：放行 (\\d+)、多驗證 (\\d+)、人工看 (\\d+)、阻擋 (\\d+)）","(updated: allow $1, verify more $2, moderator review $3, block $4)"],["合成資料 · (.+)","Synthetic data · {1}"],["最大一群 (\\d+) 個帳號","Largest group: $1 accounts"],["一群只審一次；需人工看的比例 (.+)","Review each group once; share needing human review: $1"],["找不到名稱或代號有「(.+?)」的帳號。檢查一下有沒有打錯字，或清除搜尋與篩選回到全部帳號。","No account with \"$1\" in its name or ID. Check for typos, or clear search and filters to return to all accounts."],["^顯示 (\\d+) / (\\d+) 個帳號（有篩選條件）。結果旁的 \\* 代表管理員改判或申訴批准後，和系統建議不同。","Showing $1 / $2 accounts (filters active). A * next to a result means it differs from the system recommendation after a moderator override or approved appeal."],["^顯示 (\\d+) / (\\d+) 個帳號。結果旁的 \\* 代表管理員改判或申訴批准後，和系統建議不同。","Showing $1 / $2 accounts. A * next to a result means it differs from the system recommendation after a moderator override or approved appeal."],["^顯示 (\\d+) / (\\d+) 個帳號$","Showing $1 / $2 accounts"],[" · 練習模式：正確答案已藏起，先自己判斷"," · practice mode: correct answer hidden; judge first yourself"],[" · 匯入帳號（沒有已知答案）"," · imported account (no known answer)"],[" · 正確答案（假資料）：(.+?) · 分類：(.+?)（(.+?)）$"," · correct answer (synthetic data): {1} · category: {2} ({3})"],[" · 正確答案（假資料）：(.+?) · 分類：(.+)$"," · correct answer (synthetic data): {1} · category: {2}"],["系統建議：(.+?)；目前結果是「(.+?)」（管理員改判或申訴批准）。分數都是 0–100。這只是建議，不會自動封鎖任何人。","System recommendation: {1}; the current result is \"{2}\" (moderator override or approved appeal). All scores are 0–100. This is only a recommendation; no one is auto-blocked."],["系統建議：(.+?)。分數都是 0–100。這只是建議，不會自動封鎖任何人。","System recommendation: {1}. All scores are 0–100. This is only a recommendation; no one is auto-blocked."],["證據(強|中|弱)","Evidence: {1}"],["風險等級：(.+?)（只是合成資料的分級，不是真實機率）· 好處都流向同一人 (\\d+) · 內容像同一套模板 (\\d+) · 帳號生命週期同步 (\\d+)","Risk level: {1} (only a synthetic-data grading, not a real probability) · benefit flows to one person: $2 · content like one template: $3 · account lifecycle sync: $4"],["已證明授權的 AI 代理，「像機器人程度」折減後以 (\\d+) 計算。","For a proven-authorized AI agent, the bot-like score is discounted and computed as $1."],["授權的人／單位代號 (.+?) · 被允許做的事：(.+?) · 證明：(.+?) · 已過期 (\\d+) 天 · 已撤銷","Authorizer person/unit ID: $1 · allowed actions: {2} · proof: {3} · expired $4 days ago · revoked"],["授權的人／單位代號 (.+?) · 被允許做的事：(.+?) · 證明：(.+?) · 已過期 (\\d+) 天","Authorizer person/unit ID: $1 · allowed actions: {2} · proof: {3} · expired $4 days ago"],["授權的人／單位代號 (.+?) · 被允許做的事：(.+?) · 證明：(.+?) · (\\d+) 天後到期 · 已撤銷","Authorizer person/unit ID: $1 · allowed actions: {2} · proof: {3} · expires in $4 days · revoked"],["授權的人／單位代號 (.+?) · 被允許做的事：(.+?) · 證明：(.+?) · (\\d+) 天後到期","Authorizer person/unit ID: $1 · allowed actions: {2} · proof: {3} · expires in $4 days"],["疑似一起行動的一群共 (\\d+) 個帳號，這一群的風險 (\\d+)，證據：(.+?)。審核時一群一起看，但結果仍逐帳號計算，避免真人被連坐。點成員查看：","A suspected coordinated group of $1 accounts; group risk $2; evidence: {3}. Review the group together, but results are still computed per account so real users are not collectively punished. Click a member to view:"],["目前已改判為：(.+?)，理由「(.*)」","Currently overridden to: {1}, reason \"$2\""],["注意：申訴已批准（本應放行），但管理員改判優先，所以目前結果是「(.+?)」。想放行請先取消改判。","Note: the appeal is approved (should be allowed), but the moderator override takes precedence, so the current result is \"{1}\". To allow it, cancel the override first."],["目前結果是「(.+?)」。真實使用時，被標記者應該先收到理由和申訴入口，不會被默默封鎖；這裡模擬管理員收到申訴後怎麼決定。批准＝放行；拒絕＝維持目前結果，之後還能重新申訴。","The current result is \"{1}\". In real use, a flagged person should first receive the reasons and an appeal entry, never a silent block; this simulates how a moderator decides after receiving an appeal. Approve = allow; reject = keep the current result, with re-appeal still possible later."],["申訴已批准，帳號放行（但被管理員改判蓋過，見上方警告）。","Appeal approved; account allowed (but overridden by the moderator override — see the warning above)."],["申訴已批准，帳號放行。","Appeal approved; account allowed."],["目前已經是「(.+?)」，不用改判。想改的話，先選別的結果。","It is already \"{1}\"; no override needed. To change it, pick a different result first."],["申訴已批准（本應放行）。改判成「(.+?)」會蓋過申訴結果，確定嗎？","The appeal is approved (should be allowed). Overriding to \"{1}\" will supersede the appeal result. Are you sure?"],["管理員改判：(.+?)（(.+?)）→ (.+?)，理由「(.*)」","Moderator override: {1} ($2) → {3}, reason \"$4\""],["已改判為「(.+?)」，理由已記錄在「申訴與決定紀錄」。想反悔可以按「取消改判」。","Overridden to \"{1}\"; the reason is recorded in \"Appeals and decision log\". To undo, press \"Cancel override\"."],["取消改判，回到系統建議「(.+?)」？","Cancel the override and return to the system recommendation \"{1}\"?"],["取消管理員改判：(.+?)（(.+?)），回到系統建議","Cancelled moderator override: {1} ($2), back to the system recommendation"],["已取消改判，回到系統建議「(.+?)」。","Override cancelled; back to the system recommendation \"{1}\"."],["目前有管理員改判「(.+?)」，它會蓋過申訴批准，帳號不會真的放行。仍要批准申訴嗎？","There is a moderator override \"{1}\" that supersedes an approved appeal, so the account will not actually be allowed. Approve the appeal anyway?"],["批准申訴：(.+?)（(.+?)）放行（但改判仍優先）","Approved appeal: {1} ($2) allowed (but the override still takes precedence)"],["批准申訴：(.+?)（(.+?)）放行","Approved appeal: {1} ($2) allowed"],["拒絕申訴後維持「(.+?)」，不會放行。之後還可以重新申訴、再審一次。確定拒絕嗎？","Rejecting the appeal keeps \"{1}\"; the account will not be allowed. Re-appeal and another review remain possible later. Reject for sure?"],["拒絕申訴：(.+?)（(.+?)）維持 (.+)","Rejected appeal: {1} ($2), keeping {3}"],["申訴已拒絕，維持「(.+?)」，並記錄在「申訴與決定紀錄」。之後可以重新申訴。","Appeal rejected; keeping \"{1}\", recorded in \"Appeals and decision log\". Re-appeal is possible later."],["撤銷申訴批准，回到系統建議「(.+?)」？","Revoke the appeal approval and return to the system recommendation \"{1}\"?"],["撤銷申訴批准：(.+?)（(.+?)）","Revoked appeal approval: {1} ($2)"],["已撤銷申訴批准，回到系統建議「(.+?)」。","Appeal approval revoked; back to the system recommendation \"{1}\"."],["重新申訴：(.+?)（(.+?)），等待再審","Appealed again: {1} ($2), waiting for another review"],["調整標準：(.+?) = (\\d+)","Adjusted threshold: {1} = $2"],["帳號關係圖，共 (\\d+) 個節點。方向鍵移動，Enter 看詳情；下方有文字版分群卡片。","Account relationship graph, $1 nodes in total. Arrow keys move, Enter shows details; text group cards are below."],["一群 (\\d+) 個帳號","A group of $1 accounts"],["(.+?)（(.+?)）· 信任 (\\d+) · 一起行動風險 (\\d+) · (.+)","{1} ($2) · trust $3 · coordination risk $4 · {5}"],["顯示 (\\d+) / (\\d+) 個帳號、(\\d+) 條關係線。圓圈越大代表「一起行動」風險越高，顏色代表目前結果。手機上建議看下方分群卡片，或按＋放大關係圖後左右滑動。","Showing $1 / $2 accounts and $3 relationship lines. Bigger circles mean higher \"acting together\" risk; color is the current result. On phones, use the group cards below, or tap + to zoom the graph and swipe sideways."],["第 (\\d+) 群：(\\d+) 個帳號","Group $1: $2 accounts"],["這一群的風險 (\\d+)（越高越危險）· 證據：(.+?)。一群一起審，但每個帳號的結果仍分開算，不連坐。","Group risk $1 (higher is riskier) · evidence: {2}. Review the group together, but each account’s result is still computed separately; no collective punishment."],["(.+?)表格，可左右捲動","{1} table, scrollable sideways"],["建議操作點：風險分數 ≥ (\\d+)（在真人誤標比例 ≤ 15% 時綜合分數最高）。此時標記準確率 (.+?)、抓到比例 (.+?)、真人誤標比例 (.+?)、需人工比例 (.+?)。這是假帳號測試的操作建議，不是真實平台的標準。","Suggested operating point: risk score ≥ $1 (highest combined score while the real-user false-flag rate is ≤ 15%). At that point flag precision is $2, catch rate $3, real-user false-flag rate $4, human-needed share $5. This is an operating suggestion from a fake-account test, not a real platform standard."],["誤標 (\\d+)、漏判 (\\d+)、負例被阻擋 (\\d+)、模稜兩可安全處理 (\\d+)。","Misflagged $1, missed $2, negatives blocked $3, ambiguous safely handled $4."],["(.+?) · (.+?) · 信任 (\\d+) · 把握 (\\d+)","{1} · {2} · trust $3 · confidence $4"],["目前 (\\d+) 筆（最新在最上面）","$1 entries currently (newest on top)"],["目前 (\\d+) 筆管理員改判／申訴決定","$1 current moderator override / appeal decisions"],["目前匯入的 (\\d+) 個帳號（清掉後要重新匯入）","the $1 currently imported accounts (clearing means re-importing)"],["(.+?)會清掉(.+?)。決定紀錄會保留。確定嗎？","{1} will clear {2}. The decision log is kept. Are you sure?"],["，也會清掉",", and will also clear "],["切換情境：(.+?)（合成資料 (\\d+) 個帳號）","Switched scenario: {1} (synthetic data, $2 accounts)"],["套用嚴格程度：(.+)","Applied strictness: {1}"],["匯入 (\\d+) 個帳號（(.+?)，本機處理；自填標籤與授權宣稱不採信）","Imported $1 accounts ({2}, processed locally; self-filled labels and authorization claims not trusted)"],["匯出 (.+?) 報告","Exported $1 report"],["還沒貼上任何內容，所以沒有匯入，原本的資料還在。可以先按「填入範例資料」看正確長相，再按「匯入貼上的 JSON」。","Nothing was pasted, so nothing was imported; your original data is still here. Press \"Fill in sample data\" first to see the right shape, then \"Import pasted JSON\"."],["檔案太大了（(\\d+) KB），上限是 1 MB。未變更目前資料，請縮小或分批匯入。","The file is too large ($1 KB); the limit is 1 MB. Current data is unchanged; shrink it or import in batches."],["檔案太大了（(\\d+) KB），上限是 1 MB。未讀取、未變更目前資料。","The file is too large ($1 KB); the limit is 1 MB. Nothing was read and current data is unchanged."],["這段文字讀不懂，可能是少了逗號、引號或括號。請確認貼上的是完整的 JSON 陣列（用 \\[ \\] 包住，每筆帳號用 \\{ \\} 包住），或先按「填入範例資料」看正確長相。原本的資料還在，沒有被改掉。","This text could not be read; a comma, quote, or bracket may be missing. Confirm you pasted a complete JSON array (wrapped in [ ], each account wrapped in { }), or press \"Fill in sample data\" first to see the right shape. Your original data is still here, unchanged."],["一次最多匯入 (\\d+) 個帳號（收到 (\\d+) 個）。未變更目前資料，請分批匯入。","At most $1 accounts per import (received $2). Current data is unchanged; import in batches."],["一次最多匯入 (\\d+) 個帳號（收到 (\\d+) 個）。請分批匯入。","At most $1 accounts per import (received $2). Import in batches."],["還沒匯入，原本的資料還在。照下面逐項改好，再按一次匯入就好：","Nothing imported yet; your original data is still here. Fix each item below, then press import once more:"],["…另有 (\\d+) 個錯誤","…and $1 more errors"],["…另有 (\\d+) 則提醒","…and $1 more notes"],["匯入成功：(\\d+) 個帳號已完成評分（放行 (\\d+)、多驗證 (\\d+)、人工看 (\\d+)、阻擋 (\\d+)）。資料只在本機處理，沒有上傳；自己寫的正確答案標籤與「已授權」宣稱不採信。下一步：去看帳號審核 ↓，點任一帳號看理由。","Import succeeded: $1 accounts scored (allow $2, verify more $3, moderator review $4, block $5). Data was processed only locally, nothing uploaded; self-written correct-answer labels and \"authorized\" claims are not trusted. Next: go to account review ↓ and click any account to read its reasons."],["有幾件事先說清楚（不影響匯入）：","A few things to be clear about first (they do not affect the import):"],["已開始下載 (.+?) 報告「(.+?)」（(\\d+) 個帳號，匯入資料，不附假帳號成績單）。去瀏覽器的下載清單或下載資料夾找它；裡面有帳號代號與名稱，請妥善保管，不要隨便轉傳。","Download started: $1 report \"$2\" ($3 accounts, imported data, no fake-account report card attached). Find it in your browser’s download list or downloads folder. It contains account IDs and names; keep it safe and do not forward it casually."],["已開始下載 (.+?) 報告「(.+?)」（(\\d+) 個帳號，合成資料）。去瀏覽器的下載清單或下載資料夾找它；裡面有帳號代號與名稱，請妥善保管，不要隨便轉傳。","Download started: $1 report \"$2\" ($3 accounts, synthetic data). Find it in your browser’s download list or downloads folder. It contains account IDs and names; keep it safe and do not forward it casually."],["第 (\\d+) 筆：不是帳號物件（要用 \\{ \\} 包住）。","Entry $1: not an account object (wrap it in { })."],["第 (\\d+) 筆：有不認識的欄位「(.+?)」，請檢查是不是打錯字。","Entry $1: unknown field \"$2\"; check for typos."],["第 (\\d+) 筆：缺少 id（帳號代號，必須是文字）。","Entry $1: missing id (account ID, must be text)."],["第 (\\d+) 筆：id 太長或含有控制字元（上限 (\\d+) 字）。","Entry $1: id is too long or contains control characters (limit $2 characters)."],["第 (\\d+) 筆：id「(.+?)」重複了。","Entry $1: id \"$2\" is duplicated."],["第 (\\d+) 筆（(.+?)）：缺少 displayName（顯示名稱，必須是文字）。","Entry $1 ($2): missing displayName (display name, must be text)."],["第 (\\d+) 筆（(.+?)）：displayName 太長或含有控制字元（上限 (\\d+) 字）。","Entry $1 ($2): displayName is too long or contains control characters (limit $3 characters)."],["第 (\\d+) 筆（(.+?)）：platform 只能填 discord 或 web（收到「(.+?)」），不會自動幫你改。","Entry $1 ($2): platform must be discord or web (received \"$3\"); it will not be changed for you automatically."],["第 (\\d+) 筆（(.+?)）：declaredType 只能填 human（真人）/ agent / unknown（未宣稱）。","Entry $1 ($2): declaredType must be human / agent / unknown."],["第 (\\d+) 筆（(.+?)）：自己寫的 label/slice（正確答案標籤）不採信，已改記為「匯入帳號」。","Entry $1 ($2): self-written label/slice (correct-answer label) is not trusted; recorded as \"imported account\" instead."],["第 (\\d+) 筆（(.+?)）：signals 必須是物件（用 \\{ \\} 包住）。","Entry $1 ($2): signals must be an object (wrap it in { })."],["第 (\\d+) 筆（(.+?)）：signals 裡有不認識的欄位「(.+?)」，請檢查是不是打錯字。","Entry $1 ($2): unknown field \"$3\" in signals; check for typos."],["第 (\\d+) 筆（(.+?)）：verificationLevel（驗證等級）只能填 none/email/phone/oauth/community 其中一個。","Entry $1 ($2): verificationLevel must be one of none/email/phone/oauth/community."],["第 (\\d+) 筆（(.+?)）：signals\\.(.+?) 必須是數字。","Entry $1 ($2): signals.$3 must be a number."],["第 (\\d+) 筆（(.+?)）：signals\\.(.+?) 必須在 0–1 之間（收到 (.+?)）。","Entry $1 ($2): signals.$3 must be between 0 and 1 (received $4)."],["第 (\\d+) 筆（(.+?)）：signals\\.(.+?) 必須是 0–(\\d+) 的整數。","Entry $1 ($2): signals.$3 must be an integer from 0 to $4."],["第 (\\d+) 筆（(.+?)）：dataCompleteness（資料完整度）自己寫的不算，已依實際欄位重算。","Entry $1 ($2): self-written dataCompleteness does not count; recomputed from the actual fields."],["第 (\\d+) 筆（(.+?)）：agent 必須是物件或 null。","Entry $1 ($2): agent must be an object or null."],["第 (\\d+) 筆（(.+?)）：agent 裡有不認識的欄位「(.+?)」。","Entry $1 ($2): unknown field \"$3\" in agent."],["第 (\\d+) 筆（(.+?)）：agent\\.principalId 太長或含有控制字元。","Entry $1 ($2): agent.principalId is too long or contains control characters."],["第 (\\d+) 筆（(.+?)）：agent\\.scopes 最多 (\\d+) 個，每個最多 (\\d+) 字。","Entry $1 ($2): agent.scopes allows at most $3 entries, each at most $4 characters."],["第 (\\d+) 筆（(.+?)）：agent\\.expiresInDays 必須是 -3650–3650 的數字。","Entry $1 ($2): agent.expiresInDays must be a number from -3650 to 3650."],["第 (\\d+) 筆（(.+?)）：agent\\.revoked 必須是 true 或 false。","Entry $1 ($2): agent.revoked must be true or false."],["第 (\\d+) 筆（(.+?)）：檔案自稱 AI 代理已授權／已簽章，但匯入宣稱不算證明，不給授權保護。","Entry $1 ($2): the file claims the AI agent is authorized/signed, but an import claim is not proof and earns no authorization protection."],["第 (\\d+) 筆（(.+?)）：檔案自稱已授權，但沒有平台端證明，不給授權保護。","Entry $1 ($2): the file claims authorization, but without platform-side proof there is no authorization protection."],["第 (\\d+) 筆（(.+?)）：(.+?) 必須是最多 (\\d+) 字的文字或 null。","Entry $1 ($2): $3 must be text of at most $4 characters or null."],["^管理員決定：(.+)$","Moderator decision: {1}"],["^查看 (.+)，(.+?)（目前選取）$","View {1}, {2} (currently selected)"],["^查看 (.+)，(.+)$","View {1}, {2}"],["活動節奏過度規律（([\\d.]+)），不像自然使用。","Activity rhythm is overly regular ($1), unlike natural use."],["內容與其他帳號高度相似（([\\d.]+)）。","Content is highly similar to other accounts ($1)."],["與 (\\d+) 個帳號共用同一個裝置／網路出口（已用雜湊比對，不存原始值）。","Shares one device/network exit with $1 other accounts (compared by hash; raw values are not stored)."],["與 (\\d+) 個帳號共用網路出口，但身分穩定、行為多樣、內容不像複製；共用網路本身不列為農場證據。","Shares a network exit with $1 other accounts, but identity is stable, behavior is varied, and content does not look copied. A shared network alone is not farm evidence."],["與其他帳號同步活動（同步分數 ([\\d.]+)）。","Synchronized activity with other accounts (sync score $1)."],["關係網絡高度聚集（([\\d.]+)），疑似成群行動。","The relationship network is highly clustered ($1), suggesting group action."],["與其他帳號朝同一目標/任務窗口行動（([\\d.]+)），即使操作節奏像真人。","Acting toward the same goal/task window as other accounts ($1), even though the operating rhythm looks human."],["長窗累積證據偏高（([\\d.]+)）：共同目標、受益者集中、模板家族或生命週期同步互相印證。","Long-window accumulated evidence is high ($1): shared goal, beneficiary concentration, template family, or lifecycle sync corroborate each other."],["多個帳號的行動集中指向同一受益目標（集中度 ([\\d.]+)）。","Many accounts’ actions concentrate on the same beneficiary (concentration $1)."],["內容屬於同一模板家族（([\\d.]+)），即使單篇文字不完全相同。","Content belongs to the same template family ($1), even if individual posts are not identical."],["資料不多（完整度 (\\d+)%），但沒有一起行動、濫用、突變或越界證據；放行並持續觀察，不因為資料少就為難新用戶。","Not much data (completeness $1%), but no coordination, abuse, behavior-change, or out-of-scope evidence. Allow and keep watching; do not make life hard for new users just because data is sparse."],["資料不多且單看沒有風險證據，但屬於 (\\d+) 個帳號的大群集／共用出口；整批稀疏新帳號是農場型態，先多驗證，不直接放行也不阻擋。","Sparse data with no risk evidence on its own, but part of a large cluster/shared exit of $1 accounts. A whole batch of sparse new accounts is a farm pattern: verify more first, neither allow nor block outright."],["屬於 (\\d+) 個一起行動的帳號，共同目標、長時間同步、名字模板等跡象同時出現；單看一項不強，合起來就是一起行動的證據，先多驗證。","Part of $1 accounts acting together: shared goal, long-window sync, name templates, and other signs appear at once. Each alone is weak; together they are coordination evidence. Verify more first."],["屬於 (\\d+) 個可能一起行動的帳號（證據：(.+?)）。這一組可能混著真人與假帳號，不能全員連坐。","Part of $1 accounts that may be acting together (evidence: {2}). This group may mix real users and fake accounts; do not punish everyone together."],["有 (\\d+) 次檢舉成立紀錄。","$1 upheld report(s) on record."],["行為模式突然改變（突變分數 ([\\d.]+)），需排除帳號被盜或轉手。","Behavior pattern changed suddenly (change score $1); rule out account theft or handover."],["身分已建立的老帳號行為突變（突變分數 ([\\d.]+)），疑似被盜或轉手；進帳號復原/重新驗證流程（人工審核），不以軟挑戰代替。","An established old account changed behavior abruptly (change score $1), suggesting theft or handover. Use the account-recovery/re-verification flow (moderator review), not a soft challenge."],["行為超出授權/預期範圍（越界分數 ([\\d.]+)）；授權有效不保護越界濫用。","Behavior exceeds the authorized/expected scope (out-of-scope score $1). Valid authorization does not protect out-of-scope abuse."],["AI 代理授權已證明（授權者 (.+?)，本次動作範圍 (.+?)），在授權範圍內自動做事不重罰。","AI agent authorization is proven (authorizer $1, this action scope $2). Acting automatically within scope is not heavily penalized."],["此動作超出授權範圍（要求範圍 (.+?)，授權者 (.+?)，授權範圍 (.+?)）；越界動作不享有授權保護，不得直接放行。","This action is outside the authorized scope (requested scope {1}, authorizer $2, authorized scopes {3}). Out-of-scope actions get no authorization protection and must not be allowed outright."],["帳號年齡 (\\d+) 天，具長期穩定歷史。","Account age $1 days, with a long stable history."],["驗證等級高（(.+?)）。","High verification level ({1})."],["帳號很新（(\\d+) 天），歷史證據有限，但新不等於有罪。","Very new account ($1 days) with limited history evidence, but new does not mean guilty."],["可用線索嚴重不足（完整度 (\\d+)%），還不能判定可信；先多驗證，不直接封鎖。","Usable signals are severely insufficient (completeness $1%), so trust cannot be judged yet. Verify more first; do not block outright."],["可用線索不足（完整度 (\\d+)%），判斷把握降低。","Usable signals are insufficient (completeness $1%), so confidence is lower."],["線索延遲或過舊（新鮮度 (\\d+)%），判斷應更保守。","Signals are delayed or stale (freshness $1%), so the judgment should be more conservative."],["共 (\\d+) 個事件","$1 events in total"],["(\\d+) 個帳號","$1 accounts"],["(\\d+) 個事件","$1 events"],["(\\d+) 天內","within $1 days"],["(\\d+) 天後到期","expires in $1 days"],["已過期 (\\d+) 天","expired $1 days ago"],["(\\d+) 天","$1 days"],["第 (\\d+) 筆","Entry $1"],["第 (\\d+) 群","Group $1"],["(\\d+) 筆","$1 entries"],["(\\d+) 次","$1 times"],["(\\d+) 分鐘","$1 minutes"],["(\\d+) 秒","$1 seconds"],["^([^：]{1,40}?)：(.+)$","{1}: {2}"]].map(function (p) { return [new RegExp(p[0], "g"), p[1]]; });
+  var HREF_EN = {};
+  var CJK = /[\u3400-\u9fff\uf900-\ufaff]/;
+  var lang = "en";
+  try {
+    var saved = window.localStorage.getItem("veranth-lang");
+    if (saved === "zh-TW" || saved === "en") lang = saved;
+  } catch (e) { /* file:// or privacy mode: default English */ }
+
+  function trText(s, depth) {
+    if (typeof s !== "string" || !CJK.test(s)) return s;
+    depth = depth || 0;
+    var m = s.match(/^(\s*)([\s\S]*?)(\s*)$/);
+    var core = m[2];
+    if (Object.prototype.hasOwnProperty.call(DICT, core)) return m[1] + DICT[core] + m[3];
+    var out = core;
+    if (depth < 3) {
+      for (var i = 0; i < PATTERNS.length; i++) {
+        var re = PATTERNS[i][0], tpl = PATTERNS[i][1];
+        re.lastIndex = 0;
+        if (!re.test(out)) continue;
+        re.lastIndex = 0;
+        out = out.replace(re, function () {
+          var args = arguments;
+          return tpl.replace(/\{(\d+)\}|\$(\d+)/g, function (_, trIdx, rawIdx) {
+            if (trIdx) return trText(String(args[Number(trIdx)] == null ? "" : args[Number(trIdx)]), depth + 1);
+            return String(args[Number(rawIdx)] == null ? "" : args[Number(rawIdx)]);
+          });
+        });
+        if (!CJK.test(out)) return m[1] + out + m[3];
+      }
+    }
+    for (var j = 0; j < PHRASES.length; j++) {
+      if (out.indexOf(PHRASES[j][0]) !== -1) out = out.split(PHRASES[j][0]).join(PHRASES[j][1]);
+    }
+    out = out.replace(/。/g, ". ").replace(/，/g, ", ").replace(/：/g, ": ")
+      .replace(/、/g, ", ").replace(/；/g, "; ").replace(/？/g, "?")
+      .replace(/！/g, "!").replace(/「/g, "\u201c").replace(/」/g, "\u201d")
+      .replace(/『/g, "\u201c").replace(/』/g, "\u201d")
+      .replace(/（/g, " (").replace(/）/g, ")").replace(/／/g, "/")
+      .replace(/＋/g, "+").replace(/＝/g, "=").replace(/　/g, " ");
+    out = out.replace(/\s+([,.;:!?%)\]])/g, "$1").replace(/\(\s+/g, "(")
+      .replace(/([.!?])\s+([.!?])/g, "$1$2").replace(/[ \t]{2,}/g, " ")
+      .replace(/\s+([.!?])$/, "$1");
+    return m[1] + out.trim() + m[3];
+  }
+
+  var origText = new WeakMap();
+  var origAttr = new WeakMap();
+  var ATTRS = ["title", "aria-label", "placeholder", "alt", "aria-valuetext", "content"];
+  function skipped(el) {
+    return !el || (el.closest && el.closest("[data-no-i18n],script,style,textarea"));
+  }
+  function applyText(node) {
+    if (skipped(node.parentElement)) return;
+    var cur = node.nodeValue;
+    if (lang === "zh-TW") {
+      if (origText.has(node) && cur !== origText.get(node)) node.nodeValue = origText.get(node);
+      return;
+    }
+    if (origText.has(node)) {
+      var orig = origText.get(node);
+      if (cur === trText(orig)) return;
+      if (cur === orig) { node.nodeValue = trText(orig); return; }
+      origText.set(node, cur);
+      if (CJK.test(cur)) node.nodeValue = trText(cur);
+      return;
+    }
+    origText.set(node, cur);
+    if (CJK.test(cur)) node.nodeValue = trText(cur);
+  }
+  function applyAttr(el, name) {
+    if (skipped(el) || !el.hasAttribute || !el.hasAttribute(name)) return;
+    var store = origAttr.get(el);
+    if (!store) { store = {}; origAttr.set(el, store); }
+    var cur = el.getAttribute(name);
+    if (lang === "zh-TW") {
+      if (name in store && cur !== store[name]) el.setAttribute(name, store[name]);
+      return;
+    }
+    if (name in store) {
+      if (cur === trText(store[name])) return;
+      if (cur === store[name]) { el.setAttribute(name, trText(store[name])); return; }
+      store[name] = cur;
+      if (CJK.test(cur)) el.setAttribute(name, trText(cur));
+      return;
+    }
+    store[name] = cur;
+    if (CJK.test(cur)) el.setAttribute(name, trText(cur));
+  }
+  function applyTree(root) {
+    if (!root) return;
+    if (root.nodeType === 3) { applyText(root); return; }
+    if (root.nodeType !== 1 && root.nodeType !== 9 && root.nodeType !== 11) return;
+    if (root.nodeType === 1) {
+      for (var a = 0; a < ATTRS.length; a++) applyAttr(root, ATTRS[a]);
+    }
+    var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+    var node;
+    while ((node = walker.nextNode())) {
+      if (node.nodeType === 3) applyText(node);
+      else for (var b = 0; b < ATTRS.length; b++) applyAttr(node, ATTRS[b]);
+    }
+  }
+  function applyHrefs() {
+    var links = document.querySelectorAll("a[href]");
+    Array.prototype.forEach.call(links, function (a) {
+      var href = a.getAttribute("href");
+      if (lang === "en" && HREF_EN[href]) {
+        if (!a.dataset.zhHref) a.dataset.zhHref = href;
+        a.setAttribute("href", HREF_EN[href]);
+      } else if (lang === "zh-TW" && a.dataset.zhHref) {
+        a.setAttribute("href", a.dataset.zhHref);
+      }
+    });
+  }
+  function setLang(next) {
+    lang = next === "zh-TW" ? "zh-TW" : "en";
+    window.__veranthLang = lang;
+    try { window.localStorage.setItem("veranth-lang", lang); } catch (e) {}
+    document.documentElement.lang = lang === "zh-TW" ? "zh-Hant" : "en";
+    document.documentElement.dataset.lang = lang;
+    Array.prototype.forEach.call(document.querySelectorAll("[data-lang-btn]"), function (btn) {
+      btn.setAttribute("aria-pressed", btn.getAttribute("data-lang-btn") === lang ? "true" : "false");
+    });
+    applyTree(document.documentElement);
+    applyHrefs();
+  }
+  window.__veranthLang = lang;
+  window.__veranthTr = function (s) {
+    return lang === "en" && typeof s === "string" ? trText(s) : s;
+  };
+  window.__veranthSetLang = setLang;
+  var nativeConfirm = window.confirm;
+  if (nativeConfirm) {
+    window.confirm = function (msg) {
+      return nativeConfirm.call(window, lang === "en" ? trText(String(msg)) : msg);
+    };
+  }
+  Array.prototype.forEach.call(document.querySelectorAll("[data-lang-btn]"), function (btn) {
+    btn.addEventListener("click", function () { setLang(btn.getAttribute("data-lang-btn")); });
+  });
+  setLang(lang);
+  if (window.MutationObserver) {
+    var observer = new MutationObserver(function (mutations) {
+      for (var i = 0; i < mutations.length; i++) {
+        var mu = mutations[i];
+        if (mu.type === "characterData") applyText(mu.target);
+        else if (mu.type === "attributes") applyAttr(mu.target, mu.attributeName);
+        else Array.prototype.forEach.call(mu.addedNodes, applyTree);
+      }
+    });
+    observer.observe(document.documentElement, {
+      childList: true, subtree: true, characterData: true,
+      attributes: true, attributeFilter: ATTRS
+    });
+  }
+})();
+
 'use strict';
 /* ============================================================
    VERANTH 內部測試版 v0.3 弱點修復
@@ -1309,6 +1497,9 @@ function generateHeldOutDataset(seed){
 // Audit fixes (2026-12-27, see internal/AUDIT.md): H1/H2 trust boundary, H4 O(n) peer stats +
 // batch cap, M5 completeness computed from actual fields, M16 safe-batch /
 // fallback / explain helpers for the SDK layer, L4 appeal offset cap.
+// Locale (en / zh-TW) for reason text, riskBand, cluster evidence and
+// explain lines: SDK defaults to English, engine defaults stay zh-TW
+// for the synced dashboard (written by Muse).
 // NOTE: index.html carries a synced copy of this exact file between the
 // BEGIN/END SYNCED ENGINE markers. Never edit that copy by hand; edit this
 // file and run `npm run sync:dashboard` (src/sync-dashboard-engine.js).
@@ -1342,6 +1533,28 @@ const MAX_BATCH_ACCOUNTS = 10000;
  *  fallbacks) so integrators can pin parsing to a shape. Bump only on a
  *  breaking output change; additive fields do not bump it. */
 const VERANTH_API_VERSION = '1';
+
+/* ============================================================
+   0b. Locale — human-readable text language (written by Muse)
+   ============================================================
+   Reason text, riskBand, cluster evidence and explain() lines are
+   produced in one of two locales: 'en' or 'zh-TW'. The public SDK
+   (src/index.js) defaults to 'en' and always passes its locale in
+   explicitly. Engine-level defaults stay 'zh-TW' so the synced
+   single-file dashboard (index.html, Traditional Chinese UI) keeps
+   its exact current wording when it calls assessAll(accounts,
+   thresholds) with no locale. An unsupported locale is a loud
+   TypeError, never a silent fallback: a typo'd locale must not
+   quietly ship the wrong language to an admin page. Branch on
+   reasons[].code, not on text, in either language. */
+const VERANTH_LOCALES = Object.freeze(['en', 'zh-TW']);
+function resolveLocale(locale, fallback = 'zh-TW'){
+  if (locale === undefined || locale === null) return fallback;
+  if (locale === 'en' || locale === 'zh-TW') return locale;
+  throw new TypeError(
+    "locale must be 'en' or 'zh-TW' (got " +
+    (typeof locale === 'string' ? JSON.stringify(locale.slice(0, 32)) : typeof locale) + ')');
+}
 
 /* ============================================================
    1. Trust boundary — unforgeable internal authorization brand
@@ -1510,6 +1723,7 @@ function computeDataCompleteness(signals){
    ============================================================ */
 const VERIFICATION_SCORE = Object.freeze({ none: 0, email: 0.35, phone: 0.6, oauth: 0.7, community: 0.9 });
 const VERIFICATION_LABEL = Object.freeze({ none: '未驗證', email: 'Email', phone: '手機', oauth: 'OAuth', community: '社群擔保' });
+const VERIFICATION_LABEL_EN = Object.freeze({ none: 'unverified', email: 'Email', phone: 'phone', oauth: 'OAuth', community: 'community vouching' });
 
 /** Full authorization judgment for one account. `nowMs` is injectable
  *  for tests; production callers omit it and get the wall clock.
@@ -1644,6 +1858,11 @@ const AGENT_STATUS_LABEL = Object.freeze({
   none: '沒有 AI 代理授權', declared: '僅宣稱授權（未證明）', verified: '授權已證明',
   expired: '授權已過期', revoked: '授權已撤銷', 'out-of-scope': '授權範圍外'
 });
+const AGENT_STATUS_LABEL_EN = Object.freeze({
+  none: 'no AI agent authorization', declared: 'authorization claimed only (not proven)',
+  verified: 'authorization proven', expired: 'authorization expired',
+  revoked: 'authorization revoked', 'out-of-scope': 'outside the authorized scope'
+});
 
 function snapshotSignals(signals){
   if (!signals || typeof signals !== 'object' || Array.isArray(signals)) return {};
@@ -1674,7 +1893,8 @@ function snapshotSignals(signals){
     lifecycleSyncScore: signals.lifecycleSyncScore
   };
 }
-function scoreAccount(account, clusterInfo){
+function scoreAccount(account, clusterInfo, locale){
+  const en = resolveLocale(locale) === 'en';
   if (!account || typeof account !== 'object' || Array.isArray(account)) {
     throw new TypeError('scoreAccount requires an account object');
   }
@@ -1879,42 +2099,56 @@ function scoreAccount(account, clusterInfo){
 
   const reasons = [];
   const add = (code, direction, strength, text) => reasons.push({ code, direction, strength: round1(strength), text });
-  if (cadence >= 0.75) add('cadence-regular', 'risk', cadence, '活動節奏過度規律（' + cadence.toFixed(2) + '），不像自然使用。');
-  if (entropy <= 0.30) add('low-entropy', 'risk', 1 - entropy, '行為多樣性低，動作模式單一，像照同一個模板做事。');
-  if (contentSim >= 0.70) add('content-similar', 'risk', contentSim, '內容與其他帳號高度相似（' + contentSim.toFixed(2) + '）。');
-  if (hashSize >= 4 && !sharedNetworkContext) add('shared-hash', 'risk', hashScore, '與 ' + (hashSize - 1) + ' 個帳號共用同一個裝置／網路出口（已用雜湊比對，不存原始值）。');
+  if (cadence >= 0.75) add('cadence-regular', 'risk', cadence, en ? 'Activity cadence is overly regular (' + cadence.toFixed(2) + '), unlike natural use.' : '活動節奏過度規律（' + cadence.toFixed(2) + '），不像自然使用。');
+  if (entropy <= 0.30) add('low-entropy', 'risk', 1 - entropy, en ? 'Behavior diversity is low; the action pattern is uniform, like following one template.' : '行為多樣性低，動作模式單一，像照同一個模板做事。');
+  if (contentSim >= 0.70) add('content-similar', 'risk', contentSim, en ? 'Content is highly similar to other accounts (' + contentSim.toFixed(2) + ').' : '內容與其他帳號高度相似（' + contentSim.toFixed(2) + '）。');
+  if (hashSize >= 4 && !sharedNetworkContext) add('shared-hash', 'risk', hashScore, en ? 'Shares the same device/network exit with ' + (hashSize - 1) + ' other accounts (compared by hash; raw values are not stored).' : '與 ' + (hashSize - 1) + ' 個帳號共用同一個裝置／網路出口（已用雜湊比對，不存原始值）。');
   if (hashSize >= 4 && sharedNetworkContext) add('shared-network-protected', 'neutral', 0.45,
-    '與 ' + (hashSize - 1) + ' 個帳號共用網路出口，但身分穩定、行為多樣、內容不像複製；共用網路本身不列為農場證據。');
-  if (sync >= 0.70) add('sync-activity', 'risk', sync, '與其他帳號同步活動（同步分數 ' + sync.toFixed(2) + '）。');
-  if (network >= 0.65) add('network-cluster', 'risk', network, '關係網絡高度聚集（' + network.toFixed(2) + '），疑似成群行動。');
+    en ? 'Shares a network exit with ' + (hashSize - 1) + ' other accounts, but identity is stable, behavior is varied, and content does not look copied; a shared network alone is not farm evidence.'
+       : '與 ' + (hashSize - 1) + ' 個帳號共用網路出口，但身分穩定、行為多樣、內容不像複製；共用網路本身不列為農場證據。');
+  if (sync >= 0.70) add('sync-activity', 'risk', sync, en ? 'Acts in sync with other accounts (sync score ' + sync.toFixed(2) + ').' : '與其他帳號同步活動（同步分數 ' + sync.toFixed(2) + '）。');
+  if (network >= 0.65) add('network-cluster', 'risk', network, en ? 'Relationship network is highly clustered (' + network.toFixed(2) + '), suggesting coordinated action.' : '關係網絡高度聚集（' + network.toFixed(2) + '），疑似成群行動。');
   if (longWindow >= 0.60 && goalCoordination >= 0.55) add('cumulative-weak-evidence', 'risk',
     (longWindow + goalCoordination) / 2,
-    '短時間看不出來，但長時間一起行動的跡象與共同目標疊在一起，累積成證據。');
+    en ? 'Not visible in a short window, but long-window signs of acting together plus a shared goal add up to evidence.'
+       : '短時間看不出來，但長時間一起行動的跡象與共同目標疊在一起，累積成證據。');
   else if (goalCoordination >= 0.75) add('goal-coordination', 'risk', goalCoordination,
-    '與其他帳號朝同一目標/任務窗口行動（' + goalCoordination.toFixed(2) + '），即使操作節奏像真人。');
+    en ? 'Acts toward the same goal/task window as other accounts (' + goalCoordination.toFixed(2) + '), even though the operating cadence looks human.'
+       : '與其他帳號朝同一目標/任務窗口行動（' + goalCoordination.toFixed(2) + '），即使操作節奏像真人。');
   if (cumulativeEvidence >= 55) add('cumulative-evidence-v03', 'risk', cumulativeEvidence / 100,
-    '長窗累積證據偏高（' + Math.round(cumulativeEvidence) + '）：共同目標、受益者集中、模板家族或生命週期同步互相印證。');
+    en ? 'Long-window cumulative evidence is high (' + Math.round(cumulativeEvidence) + '): shared goal, beneficiary concentration, template family, or lifecycle sync corroborate each other.'
+       : '長窗累積證據偏高（' + Math.round(cumulativeEvidence) + '）：共同目標、受益者集中、模板家族或生命週期同步互相印證。');
   if (beneficiaryConcentration >= 0.62) add('beneficiary-concentration', 'risk', beneficiaryConcentration,
-    '多個帳號的行動集中指向同一受益目標（集中度 ' + beneficiaryConcentration.toFixed(2) + '）。');
+    en ? 'Actions from many accounts concentrate on the same beneficiary target (concentration ' + beneficiaryConcentration.toFixed(2) + ').'
+       : '多個帳號的行動集中指向同一受益目標（集中度 ' + beneficiaryConcentration.toFixed(2) + '）。');
   if (templateFamily >= 0.62) add('template-family', 'risk', templateFamily,
-    '內容屬於同一模板家族（' + templateFamily.toFixed(2) + '），即使單篇文字不完全相同。');
+    en ? 'Content belongs to the same template family (' + templateFamily.toFixed(2) + '), even though individual texts are not identical.'
+       : '內容屬於同一模板家族（' + templateFamily.toFixed(2) + '），即使單篇文字不完全相同。');
   if (benignShared) add('shared-network-autoclear', 'trust', 0.62,
-    '共用網路但共同目標與長窗證據低、無濫用紀錄，符合宿舍／公司出口的正常型態，自動降級處理。');
+    en ? 'Shared network, but shared-goal and long-window evidence are low with no abuse record; this matches a normal dorm/company exit pattern, so it is downgraded automatically.'
+       : '共用網路但共同目標與長窗證據低、無濫用紀錄，符合宿舍／公司出口的正常型態，自動降級處理。');
   if (sparseBenign && !sparseLargeCluster) add('sparse-benign', 'trust', 0.5,
-    '資料不多，但沒有一起行動、濫用或行為突變的證據；不要為難新用戶，傾向放行並持續觀察。');
+    en ? 'Little data, but no evidence of acting together, abuse, or sudden behavior change; do not burden a new user — lean allow and keep watching.'
+       : '資料不多，但沒有一起行動、濫用或行為突變的證據；不要為難新用戶，傾向放行並持續觀察。');
   if (residentShared) add('shared-network-resident', 'trust', 0.6,
-    '共用網路的常駐帳號：身分穩定、行為多樣，沒有假帳號群的證據，不因為共用網路就多驗證他。');
+    en ? 'Long-standing account on a shared network: stable identity, varied behavior, no fake-account-group evidence; do not extra-verify just for sharing a network.'
+       : '共用網路的常駐帳號：身分穩定、行為多樣，沒有假帳號群的證據，不因為共用網路就多驗證他。');
   if (sparseClean) add('sparse-clean-allow', 'trust', 0.55,
-    '資料不多（完整度 ' + Math.round(completeness * 100) + '%），但沒有一起行動、濫用、突變或越界證據；放行並持續觀察，不因為資料少就為難新用戶。');
+    en ? 'Little data (completeness ' + Math.round(completeness * 100) + '%), but no evidence of acting together, abuse, sudden change, or scope violation; allow and keep watching instead of burdening a new user for having little data.'
+       : '資料不多（完整度 ' + Math.round(completeness * 100) + '%），但沒有一起行動、濫用、突變或越界證據；放行並持續觀察，不因為資料少就為難新用戶。');
   if (sparseLargeCluster) add('sparse-large-cluster', 'neutral', 0.65,
-    '資料不多且單看沒有風險證據，但屬於 ' + Math.max(clusterSize, hashSize)
+    en ? 'Little data and no risk evidence on its own, but part of a cluster/shared exit of ' + Math.max(clusterSize, hashSize)
+      + ' accounts; a batch of sparse new accounts is a farm pattern — extra-verify first, neither allow nor block outright.'
+    : '資料不多且單看沒有風險證據，但屬於 ' + Math.max(clusterSize, hashSize)
     + ' 個帳號的大群集／共用出口；整批稀疏新帳號是農場型態，先多驗證，不直接放行也不阻擋。');
   if (jointCoordination) add('joint-coordination-evidence', 'risk', 0.5,
-    '屬於 ' + clusterSize + ' 個一起行動的帳號，共同目標、長時間同步、名字模板等跡象同時出現；單看一項不強，合起來就是一起行動的證據，先多驗證。');
+    en ? 'Part of ' + clusterSize + ' accounts acting together: shared goal, long-window sync, and name-template signs appear at the same time; weak alone, together they are coordination evidence — extra-verify first.'
+       : '屬於 ' + clusterSize + ' 個一起行動的帳號，共同目標、長時間同步、名字模板等跡象同時出現；單看一項不強，合起來就是一起行動的證據，先多驗證。');
   if (joinOnlyEvidence && !harmEvidence
       && (coordinationRisk >= 48 || cumulativeEvidence >= 55))
     add('join-only-evidence-cap', 'neutral', 0.6,
-      '目前只有加入當下的公開特徵（帳號年齡、名字模板、頭像、加入速度），還沒有實際危害證據（檢舉成立、越界行為、行為突變、誰受益、裝置／網路雜湊都量不到）。班級、迎新、粉絲活動整批加入也會長這樣，所以最高送管理員親自看，不直接建議阻擋；之後出現危害證據可再重新評估。');
+      en ? 'Only public join-time traits are visible so far (account age, name template, avatar, join speed), with no measured harm evidence yet (upheld reports, scope violation, behavior change, who benefits, and device/network hashes cannot be measured). A class, orientation, or fan event joining in a batch looks like this too, so this caps at human review and never directly suggests blocking; reassess if harm evidence appears later.'
+         : '目前只有加入當下的公開特徵（帳號年齡、名字模板、頭像、加入速度），還沒有實際危害證據（檢舉成立、越界行為、行為突變、誰受益、裝置／網路雜湊都量不到）。班級、迎新、粉絲活動整批加入也會長這樣，所以最高送管理員親自看，不直接建議阻擋；之後出現危害證據可再重新評估。');
   if (clusterSize >= 4){
     const evidenceScore = typeof clusterInfo.evidenceScore === 'number'
       && Number.isFinite(clusterInfo.evidenceScore)
@@ -1922,26 +2156,35 @@ function scoreAccount(account, clusterInfo){
     const evidenceList = Array.isArray(clusterInfo.evidence)
       ? clusterInfo.evidence.filter(e => typeof e === 'string').slice(0, 8)
           .map(e => displayText(e, 64)) : [];
-    const onlyHash = evidenceList.length === 1 && String(evidenceList[0]).includes('雜湊');
+    const onlyHash = evidenceList.length === 1 &&
+      (String(evidenceList[0]).includes('雜湊') || String(evidenceList[0]).includes('hash'));
     let strength = onlyHash ? Math.min(0.45, evidenceScore)
       : Math.max(clamp(0.35 * clamp(clusterSize / 14, 0, 1) + 0.65 * evidenceScore, 0, 1),
           clamp(clusterRisk / 100, 0, 1));
     if (benignShared) strength = Math.min(strength, 0.45);
     add('cluster-member', (onlyHash || benignShared) ? 'neutral' : 'risk', strength,
-      '屬於 ' + clusterSize + ' 個可能一起行動的帳號（證據：' + evidenceList.join('、')
+      en ? 'Part of ' + clusterSize + ' accounts that may be acting together (evidence: '
+        + evidenceList.join(', ')
+        + '). This group may mix real people and fake accounts; do not punish everyone in it.'
+      : '屬於 ' + clusterSize + ' 個可能一起行動的帳號（證據：' + evidenceList.join('、')
       + '）。這一組可能混著真人與假帳號，不能全員連坐。');
   }
-  if (reports >= 2) add('reports-upheld', 'risk', clamp(reports / 6, 0, 1), '有 ' + reports + ' 次檢舉成立紀錄。');
+  if (reports >= 2) add('reports-upheld', 'risk', clamp(reports / 6, 0, 1), en ? 'Has ' + reports + ' upheld report(s).' : '有 ' + reports + ' 次檢舉成立紀錄。');
   if (behaviorChange >= 0.62) add('behavior-change', 'risk', behaviorChange,
-    '行為模式突然改變（突變分數 ' + behaviorChange.toFixed(2) + '），需排除帳號被盜或轉手。');
+    en ? 'Behavior pattern changed suddenly (change score ' + behaviorChange.toFixed(2) + '); rule out account takeover or transfer.'
+       : '行為模式突然改變（突變分數 ' + behaviorChange.toFixed(2) + '），需排除帳號被盜或轉手。');
   if (takeoverRecovery) add('takeover-recovery-review', 'risk', behaviorChange,
-    '身分已建立的老帳號行為突變（突變分數 ' + behaviorChange.toFixed(2) + '），疑似被盜或轉手；進帳號復原/重新驗證流程（人工審核），不以軟挑戰代替。');
+    en ? 'Established account with a sudden behavior change (change score ' + behaviorChange.toFixed(2) + '), possibly taken over or transferred; route to account recovery / re-verification (human review), not a soft challenge.'
+       : '身分已建立的老帳號行為突變（突變分數 ' + behaviorChange.toFixed(2) + '），疑似被盜或轉手；進帳號復原/重新驗證流程（人工審核），不以軟挑戰代替。');
   if (agentScopeAnomaly && scopeViolation < 0.4) add('agent-scope-anomaly', 'neutral', 0.6,
-    'AI 代理授權已證明，但越界跡象偏高且行為異常；先多驗證確認範圍，不直接放行也不阻擋。');
+    en ? 'AI agent authorization is proven, but scope-violation signs are elevated and behavior is anomalous; extra-verify the scope first, neither allow nor block outright.'
+       : 'AI 代理授權已證明，但越界跡象偏高且行為異常；先多驗證確認範圍，不直接放行也不阻擋。');
   if (scopeViolation >= 0.45) add('scope-violation', 'risk', scopeViolation,
-    '行為超出授權/預期範圍（越界分數 ' + scopeViolation.toFixed(2) + '）；授權有效不保護越界濫用。');
+    en ? 'Behavior exceeds the authorized/expected scope (violation score ' + scopeViolation.toFixed(2) + '); valid authorization does not protect out-of-scope abuse.'
+       : '行為超出授權/預期範圍（越界分數 ' + scopeViolation.toFixed(2) + '）；授權有效不保護越界濫用。');
   if (conflict >= 0.55) add('signal-conflict', 'neutral', conflict,
-    '線索互相矛盾，把握降低，傾向先多驗證或請管理員親自看，不硬封。');
+    en ? 'Signals conflict with each other, lowering confidence; lean extra-verify or human review instead of hard-blocking.'
+       : '線索互相矛盾，把握降低，傾向先多驗證或請管理員親自看，不硬封。');
   const agentBrandInfo = authDetail.brand;
   const agentPrincipal = displayText(agentBrandInfo?.principalId
     ?? (typeof agentRef?.principalId === 'string' ? agentRef.principalId : 'unknown'), 64);
@@ -1953,21 +2196,30 @@ function scoreAccount(account, clusterInfo){
   const assessedScopeText = typeof authDetail.requestedScope === 'string'
     ? displayText(authDetail.requestedScope, 64) : null;
   if (authStatus === 'verified' && scopeViolation < 0.4) add('agent-verified', 'trust', 0.9,
-    'AI 代理授權已證明（授權者 ' + agentPrincipal + '，本次動作範圍 '
+    en ? 'AI agent authorization is proven (principal ' + agentPrincipal + ', requested scope '
+      + (assessedScopeText || agentScopes.join('/')) + '); automated action inside the authorized scope is not penalized.'
+    : 'AI 代理授權已證明（授權者 ' + agentPrincipal + '，本次動作範圍 '
     + (assessedScopeText || agentScopes.join('/')) + '），在授權範圍內自動做事不重罰。');
   if (authStatus === 'verified' && scopeViolation >= 0.4) add('agent-verified-but-abused', 'neutral', 0.65,
-    'AI 代理授權本身已證明，但行為疑似越界；授權保護已減弱，需管理員看範圍與授權者責任。');
+    en ? 'The AI agent authorization itself is proven, but behavior looks out of scope; authorization protection is weakened and a human should review the scope and principal accountability.'
+       : 'AI 代理授權本身已證明，但行為疑似越界；授權保護已減弱，需管理員看範圍與授權者責任。');
   if (authStatus === 'out-of-scope') add('agent-out-of-scope', 'risk', 0.8,
-    '此動作超出授權範圍（要求範圍 ' + (assessedScopeText || '未明')
+    en ? 'This action is outside the authorized scope (requested scope ' + (assessedScopeText || 'unspecified')
+      + ', principal ' + agentPrincipal
+      + ', authorized scopes ' + (agentScopes.join('/') || 'none') + '); out-of-scope action gets no authorization protection and must not be allowed outright.'
+    : '此動作超出授權範圍（要求範圍 ' + (assessedScopeText || '未明')
     + '，授權者 ' + agentPrincipal
     + '，授權範圍 ' + (agentScopes.join('/') || '無') + '）；越界動作不享有授權保護，不得直接放行。');
   if (credentialShared && authDetail.status === 'verified')
     add('agent-credential-shared', 'risk', 0.75,
-      '同一張已驗證的 AI 代理憑證在這一批被多個不同帳號共用；授權保護只給其中一個帳號，這個帳號以未證明處理。請逐帳號重新驗證，不要跨帳號快取驗證結果。');
+      en ? 'The same verified AI agent credential is shared by multiple different accounts in this batch; authorization protection goes to only one account, and this account is treated as unproven. Re-verify per account; do not cache verification results across accounts.'
+         : '同一張已驗證的 AI 代理憑證在這一批被多個不同帳號共用；授權保護只給其中一個帳號，這個帳號以未證明處理。請逐帳號重新驗證，不要跨帳號快取驗證結果。');
   if (authDetail.stale) add('agent-verification-stale', 'neutral', 0.7,
-    'AI 代理授權驗證已超過 5 分鐘新鮮度上限，保護失效；請重新驗證憑證，不要快取舊的驗證結果。');
+    en ? 'AI agent authorization verification is older than the 5-minute freshness limit, so protection no longer applies; re-verify the credential instead of caching the old result.'
+       : 'AI 代理授權驗證已超過 5 分鐘新鮮度上限，保護失效；請重新驗證憑證，不要快取舊的驗證結果。');
   if (authDetail.scopeMismatch) add('agent-scope-mismatch', 'neutral', 0.7,
-    '本次動作範圍與憑證驗證時綁定的單一範圍不一致，保護失效；請針對本次動作範圍重新驗證。');
+    en ? 'The requested scope does not match the single scope bound at credential verification, so protection no longer applies; re-verify for this requested scope.'
+       : '本次動作範圍與憑證驗證時綁定的單一範圍不一致，保護失效；請針對本次動作範圍重新驗證。');
   if (authStatus === 'declared' && agentRef && !agentBrandInfo
       && (agentRef.untrustedClaim === true
         || agentRef.authorizationStatus === 'verified'
@@ -1975,24 +2227,29 @@ function scoreAccount(account, clusterInfo){
         || agentRef.proofLevel === 'platform-verified'
         || agentRef.proofLevel === 'cryptographically-signed')) {
     add('agent-claim-untrusted', 'neutral', 0.7,
-      '輸入自填的「已驗證／已簽章」宣稱未經內部憑證驗證，不予採信；授權狀態以未證明處理。');
+      en ? 'The self-filled "verified/signed" claim in the input was not checked by internal credential verification and is not trusted; authorization is treated as unproven.'
+         : '輸入自填的「已驗證／已簽章」宣稱未經內部憑證驗證，不予採信；授權狀態以未證明處理。');
   }
   if (!verifiedAgent && automationRisk >= 62 && coordinationRisk < 35 && abuseRisk < 20 && identityAssurance >= 55)
     add('ai-assisted-context', 'neutral', 0.55,
-      '像機器人的線索偏高，但沒有一起行動或濫用證據、身分穩定，可能是真人用 AI 輔助；不因為像機器人就定罪。');
+      en ? 'Bot-like signals are high, but there is no evidence of acting together or abuse and identity is stable; this may be a real person using AI assistance — do not convict for looking like a bot.'
+         : '像機器人的線索偏高，但沒有一起行動或濫用證據、身分穩定，可能是真人用 AI 輔助；不因為像機器人就定罪。');
   if (authStatus === 'declared' && !authDetail.stale && !authDetail.scopeMismatch
       && !(credentialShared && authDetail.status === 'verified'))
-    add('agent-declared-only', 'neutral', 0.6, '僅宣稱經授權、未提出證明，不享有授權保護。');
-  if (authStatus === 'expired') add('agent-expired', 'risk', 0.7, 'AI 代理授權已過期，失去授權保護。');
-  if (authStatus === 'revoked') add('agent-revoked', 'risk', 0.85, 'AI 代理授權已被撤銷，失去授權保護。');
-  if (ageDays >= 365) add('long-history', 'trust', ageScore, '帳號年齡 ' + ageDays + ' 天，具長期穩定歷史。');
-  if (verif >= 0.7) add('strong-verification', 'trust', verif, '驗證等級高（' + (Object.prototype.hasOwnProperty.call(VERIFICATION_LABEL, s.verificationLevel) ? VERIFICATION_LABEL[s.verificationLevel] : '未知') + '）。');
-  if (ageDays < 7 && !verifiedAgent) add('new-account', 'neutral', 0.4, '帳號很新（' + ageDays + ' 天），歷史證據有限，但新不等於有罪。');
+    add('agent-declared-only', 'neutral', 0.6, en ? 'Authorization is only claimed, not proven; no authorization protection applies.' : '僅宣稱經授權、未提出證明，不享有授權保護。');
+  if (authStatus === 'expired') add('agent-expired', 'risk', 0.7, en ? 'AI agent authorization has expired; authorization protection no longer applies.' : 'AI 代理授權已過期，失去授權保護。');
+  if (authStatus === 'revoked') add('agent-revoked', 'risk', 0.85, en ? 'AI agent authorization has been revoked; authorization protection no longer applies.' : 'AI 代理授權已被撤銷，失去授權保護。');
+  if (ageDays >= 365) add('long-history', 'trust', ageScore, en ? 'Account age is ' + ageDays + ' days, with a long stable history.' : '帳號年齡 ' + ageDays + ' 天，具長期穩定歷史。');
+  if (verif >= 0.7) add('strong-verification', 'trust', verif, en
+    ? 'Verification level is high (' + (Object.prototype.hasOwnProperty.call(VERIFICATION_LABEL_EN, s.verificationLevel) ? VERIFICATION_LABEL_EN[s.verificationLevel] : 'unknown') + ').'
+    : '驗證等級高（' + (Object.prototype.hasOwnProperty.call(VERIFICATION_LABEL, s.verificationLevel) ? VERIFICATION_LABEL[s.verificationLevel] : '未知') + '）。');
+  if (ageDays < 7 && !verifiedAgent) add('new-account', 'neutral', 0.4, en ? 'Account is very new (' + ageDays + ' days) with limited history evidence, but new does not mean guilty.' : '帳號很新（' + ageDays + ' 天），歷史證據有限，但新不等於有罪。');
   if (completeness < 0.25) add('insufficient-data', 'neutral', 1 - completeness,
-    '可用線索嚴重不足（完整度 ' + Math.round(completeness * 100) + '%），還不能判定可信；先多驗證，不直接封鎖。');
-  else if (completeness < 0.6) add('low-data', 'neutral', 1 - completeness, '可用線索不足（完整度 ' + Math.round(completeness * 100) + '%），判斷把握降低。');
-  if (freshness < 0.55) add('stale-signals', 'neutral', 1 - freshness, '線索延遲或過舊（新鮮度 ' + Math.round(freshness * 100) + '%），判斷應更保守。');
-  if (reasons.length === 0) add('no-anomaly', 'trust', 0.5, '沒發現明顯異常。');
+    en ? 'Available signals are severely insufficient (completeness ' + Math.round(completeness * 100) + '%); trust cannot be judged yet — extra-verify first, do not block outright.'
+       : '可用線索嚴重不足（完整度 ' + Math.round(completeness * 100) + '%），還不能判定可信；先多驗證，不直接封鎖。');
+  else if (completeness < 0.6) add('low-data', 'neutral', 1 - completeness, en ? 'Available signals are insufficient (completeness ' + Math.round(completeness * 100) + '%); confidence is reduced.' : '可用線索不足（完整度 ' + Math.round(completeness * 100) + '%），判斷把握降低。');
+  if (freshness < 0.55) add('stale-signals', 'neutral', 1 - freshness, en ? 'Signals are delayed or stale (freshness ' + Math.round(freshness * 100) + '%); judgment should be more conservative.' : '線索延遲或過舊（新鮮度 ' + Math.round(freshness * 100) + '%），判斷應更保守。');
+  if (reasons.length === 0) add('no-anomaly', 'trust', 0.5, en ? 'No obvious anomaly found.' : '沒發現明顯異常。');
 
   const strongEvidence = reasons.filter(r => r.direction === 'risk' && r.strength >= 0.55).length;
 
@@ -2027,7 +2284,9 @@ function scoreAccount(account, clusterInfo){
     takeoverRecovery, agentScopeAnomaly,
     joinOnlyEvidence, harmEvidence,
     uncertaintyProfile: completeness < 0.62 && conflict >= 0.50 && network >= 0.42 && cadence >= 0.50,
-    riskBand: (100 - trustScore) < 20 ? '低' : ((100 - trustScore) < 35 ? '中低' : ((100 - trustScore) < 50 ? '高' : '極高')),
+    riskBand: en
+      ? ((100 - trustScore) < 20 ? 'low' : ((100 - trustScore) < 35 ? 'medium-low' : ((100 - trustScore) < 50 ? 'high' : 'very-high')))
+      : ((100 - trustScore) < 20 ? '低' : ((100 - trustScore) < 35 ? '中低' : ((100 - trustScore) < 50 ? '高' : '極高'))),
     reviewPriority: round1(clamp((100 - trustScore) * 0.55 + coordinationRisk * 0.22
       + Math.max(takeoverRisk, scopeViolationRisk) * 0.15 + abuseRisk * 0.08, 0, 100)
       * (0.45 + 0.55 * clamp(confidence / 100, 0, 1))),
@@ -2043,14 +2302,15 @@ function scoreAccount(account, clusterInfo){
    3. Graph Engine — 邊、候選群集、群集證據
    ============================================================ */
 const EDGE_TYPES = Object.freeze([
-  Object.freeze({ key: 'hashGroup', weight: 0.9, evidence: '共用裝置/IP 雜湊' }),
-  Object.freeze({ key: 'syncGroup', weight: 0.8, evidence: '同步活動' }),
-  Object.freeze({ key: 'contentGroup', weight: 0.7, evidence: '內容相似' }),
-  Object.freeze({ key: 'goalGroup', weight: 0.45, evidence: '共同目標/任務窗口' }),
-  Object.freeze({ key: 'longWindowGroup', weight: 0.5, evidence: '長時間一起行動' })
+  Object.freeze({ key: 'hashGroup', weight: 0.9, evidence: '共用裝置/IP 雜湊', evidenceEn: 'shared device/IP hash' }),
+  Object.freeze({ key: 'syncGroup', weight: 0.8, evidence: '同步活動', evidenceEn: 'synchronized activity' }),
+  Object.freeze({ key: 'contentGroup', weight: 0.7, evidence: '內容相似', evidenceEn: 'similar content' }),
+  Object.freeze({ key: 'goalGroup', weight: 0.45, evidence: '共同目標/任務窗口', evidenceEn: 'shared goal/task window' }),
+  Object.freeze({ key: 'longWindowGroup', weight: 0.5, evidence: '長時間一起行動', evidenceEn: 'long-window coordinated activity' })
 ]);
 
-function buildGraph(accounts){
+function buildGraph(accounts, locale){
+  const en = resolveLocale(locale) === 'en';
   if (!Array.isArray(accounts)) throw new TypeError('buildGraph requires an accounts array');
   if (accounts.length > MAX_BATCH_ACCOUNTS) {
     throw new RangeError(
@@ -2136,8 +2396,9 @@ function buildGraph(accounts){
     for (const st of groups.values()){
       const ids = st.ids;
       if (ids.length < 2) continue;
-      for (let i = 1; i < ids.length; i++) addEdge(ids[i - 1], ids[i], type.weight, type.evidence);
-      for (let i = 2; i < ids.length; i++) addEdge(ids[0], ids[i], type.weight, type.evidence);
+      const evidence = en ? type.evidenceEn : type.evidence;
+      for (let i = 1; i < ids.length; i++) addEdge(ids[i - 1], ids[i], type.weight, evidence);
+      for (let i = 2; i < ids.length; i++) addEdge(ids[0], ids[i], type.weight, evidence);
     }
   }
   const edges = Array.from(edgeMap.values());
@@ -2353,6 +2614,7 @@ const POLICY_PRESETS = Object.freeze({
   })
 });
 const ACTION_LABEL = Object.freeze({ allow: '放行', challenge: '先多驗證（不封鎖）', review: '管理員親自看', block: '阻擋建議' });
+const ACTION_LABEL_EN = Object.freeze({ allow: 'allow', challenge: 'challenge first (do not block)', review: 'human review', block: 'block recommendation' });
 
 function recommendAction(assessment, thresholds){
   const t = { ...DEFAULT_THRESHOLDS };
@@ -2485,8 +2747,9 @@ function recommendAction(assessment, thresholds){
   return 'allow';
 }
 
-function assessAll(accounts, thresholds){
-  const graph = buildGraph(accounts); // enforces array shape + batch cap
+function assessAll(accounts, thresholds, locale){
+  const resolvedLocale = resolveLocale(locale);
+  const graph = buildGraph(accounts, resolvedLocale); // enforces array shape + batch cap
   const results = new Map();
   /* Credential-reuse guard (audit round 4): one branded credential
      protects only one account per batch. Group accounts by
@@ -2523,14 +2786,14 @@ function assessAll(accounts, thresholds){
       peer: graph.peerByAccount.get(account.id),
       agentCredentialShared: sharedCredentialAccounts.has(account.id)
     });
-    const scored = scoreAccount(account, clusterInfo);
+    const scored = scoreAccount(account, clusterInfo, resolvedLocale);
     scored.clusterId = cluster ? cluster.id : null;
     scored.recommendedAction = recommendAction(scored, thresholds);
     // SDK guards live here (not only in src/index.js decorate) so the
     // dashboard, the benchmark and the SDK client give the same action
     // for the same account. applySdkGuards is idempotent, so the SDK
     // layer re-applying it changes nothing.
-    results.set(account.id, applySdkGuards(scored, account));
+    results.set(account.id, applySdkGuards(scored, account, resolvedLocale));
   }
   return { graph, assessments: results };
 }
@@ -2557,6 +2820,7 @@ function safeAccountId(id){
  *  they route to human review. Other internal errors follow failMode.
  *  Failure never blocks. accountId is always a string. */
 function fallbackAssessment(accountId, error, config = {}){
+  const en = resolveLocale(config.locale) === 'en';
   const mode = config.mode === 'enforce' ? 'enforce' : 'shadow';
   const policy = typeof config.policy === 'string' ? config.policy : 'balanced';
   const failMode = config.failMode === 'closed' ? 'closed' : 'open';
@@ -2615,10 +2879,13 @@ function fallbackAssessment(accountId, error, config = {}){
     reasons: [{
       code: 'assessment-failed', direction: 'neutral', strength: 1,
       text: isValidation
-        ? '輸入驗證失敗：送人工審核，不因資料格式錯誤直接放行，也不自動阻擋。'
+        ? (en ? 'Input validation failed: route to human review; malformed input is neither allowed outright nor auto-blocked.'
+              : '輸入驗證失敗：送人工審核，不因資料格式錯誤直接放行，也不自動阻擋。')
         : (failMode === 'closed'
-          ? '評估失敗：送人工審核，不自動阻擋。'
-          : '評估失敗：先放行並記錄錯誤，不因系統故障懲罰用戶。')
+          ? (en ? 'Assessment failed: route to human review; do not auto-block.'
+                : '評估失敗：送人工審核，不自動阻擋。')
+          : (en ? 'Assessment failed: allow for now and record the error; do not punish the user for a system failure.'
+                : '評估失敗：先放行並記錄錯誤，不因系統故障懲罰用戶。'))
     }]
   };
 }
@@ -2626,7 +2893,8 @@ function fallbackAssessment(accountId, error, config = {}){
 /** SDK policy guards shared with src/index.js decorate(): keep the
  *  shared-network autoclear note honest, and never auto-allow an
  *  unverified/expired/revoked agent doing automated actions. */
-function applySdkGuards(assessment, account){
+function applySdkGuards(assessment, account, locale){
+  const en = resolveLocale(locale) === 'en';
   let recommendedAction = assessment.recommendedAction;
   let reasons = assessment.reasons;
   let hashSize = 1;
@@ -2640,7 +2908,8 @@ function applySdkGuards(assessment, account){
     recommendedAction = 'challenge';
     reasons = [...reasons, {
       code: 'agent-unverified-action', direction: 'neutral', strength: 0.7,
-      text: 'AI 代理授權未證明／已失效卻在自動做事，先多驗證，不直接阻擋。'
+      text: en ? 'AI agent authorization is unproven or no longer valid, yet it is acting automatically; extra-verify first, do not block outright.'
+               : 'AI 代理授權未證明／已失效卻在自動做事，先多驗證，不直接阻擋。'
     }];
   }
   return { ...assessment, reasons, recommendedAction };
@@ -2650,7 +2919,7 @@ function applySdkGuards(assessment, account){
  *  (raid-time robustness, M16). Valid accounts are still assessed
  *  together so cluster evidence is preserved; invalid / duplicate
  *  inputs get a review fallback in-place and an entry in `errors`.
- *  options: { thresholds, validateAccount, mode, policy, failMode }
+ *  options: { thresholds, validateAccount, mode, policy, failMode, locale }
  *  validateAccount is injected by the SDK layer to avoid an import
  *  cycle; without it, inputs are assumed already validated.
  *  MEMORY: the whole input list, every assessment (with reasons)
@@ -2698,7 +2967,7 @@ function assessBatchSafeCore(inputs, options = {}){
       summary: { total: 1, allow: 0, challenge: 0, review: 1, block: 0 } };
   }
   let mode = 'shadow', policy = 'balanced', failMode = 'closed';
-  let validateFn = null, thresholds;
+  let validateFn = null, thresholds, rawLocale;
   try {
     mode = options.mode === 'enforce' ? 'enforce' : 'shadow';
     policy = typeof options.policy === 'string' ? options.policy : 'balanced';
@@ -2706,8 +2975,12 @@ function assessBatchSafeCore(inputs, options = {}){
     validateFn = typeof options.validateAccount === 'function'
       ? options.validateAccount : null;
     thresholds = options.thresholds;
+    rawLocale = options.locale;
   } catch { /* unreadable options: shadow + fail-closed defaults */ }
-  const config = { mode, policy, failMode };
+  // An unsupported locale is a programmer error, not per-item bad
+  // input: fail loudly instead of silently shipping one language.
+  const locale = resolveLocale(rawLocale);
+  const config = { mode, policy, failMode, locale };
   const assessments = new Array(inputList.length);
   const errors = [];
   const valid = []; // { index, account }
@@ -2756,9 +3029,9 @@ function assessBatchSafeCore(inputs, options = {}){
     errors.push({ index, accountId: safeAccountId(rawId), errors: err.errors });
    }
   });
-  const { graph, assessments: byId } = assessAll(valid.map(v => v.account), thresholds);
+  const { graph, assessments: byId } = assessAll(valid.map(v => v.account), thresholds, locale);
   for (const { index, account } of valid) {
-    const guarded = applySdkGuards(byId.get(account.id), account);
+    const guarded = applySdkGuards(byId.get(account.id), account, locale);
     assessments[index] = {
       ...guarded, policy, mode,
       effectiveAction: mode === 'shadow' ? 'allow' : guarded.recommendedAction,
@@ -2779,30 +3052,40 @@ function assessBatchSafeCore(inputs, options = {}){
  *  instead of crashing or printing misleading lines. Reason text is
  *  flattened to one line so it is safe for audit logs. Callers rendering
  *  into HTML must still use textContent, never innerHTML. */
-function explainAssessment(assessment){
+function explainAssessment(assessment, locale){
+  const en = resolveLocale(locale) === 'en';
   if (!assessment || typeof assessment !== 'object' || Array.isArray(assessment)) {
     throw new TypeError('explain requires an assessment object');
   }
   const flat = v => displayText(v, 1000);
   const action = assessment.recommendedAction;
   const lines = [];
-  lines.push('建議結果：' + (Object.prototype.hasOwnProperty.call(ACTION_LABEL, action) ? ACTION_LABEL[action] : '未知結果')
-    + (assessment.shadow ? '（只建議模式：只記錄，不執行）' : ''));
+  // Labels follow the requested locale; reason text is rendered as
+  // stored, so explain an assessment in the locale it was produced
+  // with (the SDK client does this automatically).
+  lines.push(en
+    ? 'Recommended action: ' + (Object.prototype.hasOwnProperty.call(ACTION_LABEL_EN, action) ? ACTION_LABEL_EN[action] : 'unknown result')
+      + (assessment.shadow ? ' (shadow mode: recorded only, not enforced)' : '')
+    : '建議結果：' + (Object.prototype.hasOwnProperty.call(ACTION_LABEL, action) ? ACTION_LABEL[action] : '未知結果')
+      + (assessment.shadow ? '（只建議模式：只記錄，不執行）' : ''));
   const parts = [];
   const part = (label, v) => {
     if (typeof v === 'number' && Number.isFinite(v)) parts.push(label + ' ' + v);
   };
-  part('信任', assessment.trustScore);
-  part('像機器人程度（越高越危險）', assessment.automationRisk);
-  part('一起行動風險（越高越危險）', assessment.coordinationRisk);
-  part('身分可信程度', assessment.identityAssurance);
-  part('判斷把握', assessment.confidence);
-  if (parts.length > 0) lines.push(parts.join('｜'));
+  part(en ? 'trust' : '信任', assessment.trustScore);
+  part(en ? 'automation (higher = riskier)' : '像機器人程度（越高越危險）', assessment.automationRisk);
+  part(en ? 'coordination risk (higher = riskier)' : '一起行動風險（越高越危險）', assessment.coordinationRisk);
+  part(en ? 'identity assurance' : '身分可信程度', assessment.identityAssurance);
+  part(en ? 'confidence' : '判斷把握', assessment.confidence);
+  if (parts.length > 0) lines.push(parts.join(en ? ' | ' : '｜'));
   const reasons = Array.isArray(assessment.reasons) ? assessment.reasons.slice(0, 50) : [];
   for (const reason of reasons) {
     if (!reason || typeof reason !== 'object' || typeof reason.text !== 'string') continue;
-    const mark = reason.direction === 'risk' ? '風險'
-      : (reason.direction === 'trust' ? '信任' : '中性');
+    const mark = en
+      ? (reason.direction === 'risk' ? 'risk'
+        : (reason.direction === 'trust' ? 'trust' : 'neutral'))
+      : (reason.direction === 'risk' ? '風險'
+        : (reason.direction === 'trust' ? '信任' : '中性'));
     const code = typeof reason.code === 'string' && reason.code ? flat(reason.code) : 'unknown';
     lines.push('[' + mark + '] ' + flat(reason.text) + ' (' + code + ')');
   }
@@ -3365,6 +3648,7 @@ function sampleImportData(){
   ];
 }
 
+function trReport(s){ return (typeof window !== 'undefined' && window.__veranthTr) ? window.__veranthTr(s) : s; }
 function buildReport(state, graph, assessments, metrics, now){
   const imported = !!state.imported;
   const report = {
@@ -3375,13 +3659,13 @@ function buildReport(state, graph, assessments, metrics, now){
     generatedAt: (now || new Date()).toISOString(),
     scenario: imported ? 'imported' : state.scenarioKey,
     thresholds: state.thresholds,
-    note: imported
+    note: trReport(imported
       ? '匯入帳號的本機評分報告：沒有已知答案，不附假帳號成績單，也不代表真實世界準確率。含帳號代號與名稱，請妥善保管。'
-      : '假帳號（合成資料）測試報告，不代表真實世界準確率。含假帳號代號與名稱，請妥善保管。',
+      : '假帳號（合成資料）測試報告，不代表真實世界準確率。含假帳號代號與名稱，請妥善保管。'),
     accounts: state.accounts.map(account => {
       const a = assessments.get(account.id);
       return {
-        id: account.id, displayName: account.displayName, platform: account.platform,
+        id: account.id, displayName: trReport(account.displayName), platform: account.platform,
         declaredType: account.declaredType,
         label: imported ? 'imported' : account.label,
         syntheticLabel: imported ? 'imported' : account.label,
@@ -3392,15 +3676,15 @@ function buildReport(state, graph, assessments, metrics, now){
         takeoverRisk: a.takeoverRisk, scopeViolationRisk: a.scopeViolationRisk,
         signalConflict: a.signalConflict,
         cumulativeEvidence: a.cumulativeEvidence, clusterRisk: a.clusterRisk,
-        clusterId: a.clusterId || null, reviewPriority: a.reviewPriority, riskBand: a.riskBand,
+        clusterId: a.clusterId || null, reviewPriority: a.reviewPriority, riskBand: trReport(a.riskBand),
         agentAuthorization: a.agentAuthorization, confidence: a.confidence,
         recommendedAction: a.recommendedAction,
         finalAction: finalAction(state, a),
-        reasons: a.reasons.map(r => r.text)
+        reasons: a.reasons.map(r => trReport(r.text))
       };
     }),
-    clusters: graph.clusters.map(c => ({ id: c.id, size: c.size, evidence: c.evidence, memberIds: c.memberIds, clusterRisk: c.clusterRisk, benignShare: c.benignShare, suspiciousShare: c.suspiciousShare })),
-    audit: state.audit
+    clusters: graph.clusters.map(c => ({ id: c.id, size: c.size, evidence: c.evidence.map(e => trReport(e)), memberIds: c.memberIds, clusterRisk: c.clusterRisk, benignShare: c.benignShare, suspiciousShare: c.suspiciousShare })),
+    audit: state.audit.map(e => ({ ...e, text: trReport(e.text) }))
   };
   /* 只有合成基準才附成績單；匯入資料不附，避免自填標籤灌水 */
   if (!imported) report.syntheticMetrics = metrics;
@@ -3419,7 +3703,7 @@ function buildCsv(report){
     'agentAuthorization','confidence','cumulativeEvidence','clusterRisk','clusterId','reviewPriority','riskBand','recommendedAction','finalAction','reasons'];
   const lines = [header.join(',')];
   for (const row of report.accounts){
-    lines.push(header.map(h => csvEscape(h === 'reasons' ? row.reasons.join('；') : row[h])).join(','));
+    lines.push(header.map(h => csvEscape(h === 'reasons' ? row.reasons.join((typeof window !== 'undefined' && window.__veranthLang === 'en') ? '; ' : '；') : row[h])).join(','));
   }
   return lines.join('\n');
 }
@@ -3697,7 +3981,8 @@ function initUI(){
     const live = $('filter-live');
     if (live && !firstAccountsRender){
       const short = '顯示 ' + rows.length + ' / ' + state.accounts.length + ' 個帳號';
-      if (live.textContent !== short) live.textContent = short;
+      var shownShort = window.__veranthTr ? window.__veranthTr(short) : short;
+      if (live.textContent !== shownShort) live.textContent = short;
     }
     firstAccountsRender = false;
     const focusableId = rows.some(a => a.id === state.selectedId) ? state.selectedId
@@ -4460,7 +4745,7 @@ function initUI(){
       ? '目前 ' + state.audit.length + ' 筆（最新在最上面）' : '尚無紀錄';
     $('audit-list').innerHTML = state.audit.map(entry => {
       const d = new Date(entry.at);
-      const time = isNaN(d) ? entry.at : d.toLocaleString('zh-TW', { hour12: false });
+      const time = isNaN(d) ? entry.at : d.toLocaleString(window.__veranthLang === 'zh-TW' ? 'zh-TW' : 'en-US', { hour12: false });
       return '<li><span class="audit-time">' + esc(time) + '</span><span>' + esc(entry.text) + '</span></li>';
     }).join('');
   }

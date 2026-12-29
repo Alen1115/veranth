@@ -350,8 +350,8 @@ test('pass-cli full flow: keygen, issue, challenge, present, register, verify', 
   const run = argv => runPassCli(argv, { log, errorLog: log, now: NOW });
   assert.equal(run(['keygen', '--out', join(dir, 'owner')]), 0);
   assert.equal(run(['keygen', '--out', join(dir, 'agent')]), 0);
-  const pubs = lines.filter(l => l.startsWith('公鑰'))
-    .map(l => l.match(/：(\S+)$/)[1]);
+  const pubs = lines.filter(l => l.startsWith('Public key') || l.startsWith('公鑰'))
+    .map(l => l.match(/[:：]\s*(\S+)$/)[1]);
   assert.equal(pubs.length, 2);
   const agentId = nextId();
   assert.equal(run([
@@ -394,7 +394,7 @@ test('pass-cli full flow: keygen, issue, challenge, present, register, verify', 
     'verify-registry', '--registry', join(dir, 'veranth-passes.json'),
     '--guild', GUILD
   ]), 0);
-  assert.match(lines.join('\n'), /狀態 verified/);
+  assert.match(lines.join('\n'), /status verified/);
 });
 
 test('new bot pass files contain no moderation API calls', () => {
@@ -873,7 +873,7 @@ function cliKeys(run, dir) {
 test('pass-cli: unknown flags, overwrite refusal, keygen symlink', () => {
   const { dir, lines, run } = cliHarness();
   assert.equal(run(['keygen', '--out', join(dir, 'owner'), '--bogus', 'x']), 1);
-  assert.match(lines.join('\n'), /不認識的參數.*EN:/s);
+  assert.match(lines.join('\n'), /unknown flag.*中文：不認識的參數/s);
   cliKeys(run, dir);
   // keygen never overwrites a private key, even with --force.
   assert.equal(run(['keygen', '--out', join(dir, 'owner')]), 1);
@@ -893,8 +893,8 @@ test('pass-cli: unknown flags, overwrite refusal, keygen symlink', () => {
 test('pass-cli issue: tier3 not attested by default, one-flag attestation refused', () => {
   const { dir, lines, run } = cliHarness();
   cliKeys(run, dir);
-  const pubs = lines.filter(l => l.startsWith('公鑰'))
-    .map(l => l.match(/：(\S+)$/)[1]);
+  const pubs = lines.filter(l => l.startsWith('Public key') || l.startsWith('公鑰'))
+    .map(l => l.match(/[:：]\s*(\S+)$/)[1]);
   const base = [
     'issue', '--owner-key', join(dir, 'owner.private.pem'),
     '--agent-id', nextId(), '--agent-name', '公告小幫手',
@@ -909,7 +909,7 @@ test('pass-cli issue: tier3 not attested by default, one-flag attestation refuse
     '--out', join(dir, 'pass3b.json')]), 1);
   assert.equal(run([...base, '--identity-verified',
     '--out', join(dir, 'pass3c.json')]), 1);
-  assert.match(lines.join('\n'), /EN:/);
+  assert.match(lines.join('\n'), /中文：|EN:/);
   // Exactly one community.
   assert.equal(run([...base.slice(0, -2), '--community', `${GUILD},123`,
     '--out', join(dir, 'pass3d.json')]), 1);
@@ -918,8 +918,8 @@ test('pass-cli issue: tier3 not attested by default, one-flag attestation refuse
 test('pass-cli present/register correspondence and preservation', () => {
   const { dir, lines, run } = cliHarness();
   cliKeys(run, dir);
-  const pubs = lines.filter(l => l.startsWith('公鑰'))
-    .map(l => l.match(/：(\S+)$/)[1]);
+  const pubs = lines.filter(l => l.startsWith('Public key') || l.startsWith('公鑰'))
+    .map(l => l.match(/[:：]\s*(\S+)$/)[1]);
   const agentId = nextId();
   assert.equal(run([
     'issue', '--owner-key', join(dir, 'owner.private.pem'),
@@ -1019,8 +1019,8 @@ test('pass-cli present/register correspondence and preservation', () => {
 test('pass-cli renew: revoked refused, update-registry preserves history', () => {
   const { dir, lines, run } = cliHarness();
   cliKeys(run, dir);
-  const pubs = lines.filter(l => l.startsWith('公鑰'))
-    .map(l => l.match(/：(\S+)$/)[1]);
+  const pubs = lines.filter(l => l.startsWith('Public key') || l.startsWith('公鑰'))
+    .map(l => l.match(/[:：]\s*(\S+)$/)[1]);
   const agentId = nextId();
   assert.equal(run([
     'issue', '--owner-key', join(dir, 'owner.private.pem'),
@@ -1055,7 +1055,7 @@ test('pass-cli renew: revoked refused, update-registry preserves history', () =>
     '--owner-key', join(dir, 'owner.private.pem'),
     '--out', join(dir, 'pass-renewed2.json')
   ]), 1);
-  assert.match(lines.join('\n'), /撤銷.*EN:/s);
+  assert.match(lines.join('\n'), /revoked|撤銷/is);
 });
 
 test('pass-cli verify-registry matches bot: preset, state nonces, read-only', () => {
@@ -1076,8 +1076,8 @@ test('pass-cli verify-registry matches bot: preset, state nonces, read-only', ()
     'verify-registry', '--registry', registryPath, '--guild', GUILD
   ]), 0);
   const out = lines.join('\n');
-  assert.match(out, /preset strict，來源：登記檔/);
-  assert.match(out, /狀態 invalid/); // consumed nonce: replay, like the bot
+  assert.match(out, /preset strict, source: registry file/);
+  assert.match(out, /status invalid/); // consumed nonce: replay, like the bot
   assert.equal(readFileSync(passStateFilePath(registryPath), 'utf8'), stateBefore);
   // Env preset override wins over the registry, like the bot.
   lines.length = 0;
@@ -1088,14 +1088,14 @@ test('pass-cli verify-registry matches bot: preset, state nonces, read-only', ()
     errorLog: (...a) => lines.push(a.join(' ')),
     now: NOW, env: { VERANTH_PASS_PRESET: 'open' }
   }), 0);
-  assert.match(lines.join('\n'), /preset open，來源：環境變數\/參數覆寫/);
+  assert.match(lines.join('\n'), /preset open, source: environment\/flag override/);
 });
 
 test('pass-cli register: relative registry resolves from bot folder, Windows warning', () => {
   const { dir, lines, run } = cliHarness();
   cliKeys(run, dir);
-  const pubs = lines.filter(l => l.startsWith('公鑰'))
-    .map(l => l.match(/：(\S+)$/)[1]);
+  const pubs = lines.filter(l => l.startsWith('Public key') || l.startsWith('公鑰'))
+    .map(l => l.match(/[:：]\s*(\S+)$/)[1]);
   const agentId = nextId();
   assert.equal(run([
     'issue', '--owner-key', join(dir, 'owner.private.pem'),

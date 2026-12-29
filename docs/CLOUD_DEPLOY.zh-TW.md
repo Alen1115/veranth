@@ -57,9 +57,13 @@ bot 本身很輕（零依賴、記憶體用量小），最小規格的機器就�
    | `DISCORD_BOT_TOKEN` | 第 2 步的鑰匙（整串，不要多空格） |
    | `VERANTH_ADMIN_CHANNEL_ID` | 管理員頻道 ID（一串 17–20 位數字） |
    | `VERANTH_GUILD_ID` | 伺服器 ID（**必填**；bot 只綁這一個伺服器，其他伺服器的加入一律忽略） |
+   | `VERANTH_LOCALE` | 選配語言：不設或 `en`＝英文（預設，成功行 `✅ VERANTH bot online`）；`zh-TW`＝繁體中文（成功行 `✅ VERANTH bot 上線`） |
 
    > ⚠️ **警告：** `VERANTH_ADMIN_CHANNEL_ID` 必須是綁定伺服器（`VERANTH_GUILD_ID`）裡
-   > 只有管理員／審核人員看得到的私人頻道。建議卡有成員名稱、分數和理由，絕對不要用
+   > 設計上只給管理員／審核人員看的私人頻道。老實說，程式只證明
+   > `@everyone` 被明確拒絕「看頻道」（並印出被允許看的身分組清單）；
+   > 它證明不了只有管理員看得到——誰有被允許的身分組，由管理員
+   > 自己負責確認。建議卡有成員名稱、分數和理由，絕對不要用
    > `#general` 這類公開頻道。bot 在啟動時、定期、和每張卡貼出之前都會查
    > `@everyone` 是否被明確拒絕「看頻道」，並在紀錄印出伺服器名、頻道名與
    > 被允許看的身分組。頻道公開、不在綁定伺服器裡、或查不到權限時，
@@ -95,7 +99,7 @@ bot 本身很輕（零依賴、記憶體用量小），最小規格的機器就�
    還沒填，第一次部署會因為缺環境變數失敗——這是預期內的，不是設定壞掉。
    先把 Variables 填好，再部署。
 4. 按 Deploy（第一次已經失敗的話按 Redeploy 重新部署），等它跑完，
-   看 **Logs**（紀錄）出現 `✅ VERANTH bot 上線` 就成功。
+   看 **Logs**（紀錄）出現成功行就成功：預設英文是 `✅ VERANTH bot online`；只有設了 `VERANTH_LOCALE=zh-TW` 才會印中文的 `✅ VERANTH bot 上線`。
 5. 之後改程式推上 GitHub，它會自動重新部署。想停：服務頁按 Pause／Remove。
 
 注意：Railway 是用多少算多少，bot 24 小時跑著會持續計費，
@@ -111,7 +115,7 @@ bot 本身很輕（零依賴、記憶體用量小），最小規格的機器就�
 3. Blueprint 建立時它會請你填 `render.yaml` 裡標 `sync: false` 的三個必填
    環境變數：鑰匙、管理員頻道 ID 與 `VERANTH_GUILD_ID`（bot 綁定的伺服器 ID；
    鑰匙只填在這裡，不進倉庫）。三個都必填，沒填伺服器 ID bot 不會啟動。
-4. 等部署完成，看 Logs 出現 `✅ VERANTH bot 上線`。
+4. 等部署完成，看 Logs 出現成功行（預設英文 `✅ VERANTH bot online`；設 `VERANTH_LOCALE=zh-TW` 才印 `✅ VERANTH bot 上線`）。
 5. 之後推程式到 GitHub 會自動重新部署。
 
 ## 做法 C：Fly.io（便宜，要打指令）
@@ -137,7 +141,7 @@ bot 本身很輕（零依賴、記憶體用量小），最小規格的機器就�
    `Clear-History` 並刪歷史檔，或 bash 的 `history -c`），
    更穩的做法是事後在 Developer Portal Reset Token 換新鑰匙再更新密鑰。
 4. 部署：`fly deploy`（它會讀 `Dockerfile`）。完成後 `fly logs` 看紀錄，
-   出現 `✅ VERANTH bot 上線` 就成功。
+   出現成功行就成功（預設英文 `✅ VERANTH bot online`；設 `VERANTH_LOCALE=zh-TW` 才印 `✅ VERANTH bot 上線`）。
 5. 確認只跑一份：`fly scale count 1`。想停：先 `fly scale count 0`，或 `fly apps destroy 你取的名字` 整個刪掉。
 
 注意：`fly.toml` 裡故意沒有網站（http_service）設定，因為 bot 不是網站，不用開 port。
@@ -214,7 +218,7 @@ bot 本身很輕（零依賴、記憶體用量小），最小規格的機器就�
    journalctl -u veranth-bot -f
    ```
 
-   最後一行是看即時紀錄，看到 `✅ VERANTH bot 上線` 就成功，Ctrl+C 離開看紀錄
+   最後一行是看即時紀錄，看到成功行就成功（預設英文 `✅ VERANTH bot online`；設 `VERANTH_LOCALE=zh-TW` 才印 `✅ VERANTH bot 上線`），Ctrl+C 離開看紀錄
    （bot 不會停）。之後常用：`sudo systemctl restart veranth-bot`（重啟）、
    `sudo systemctl stop veranth-bot`（停掉）。
 7. 自己管機器就要自己顧：系統定期更新（`sudo apt update && sudo apt upgrade`）、
@@ -222,7 +226,7 @@ bot 本身很輕（零依賴、記憶體用量小），最小規格的機器就�
 
 ## 上線後檢查（每個平台都一樣）
 
-1. 看平台 Logs 有 `✅ VERANTH bot 上線`。
+1. 看平台 Logs 有成功行（預設英文 `✅ VERANTH bot online`；設 `VERANTH_LOCALE=zh-TW` 才印 `✅ VERANTH bot 上線`）。
 2. **把本機終端機那份 bot 關掉**（如果還開著），避免建議卡出現兩次。
 3. 用小帳或請朋友加入伺服器，看管理員頻道有沒有出現建議卡。
 4. Discord 裡 bot 顯示綠點（線上）。雲端機器重啟或平台維護時它會短暫下線，
@@ -253,7 +257,7 @@ bot 本身很輕（零依賴、記憶體用量小），最小規格的機器就�
 - **上線了但貼卡失敗 403**：bot 在管理員頻道缺權限，私人頻道最常漏
   Embed Links（嵌入連結）。回 [bot/SETUP.zh-TW.md](../bot/SETUP.zh-TW.md) 第 4 步
   確認三個權限都有，並檢查頻道本身的權限覆寫；404 則是頻道 ID 填錯。
-- **Logs 沒出現「✅ VERANTH bot 上線」**：依序查——啟動指令是不是
+- **Logs 沒出現成功行（預設英文「✅ VERANTH bot online」；設 `VERANTH_LOCALE=zh-TW` 才印「✅ VERANTH bot 上線」）**：依序查——啟動指令是不是
   `node bot/index.js`、Node 是不是 22 以上、三個環境變數有沒有填
   （鑰匙多空格最常見）、SERVER MEMBERS INTENT 有沒有開。改完環境變數
   要重新部署／重啟才生效。

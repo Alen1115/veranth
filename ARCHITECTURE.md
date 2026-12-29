@@ -6,7 +6,7 @@
 
 > **Historical document.** This is the original planning record from
 > 2026-12-26. VERANTH has since been published as open source (Apache-2.0;
-> current release v0.8.0). For the current state, `README.md`,
+> current release v0.9.0). For the current state, `README.md`,
 > `BENCHMARK.md`, and `docs/API.md` govern — fields, scope, and status
 > statements below may lag the implementation, and on conflict those
 > documents and the code win. Ideas floated below such as a paid hosted
@@ -188,7 +188,7 @@ The internal-test version uses explainable graph methods, not a black-box model 
 - Edges: shared hashes, content similarity, synchronized activity, invite relationships, interaction relationships
 - Edge weights: evidence strength
 - Clusters: candidate clusters found via connected components and weight thresholds
-- Display: relationship graph and list dual views; on mobile, list first, graph secondary
+- Display: relationship graph and list dual views; on small screens, list first, graph secondary (responsive layout implemented; not yet tested on a real phone or with a screen reader)
 
 A production version can later evaluate community-detection algorithms and graph models, but explainable evidence must be retained.
 
@@ -222,7 +222,7 @@ The internal-test version uses synthetic data with known labels, validating logi
 - Ambiguous cases go to challenge/review, not hard bans.
 - Every action has a readable reason.
 - Rerunning the same data gives identical results (deterministic).
-- Fully offline, no data exfiltration, layout works on mobile and desktop.
+- Fully offline, no data exfiltration, responsive layout for small and large screens (real-phone and screen-reader testing not yet done — do not claim it as verified).
 
 ## 7. Internal-test system architecture
 
@@ -284,7 +284,7 @@ Dashboard, list, details, relationship graph, scenario simulation, appeals, impo
 
 ### Phase D: self-verification
 
-Logic tests, scenario tests, offline tests, mobile/desktop layout checks, no black screen, no broken images, metric reporting.
+Logic tests, scenario tests, offline tests, small/large-screen layout checks (real phone and screen reader still untested), no black screen, no broken images, metric reporting.
 
 ### Phase E: user internal test
 

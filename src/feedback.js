@@ -17,7 +17,7 @@
 //   keeps the original recommendation. Appeal handling never escalates
 //   an account beyond its original recommendation (never to block).
 import { randomUUID } from 'node:crypto';
-import { VERANTH_API_VERSION } from './engine.js';
+import { VERANTH_API_VERSION, resolveLocale } from './engine.js';
 import {
   VeranthValidationError, errorCodeFor, isSafeIdentifier,
   isIsoTimestampString, snapshotObject, normalizeNfc, findPrivateKeyField
@@ -39,6 +39,37 @@ export const MAX_FEEDBACK_SUMMARY_RECORDS = 100000;
 
 const isObject = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 const err = (path, message) => ({ path, message, code: errorCodeFor(path, message) });
+
+/** Locale for human-readable feedback text (written by Muse):
+ *  'en' by default, 'zh-TW' for Traditional Chinese. Unknown option
+ *  keys and unsupported locales are loud validation errors. */
+function feedbackLocale(rawOptions) {
+  if (rawOptions === undefined) return 'en';
+  if (!isObject(rawOptions)) {
+    throw new VeranthValidationError([err('options', 'must be an object')]);
+  }
+  let snap;
+  try { snap = snapshotObject(rawOptions, 16, ['locale']); } catch {
+    throw new VeranthValidationError(
+      [err('options', 'input could not be read (getter/proxy threw)')]);
+  }
+  if (!snap) {
+    throw new VeranthValidationError([err('options', 'too many fields')]);
+  }
+  for (const key of Object.keys(snap)) {
+    if (key !== 'locale') {
+      throw new VeranthValidationError(
+        [err(`options.${String(key).slice(0, 64)}`,
+          'unknown option (allowed: locale)')]);
+    }
+  }
+  try {
+    return resolveLocale(snap.locale, 'en');
+  } catch {
+    throw new VeranthValidationError(
+      [err('options.locale', "must be 'en' or 'zh-TW'")]);
+  }
+}
 
 /**
  * Validate + normalize one feedback record.
@@ -151,8 +182,11 @@ function validateFeedbackRecordInner(rawInput) {
  * Resolve an assessment against an appeal outcome. Approved -> allow
  * (the human overruled us); rejected/pending/none -> original
  * recommendation unchanged. Never escalates, never blocks on appeal.
+ * options.locale ('en' default, or 'zh-TW') selects the language of
+ * the appended appeal-approved reason text.
  */
-export function applyAppealOutcome(rawAssessment, appealOutcome) {
+export function applyAppealOutcome(rawAssessment, appealOutcome, rawOptions) {
+  const en = feedbackLocale(rawOptions) === 'en';
   let assessment = rawAssessment;
   try {
     if (isObject(rawAssessment)) {
@@ -193,7 +227,9 @@ export function applyAppealOutcome(rawAssessment, appealOutcome) {
     reasons: approved
       ? [...(assessment.reasons ?? []), {
           code: 'appeal-approved', direction: 'trust', strength: 1,
-          text: '申訴成立：人工複核推翻原建議，改為放行；原建議與理由保留供校準。'
+          text: en
+            ? 'Appeal upheld: human review overruled the original recommendation and allowed the account; the original recommendation and reasons are kept for calibration.'
+            : '申訴成立：人工複核推翻原建議，改為放行；原建議與理由保留供校準。'
         }]
       : (assessment.reasons === undefined
           ? assessment.reasons : [...assessment.reasons])
@@ -261,7 +297,8 @@ function normalizeFeedbackRecords(records) {
   });
 }
 
-export function summarizeFeedback(records) {
+export function summarizeFeedback(records, rawOptions) {
+  const en = feedbackLocale(rawOptions) === 'en';
   const normalized = normalizeFeedbackRecords(records);
   let tp = 0, fp = 0, tn = 0, fn = 0, ambiguous = 0;
   let appealApproved = 0, appealRejected = 0, appealPending = 0;
@@ -282,15 +319,23 @@ export function summarizeFeedback(records) {
   const labeled = tp + fp + tn + fn;
   const notes = [];
   if (labeled < 30) {
-    notes.push('已標籤樣本少於 30 筆：數字只供參考，不要據此調整門檻。');
+    notes.push(en
+      ? 'Fewer than 30 labeled samples: treat these numbers as reference only; do not tune thresholds from them.'
+      : '已標籤樣本少於 30 筆：數字只供參考，不要據此調整門檻。');
   }
   if (fp > 0 && labeled >= 30) {
-    notes.push(`有 ${fp} 筆真人被標記（FP）：先看理由分布再考慮放寬門檻，調整後先 shadow 觀察。`);
+    notes.push(en
+      ? `${fp} real user(s) were flagged (FP): check the reason distribution before loosening thresholds, then observe in shadow mode first.`
+      : `有 ${fp} 筆真人被標記（FP）：先看理由分布再考慮放寬門檻，調整後先 shadow 觀察。`);
   }
   if (fn > 0 && labeled >= 30) {
-    notes.push(`有 ${fn} 筆確認濫用被放行（FN）：檢查是否缺跨帳號訊號，不要只靠降門檻硬抓。`);
+    notes.push(en
+      ? `${fn} confirmed-abuse account(s) were allowed (FN): check for missing cross-account signals instead of only lowering thresholds.`
+      : `有 ${fn} 筆確認濫用被放行（FN）：檢查是否缺跨帳號訊號，不要只靠降門檻硬抓。`);
   }
-  notes.push('本摘要不會自動改門檻；任何調整都應人工審核後以 shadow 模式驗證。');
+  notes.push(en
+    ? 'This summary never changes thresholds automatically; any change should be human-reviewed and validated in shadow mode.'
+    : '本摘要不會自動改門檻；任何調整都應人工審核後以 shadow 模式驗證。');
   return {
     apiVersion: VERANTH_API_VERSION,
     total: normalized.length,
@@ -416,7 +461,7 @@ export function createFeedbackStore(rawOptions = {}) {
       return { ...value };
     },
     list() { return records.map(r => ({ ...r })); },
-    summarize() { return summarizeFeedback(records); },
+    summarize(options) { return summarizeFeedback(records, options); },
     toEvents() { return feedbackToEvents(records); },
     clear() { records.length = 0; ids.clear(); appealKeys.clear(); },
     get size() { return records.length; }

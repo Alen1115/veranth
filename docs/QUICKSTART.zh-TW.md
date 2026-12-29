@@ -1,8 +1,9 @@
 # VERANTH 快速開始（10 分鐘）
 
 > [文件總覽](INDEX.zh-TW.md) · [README（繁中）](../README.zh-TW.md) · English: [QUICKSTART.md](QUICKSTART.md)
-> 狀態：開源（Apache-2.0，v0.8.0）、合成練習資料。預設 shadow mode：只建議、不執行。
+> 狀態：開源（Apache-2.0，v0.9.0）、合成練習資料。預設 shadow mode：只建議、不執行。
 > 署名：本專案由 Muse 撰寫（Built with Muse）。
+> 語言：所有地方**預設英文**——SDK 理由行（`createVeranthClient({ locale: 'en' })` 或不填）、範例／假測試（`VERANTH_LOCALE=en` 或不設）、bot 卡片、示範網頁（頁面上的語言切換）。要繁體中文用 `locale: 'zh-TW'`／`VERANTH_LOCALE=zh-TW`／示範頁切換。
 >
 > **誠實限制（跑之前先懂）**：合成指標不代表真實準確率。合成精確率 98.3%
 > 是問題帳號佔**有標籤帳號** 52% 時的數字（模稜 30 個不進精確率／召回、全部被標記為挑戰）；真實比例 1% 時換算約 34.7%，每 1000 名正常
@@ -15,7 +16,7 @@
 
 ## 路線 A：不用裝，先看畫面（2 分鐘）
 
-1. 在專案根目錄雙擊 `home.html` 看首頁，再雙擊 `simulation/index.html` 玩 10 分鐘模擬（簡化演示，公式與主引擎不同）。
+1. 在專案根目錄雙擊 `home.html` 看首頁，再雙擊 `simulation/index.html` 玩 10 分鐘模擬（簡化演示，公式與主引擎不同）。示範網頁**預設英文開啟**，用頁面上的語言切換切繁體中文。老實說，響應式小螢幕版面已做，但**尚未在真手機或螢幕閱讀器上實測**。
 2. 雙擊 `index.html` 開主儀表板，切「最難的一批（對抗測試）」點帳號看理由。
    斷網也能用，不需要帳號。
 
@@ -30,7 +31,7 @@ Shift+右鍵「在終端機中開啟」，或開 PowerShell `cd` 到專案資料
 
 ```powershell
 node --version      # 應顯示 v20 以上
-npm test            # 預期：tests 452 / pass 452 / fail 0
+npm test            # 預期：tests 472 / pass 472 / fail 0
 npm run examples    # 預期輸出見下方與 ../examples/README.zh-TW.md
 npm run example:pass # VERANTH Pass 示範（只給 bot 帳號；說明：VERANTH_PASS.zh-TW.md）
 ```
@@ -38,6 +39,8 @@ npm run example:pass # VERANTH Pass 示範（只給 bot 帳號；說明：VERANT
 macOS／Linux：終端機 `cd` 到專案資料夾，跑同樣四條指令。
 
 ### 預期輸出（節錄，2026-12-28 重跑；批次行逐字）
+
+範例輸出**預設英文**（`VERANTH_LOCALE=en` 或不設）；下面是繁體中文輸出，先設 `VERANTH_LOCALE=zh-TW` 再跑才會印這樣（PowerShell 先 `$env:VERANTH_LOCALE="zh-TW"`；bash 用 `VERANTH_LOCALE=zh-TW npm run examples`）。
 
 ```text
 --- 正常真人 ---
@@ -52,7 +55,7 @@ HTTP 201 → 建立帳號（create-account）（建議 阻擋建議 / 實際 放
 共用網路真人處置（不連坐）：dorm-real-1＝放行（allow）、dorm-real-2＝放行（allow）
 ```
 
-看到「建議 阻擋建議 / 實際 放行」不是壞掉，是只建議模式在只記錄不執行。每個範例跑完最後有一行「✅ 跑完了」加下一步，看到就是成功。
+看到「建議 阻擋建議 / 實際 放行」不是壞掉，是只建議模式在只記錄不執行。每個範例跑完最後有一行成功確認加下一步（預設英文「✅ done」；設 `VERANTH_LOCALE=zh-TW` 是「✅ 跑完了」），看到就是成功。
 完整預期輸出與每個範例在示範什麼：[../examples/README.zh-TW.md](../examples/README.zh-TW.md)。
 
 ### 卡住怎麼辦
@@ -76,7 +79,9 @@ HTTP 201 → 建立帳號（create-account）（建議 阻擋建議 / 實際 放
 放在別的資料夾要改路徑）：
 
 在自己的專案用 npm 套裝的話，先 `npm install veranth`，再把 import
-那行換成 `from "veranth"` 就好——範例其餘部分完全相同：
+那行換成 `from "veranth"` 就好——範例其餘部分完全相同。老實說，
+npm 套件**只有 SDK（沒有 bot、沒有範例、沒有示範頁）**；要那些
+請下載整個倉庫（從 GitHub clone 或下載 ZIP）。
 
 ```js
 import { createVeranthClient, explain } from './src/index.js'; // npm 版：from "veranth"
@@ -84,7 +89,8 @@ import { createVeranthClient, explain } from './src/index.js'; // npm 版：from
 const veranth = createVeranthClient({
   policy: 'balanced',   // conservative | balanced | high-recall
   mode: 'shadow',       // 先 shadow：只記錄建議
-  failMode: 'closed'    // 評估失敗送審核，永不自動阻擋
+  failMode: 'closed',   // 評估失敗送審核，永不自動阻擋
+  locale: 'zh-TW'       // 理由行語言：'en'（預設英文）| 'zh-TW'（繁體中文）
 });
 
 const assessment = veranth.assessAccountSafe({
@@ -97,7 +103,8 @@ const assessment = veranth.assessAccountSafe({
 
 console.log(assessment.recommendedAction); // allow | challenge | review | block
 console.log(assessment.effectiveAction);   // shadow mode 永遠 allow
-console.log(explain(assessment).join('\n'));
+console.log(explain(assessment).join('\n')); // 用 client 的 locale
+// 單次覆寫：explain(assessment, { locale: 'en' })
 ```
 
 預期輸出（2026-12-27 實跑）：前兩行各印一個 `allow`（allow＝放行；建議放行、
@@ -118,9 +125,11 @@ bot 是背景工作者、不是網站（不開 port），正式給社群用不�
    與審核身分組加進頻道並允許看頻道＋發訊息＋嵌入連結；`@everyone` 拒絕
    看頻道），再複製管理員頻道 ID **和伺服器 ID**（對伺服器名稱按右鍵 →
    複製伺服器 ID；先開開發者模式）。
-   ⚠️ 那個頻道必須是只有管理員／審核人員看得到的私人頻道：建議卡有
-   成員名稱、分數和理由，絕對不要用 `#general` 這類公開頻道，啟動前
-   確認 `@everyone` 看不到。
+   ⚠️ 那個頻道必須是設計上只給管理員／審核人員看的私人頻道：建議卡
+   有成員名稱、分數和理由，絕對不要用 `#general` 這類公開頻道。
+   老實說，程式只證明 `@everyone` 被明確拒絕「看頻道」（並印出被
+   允許看的身分組清單）；它證明不了只有管理員看得到，啟動前請
+   管理員自己確認誰有被允許的身分組。
 2. 照 [CLOUD_DEPLOY.zh-TW.md](CLOUD_DEPLOY.zh-TW.md) 選平台把 bot 放上去：
    Railway（最省事）、Render Background Worker、Fly.io、Oracle 免費 VM 或自己的 VPS。
    在平台設定**三個必填**環境變數：`DISCORD_BOT_TOKEN`、
@@ -128,7 +137,7 @@ bot 是背景工作者、不是網站（不開 port），正式給社群用不�
    必填，bot 只綁這一個伺服器），不進程式碼、不上傳 `.env`；
    啟動指令 `node bot/index.js`（Node 22+、零依賴），範例設定檔
    `Dockerfile`／`Procfile`／`render.yaml`／`fly.toml` 已附在專案根目錄。
-3. 看平台 Logs 出現 `✅ VERANTH bot 上線`，並把本機終端機那份關掉（只跑一份）。
+3. 看平台 Logs 出現成功行（預設英文 `✅ VERANTH bot online`；設 `VERANTH_LOCALE=zh-TW` 才印中文 `✅ VERANTH bot 上線`），並把本機終端機那份關掉（只跑一份）。
 
 本機終端機跑法（SETUP 第 7 步、`launch.html`）只適合測試：關掉視窗 bot 就下線。
 雲端成本與免費方案限制（會睡、額度）誠實寫在 [CLOUD_DEPLOY.zh-TW.md](CLOUD_DEPLOY.zh-TW.md)，

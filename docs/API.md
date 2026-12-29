@@ -1,4 +1,4 @@
-# VERANTH API Reference (v0.8.0)
+# VERANTH API Reference (v0.9.0)
 
 > Written by Muse (Built with Muse).
 
@@ -26,8 +26,8 @@ Detail for each entry is in the section named in the last column.
 
 | Export | What it is for | Detail |
 |---|---|---|
-| `createVeranthClient` | Create the SDK client (policy/mode/failMode) | createVeranthClient |
-| `explain` | Human-readable reason lines for an assessment | explain |
+| `createVeranthClient` | Create the SDK client (policy/mode/failMode/locale) | createVeranthClient |
+| `explain` | Human-readable reason lines for an assessment (`explain(assessment, {locale})`) | explain |
 | `hashIdentifier` | HMAC-hash an identifier into a group id | hashIdentifier |
 | `validateAccount` | Validate/normalize one account input | Validation functions |
 | `validateAccountSignals` | Validate a signals object | Validation functions |
@@ -105,7 +105,8 @@ import { createVeranthClient } from "veranth";
 const veranth = createVeranthClient({
   policy: 'balanced',  // 'conservative' | 'balanced' | 'high-recall'
   mode: 'shadow',      // 'shadow' (default, record only) | 'enforce' (apply recommendations)
-  failMode: 'closed'   // signup/reward/privilege-escalation flows should use 'closed' (failure -> review, never auto-block); 'open' only for low-risk, availability-first flows
+  failMode: 'closed',  // signup/reward/privilege-escalation flows should use 'closed' (failure -> review, never auto-block); 'open' only for low-risk, availability-first flows
+  locale: 'en'         // reason-line language: 'en' (default, English) | 'zh-TW' (Traditional Chinese)
 })
 ```
 
@@ -117,7 +118,14 @@ Policy presets (carried over from the v0.3 dashboard thresholds):
 | balanced | Default, batch review + high-harm first | Precision 98.3%, Recall 100.0%, Batch 12.8% |
 | high-recall | During an attack, more challenges and review | Precision 97.2%, Recall 100.0%, Batch 13.9% |
 
-Synthetic metrics are not real-world accuracy (see `../BENCHMARK.md`).
+> ⚠️ **Read the 98.3% above honestly**: it is a **synthetic** figure
+> measured when problem accounts make up 52% of **labeled** accounts
+> (360 total, 330 labeled, 30 ambiguous excluded from precision/recall,
+> all flagged as challenges) — it is **not real-world accuracy**. At a
+> realistic 1% problem rate the same figures convert to about **34.7%**
+> precision, with about 19 of every 1,000 normal newcomers challenged.
+> Never quote 98.3% without this base rate; full math in
+> `../BENCHMARK.md`.
 
 ## client.assessAccount(input) -> Assessment
 
@@ -419,9 +427,18 @@ client, move it between accounts, or cache it across actions/time
 and the protection with it — that is deliberate, not a bug to work
 around by trusting the plain fields.
 
-## explain(assessment) -> string[]
+## explain(assessment, {locale}?) -> string[]
 
 Human-readable explanation lines for admin UIs / audit logs.
+
+**Language:** reason lines are in **English by default**. Set it once
+on the client — `createVeranthClient({ locale: 'en' })` (default) or
+`createVeranthClient({ locale: 'zh-TW' })` for Traditional Chinese —
+and `explain(assessment)` / `client.explain(assessment)` follow the
+client locale. Override a single call with
+`explain(assessment, { locale: 'zh-TW' })` (or `'en'`). Action and
+reason codes stay English in both languages; branch on codes, never
+on the human-readable text.
 
 ## hashIdentifier(value, {salt, purpose}) -> string
 
@@ -475,12 +492,12 @@ returns `pass-revocations-missing` / `pass-issued-nonces-missing`;
   code}` in `errors[]`. Per-field codes: `required`,
   `unknown_field`, `invalid_type`, `invalid_enum`, `invalid_value`,
   `out_of_range`, `too_large`, `duplicate`.
-- Configuration errors (invalid policy/mode/failMode/options):
+- Configuration errors (invalid policy/mode/failMode/locale/options):
   `TypeError` with `code: 'VERANTH_INVALID_OPTION'`. Other stable
   codes: `VERANTH_ASSESSMENT_FAILED`, `VERANTH_FEEDBACK_STORE_FULL`,
   `VERANTH_DUPLICATE_FEEDBACK`. The frozen list is exported as
   `VERANTH_ERROR_CODES`; branch on `code`, never on message text.
-- Version `0.8.0` (`VERANTH_VERSION`): no compatibility promise
+- Version `0.9.0` (`VERANTH_VERSION`): no compatibility promise
   before 1.0; the API may change. A deprecation policy is still to
   be defined.
 

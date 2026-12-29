@@ -322,6 +322,19 @@ body{animation:page-in .2s ease both}
   .badges{margin-top:18px}
 }
 </style>
+
+<style>
+/* Language switch: EN by default, 中文 one tap away (44px targets). */
+.lang-switch{display:inline-flex;flex-shrink:0;border:1px solid #333;border-radius:999px;overflow:hidden;margin-left:8px;background:#121212}
+.lang-switch button{font:inherit;font-size:13px;min-height:44px;padding:8px 14px;background:transparent;color:#a8a8a8;border:0;cursor:pointer;transition:background .18s,color .18s,transform .15s}
+.lang-switch button:hover{color:#f4f4f4}
+.lang-switch button:active{transform:scale(.98)}
+.lang-switch button[aria-pressed="true"]{background:#f4f4f4;color:#0a0a0a;font-weight:650}
+@media(max-width:640px){.lang-switch{margin-left:4px}.lang-switch button{padding:8px 10px}}
+html[data-lang="en"] .en-summary{display:none}
+html[data-lang="en"] .hero-copy .en-sub[lang="en"]{display:none}
+html[data-lang="en"] #pass .sec-lead[lang="en"]{display:none}
+</style>
 </head>
 <body>
 <a class="skip" href="#main">跳到主要內容</a>
@@ -342,6 +355,7 @@ body{animation:page-in .2s ease both}
       <a href="#faq">常見問題</a>
       <a href="#honest">誠實區</a>
     </nav>
+    <div class="lang-switch" role="group" aria-label="Language / 語言" data-no-i18n><button type="button" data-lang-btn="en" aria-pressed="true">EN</button><button type="button" data-lang-btn="zh-TW" aria-pressed="false">中文</button></div>
   </div>
 </header>
 
@@ -697,6 +711,182 @@ body{animation:page-in .2s ease both}
   </div>
 </footer>
 
+<script>
+/* Language switch (written by Muse): English by default, Traditional
+   Chinese one tap away. The Chinese originals stay in this file and are
+   restored exactly in zh-TW mode; dynamic content (demo cards, events,
+   dashboard renders, engine reason text) is translated in the page by
+   dictionary + patterns below, so no engine/API change is assumed.
+   The choice is remembered in localStorage ('veranth-lang'). */
+(function () {
+  "use strict";
+  var DICT = {"跳到主要內容":"Skip to main content","回首頁":"Home","看儀表板":"Dashboard","儀表板":"Dashboard","玩模擬器":"Play the simulator","模擬器":"Simulator","模擬練習":"Simulator practice","先玩模擬練習":"Play the simulator first","Bot 啟動頁":"Bot launch page","其他頁面":"Other pages","頁尾入口":"Footer links","主要入口":"Main links","主要區塊":"Main sections","常見問題":"FAQ","誠實區":"Honest limits","開發者":"Developers","快速開始":"Quickstart","開發者快速開始":"Developer quickstart","怎麼運作":"How it works","開源與限制":"Open source and limits","開源":"Open source","只建議模式":"Recommend-only mode","完全離線示範":"fully offline demo","完全離線":"Fully offline","合法 AI 不是敵人":"Legitimate AI is not the enemy","分辨真人、協同假帳號與經授權的 AI 代理，並說明理由。":"Tell real users, coordinated fake accounts, and authorized AI agents apart — with reasons.","本站由 Muse 撰寫（Built with Muse）":"Written by Muse (Built with Muse)","申訴":"Appeal","未明":"unspecified","範圍內":"in scope","放行":"Allow","先多驗證（不封鎖）":"Verify more first (no block)","管理員親自看":"Moderator review","阻擋建議":"Recommend block","阻擋":"Block","挑戰驗證":"Challenge verification","挑戰":"Challenge","人工審核":"Moderator review","審核":"Review","多驗證一下":"Verify more first","多驗證":"Verify more","人工看":"Moderator review","親自看":"Moderator review","建議：放行":"Recommendation: Allow","建議：阻擋（整群一起審）":"Recommendation: Block (review the whole group together)","建議：人工審核":"Recommendation: Moderator review","建議：挑戰驗證":"Recommendation: Challenge verification","信任分數（越高越好）":"Trust score (higher is better)","像機器人程度（越高越危險）":"Bot-like score (higher is riskier)","一起行動風險（越高越危險）":"Coordination risk (higher is riskier)","判斷把握（越高越有把握）":"Confidence (higher means more certain)","為什麼這樣建議":"Why this recommendation","共用網路不等於假帳號":"A shared network does not mean a fake account","行為多樣":"Varied behavior","內容各不相同":"Content all different","不適用":"N/A","未驗證":"Unverified","手機":"Phone","社群擔保":"Community vouch","未知":"Unknown","低":"Low","中低":"Low-medium","高":"High","極高":"Very high","強":"strong","中":"medium","弱":"weak","風險":"Risk","信任":"Trust","注意":"Note","中性":"Neutral","證據":"Evidence: ","授權 AI 代理":"Authorized AI agent","未授權 AI 代理":"Unauthorized AI agent","協同假帳號":"Coordinated fake accounts","小安42":"Xiao-An42","小安":"Xiao-An","沒有 AI 代理授權":"No AI agent authorization","僅宣稱授權（未證明）":"Authorization claimed only (not proven)","授權已證明":"Authorization proven","授權已過期":"Authorization expired","授權已撤銷":"Authorization revoked","授權範圍外":"Outside authorized scope","共用裝置/IP 雜湊":"Shared device/IP hash","同步活動":"Synchronized activity","內容相似":"Similar content","共同目標/任務窗口":"Shared goal / task window","長時間一起行動":"Long-window coordination","保守（少誤傷）":"Conservative (fewer false positives)","平衡（預設）":"Balanced (default)","抓更多（多審核）":"Catch more (more reviews)","未知結果":"Unknown result","身分可信程度":"Identity assurance","判斷把握":"Confidence","沒發現明顯異常。":"No obvious anomaly found.","VERANTH — 分辨真人、協同假帳號與經授權的 AI 代理":"VERANTH — Tell real users, coordinated fake accounts, and authorized AI agents apart","VERANTH 幫平台分辨真人、協同假帳號與經授權的 AI 代理，並說明理由。Open Account Trust Infrastructure。開源 Apache-2.0，由 Muse 撰寫。":"VERANTH helps platforms tell real users, coordinated fake accounts, and authorized AI agents apart, with reasons. Open Account Trust Infrastructure. Open source Apache-2.0, written by Muse.","分辨真人、協同假帳號與經授權的 AI 代理，並說明理由。開源 Apache-2.0，由 Muse 撰寫。":"Tell real users, coordinated fake accounts, and authorized AI agents apart, with reasons. Open source Apache-2.0, written by Muse.","VERANTH 標誌示意：V 形網絡中央留出一個真人的輪廓，周圍節點分別代表真人、協同假帳號與經授權的 AI 代理":"VERANTH logo illustration: a V-shaped network with a person’s outline left in the center; surrounding nodes stand for real users, coordinated fake accounts, and authorized AI agents","VERANTH 首頁":"VERANTH home","示範情境":"Demo scenarios","頁尾：誠實區":"Footer: Honest limits","頁尾：開發者":"Footer: Developers","頁尾：體驗":"Footer: Try it","不用擔心，內容都還在：沒有 JavaScript 時，示範卡只能看第一種情境；開啟 JavaScript 就能切換三種情境。其他內容照常可讀，也可直接點下方入口玩模擬器或看儀表板。":"No worries, the content is all here: without JavaScript the demo card shows only the first scenario; turn JavaScript on to switch between the three. Everything else reads as usual, and you can use the links below to play the simulator or open the dashboard.","示範":"Demo","白話說：真人不要被誤封；一群假帳號一起來，要抓得出來；合法的 AI 幫手，不要被當成敵人。":"In plain words: real users should not be banned by mistake; a coordinated batch of fake accounts should be caught; a legitimate AI helper should not be treated as an enemy.","先看 30 秒示範":"See the 30-second demo first","（shadow only）：只看、只建議，不動任何人":"(shadow only): it only watches and recommends; it touches no one","Account Trust · 示意":"Account Trust · illustration","真人：不要誤封":"Real user: do not ban by mistake","一群同步：整群一起看":"Synchronized group: review the whole group","授權 AI：認出來放行":"Authorized AI: recognize and allow","Live demo · 示範卡":"Live demo · demo card","一個帳號進來，VERANTH 這樣判斷。":"An account arrives. This is how VERANTH judges it.","30 秒上手：① 點一個情境　② 看建議　③ 看「為什麼」。切換三種情境，看分數、建議和理由怎麼一起變。重點不是分數本身，是每個建議都講得出為什麼。（「放行」就是讓他進來。）":"30-second start: ① pick a scenario ② read the recommendation ③ read the \"why\". Switch between the three scenarios and watch the scores, recommendation, and reasons change together. The point is not the score itself; it is that every recommendation can explain why. (\"Allow\" means let them in.)","真人加入":"Real user joins","朋友邀請加入 · 帳號 820 天 · 和室友共用宿舍網路":"Joined by a friend’s invite · account 820 days old · shares the dorm network with a roommate","共用網路（不扣分）":"Shared network (no penalty)","先打招呼再進語音":"Said hello before joining voice","：和室友共用同一個網路出口，但內容、節奏、興趣都不同。":": shares one network exit with a roommate, but content, rhythm, and interests all differ.","行為自然，沒有和一群帳號同步行動的證據。":"Natural behavior, with no evidence of synchronized action with a group of accounts.","結論：直接讓他進來，不打擾真人。":"Conclusion: let them straight in. Do not bother a real user.","你正在看：":"You are viewing: ","，建議放行（讓他進來）。已看 1 / 3 種情境，換一個看看理由怎麼變。":", recommendation: allow (let them in). Seen 1 of 3 scenarios; try another and watch the reasons change.","示範卡是簡化示意，數字只是為了說明；正式判斷在儀表板與開發者範例裡，用的是同一套想法。所有帳號都是編造的練習資料，沒有真人。":"The demo card is a simplified illustration and the numbers are only there to explain. The real judgment lives in the dashboard and developer examples, using the same ideas. Every account is invented practice data; there are no real people.","讓 AI 帶著責任，光明正大進社群。主人幫自己的 AI 發一張通行證，寫清誰負責、能做什麼、不能做什麼、什麼時候到期。管理員三十秒分清誰能進、誰要擋。":"Let AI enter communities openly, with accountability. An owner issues a pass to their AI stating who is responsible, what it may and may not do, and when it expires. A moderator can tell who gets in and who gets blocked in thirty seconds.","攻略小幫手，建議放行":"Guide Helper, recommendation: allow","攻略小幫手是授權 AI，由這個社群的一位成員負責（登記檔有寫主人帳號時，管理員知道出事找誰；沒寫就只知道綁在一位成員帳號上）。能做：公開回覆、被標記時回答、在公開頻道貼連結。不能做：私訊成員、主動標記成員。每分鐘最多 5 次。":"Guide Helper is an authorized AI, with one member of this community accountable for it (when the registry names the owner account, moderators know who to contact if something goes wrong; when it does not, they only know it is bound to a member account). May: reply in public, answer when mentioned, post links in public channels. May not: DM members or mention members unprompted. At most 5 times per minute.","授權已證明，行為紀錄乾淨（管理員宣告、30 天內有效）。建議：放行。最後由管理員決定。":"Authorization proven and behavior record clean (moderator-declared, valid within 30 days). Recommendation: allow. The moderator decides in the end.","成員看到的標籤：授權 AI，由一位社群成員負責。它不假裝是真人。標籤是給管理員手動套用的文字，bot 不會自己改暱稱或身分組。":"The label members see: authorized AI, with a community member accountable. It does not pretend to be human. The label is text for moderators to apply by hand; the bot does not change nicknames or roles by itself.","免費抽獎助手，建議阻擋":"Free Giveaway Assistant, recommendation: block","免費抽獎助手自稱有授權，但沒有被證明。沒有有效的證與即時證明，卻想私訊成員或貼連結，所以這個動作建議阻擋。":"Free Giveaway Assistant claims authorization, but it is not proven. With no valid pass and no live proof, it still wants to DM members or post links, so this action is recommended for blocking.","建議：阻擋。最後由管理員決定。截圖沒用：沒有即時證明，就沒有授權。老實講：在 Discord bot 裡，沒登記過、只是自稱的帳號加入時，拿到的是一般加入建議卡，不是 Pass 阻擋卡；Pass 區塊只出現在有登記的證上。":"Recommendation: block. The moderator decides in the end. A screenshot earns nothing: no live proof, no authorization. Honestly: in the Discord bot, an unregistered account that merely claims authorization gets a normal join recommendation card when it joins, not a Pass block card; the Pass section only appears for registered passes.","20 張真證一起來，模式成立後先限制":"20 genuine passes arrive together: restrict once the pattern forms","有 20 個同主人的帶證帳號一起加入。每一張證都是真的，有問題的是這個一起行動的模式。誠實講時間點：頭一兩個可能在模式看得出來之前先被放行；10 分鐘內同主人加入 3 個以上，模式觸發，之後的先限制，bot 還會補發警示點名先前已加入的。比這個速率慢的滴漏可以躲過。":"Twenty pass-carrying accounts from the same owner join together. Every pass is genuine; the problem is the coordinated pattern. Honest timing: the first one or two may be allowed before the pattern is visible. Once 3 or more from the same owner join within 10 minutes, the pattern triggers: later ones are restricted first, and the bot also posts a follow-up alert naming the ones that already joined. A slower drip than that can slip past.","建議：先限制。最後由管理員決定。證是真的，行為模式有問題，所以先限制，不放行。":"Recommendation: restrict first. The moderator decides in the end. The passes are genuine but the behavior pattern is the problem, so restrict first; do not allow.","誠實講：證證明授權，不證明行為。行為另外算，協同風險在模式觸發後限制，管理員永遠是最後決定的人。身分分三級、社群自己選，預設第二級、30 天到期，一張證只對一個社群；第三級身分只有社群信任的證明者簽了章才算已驗證，否則卡片寫「自稱」。Discord bot 只在加入時檢查證，進來之後權限包與頻率上限不由 bot 執行，已經加入的也不重新檢查。沒有中央個資資料庫，登記留在社群自己家。":"Honestly: a pass proves authorization, not behavior. Behavior is scored separately, coordination risk restricts after the pattern triggers, and the moderator is always the final decision-maker. Identity has three tiers and each community chooses; the default is tier two, expiring in 30 days, one pass for one community. Tier-three identity only counts as verified when an attester the community trusts has signed it; otherwise the card says \"self-claimed\". The Discord bot checks passes only at join time; after entry it does not enforce permission packs or rate limits, and it does not re-check accounts that already joined. There is no central personal-data database; the registry stays with the community itself.","繁中教學":"Traditional Chinese guide","Start · 三個入口":"Start · three ways in","從你最想看的地方開始。":"Start wherever you most want to look.","假裝你是自己伺服器的管理員，32 個事件一波一波進來。先自己判斷，再看 VERANTH 的理由對不對。":"Pretend you moderate your own server as 32 events arrive wave after wave. Judge first yourself, then check whether VERANTH’s reasons hold up.","開始玩":"Start playing","打開儀表板":"Open the dashboard","用編造的練習帳號看完整審核：選情境、調嚴格程度、點帳號看理由、看一群帳號一起行動的關係圖。":"See the full review flow with invented practice accounts: pick a scenario, adjust strictness, click an account for its reasons, and view the relationship graph of accounts acting together.","10 分鐘跑起開發者範例：網站註冊、Discord 加入、授權 AI 代理。不用另外安裝任何套件，預設只給建議、不執行。":"Run the developer examples in 10 minutes: website signup, Discord join, authorized AI agent. No extra packages to install, and by default it only recommends; it does not enforce.","看快速開始":"Read the quickstart","How it works · 怎麼運作":"How it works","三步，白話版。":"Three steps, in plain words.","看行為，不看身分證":"Watch behavior, not ID cards","帳號什麼時候加入、做事節奏、內容像不像複製貼上、跟誰一起行動。不收證件、不掃臉、不讀私訊。":"When the account joined, its rhythm of action, whether content looks copy-pasted, and who it acts with. No ID documents collected, no face scans, no reading private messages.","抓「一群」，不只抓一個":"Catch the group, not just one account","假帳號最難藏的是同步：一群帳號同一時間進來、做同一件事、推同一個連結。VERANTH 把整群一起看，管理員審一次就好。":"Synchronization is the hardest thing for fake accounts to hide: a group joins at the same time, does the same thing, pushes the same link. VERANTH looks at the whole group together, so a moderator reviews once.","給建議和理由，人做決定":"Recommendations and reasons; humans decide","讓他進來、多驗證一下、請管理員親自看，或建議先擋下——每個建議都附理由。資料不足就不硬判，先多驗證或請人看，絕不默默封真人。":"Let them in, verify more, ask a moderator to look personally, or recommend blocking first — every recommendation comes with reasons. When data is insufficient it does not force a verdict: verify more or ask a human, and never silently ban a real user.","Honest limits · 誠實區":"Honest limits","先把不好聽的講清楚。":"The uncomfortable parts first.","信任產品如果自己先吹牛，就不值得信任。這些限制寫在首頁，不藏在文件深處。":"A trust product that brags first is not worth trusting. These limits are on the home page, not buried deep in the docs.","VERANTH 不是什麼":"What VERANTH is not","不是點紅綠燈那種驗證":"Not a click-the-traffic-lights check","（CAPTCHA）：不叫真人一直點圖片證明自己。":"(CAPTCHA): it does not make real users keep clicking pictures to prove themselves.","不是查身分證":"Not an ID check","（KYC）：不收身分證、不驗證件。":"(KYC): no ID cards collected, no documents verified.","不是掃臉辨識":"Not face recognition","：不掃臉、不掃眼睛。":": no face scans, no eye scans.","不是反 AI":"Not anti-AI","：經授權的 AI 代理應該被認出來並讓他進來工作。":": an authorized AI agent should be recognized and let in to work.","它不會做的事":"What it will not do","不自動封真人":"No automatic bans of real users","：預設只建議模式（shadow only），它只貼出建議和理由，不踢人、不封鎖，最後由管理員決定。":": recommend-only mode (shadow only) by default. It only posts recommendations and reasons; it kicks no one and blocks no one. The moderator decides in the end.","不靠一個線索就認定有問題":"No verdict from a single signal","：共用宿舍網路、用 AI 打字，都不等於假帳號。":": sharing a dorm network or typing with AI help does not make someone a fake account.","不宣稱 100%":"No 100% claims","：刻意低調的假帳號仍可能沒抓到，這條底線公開寫明。":": deliberately quiet fake accounts may still slip past. That bottom line is stated in public.","不偷偷處理掉任何人":"No one is quietly disposed of","：每個建議附理由，被誤會的人可以申訴（見下方）。":": every recommendation carries reasons, and anyone flagged by mistake can appeal (see below).","被誤會了，怎麼辦？":"Flagged by mistake — now what?","先看理由":"Read the reasons first","：為什麼被挑出來，要講得出來，不能只丟一個分數。":": why you were picked out must be explainable, not just a score.","可以申訴":"You can appeal","：補一句說明，請管理員重新看一次；儀表板裡就有申訴流程可以練習。":": add a short explanation and ask a moderator to look again. The dashboard has an appeal flow you can practice with.","由人重看":"A human re-reviews","：申訴不是再跑一次機器，是管理員親自決定要不要改判。":": an appeal is not running the machine again; a moderator personally decides whether to overturn.","正式上線的平台應該把申訴入口放在成員找得到的地方——這是我們寫明的建議，不是藏起來的功能。":"A platform running this for real should put the appeal entry where members can find it — that is our stated recommendation, not a hidden feature.","隱私，白話版":"Privacy, in plain words","看什麼":"What it looks at","：加入時間、做事節奏、內容像不像複製貼上、有沒有跟一群人同步行動。":": join time, rhythm of action, whether content looks copy-pasted, and whether it acts in sync with a group.","不看什麼":"What it does not look at","：不讀私訊內容、不收身分證、不掃臉。":": it does not read private messages, collect ID cards, or scan faces.","這頁":"This page","：完全離線示範，不上傳、不追蹤，關掉就沒了。":": a fully offline demo. Nothing uploaded, nothing tracked; close it and it is gone.","正式使用時":"In real use","：資料存在哪、留多久，由架設的平台決定，也應該事先告訴成員；VERANTH 的方向是自己架設，不用把資料交給我們保管。":": where data lives and how long it is kept is decided by the platform running it, and members should be told in advance. VERANTH is meant to be self-hosted, so no data has to be handed to us for safekeeping.","比例先講，免得被數字騙：":"Base rates first, so the numbers cannot fool you: ","目前所有測試用的都是編造的練習資料，問題帳號比例故意拉得很高，這些數字":"All current tests use invented practice data with the problem-account share deliberately pushed very high, so these numbers ","不代表在真實社群會多準":"do not represent accuracy in a real community","。真實社群若假帳號只佔約 1%，就算抓得很準，被挑出來的人裡面，真的有問題的比例也可能只剩約":". If fake accounts are only about 1% of a real community, even with very accurate catching, the share of flagged people who are actually a problem may drop to about ","——大約每 3 個被挑出來的人，只有 1 個真的有問題。所以 VERANTH 先多驗證、只給建議、不自動封鎖——寧可多驗證一次，也不要誤封真人。":" — roughly only 1 in 3 flagged people is actually a problem. That is why VERANTH verifies more first, only recommends, and never auto-blocks: better one extra verification than banning a real user by mistake.","FAQ · 常見問題":"FAQ","大家最常問的，先講清楚。":"The most common questions, answered plainly.","白話回答，不誇大。更完整的限制在":"Plain answers, no exaggeration. Fuller limits are in the ","和":" and ","會不會誤封真人？":"Will it ban real users by mistake?","任何判斷都可能出錯，所以 VERANTH":"Any judgment can be wrong, so VERANTH ","預設只建議模式（shadow only）":"defaults to recommend-only mode (shadow only)","：它只貼出建議和理由，不踢人、不封鎖，最後由管理員決定。資料不足時先多驗證或請人親自看，不硬判。寧可多驗證一次，也不要誤封真人——這是寫明的底線，不是口號。":": it only posts recommendations and reasons, kicks no one, blocks no one, and the moderator decides in the end. When data is insufficient it verifies more or asks a human to look instead of forcing a verdict. Better one extra verification than banning a real user by mistake — that is a stated bottom line, not a slogan.","我的資料會被放在哪裡？":"Where does my data live?","這頁是":"This page is a ","：不上傳、不追蹤，關掉就沒了。正式使用時，方向是":": nothing uploaded, nothing tracked; close it and it is gone. In real use, the direction is ","自己架設":"self-hosting","——資料存在架設的平台自己那邊，不用交給我們保管；存多久、誰看得到，由平台決定，也應該事先告訴成員。VERANTH 不讀私訊、不收身分證、不掃臉。":" — data stays with the platform running it, never handed to us for safekeeping. How long it is kept and who can see it is the platform’s decision, and members should be told in advance. VERANTH does not read private messages, collect ID cards, or scan faces.","要錢嗎？":"Does it cost money?","免費開源（Apache-2.0），沒有付費服務。":"Free and open source (Apache-2.0), with no paid service.","自己架設、沒有託管服務、不收款、不簽約，也不會突然冒出收費牆。一個例外要講清楚：bot 放雲端平台 24 小時跑，超出該平台免費方案可能要付費給平台（不是付給 VERANTH）。":"Self-hosted, no hosted service, no payments, no contracts, and no surprise paywall. One exception to be clear about: running the bot on a cloud platform 24 hours a day may cost money to that platform beyond its free plan (not paid to VERANTH).","AI 代理怎麼辦？會被當成假帳號嗎？":"What about AI agents? Will they be treated as fake accounts?","合法的 AI 不是敵人。經授權的 AI 代理只要":"Legitimate AI is not the enemy. As long as an authorized AI agent has ","授權證明是真的、做的事在授權範圍內、公開表明自己是 AI":"genuine authorization proof, acts within its authorized scope, and openly identifies as AI","，建議就是放行讓它工作——「像機器人」本身不扣分。若它超出範圍（例如開始大量私訊拉人），建議會改成請管理員親自看。":", the recommendation is to allow it to work — \"looking like a bot\" itself costs no points. If it goes out of scope (for example, mass-DMing people to recruit them), the recommendation changes to moderator review.","先看理由：為什麼被挑出來，要講得出來，不能只丟一個分數。然後":"Read the reasons first: why you were picked out must be explainable, not just a score. Then ","——補一句說明，請管理員重新看一次；申訴不是再跑一次機器，是由人親自決定要不要改判。儀表板裡就有申訴流程可以先練習。":" — add a short explanation and ask a moderator to look again. An appeal is not running the machine again; a human personally decides whether to overturn. The dashboard has an appeal flow to practice with first.","現在能用嗎？":"Can I use it now?","可以先玩這頁的示範、":"You can start with this page’s demo, the ","，開發者也可以照":", and developers can follow the ","在自己電腦跑範例。但要講清楚：示範用的都是編造的練習資料，數字不代表在真實社群會多準；Discord bot 是自架版（只給建議、不會踢人），裝在你自己的伺服器。":" to run examples on their own computer. To be clear, though: the demo uses invented practice data and the numbers do not represent accuracy in a real community. The Discord bot is self-hosted (recommendations only, it kicks no one) and installs on your own server.","Open source · 開源與限制":"Open source and limits","開源，自己架設。":"Open source, self-hosted.","程式碼公開（Apache-2.0）反而建立信任，也不用把任何人的資料交給我們保管。沒有託管服務、不收費、不簽約——簽約、付費、合作邀約一律不理，純開源。":"Public code (Apache-2.0) builds trust instead, and no one’s data has to be handed to us for safekeeping. No hosted service, no fees, no contracts — contract, payment, and partnership offers are all ignored. Pure open source.","Discord bot 是自架版（只給建議、不會踢人或封鎖），正式用建議放到雲端 24 小時跑。":"The Discord bot is self-hosted (recommendations only; it kicks and blocks no one). For real use, run it in the cloud 24 hours a day.","分辨真人、協同假帳號與經授權的 AI 代理，並說明理由。真人不要被誤封，合法 AI 不要被當敵人。":"Tell real users, coordinated fake accounts, and authorized AI agents apart, with reasons. Real users should not be banned by mistake; legitimate AI should not be treated as an enemy.","體驗":"Try it","30 秒示範":"30-second demo","限制與隱私":"Limits and privacy","被誤會與申訴":"Flagged by mistake and appeals","VERANTH — Open Account Trust Infrastructure。開源 Apache-2.0，由 Muse 撰寫：編造的練習資料、完全離線、不上傳、不追蹤；練習數字不代表在真實社群會多準。":"VERANTH — Open Account Trust Infrastructure. Open source Apache-2.0, written by Muse: invented practice data, fully offline, nothing uploaded or tracked; practice numbers do not represent accuracy in a real community.","3 分鐘前註冊 · 和另外 11 個帳號同時加入 · 都推同一個連結":"Registered 3 minutes ago · joined at the same time as 11 other accounts · all push the same link","12 個帳號同步加入":"12 accounts joined in sync","訊息像複製貼上":"Messages look copy-pasted","都推同一個連結":"All push the same link","新帳號、零正常互動":"New accounts, zero normal interaction","單看一個像巧合，整群一起看就藏不住":"One alone looks like coincidence; the whole group together cannot hide","：同步加入、訊息像複製貼上、都推同一個連結。":": joined in sync, messages look copy-pasted, all push the same link.","建議整群合併成一個審核單位，管理員看一次，不用逐個看 12 次。":"Merge the whole group into one review unit so a moderator looks once, not 12 times.","仍是「建議」：最後由管理員決定，被挑出來的人可以看理由、可以申訴。":"It is still a \"recommendation\": the moderator decides in the end, and anyone flagged can read the reasons and appeal.","helper-bot（已授權）":"helper-bot (authorized)","社群管理員授權的 AI 助理 · 只做歡迎訊息與整理公告":"AI assistant authorized by the community moderators · only welcome messages and announcement summaries","授權證明是真的":"Authorization proof is genuine","行為在授權範圍內":"Behavior within authorized scope","公開表明自己是 AI":"Openly identifies as AI","沒有跟一群人一起行動":"Not acting together with a group","像機器人不等於壞":"Looking like a bot does not mean bad","：它本來就是 AI，重點是有沒有授權、守不守範圍。":": it is an AI to begin with. The point is whether it is authorized and stays in scope.","授權證明是真的、做的事都在範圍內，所以讓他進來工作。":"The authorization proof is genuine and everything it does is in scope, so let it in to work.","若它超出範圍（例如開始大量私訊拉人），建議會立刻改成請管理員親自看。":"If it goes out of scope (for example, mass-DMing people to recruit them), the recommendation immediately changes to moderator review."};
+  var PHRASES = [["管理員親自看","moderator review"],["免費抽獎助手","Free Giveaway Assistant"],["多驗證一下","verify more first"],["攻略小幫手","Guide Helper"],["假資料","synthetic data"],["個帳號"," accounts"],["個事件"," events"],["個錯誤"," errors"],["則提醒"," notes"],["建議：","Recommendation: "],["新朋友","New Friend"],["潛水員","Lurker"],["觀察者","Observer"],["路人甲","Passerby A"],["新成員","New Member"],["小透明","Quiet One"],["分鐘"," minutes"],["查看","View "],["理由","reason"],["目前","currently "],["放行","allow"],["阻擋","block"],["排程","scheduling"],["阿哲","A-Zhe"],["小雨","Xiao-Yu"],["子涵","Zi-Han"],["阿凱","A-Kai"],["柏翰","Bo-Han"],["承恩","Cheng-En"],["思妤","Si-Yu"],["怡君","Yi-Jun"],["阿宏","A-Hong"],["庭瑋","Ting-Wei"],["欣怡","Xin-Yi"],["佳蓉","Jia-Rong"],["子翔","Zi-Xiang"],["美玲","Mei-Ling"],["雅婷","Ya-Ting"],["阿德","A-De"],["建宏","Jian-Hong"],["品妍","Pin-Yan"],["淑芬","Shu-Fen"],["志豪","Zhi-Hao"],["若彤","Ruo-Tong"],["佩珊","Pei-Shan"],["俊傑","Jun-Jie"],["心怡","Xin-Yi"],["曉彤","Xiao-Tong"],["家豪","Jia-Hao"],["詩涵","Shi-Han"],["訪客","Visitor"],["阿明","A-Ming"],["小玲","Xiao-Ling"],["阿華","A-Hua"],["阿翔","A-Xiang"],["小婷","Xiao-Ting"],["阿國","A-Guo"],["小雯","Xiao-Wen"],["小宇","Xiao-Yu"],["個"," "],["筆"," entries"],["天"," days"],["次"," times"],["秒"," seconds"],["群"," groups"],["組"," groups"],["已","already "]];
+  /* Label-length dictionary entries double as phrase fallbacks for
+     composed strings (evidence lists, scope lists, ...). */
+  Object.keys(DICT).forEach(function (k) {
+    if (k.length >= 4 && k.length <= 40 && k.indexOf("\n") === -1) PHRASES.push([k, DICT[k]]);
+  });
+  PHRASES.sort(function (a, b) { return b[0].length - a[0].length; });
+  var PATTERNS = [["，(建議：.+?)。已看 (\\d+) / 3 種情境，換一個看看理由怎麼變。",", {1}. Seen $2 of 3 scenarios; try another and watch the reasons change."],["，(建議：.+?)。已看 (\\d+) / 3 種情境——三種都看完了 ✓ 下一步可以玩模擬器，自己當一次管理員。",", {1}. Seen $2 of 3 scenarios — all three seen ✓ Next, play the simulator and be the moderator once yourself."],["^管理員決定：(.+)$","Moderator decision: {1}"],["^查看 (.+)，(.+?)（目前選取）$","View {1}, {2} (currently selected)"],["^查看 (.+)，(.+)$","View {1}, {2}"],["活動節奏過度規律（([\\d.]+)），不像自然使用。","Activity rhythm is overly regular ($1), unlike natural use."],["內容與其他帳號高度相似（([\\d.]+)）。","Content is highly similar to other accounts ($1)."],["與 (\\d+) 個帳號共用同一個裝置／網路出口（已用雜湊比對，不存原始值）。","Shares one device/network exit with $1 other accounts (compared by hash; raw values are not stored)."],["與 (\\d+) 個帳號共用網路出口，但身分穩定、行為多樣、內容不像複製；共用網路本身不列為農場證據。","Shares a network exit with $1 other accounts, but identity is stable, behavior is varied, and content does not look copied. A shared network alone is not farm evidence."],["與其他帳號同步活動（同步分數 ([\\d.]+)）。","Synchronized activity with other accounts (sync score $1)."],["關係網絡高度聚集（([\\d.]+)），疑似成群行動。","The relationship network is highly clustered ($1), suggesting group action."],["與其他帳號朝同一目標/任務窗口行動（([\\d.]+)），即使操作節奏像真人。","Acting toward the same goal/task window as other accounts ($1), even though the operating rhythm looks human."],["長窗累積證據偏高（([\\d.]+)）：共同目標、受益者集中、模板家族或生命週期同步互相印證。","Long-window accumulated evidence is high ($1): shared goal, beneficiary concentration, template family, or lifecycle sync corroborate each other."],["多個帳號的行動集中指向同一受益目標（集中度 ([\\d.]+)）。","Many accounts’ actions concentrate on the same beneficiary (concentration $1)."],["內容屬於同一模板家族（([\\d.]+)），即使單篇文字不完全相同。","Content belongs to the same template family ($1), even if individual posts are not identical."],["資料不多（完整度 (\\d+)%），但沒有一起行動、濫用、突變或越界證據；放行並持續觀察，不因為資料少就為難新用戶。","Not much data (completeness $1%), but no coordination, abuse, behavior-change, or out-of-scope evidence. Allow and keep watching; do not make life hard for new users just because data is sparse."],["資料不多且單看沒有風險證據，但屬於 (\\d+) 個帳號的大群集／共用出口；整批稀疏新帳號是農場型態，先多驗證，不直接放行也不阻擋。","Sparse data with no risk evidence on its own, but part of a large cluster/shared exit of $1 accounts. A whole batch of sparse new accounts is a farm pattern: verify more first, neither allow nor block outright."],["屬於 (\\d+) 個一起行動的帳號，共同目標、長時間同步、名字模板等跡象同時出現；單看一項不強，合起來就是一起行動的證據，先多驗證。","Part of $1 accounts acting together: shared goal, long-window sync, name templates, and other signs appear at once. Each alone is weak; together they are coordination evidence. Verify more first."],["屬於 (\\d+) 個可能一起行動的帳號（證據：(.+?)）。這一組可能混著真人與假帳號，不能全員連坐。","Part of $1 accounts that may be acting together (evidence: {2}). This group may mix real users and fake accounts; do not punish everyone together."],["有 (\\d+) 次檢舉成立紀錄。","$1 upheld report(s) on record."],["行為模式突然改變（突變分數 ([\\d.]+)），需排除帳號被盜或轉手。","Behavior pattern changed suddenly (change score $1); rule out account theft or handover."],["身分已建立的老帳號行為突變（突變分數 ([\\d.]+)），疑似被盜或轉手；進帳號復原/重新驗證流程（人工審核），不以軟挑戰代替。","An established old account changed behavior abruptly (change score $1), suggesting theft or handover. Use the account-recovery/re-verification flow (moderator review), not a soft challenge."],["行為超出授權/預期範圍（越界分數 ([\\d.]+)）；授權有效不保護越界濫用。","Behavior exceeds the authorized/expected scope (out-of-scope score $1). Valid authorization does not protect out-of-scope abuse."],["AI 代理授權已證明（授權者 (.+?)，本次動作範圍 (.+?)），在授權範圍內自動做事不重罰。","AI agent authorization is proven (authorizer $1, this action scope $2). Acting automatically within scope is not heavily penalized."],["此動作超出授權範圍（要求範圍 (.+?)，授權者 (.+?)，授權範圍 (.+?)）；越界動作不享有授權保護，不得直接放行。","This action is outside the authorized scope (requested scope {1}, authorizer $2, authorized scopes {3}). Out-of-scope actions get no authorization protection and must not be allowed outright."],["帳號年齡 (\\d+) 天，具長期穩定歷史。","Account age $1 days, with a long stable history."],["驗證等級高（(.+?)）。","High verification level ({1})."],["帳號很新（(\\d+) 天），歷史證據有限，但新不等於有罪。","Very new account ($1 days) with limited history evidence, but new does not mean guilty."],["可用線索嚴重不足（完整度 (\\d+)%），還不能判定可信；先多驗證，不直接封鎖。","Usable signals are severely insufficient (completeness $1%), so trust cannot be judged yet. Verify more first; do not block outright."],["可用線索不足（完整度 (\\d+)%），判斷把握降低。","Usable signals are insufficient (completeness $1%), so confidence is lower."],["線索延遲或過舊（新鮮度 (\\d+)%），判斷應更保守。","Signals are delayed or stale (freshness $1%), so the judgment should be more conservative."],["共 (\\d+) 個事件","$1 events in total"],["(\\d+) 個帳號","$1 accounts"],["(\\d+) 個事件","$1 events"],["(\\d+) 天內","within $1 days"],["(\\d+) 天後到期","expires in $1 days"],["已過期 (\\d+) 天","expired $1 days ago"],["(\\d+) 天","$1 days"],["第 (\\d+) 筆","Entry $1"],["第 (\\d+) 群","Group $1"],["(\\d+) 筆","$1 entries"],["(\\d+) 次","$1 times"],["(\\d+) 分鐘","$1 minutes"],["(\\d+) 秒","$1 seconds"],["^([^：]{1,40}?)：(.+)$","{1}: {2}"]].map(function (p) { return [new RegExp(p[0], "g"), p[1]]; });
+  var HREF_EN = {"https://github.com/Alen1115/veranth/blob/main/docs/QUICKSTART.zh-TW.md": "https://github.com/Alen1115/veranth/blob/main/docs/QUICKSTART.md"};
+  var CJK = /[\u3400-\u9fff\uf900-\ufaff]/;
+  var lang = "en";
+  try {
+    var saved = window.localStorage.getItem("veranth-lang");
+    if (saved === "zh-TW" || saved === "en") lang = saved;
+  } catch (e) { /* file:// or privacy mode: default English */ }
+
+  function trText(s, depth) {
+    if (typeof s !== "string" || !CJK.test(s)) return s;
+    depth = depth || 0;
+    var m = s.match(/^(\s*)([\s\S]*?)(\s*)$/);
+    var core = m[2];
+    if (Object.prototype.hasOwnProperty.call(DICT, core)) return m[1] + DICT[core] + m[3];
+    var out = core;
+    if (depth < 3) {
+      for (var i = 0; i < PATTERNS.length; i++) {
+        var re = PATTERNS[i][0], tpl = PATTERNS[i][1];
+        re.lastIndex = 0;
+        if (!re.test(out)) continue;
+        re.lastIndex = 0;
+        out = out.replace(re, function () {
+          var args = arguments;
+          return tpl.replace(/\{(\d+)\}|\$(\d+)/g, function (_, trIdx, rawIdx) {
+            if (trIdx) return trText(String(args[Number(trIdx)] == null ? "" : args[Number(trIdx)]), depth + 1);
+            return String(args[Number(rawIdx)] == null ? "" : args[Number(rawIdx)]);
+          });
+        });
+        if (!CJK.test(out)) return m[1] + out + m[3];
+      }
+    }
+    for (var j = 0; j < PHRASES.length; j++) {
+      if (out.indexOf(PHRASES[j][0]) !== -1) out = out.split(PHRASES[j][0]).join(PHRASES[j][1]);
+    }
+    out = out.replace(/。/g, ". ").replace(/，/g, ", ").replace(/：/g, ": ")
+      .replace(/、/g, ", ").replace(/；/g, "; ").replace(/？/g, "?")
+      .replace(/！/g, "!").replace(/「/g, "\u201c").replace(/」/g, "\u201d")
+      .replace(/『/g, "\u201c").replace(/』/g, "\u201d")
+      .replace(/（/g, " (").replace(/）/g, ")").replace(/／/g, "/")
+      .replace(/＋/g, "+").replace(/＝/g, "=").replace(/　/g, " ");
+    out = out.replace(/\s+([,.;:!?%)\]])/g, "$1").replace(/\(\s+/g, "(")
+      .replace(/([.!?])\s+([.!?])/g, "$1$2").replace(/[ \t]{2,}/g, " ")
+      .replace(/\s+([.!?])$/, "$1");
+    return m[1] + out.trim() + m[3];
+  }
+
+  var origText = new WeakMap();
+  var origAttr = new WeakMap();
+  var ATTRS = ["title", "aria-label", "placeholder", "alt", "aria-valuetext", "content"];
+  function skipped(el) {
+    return !el || (el.closest && el.closest("[data-no-i18n],script,style,textarea"));
+  }
+  function applyText(node) {
+    if (skipped(node.parentElement)) return;
+    var cur = node.nodeValue;
+    if (lang === "zh-TW") {
+      if (origText.has(node) && cur !== origText.get(node)) node.nodeValue = origText.get(node);
+      return;
+    }
+    if (origText.has(node)) {
+      var orig = origText.get(node);
+      if (cur === trText(orig)) return;
+      if (cur === orig) { node.nodeValue = trText(orig); return; }
+      origText.set(node, cur);
+      if (CJK.test(cur)) node.nodeValue = trText(cur);
+      return;
+    }
+    origText.set(node, cur);
+    if (CJK.test(cur)) node.nodeValue = trText(cur);
+  }
+  function applyAttr(el, name) {
+    if (skipped(el) || !el.hasAttribute || !el.hasAttribute(name)) return;
+    var store = origAttr.get(el);
+    if (!store) { store = {}; origAttr.set(el, store); }
+    var cur = el.getAttribute(name);
+    if (lang === "zh-TW") {
+      if (name in store && cur !== store[name]) el.setAttribute(name, store[name]);
+      return;
+    }
+    if (name in store) {
+      if (cur === trText(store[name])) return;
+      if (cur === store[name]) { el.setAttribute(name, trText(store[name])); return; }
+      store[name] = cur;
+      if (CJK.test(cur)) el.setAttribute(name, trText(cur));
+      return;
+    }
+    store[name] = cur;
+    if (CJK.test(cur)) el.setAttribute(name, trText(cur));
+  }
+  function applyTree(root) {
+    if (!root) return;
+    if (root.nodeType === 3) { applyText(root); return; }
+    if (root.nodeType !== 1 && root.nodeType !== 9 && root.nodeType !== 11) return;
+    if (root.nodeType === 1) {
+      for (var a = 0; a < ATTRS.length; a++) applyAttr(root, ATTRS[a]);
+    }
+    var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+    var node;
+    while ((node = walker.nextNode())) {
+      if (node.nodeType === 3) applyText(node);
+      else for (var b = 0; b < ATTRS.length; b++) applyAttr(node, ATTRS[b]);
+    }
+  }
+  function applyHrefs() {
+    var links = document.querySelectorAll("a[href]");
+    Array.prototype.forEach.call(links, function (a) {
+      var href = a.getAttribute("href");
+      if (lang === "en" && HREF_EN[href]) {
+        if (!a.dataset.zhHref) a.dataset.zhHref = href;
+        a.setAttribute("href", HREF_EN[href]);
+      } else if (lang === "zh-TW" && a.dataset.zhHref) {
+        a.setAttribute("href", a.dataset.zhHref);
+      }
+    });
+  }
+  function setLang(next) {
+    lang = next === "zh-TW" ? "zh-TW" : "en";
+    window.__veranthLang = lang;
+    try { window.localStorage.setItem("veranth-lang", lang); } catch (e) {}
+    document.documentElement.lang = lang === "zh-TW" ? "zh-Hant" : "en";
+    document.documentElement.dataset.lang = lang;
+    Array.prototype.forEach.call(document.querySelectorAll("[data-lang-btn]"), function (btn) {
+      btn.setAttribute("aria-pressed", btn.getAttribute("data-lang-btn") === lang ? "true" : "false");
+    });
+    applyTree(document.documentElement);
+    applyHrefs();
+  }
+  window.__veranthLang = lang;
+  window.__veranthTr = function (s) {
+    return lang === "en" && typeof s === "string" ? trText(s) : s;
+  };
+  window.__veranthSetLang = setLang;
+  var nativeConfirm = window.confirm;
+  if (nativeConfirm) {
+    window.confirm = function (msg) {
+      return nativeConfirm.call(window, lang === "en" ? trText(String(msg)) : msg);
+    };
+  }
+  Array.prototype.forEach.call(document.querySelectorAll("[data-lang-btn]"), function (btn) {
+    btn.addEventListener("click", function () { setLang(btn.getAttribute("data-lang-btn")); });
+  });
+  setLang(lang);
+  if (window.MutationObserver) {
+    var observer = new MutationObserver(function (mutations) {
+      for (var i = 0; i < mutations.length; i++) {
+        var mu = mutations[i];
+        if (mu.type === "characterData") applyText(mu.target);
+        else if (mu.type === "attributes") applyAttr(mu.target, mu.attributeName);
+        else Array.prototype.forEach.call(mu.addedNodes, applyTree);
+      }
+    });
+    observer.observe(document.documentElement, {
+      childList: true, subtree: true, characterData: true,
+      attributes: true, attributeFilter: ATTRS
+    });
+  }
+})();
+</script>
 <script>
 "use strict";
 var CASES = {

@@ -7,6 +7,9 @@
 // Audit fixes (2026-12-27, see internal/AUDIT.md): H1/H2 trust boundary, H4 O(n) peer stats +
 // batch cap, M5 completeness computed from actual fields, M16 safe-batch /
 // fallback / explain helpers for the SDK layer, L4 appeal offset cap.
+// Locale (en / zh-TW) for reason text, riskBand, cluster evidence and
+// explain lines: SDK defaults to English, engine defaults stay zh-TW
+// for the synced dashboard (written by Muse).
 // NOTE: index.html carries a synced copy of this exact file between the
 // BEGIN/END SYNCED ENGINE markers. Never edit that copy by hand; edit this
 // file and run `npm run sync:dashboard` (src/sync-dashboard-engine.js).
@@ -40,6 +43,28 @@ const MAX_BATCH_ACCOUNTS = 10000;
  *  fallbacks) so integrators can pin parsing to a shape. Bump only on a
  *  breaking output change; additive fields do not bump it. */
 const VERANTH_API_VERSION = '1';
+
+/* ============================================================
+   0b. Locale — human-readable text language (written by Muse)
+   ============================================================
+   Reason text, riskBand, cluster evidence and explain() lines are
+   produced in one of two locales: 'en' or 'zh-TW'. The public SDK
+   (src/index.js) defaults to 'en' and always passes its locale in
+   explicitly. Engine-level defaults stay 'zh-TW' so the synced
+   single-file dashboard (index.html, Traditional Chinese UI) keeps
+   its exact current wording when it calls assessAll(accounts,
+   thresholds) with no locale. An unsupported locale is a loud
+   TypeError, never a silent fallback: a typo'd locale must not
+   quietly ship the wrong language to an admin page. Branch on
+   reasons[].code, not on text, in either language. */
+const VERANTH_LOCALES = Object.freeze(['en', 'zh-TW']);
+function resolveLocale(locale, fallback = 'zh-TW'){
+  if (locale === undefined || locale === null) return fallback;
+  if (locale === 'en' || locale === 'zh-TW') return locale;
+  throw new TypeError(
+    "locale must be 'en' or 'zh-TW' (got " +
+    (typeof locale === 'string' ? JSON.stringify(locale.slice(0, 32)) : typeof locale) + ')');
+}
 
 /* ============================================================
    1. Trust boundary — unforgeable internal authorization brand
@@ -208,6 +233,7 @@ function computeDataCompleteness(signals){
    ============================================================ */
 const VERIFICATION_SCORE = Object.freeze({ none: 0, email: 0.35, phone: 0.6, oauth: 0.7, community: 0.9 });
 const VERIFICATION_LABEL = Object.freeze({ none: '未驗證', email: 'Email', phone: '手機', oauth: 'OAuth', community: '社群擔保' });
+const VERIFICATION_LABEL_EN = Object.freeze({ none: 'unverified', email: 'Email', phone: 'phone', oauth: 'OAuth', community: 'community vouching' });
 
 /** Full authorization judgment for one account. `nowMs` is injectable
  *  for tests; production callers omit it and get the wall clock.
@@ -342,6 +368,11 @@ const AGENT_STATUS_LABEL = Object.freeze({
   none: '沒有 AI 代理授權', declared: '僅宣稱授權（未證明）', verified: '授權已證明',
   expired: '授權已過期', revoked: '授權已撤銷', 'out-of-scope': '授權範圍外'
 });
+const AGENT_STATUS_LABEL_EN = Object.freeze({
+  none: 'no AI agent authorization', declared: 'authorization claimed only (not proven)',
+  verified: 'authorization proven', expired: 'authorization expired',
+  revoked: 'authorization revoked', 'out-of-scope': 'outside the authorized scope'
+});
 
 function snapshotSignals(signals){
   if (!signals || typeof signals !== 'object' || Array.isArray(signals)) return {};
@@ -372,7 +403,8 @@ function snapshotSignals(signals){
     lifecycleSyncScore: signals.lifecycleSyncScore
   };
 }
-function scoreAccount(account, clusterInfo){
+function scoreAccount(account, clusterInfo, locale){
+  const en = resolveLocale(locale) === 'en';
   if (!account || typeof account !== 'object' || Array.isArray(account)) {
     throw new TypeError('scoreAccount requires an account object');
   }
@@ -577,42 +609,56 @@ function scoreAccount(account, clusterInfo){
 
   const reasons = [];
   const add = (code, direction, strength, text) => reasons.push({ code, direction, strength: round1(strength), text });
-  if (cadence >= 0.75) add('cadence-regular', 'risk', cadence, '活動節奏過度規律（' + cadence.toFixed(2) + '），不像自然使用。');
-  if (entropy <= 0.30) add('low-entropy', 'risk', 1 - entropy, '行為多樣性低，動作模式單一，像照同一個模板做事。');
-  if (contentSim >= 0.70) add('content-similar', 'risk', contentSim, '內容與其他帳號高度相似（' + contentSim.toFixed(2) + '）。');
-  if (hashSize >= 4 && !sharedNetworkContext) add('shared-hash', 'risk', hashScore, '與 ' + (hashSize - 1) + ' 個帳號共用同一個裝置／網路出口（已用雜湊比對，不存原始值）。');
+  if (cadence >= 0.75) add('cadence-regular', 'risk', cadence, en ? 'Activity cadence is overly regular (' + cadence.toFixed(2) + '), unlike natural use.' : '活動節奏過度規律（' + cadence.toFixed(2) + '），不像自然使用。');
+  if (entropy <= 0.30) add('low-entropy', 'risk', 1 - entropy, en ? 'Behavior diversity is low; the action pattern is uniform, like following one template.' : '行為多樣性低，動作模式單一，像照同一個模板做事。');
+  if (contentSim >= 0.70) add('content-similar', 'risk', contentSim, en ? 'Content is highly similar to other accounts (' + contentSim.toFixed(2) + ').' : '內容與其他帳號高度相似（' + contentSim.toFixed(2) + '）。');
+  if (hashSize >= 4 && !sharedNetworkContext) add('shared-hash', 'risk', hashScore, en ? 'Shares the same device/network exit with ' + (hashSize - 1) + ' other accounts (compared by hash; raw values are not stored).' : '與 ' + (hashSize - 1) + ' 個帳號共用同一個裝置／網路出口（已用雜湊比對，不存原始值）。');
   if (hashSize >= 4 && sharedNetworkContext) add('shared-network-protected', 'neutral', 0.45,
-    '與 ' + (hashSize - 1) + ' 個帳號共用網路出口，但身分穩定、行為多樣、內容不像複製；共用網路本身不列為農場證據。');
-  if (sync >= 0.70) add('sync-activity', 'risk', sync, '與其他帳號同步活動（同步分數 ' + sync.toFixed(2) + '）。');
-  if (network >= 0.65) add('network-cluster', 'risk', network, '關係網絡高度聚集（' + network.toFixed(2) + '），疑似成群行動。');
+    en ? 'Shares a network exit with ' + (hashSize - 1) + ' other accounts, but identity is stable, behavior is varied, and content does not look copied; a shared network alone is not farm evidence.'
+       : '與 ' + (hashSize - 1) + ' 個帳號共用網路出口，但身分穩定、行為多樣、內容不像複製；共用網路本身不列為農場證據。');
+  if (sync >= 0.70) add('sync-activity', 'risk', sync, en ? 'Acts in sync with other accounts (sync score ' + sync.toFixed(2) + ').' : '與其他帳號同步活動（同步分數 ' + sync.toFixed(2) + '）。');
+  if (network >= 0.65) add('network-cluster', 'risk', network, en ? 'Relationship network is highly clustered (' + network.toFixed(2) + '), suggesting coordinated action.' : '關係網絡高度聚集（' + network.toFixed(2) + '），疑似成群行動。');
   if (longWindow >= 0.60 && goalCoordination >= 0.55) add('cumulative-weak-evidence', 'risk',
     (longWindow + goalCoordination) / 2,
-    '短時間看不出來，但長時間一起行動的跡象與共同目標疊在一起，累積成證據。');
+    en ? 'Not visible in a short window, but long-window signs of acting together plus a shared goal add up to evidence.'
+       : '短時間看不出來，但長時間一起行動的跡象與共同目標疊在一起，累積成證據。');
   else if (goalCoordination >= 0.75) add('goal-coordination', 'risk', goalCoordination,
-    '與其他帳號朝同一目標/任務窗口行動（' + goalCoordination.toFixed(2) + '），即使操作節奏像真人。');
+    en ? 'Acts toward the same goal/task window as other accounts (' + goalCoordination.toFixed(2) + '), even though the operating cadence looks human.'
+       : '與其他帳號朝同一目標/任務窗口行動（' + goalCoordination.toFixed(2) + '），即使操作節奏像真人。');
   if (cumulativeEvidence >= 55) add('cumulative-evidence-v03', 'risk', cumulativeEvidence / 100,
-    '長窗累積證據偏高（' + Math.round(cumulativeEvidence) + '）：共同目標、受益者集中、模板家族或生命週期同步互相印證。');
+    en ? 'Long-window cumulative evidence is high (' + Math.round(cumulativeEvidence) + '): shared goal, beneficiary concentration, template family, or lifecycle sync corroborate each other.'
+       : '長窗累積證據偏高（' + Math.round(cumulativeEvidence) + '）：共同目標、受益者集中、模板家族或生命週期同步互相印證。');
   if (beneficiaryConcentration >= 0.62) add('beneficiary-concentration', 'risk', beneficiaryConcentration,
-    '多個帳號的行動集中指向同一受益目標（集中度 ' + beneficiaryConcentration.toFixed(2) + '）。');
+    en ? 'Actions from many accounts concentrate on the same beneficiary target (concentration ' + beneficiaryConcentration.toFixed(2) + ').'
+       : '多個帳號的行動集中指向同一受益目標（集中度 ' + beneficiaryConcentration.toFixed(2) + '）。');
   if (templateFamily >= 0.62) add('template-family', 'risk', templateFamily,
-    '內容屬於同一模板家族（' + templateFamily.toFixed(2) + '），即使單篇文字不完全相同。');
+    en ? 'Content belongs to the same template family (' + templateFamily.toFixed(2) + '), even though individual texts are not identical.'
+       : '內容屬於同一模板家族（' + templateFamily.toFixed(2) + '），即使單篇文字不完全相同。');
   if (benignShared) add('shared-network-autoclear', 'trust', 0.62,
-    '共用網路但共同目標與長窗證據低、無濫用紀錄，符合宿舍／公司出口的正常型態，自動降級處理。');
+    en ? 'Shared network, but shared-goal and long-window evidence are low with no abuse record; this matches a normal dorm/company exit pattern, so it is downgraded automatically.'
+       : '共用網路但共同目標與長窗證據低、無濫用紀錄，符合宿舍／公司出口的正常型態，自動降級處理。');
   if (sparseBenign && !sparseLargeCluster) add('sparse-benign', 'trust', 0.5,
-    '資料不多，但沒有一起行動、濫用或行為突變的證據；不要為難新用戶，傾向放行並持續觀察。');
+    en ? 'Little data, but no evidence of acting together, abuse, or sudden behavior change; do not burden a new user — lean allow and keep watching.'
+       : '資料不多，但沒有一起行動、濫用或行為突變的證據；不要為難新用戶，傾向放行並持續觀察。');
   if (residentShared) add('shared-network-resident', 'trust', 0.6,
-    '共用網路的常駐帳號：身分穩定、行為多樣，沒有假帳號群的證據，不因為共用網路就多驗證他。');
+    en ? 'Long-standing account on a shared network: stable identity, varied behavior, no fake-account-group evidence; do not extra-verify just for sharing a network.'
+       : '共用網路的常駐帳號：身分穩定、行為多樣，沒有假帳號群的證據，不因為共用網路就多驗證他。');
   if (sparseClean) add('sparse-clean-allow', 'trust', 0.55,
-    '資料不多（完整度 ' + Math.round(completeness * 100) + '%），但沒有一起行動、濫用、突變或越界證據；放行並持續觀察，不因為資料少就為難新用戶。');
+    en ? 'Little data (completeness ' + Math.round(completeness * 100) + '%), but no evidence of acting together, abuse, sudden change, or scope violation; allow and keep watching instead of burdening a new user for having little data.'
+       : '資料不多（完整度 ' + Math.round(completeness * 100) + '%），但沒有一起行動、濫用、突變或越界證據；放行並持續觀察，不因為資料少就為難新用戶。');
   if (sparseLargeCluster) add('sparse-large-cluster', 'neutral', 0.65,
-    '資料不多且單看沒有風險證據，但屬於 ' + Math.max(clusterSize, hashSize)
+    en ? 'Little data and no risk evidence on its own, but part of a cluster/shared exit of ' + Math.max(clusterSize, hashSize)
+      + ' accounts; a batch of sparse new accounts is a farm pattern — extra-verify first, neither allow nor block outright.'
+    : '資料不多且單看沒有風險證據，但屬於 ' + Math.max(clusterSize, hashSize)
     + ' 個帳號的大群集／共用出口；整批稀疏新帳號是農場型態，先多驗證，不直接放行也不阻擋。');
   if (jointCoordination) add('joint-coordination-evidence', 'risk', 0.5,
-    '屬於 ' + clusterSize + ' 個一起行動的帳號，共同目標、長時間同步、名字模板等跡象同時出現；單看一項不強，合起來就是一起行動的證據，先多驗證。');
+    en ? 'Part of ' + clusterSize + ' accounts acting together: shared goal, long-window sync, and name-template signs appear at the same time; weak alone, together they are coordination evidence — extra-verify first.'
+       : '屬於 ' + clusterSize + ' 個一起行動的帳號，共同目標、長時間同步、名字模板等跡象同時出現；單看一項不強，合起來就是一起行動的證據，先多驗證。');
   if (joinOnlyEvidence && !harmEvidence
       && (coordinationRisk >= 48 || cumulativeEvidence >= 55))
     add('join-only-evidence-cap', 'neutral', 0.6,
-      '目前只有加入當下的公開特徵（帳號年齡、名字模板、頭像、加入速度），還沒有實際危害證據（檢舉成立、越界行為、行為突變、誰受益、裝置／網路雜湊都量不到）。班級、迎新、粉絲活動整批加入也會長這樣，所以最高送管理員親自看，不直接建議阻擋；之後出現危害證據可再重新評估。');
+      en ? 'Only public join-time traits are visible so far (account age, name template, avatar, join speed), with no measured harm evidence yet (upheld reports, scope violation, behavior change, who benefits, and device/network hashes cannot be measured). A class, orientation, or fan event joining in a batch looks like this too, so this caps at human review and never directly suggests blocking; reassess if harm evidence appears later.'
+         : '目前只有加入當下的公開特徵（帳號年齡、名字模板、頭像、加入速度），還沒有實際危害證據（檢舉成立、越界行為、行為突變、誰受益、裝置／網路雜湊都量不到）。班級、迎新、粉絲活動整批加入也會長這樣，所以最高送管理員親自看，不直接建議阻擋；之後出現危害證據可再重新評估。');
   if (clusterSize >= 4){
     const evidenceScore = typeof clusterInfo.evidenceScore === 'number'
       && Number.isFinite(clusterInfo.evidenceScore)
@@ -620,26 +666,35 @@ function scoreAccount(account, clusterInfo){
     const evidenceList = Array.isArray(clusterInfo.evidence)
       ? clusterInfo.evidence.filter(e => typeof e === 'string').slice(0, 8)
           .map(e => displayText(e, 64)) : [];
-    const onlyHash = evidenceList.length === 1 && String(evidenceList[0]).includes('雜湊');
+    const onlyHash = evidenceList.length === 1 &&
+      (String(evidenceList[0]).includes('雜湊') || String(evidenceList[0]).includes('hash'));
     let strength = onlyHash ? Math.min(0.45, evidenceScore)
       : Math.max(clamp(0.35 * clamp(clusterSize / 14, 0, 1) + 0.65 * evidenceScore, 0, 1),
           clamp(clusterRisk / 100, 0, 1));
     if (benignShared) strength = Math.min(strength, 0.45);
     add('cluster-member', (onlyHash || benignShared) ? 'neutral' : 'risk', strength,
-      '屬於 ' + clusterSize + ' 個可能一起行動的帳號（證據：' + evidenceList.join('、')
+      en ? 'Part of ' + clusterSize + ' accounts that may be acting together (evidence: '
+        + evidenceList.join(', ')
+        + '). This group may mix real people and fake accounts; do not punish everyone in it.'
+      : '屬於 ' + clusterSize + ' 個可能一起行動的帳號（證據：' + evidenceList.join('、')
       + '）。這一組可能混著真人與假帳號，不能全員連坐。');
   }
-  if (reports >= 2) add('reports-upheld', 'risk', clamp(reports / 6, 0, 1), '有 ' + reports + ' 次檢舉成立紀錄。');
+  if (reports >= 2) add('reports-upheld', 'risk', clamp(reports / 6, 0, 1), en ? 'Has ' + reports + ' upheld report(s).' : '有 ' + reports + ' 次檢舉成立紀錄。');
   if (behaviorChange >= 0.62) add('behavior-change', 'risk', behaviorChange,
-    '行為模式突然改變（突變分數 ' + behaviorChange.toFixed(2) + '），需排除帳號被盜或轉手。');
+    en ? 'Behavior pattern changed suddenly (change score ' + behaviorChange.toFixed(2) + '); rule out account takeover or transfer.'
+       : '行為模式突然改變（突變分數 ' + behaviorChange.toFixed(2) + '），需排除帳號被盜或轉手。');
   if (takeoverRecovery) add('takeover-recovery-review', 'risk', behaviorChange,
-    '身分已建立的老帳號行為突變（突變分數 ' + behaviorChange.toFixed(2) + '），疑似被盜或轉手；進帳號復原/重新驗證流程（人工審核），不以軟挑戰代替。');
+    en ? 'Established account with a sudden behavior change (change score ' + behaviorChange.toFixed(2) + '), possibly taken over or transferred; route to account recovery / re-verification (human review), not a soft challenge.'
+       : '身分已建立的老帳號行為突變（突變分數 ' + behaviorChange.toFixed(2) + '），疑似被盜或轉手；進帳號復原/重新驗證流程（人工審核），不以軟挑戰代替。');
   if (agentScopeAnomaly && scopeViolation < 0.4) add('agent-scope-anomaly', 'neutral', 0.6,
-    'AI 代理授權已證明，但越界跡象偏高且行為異常；先多驗證確認範圍，不直接放行也不阻擋。');
+    en ? 'AI agent authorization is proven, but scope-violation signs are elevated and behavior is anomalous; extra-verify the scope first, neither allow nor block outright.'
+       : 'AI 代理授權已證明，但越界跡象偏高且行為異常；先多驗證確認範圍，不直接放行也不阻擋。');
   if (scopeViolation >= 0.45) add('scope-violation', 'risk', scopeViolation,
-    '行為超出授權/預期範圍（越界分數 ' + scopeViolation.toFixed(2) + '）；授權有效不保護越界濫用。');
+    en ? 'Behavior exceeds the authorized/expected scope (violation score ' + scopeViolation.toFixed(2) + '); valid authorization does not protect out-of-scope abuse.'
+       : '行為超出授權/預期範圍（越界分數 ' + scopeViolation.toFixed(2) + '）；授權有效不保護越界濫用。');
   if (conflict >= 0.55) add('signal-conflict', 'neutral', conflict,
-    '線索互相矛盾，把握降低，傾向先多驗證或請管理員親自看，不硬封。');
+    en ? 'Signals conflict with each other, lowering confidence; lean extra-verify or human review instead of hard-blocking.'
+       : '線索互相矛盾，把握降低，傾向先多驗證或請管理員親自看，不硬封。');
   const agentBrandInfo = authDetail.brand;
   const agentPrincipal = displayText(agentBrandInfo?.principalId
     ?? (typeof agentRef?.principalId === 'string' ? agentRef.principalId : 'unknown'), 64);
@@ -651,21 +706,30 @@ function scoreAccount(account, clusterInfo){
   const assessedScopeText = typeof authDetail.requestedScope === 'string'
     ? displayText(authDetail.requestedScope, 64) : null;
   if (authStatus === 'verified' && scopeViolation < 0.4) add('agent-verified', 'trust', 0.9,
-    'AI 代理授權已證明（授權者 ' + agentPrincipal + '，本次動作範圍 '
+    en ? 'AI agent authorization is proven (principal ' + agentPrincipal + ', requested scope '
+      + (assessedScopeText || agentScopes.join('/')) + '); automated action inside the authorized scope is not penalized.'
+    : 'AI 代理授權已證明（授權者 ' + agentPrincipal + '，本次動作範圍 '
     + (assessedScopeText || agentScopes.join('/')) + '），在授權範圍內自動做事不重罰。');
   if (authStatus === 'verified' && scopeViolation >= 0.4) add('agent-verified-but-abused', 'neutral', 0.65,
-    'AI 代理授權本身已證明，但行為疑似越界；授權保護已減弱，需管理員看範圍與授權者責任。');
+    en ? 'The AI agent authorization itself is proven, but behavior looks out of scope; authorization protection is weakened and a human should review the scope and principal accountability.'
+       : 'AI 代理授權本身已證明，但行為疑似越界；授權保護已減弱，需管理員看範圍與授權者責任。');
   if (authStatus === 'out-of-scope') add('agent-out-of-scope', 'risk', 0.8,
-    '此動作超出授權範圍（要求範圍 ' + (assessedScopeText || '未明')
+    en ? 'This action is outside the authorized scope (requested scope ' + (assessedScopeText || 'unspecified')
+      + ', principal ' + agentPrincipal
+      + ', authorized scopes ' + (agentScopes.join('/') || 'none') + '); out-of-scope action gets no authorization protection and must not be allowed outright.'
+    : '此動作超出授權範圍（要求範圍 ' + (assessedScopeText || '未明')
     + '，授權者 ' + agentPrincipal
     + '，授權範圍 ' + (agentScopes.join('/') || '無') + '）；越界動作不享有授權保護，不得直接放行。');
   if (credentialShared && authDetail.status === 'verified')
     add('agent-credential-shared', 'risk', 0.75,
-      '同一張已驗證的 AI 代理憑證在這一批被多個不同帳號共用；授權保護只給其中一個帳號，這個帳號以未證明處理。請逐帳號重新驗證，不要跨帳號快取驗證結果。');
+      en ? 'The same verified AI agent credential is shared by multiple different accounts in this batch; authorization protection goes to only one account, and this account is treated as unproven. Re-verify per account; do not cache verification results across accounts.'
+         : '同一張已驗證的 AI 代理憑證在這一批被多個不同帳號共用；授權保護只給其中一個帳號，這個帳號以未證明處理。請逐帳號重新驗證，不要跨帳號快取驗證結果。');
   if (authDetail.stale) add('agent-verification-stale', 'neutral', 0.7,
-    'AI 代理授權驗證已超過 5 分鐘新鮮度上限，保護失效；請重新驗證憑證，不要快取舊的驗證結果。');
+    en ? 'AI agent authorization verification is older than the 5-minute freshness limit, so protection no longer applies; re-verify the credential instead of caching the old result.'
+       : 'AI 代理授權驗證已超過 5 分鐘新鮮度上限，保護失效；請重新驗證憑證，不要快取舊的驗證結果。');
   if (authDetail.scopeMismatch) add('agent-scope-mismatch', 'neutral', 0.7,
-    '本次動作範圍與憑證驗證時綁定的單一範圍不一致，保護失效；請針對本次動作範圍重新驗證。');
+    en ? 'The requested scope does not match the single scope bound at credential verification, so protection no longer applies; re-verify for this requested scope.'
+       : '本次動作範圍與憑證驗證時綁定的單一範圍不一致，保護失效；請針對本次動作範圍重新驗證。');
   if (authStatus === 'declared' && agentRef && !agentBrandInfo
       && (agentRef.untrustedClaim === true
         || agentRef.authorizationStatus === 'verified'
@@ -673,24 +737,29 @@ function scoreAccount(account, clusterInfo){
         || agentRef.proofLevel === 'platform-verified'
         || agentRef.proofLevel === 'cryptographically-signed')) {
     add('agent-claim-untrusted', 'neutral', 0.7,
-      '輸入自填的「已驗證／已簽章」宣稱未經內部憑證驗證，不予採信；授權狀態以未證明處理。');
+      en ? 'The self-filled "verified/signed" claim in the input was not checked by internal credential verification and is not trusted; authorization is treated as unproven.'
+         : '輸入自填的「已驗證／已簽章」宣稱未經內部憑證驗證，不予採信；授權狀態以未證明處理。');
   }
   if (!verifiedAgent && automationRisk >= 62 && coordinationRisk < 35 && abuseRisk < 20 && identityAssurance >= 55)
     add('ai-assisted-context', 'neutral', 0.55,
-      '像機器人的線索偏高，但沒有一起行動或濫用證據、身分穩定，可能是真人用 AI 輔助；不因為像機器人就定罪。');
+      en ? 'Bot-like signals are high, but there is no evidence of acting together or abuse and identity is stable; this may be a real person using AI assistance — do not convict for looking like a bot.'
+         : '像機器人的線索偏高，但沒有一起行動或濫用證據、身分穩定，可能是真人用 AI 輔助；不因為像機器人就定罪。');
   if (authStatus === 'declared' && !authDetail.stale && !authDetail.scopeMismatch
       && !(credentialShared && authDetail.status === 'verified'))
-    add('agent-declared-only', 'neutral', 0.6, '僅宣稱經授權、未提出證明，不享有授權保護。');
-  if (authStatus === 'expired') add('agent-expired', 'risk', 0.7, 'AI 代理授權已過期，失去授權保護。');
-  if (authStatus === 'revoked') add('agent-revoked', 'risk', 0.85, 'AI 代理授權已被撤銷，失去授權保護。');
-  if (ageDays >= 365) add('long-history', 'trust', ageScore, '帳號年齡 ' + ageDays + ' 天，具長期穩定歷史。');
-  if (verif >= 0.7) add('strong-verification', 'trust', verif, '驗證等級高（' + (Object.prototype.hasOwnProperty.call(VERIFICATION_LABEL, s.verificationLevel) ? VERIFICATION_LABEL[s.verificationLevel] : '未知') + '）。');
-  if (ageDays < 7 && !verifiedAgent) add('new-account', 'neutral', 0.4, '帳號很新（' + ageDays + ' 天），歷史證據有限，但新不等於有罪。');
+    add('agent-declared-only', 'neutral', 0.6, en ? 'Authorization is only claimed, not proven; no authorization protection applies.' : '僅宣稱經授權、未提出證明，不享有授權保護。');
+  if (authStatus === 'expired') add('agent-expired', 'risk', 0.7, en ? 'AI agent authorization has expired; authorization protection no longer applies.' : 'AI 代理授權已過期，失去授權保護。');
+  if (authStatus === 'revoked') add('agent-revoked', 'risk', 0.85, en ? 'AI agent authorization has been revoked; authorization protection no longer applies.' : 'AI 代理授權已被撤銷，失去授權保護。');
+  if (ageDays >= 365) add('long-history', 'trust', ageScore, en ? 'Account age is ' + ageDays + ' days, with a long stable history.' : '帳號年齡 ' + ageDays + ' 天，具長期穩定歷史。');
+  if (verif >= 0.7) add('strong-verification', 'trust', verif, en
+    ? 'Verification level is high (' + (Object.prototype.hasOwnProperty.call(VERIFICATION_LABEL_EN, s.verificationLevel) ? VERIFICATION_LABEL_EN[s.verificationLevel] : 'unknown') + ').'
+    : '驗證等級高（' + (Object.prototype.hasOwnProperty.call(VERIFICATION_LABEL, s.verificationLevel) ? VERIFICATION_LABEL[s.verificationLevel] : '未知') + '）。');
+  if (ageDays < 7 && !verifiedAgent) add('new-account', 'neutral', 0.4, en ? 'Account is very new (' + ageDays + ' days) with limited history evidence, but new does not mean guilty.' : '帳號很新（' + ageDays + ' 天），歷史證據有限，但新不等於有罪。');
   if (completeness < 0.25) add('insufficient-data', 'neutral', 1 - completeness,
-    '可用線索嚴重不足（完整度 ' + Math.round(completeness * 100) + '%），還不能判定可信；先多驗證，不直接封鎖。');
-  else if (completeness < 0.6) add('low-data', 'neutral', 1 - completeness, '可用線索不足（完整度 ' + Math.round(completeness * 100) + '%），判斷把握降低。');
-  if (freshness < 0.55) add('stale-signals', 'neutral', 1 - freshness, '線索延遲或過舊（新鮮度 ' + Math.round(freshness * 100) + '%），判斷應更保守。');
-  if (reasons.length === 0) add('no-anomaly', 'trust', 0.5, '沒發現明顯異常。');
+    en ? 'Available signals are severely insufficient (completeness ' + Math.round(completeness * 100) + '%); trust cannot be judged yet — extra-verify first, do not block outright.'
+       : '可用線索嚴重不足（完整度 ' + Math.round(completeness * 100) + '%），還不能判定可信；先多驗證，不直接封鎖。');
+  else if (completeness < 0.6) add('low-data', 'neutral', 1 - completeness, en ? 'Available signals are insufficient (completeness ' + Math.round(completeness * 100) + '%); confidence is reduced.' : '可用線索不足（完整度 ' + Math.round(completeness * 100) + '%），判斷把握降低。');
+  if (freshness < 0.55) add('stale-signals', 'neutral', 1 - freshness, en ? 'Signals are delayed or stale (freshness ' + Math.round(freshness * 100) + '%); judgment should be more conservative.' : '線索延遲或過舊（新鮮度 ' + Math.round(freshness * 100) + '%），判斷應更保守。');
+  if (reasons.length === 0) add('no-anomaly', 'trust', 0.5, en ? 'No obvious anomaly found.' : '沒發現明顯異常。');
 
   const strongEvidence = reasons.filter(r => r.direction === 'risk' && r.strength >= 0.55).length;
 
@@ -725,7 +794,9 @@ function scoreAccount(account, clusterInfo){
     takeoverRecovery, agentScopeAnomaly,
     joinOnlyEvidence, harmEvidence,
     uncertaintyProfile: completeness < 0.62 && conflict >= 0.50 && network >= 0.42 && cadence >= 0.50,
-    riskBand: (100 - trustScore) < 20 ? '低' : ((100 - trustScore) < 35 ? '中低' : ((100 - trustScore) < 50 ? '高' : '極高')),
+    riskBand: en
+      ? ((100 - trustScore) < 20 ? 'low' : ((100 - trustScore) < 35 ? 'medium-low' : ((100 - trustScore) < 50 ? 'high' : 'very-high')))
+      : ((100 - trustScore) < 20 ? '低' : ((100 - trustScore) < 35 ? '中低' : ((100 - trustScore) < 50 ? '高' : '極高'))),
     reviewPriority: round1(clamp((100 - trustScore) * 0.55 + coordinationRisk * 0.22
       + Math.max(takeoverRisk, scopeViolationRisk) * 0.15 + abuseRisk * 0.08, 0, 100)
       * (0.45 + 0.55 * clamp(confidence / 100, 0, 1))),
@@ -741,14 +812,15 @@ function scoreAccount(account, clusterInfo){
    3. Graph Engine — 邊、候選群集、群集證據
    ============================================================ */
 const EDGE_TYPES = Object.freeze([
-  Object.freeze({ key: 'hashGroup', weight: 0.9, evidence: '共用裝置/IP 雜湊' }),
-  Object.freeze({ key: 'syncGroup', weight: 0.8, evidence: '同步活動' }),
-  Object.freeze({ key: 'contentGroup', weight: 0.7, evidence: '內容相似' }),
-  Object.freeze({ key: 'goalGroup', weight: 0.45, evidence: '共同目標/任務窗口' }),
-  Object.freeze({ key: 'longWindowGroup', weight: 0.5, evidence: '長時間一起行動' })
+  Object.freeze({ key: 'hashGroup', weight: 0.9, evidence: '共用裝置/IP 雜湊', evidenceEn: 'shared device/IP hash' }),
+  Object.freeze({ key: 'syncGroup', weight: 0.8, evidence: '同步活動', evidenceEn: 'synchronized activity' }),
+  Object.freeze({ key: 'contentGroup', weight: 0.7, evidence: '內容相似', evidenceEn: 'similar content' }),
+  Object.freeze({ key: 'goalGroup', weight: 0.45, evidence: '共同目標/任務窗口', evidenceEn: 'shared goal/task window' }),
+  Object.freeze({ key: 'longWindowGroup', weight: 0.5, evidence: '長時間一起行動', evidenceEn: 'long-window coordinated activity' })
 ]);
 
-function buildGraph(accounts){
+function buildGraph(accounts, locale){
+  const en = resolveLocale(locale) === 'en';
   if (!Array.isArray(accounts)) throw new TypeError('buildGraph requires an accounts array');
   if (accounts.length > MAX_BATCH_ACCOUNTS) {
     throw new RangeError(
@@ -834,8 +906,9 @@ function buildGraph(accounts){
     for (const st of groups.values()){
       const ids = st.ids;
       if (ids.length < 2) continue;
-      for (let i = 1; i < ids.length; i++) addEdge(ids[i - 1], ids[i], type.weight, type.evidence);
-      for (let i = 2; i < ids.length; i++) addEdge(ids[0], ids[i], type.weight, type.evidence);
+      const evidence = en ? type.evidenceEn : type.evidence;
+      for (let i = 1; i < ids.length; i++) addEdge(ids[i - 1], ids[i], type.weight, evidence);
+      for (let i = 2; i < ids.length; i++) addEdge(ids[0], ids[i], type.weight, evidence);
     }
   }
   const edges = Array.from(edgeMap.values());
@@ -1051,6 +1124,7 @@ const POLICY_PRESETS = Object.freeze({
   })
 });
 const ACTION_LABEL = Object.freeze({ allow: '放行', challenge: '先多驗證（不封鎖）', review: '管理員親自看', block: '阻擋建議' });
+const ACTION_LABEL_EN = Object.freeze({ allow: 'allow', challenge: 'challenge first (do not block)', review: 'human review', block: 'block recommendation' });
 
 function recommendAction(assessment, thresholds){
   const t = { ...DEFAULT_THRESHOLDS };
@@ -1183,8 +1257,9 @@ function recommendAction(assessment, thresholds){
   return 'allow';
 }
 
-function assessAll(accounts, thresholds){
-  const graph = buildGraph(accounts); // enforces array shape + batch cap
+function assessAll(accounts, thresholds, locale){
+  const resolvedLocale = resolveLocale(locale);
+  const graph = buildGraph(accounts, resolvedLocale); // enforces array shape + batch cap
   const results = new Map();
   /* Credential-reuse guard (audit round 4): one branded credential
      protects only one account per batch. Group accounts by
@@ -1221,14 +1296,14 @@ function assessAll(accounts, thresholds){
       peer: graph.peerByAccount.get(account.id),
       agentCredentialShared: sharedCredentialAccounts.has(account.id)
     });
-    const scored = scoreAccount(account, clusterInfo);
+    const scored = scoreAccount(account, clusterInfo, resolvedLocale);
     scored.clusterId = cluster ? cluster.id : null;
     scored.recommendedAction = recommendAction(scored, thresholds);
     // SDK guards live here (not only in src/index.js decorate) so the
     // dashboard, the benchmark and the SDK client give the same action
     // for the same account. applySdkGuards is idempotent, so the SDK
     // layer re-applying it changes nothing.
-    results.set(account.id, applySdkGuards(scored, account));
+    results.set(account.id, applySdkGuards(scored, account, resolvedLocale));
   }
   return { graph, assessments: results };
 }
@@ -1255,6 +1330,7 @@ function safeAccountId(id){
  *  they route to human review. Other internal errors follow failMode.
  *  Failure never blocks. accountId is always a string. */
 function fallbackAssessment(accountId, error, config = {}){
+  const en = resolveLocale(config.locale) === 'en';
   const mode = config.mode === 'enforce' ? 'enforce' : 'shadow';
   const policy = typeof config.policy === 'string' ? config.policy : 'balanced';
   const failMode = config.failMode === 'closed' ? 'closed' : 'open';
@@ -1313,10 +1389,13 @@ function fallbackAssessment(accountId, error, config = {}){
     reasons: [{
       code: 'assessment-failed', direction: 'neutral', strength: 1,
       text: isValidation
-        ? '輸入驗證失敗：送人工審核，不因資料格式錯誤直接放行，也不自動阻擋。'
+        ? (en ? 'Input validation failed: route to human review; malformed input is neither allowed outright nor auto-blocked.'
+              : '輸入驗證失敗：送人工審核，不因資料格式錯誤直接放行，也不自動阻擋。')
         : (failMode === 'closed'
-          ? '評估失敗：送人工審核，不自動阻擋。'
-          : '評估失敗：先放行並記錄錯誤，不因系統故障懲罰用戶。')
+          ? (en ? 'Assessment failed: route to human review; do not auto-block.'
+                : '評估失敗：送人工審核，不自動阻擋。')
+          : (en ? 'Assessment failed: allow for now and record the error; do not punish the user for a system failure.'
+                : '評估失敗：先放行並記錄錯誤，不因系統故障懲罰用戶。'))
     }]
   };
 }
@@ -1324,7 +1403,8 @@ function fallbackAssessment(accountId, error, config = {}){
 /** SDK policy guards shared with src/index.js decorate(): keep the
  *  shared-network autoclear note honest, and never auto-allow an
  *  unverified/expired/revoked agent doing automated actions. */
-function applySdkGuards(assessment, account){
+function applySdkGuards(assessment, account, locale){
+  const en = resolveLocale(locale) === 'en';
   let recommendedAction = assessment.recommendedAction;
   let reasons = assessment.reasons;
   let hashSize = 1;
@@ -1338,7 +1418,8 @@ function applySdkGuards(assessment, account){
     recommendedAction = 'challenge';
     reasons = [...reasons, {
       code: 'agent-unverified-action', direction: 'neutral', strength: 0.7,
-      text: 'AI 代理授權未證明／已失效卻在自動做事，先多驗證，不直接阻擋。'
+      text: en ? 'AI agent authorization is unproven or no longer valid, yet it is acting automatically; extra-verify first, do not block outright.'
+               : 'AI 代理授權未證明／已失效卻在自動做事，先多驗證，不直接阻擋。'
     }];
   }
   return { ...assessment, reasons, recommendedAction };
@@ -1348,7 +1429,7 @@ function applySdkGuards(assessment, account){
  *  (raid-time robustness, M16). Valid accounts are still assessed
  *  together so cluster evidence is preserved; invalid / duplicate
  *  inputs get a review fallback in-place and an entry in `errors`.
- *  options: { thresholds, validateAccount, mode, policy, failMode }
+ *  options: { thresholds, validateAccount, mode, policy, failMode, locale }
  *  validateAccount is injected by the SDK layer to avoid an import
  *  cycle; without it, inputs are assumed already validated.
  *  MEMORY: the whole input list, every assessment (with reasons)
@@ -1396,7 +1477,7 @@ function assessBatchSafeCore(inputs, options = {}){
       summary: { total: 1, allow: 0, challenge: 0, review: 1, block: 0 } };
   }
   let mode = 'shadow', policy = 'balanced', failMode = 'closed';
-  let validateFn = null, thresholds;
+  let validateFn = null, thresholds, rawLocale;
   try {
     mode = options.mode === 'enforce' ? 'enforce' : 'shadow';
     policy = typeof options.policy === 'string' ? options.policy : 'balanced';
@@ -1404,8 +1485,12 @@ function assessBatchSafeCore(inputs, options = {}){
     validateFn = typeof options.validateAccount === 'function'
       ? options.validateAccount : null;
     thresholds = options.thresholds;
+    rawLocale = options.locale;
   } catch { /* unreadable options: shadow + fail-closed defaults */ }
-  const config = { mode, policy, failMode };
+  // An unsupported locale is a programmer error, not per-item bad
+  // input: fail loudly instead of silently shipping one language.
+  const locale = resolveLocale(rawLocale);
+  const config = { mode, policy, failMode, locale };
   const assessments = new Array(inputList.length);
   const errors = [];
   const valid = []; // { index, account }
@@ -1454,9 +1539,9 @@ function assessBatchSafeCore(inputs, options = {}){
     errors.push({ index, accountId: safeAccountId(rawId), errors: err.errors });
    }
   });
-  const { graph, assessments: byId } = assessAll(valid.map(v => v.account), thresholds);
+  const { graph, assessments: byId } = assessAll(valid.map(v => v.account), thresholds, locale);
   for (const { index, account } of valid) {
-    const guarded = applySdkGuards(byId.get(account.id), account);
+    const guarded = applySdkGuards(byId.get(account.id), account, locale);
     assessments[index] = {
       ...guarded, policy, mode,
       effectiveAction: mode === 'shadow' ? 'allow' : guarded.recommendedAction,
@@ -1477,30 +1562,40 @@ function assessBatchSafeCore(inputs, options = {}){
  *  instead of crashing or printing misleading lines. Reason text is
  *  flattened to one line so it is safe for audit logs. Callers rendering
  *  into HTML must still use textContent, never innerHTML. */
-function explainAssessment(assessment){
+function explainAssessment(assessment, locale){
+  const en = resolveLocale(locale) === 'en';
   if (!assessment || typeof assessment !== 'object' || Array.isArray(assessment)) {
     throw new TypeError('explain requires an assessment object');
   }
   const flat = v => displayText(v, 1000);
   const action = assessment.recommendedAction;
   const lines = [];
-  lines.push('建議結果：' + (Object.prototype.hasOwnProperty.call(ACTION_LABEL, action) ? ACTION_LABEL[action] : '未知結果')
-    + (assessment.shadow ? '（只建議模式：只記錄，不執行）' : ''));
+  // Labels follow the requested locale; reason text is rendered as
+  // stored, so explain an assessment in the locale it was produced
+  // with (the SDK client does this automatically).
+  lines.push(en
+    ? 'Recommended action: ' + (Object.prototype.hasOwnProperty.call(ACTION_LABEL_EN, action) ? ACTION_LABEL_EN[action] : 'unknown result')
+      + (assessment.shadow ? ' (shadow mode: recorded only, not enforced)' : '')
+    : '建議結果：' + (Object.prototype.hasOwnProperty.call(ACTION_LABEL, action) ? ACTION_LABEL[action] : '未知結果')
+      + (assessment.shadow ? '（只建議模式：只記錄，不執行）' : ''));
   const parts = [];
   const part = (label, v) => {
     if (typeof v === 'number' && Number.isFinite(v)) parts.push(label + ' ' + v);
   };
-  part('信任', assessment.trustScore);
-  part('像機器人程度（越高越危險）', assessment.automationRisk);
-  part('一起行動風險（越高越危險）', assessment.coordinationRisk);
-  part('身分可信程度', assessment.identityAssurance);
-  part('判斷把握', assessment.confidence);
-  if (parts.length > 0) lines.push(parts.join('｜'));
+  part(en ? 'trust' : '信任', assessment.trustScore);
+  part(en ? 'automation (higher = riskier)' : '像機器人程度（越高越危險）', assessment.automationRisk);
+  part(en ? 'coordination risk (higher = riskier)' : '一起行動風險（越高越危險）', assessment.coordinationRisk);
+  part(en ? 'identity assurance' : '身分可信程度', assessment.identityAssurance);
+  part(en ? 'confidence' : '判斷把握', assessment.confidence);
+  if (parts.length > 0) lines.push(parts.join(en ? ' | ' : '｜'));
   const reasons = Array.isArray(assessment.reasons) ? assessment.reasons.slice(0, 50) : [];
   for (const reason of reasons) {
     if (!reason || typeof reason !== 'object' || typeof reason.text !== 'string') continue;
-    const mark = reason.direction === 'risk' ? '風險'
-      : (reason.direction === 'trust' ? '信任' : '中性');
+    const mark = en
+      ? (reason.direction === 'risk' ? 'risk'
+        : (reason.direction === 'trust' ? 'trust' : 'neutral'))
+      : (reason.direction === 'risk' ? '風險'
+        : (reason.direction === 'trust' ? '信任' : '中性'));
     const code = typeof reason.code === 'string' && reason.code ? flat(reason.code) : 'unknown';
     lines.push('[' + mark + '] ' + flat(reason.text) + ' (' + code + ')');
   }
@@ -1508,10 +1603,11 @@ function explainAssessment(assessment){
 }
 
 export {
-  clamp, round1, VERIFICATION_SCORE, VERIFICATION_LABEL,
-  agentAuthorizationStatus, AGENT_STATUS_LABEL, scoreAccount,
+  clamp, round1, VERIFICATION_SCORE, VERIFICATION_LABEL, VERIFICATION_LABEL_EN,
+  agentAuthorizationStatus, AGENT_STATUS_LABEL, AGENT_STATUS_LABEL_EN, scoreAccount,
   EDGE_TYPES, buildGraph, DEFAULT_THRESHOLDS, POLICY_PRESETS,
-  ACTION_LABEL, recommendAction, assessAll,
+  ACTION_LABEL, ACTION_LABEL_EN, recommendAction, assessAll,
+  VERANTH_LOCALES, resolveLocale,
   MAX_BATCH_ACCOUNTS, CORE_SIGNAL_FIELDS, ADVANCED_SIGNAL_FIELDS,
   computeDataCompleteness, fallbackAssessment, assessBatchSafeCore,
   explainAssessment, applySdkGuards, safeAccountId,
