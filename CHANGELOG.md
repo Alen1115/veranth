@@ -14,6 +14,22 @@ a more realistic 1% share, only about 34.7% of flagged people are actually
 problem accounts (see "base rates first" in [BENCHMARK.md](BENCHMARK.md)).
 That is why the default is shadow mode: suggestions only, no enforcement.
 
+## v0.7.8 — 2026-12-30 (real card example)
+
+Documentation-only release so the npm package carries the real
+suggestion-card example. No code behavior changes. Written by Muse.
+
+- **A real card, not a mockup**: the README (English and Traditional
+  Chinese) now shows a screenshot of an actual suggestion card produced
+  in a real Discord server — trust 81, bot-like 14, coordinated risk 5,
+  with plain-language reasons.
+- **Moderators only**: the card is posted to a private admin channel;
+  only moderators can see it, and the joining member never sees their
+  own card.
+- The bot was also run end to end in a real private Discord server for
+  the first time (join card posted correctly). VERANTH Pass issuance in
+  a live server is still untested and is not claimed.
+
 ## v0.7.7 — 2026-12-29 (download-warning guidance)
 
 Documentation-only release so the npm package carries the new

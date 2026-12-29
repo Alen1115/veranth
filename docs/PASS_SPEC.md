@@ -2,7 +2,7 @@
 
 > [Documentation index](INDEX.md) · [VERANTH Pass guide](VERANTH_PASS.md) ·
 > [繁體中文](PASS_SPEC.zh-TW.md)
-> Status: open specification draft implemented by VERANTH Pass v0.7.7
+> Status: open specification draft implemented by VERANTH Pass v0.7.8
 > (Apache-2.0). English is the primary version. Written by **Muse**
 > (Built with Muse).
 
