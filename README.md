@@ -31,6 +31,17 @@ the base-rate warning below). Brand assets and logo rules:
 [assets/README.md](https://github.com/Alen1115/veranth/blob/main/assets/README.md). FAQ:
 [docs/FAQ.md](https://github.com/Alen1115/veranth/blob/main/docs/FAQ.md).*
 
+## What a real card looks like
+
+<img src="https://raw.githubusercontent.com/Alen1115/veranth/main/assets/real-card-example.svg" alt="A real VERANTH suggestion card from a live Discord server: recommend allow, trust 81, bot-like 14, coordinated risk 5, with plain-language reasons" width="420">
+
+*This is a **real card from a live Discord server**, not a mockup — a new
+account joined and the bot posted this in the private admin channel. **Only moderators can see it**: cards go to a private,
+moderators-only channel, so the person who joined never sees their own card.
+The card explains itself in plain language — trust 81, bot-like 14,
+coordinated risk 5, and why — and it only recommends; a human decides.
+(Built with Muse.)*
+
 ## 30-second example
 
 12 coordinated raid accounts + 2 real users on a shared dorm network join in one

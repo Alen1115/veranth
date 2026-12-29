@@ -26,6 +26,16 @@
 品牌資產與 logo 守則見 [assets/README.zh-TW.md](https://github.com/Alen1115/veranth/blob/main/assets/README.zh-TW.md)，
 常見問題先看 [docs/FAQ.zh-TW.md](https://github.com/Alen1115/veranth/blob/main/docs/FAQ.zh-TW.md)。*
 
+## 真實的卡長這樣
+
+<img src="https://raw.githubusercontent.com/Alen1115/veranth/main/assets/real-card-example.svg" alt="真實 Discord 伺服器跑出來的 VERANTH 建議卡：建議放行、信任 81、像機器人 14、一起行動風險 5，附白話理由" width="420">
+
+*這是**真實伺服器跑出來的卡**，不是示意圖——一個新帳號加入，bot 就把
+這張卡貼進私人管理員頻道。**只有管理員看得到**：
+卡貼在只有管理員能進的私人頻道，加入的人看不到自己的卡。卡上白話
+寫清楚：信任 81、像機器人 14、一起行動風險 5，還有為什麼——而且它
+只給建議，最後由人決定。（Built with Muse／由 Muse 撰寫。）*
+
 ## 30 秒看懂：一個範例
 
 12 個協同 raid 帳號 + 2 名共用宿舍網路的真人，同一批加入。下面是
