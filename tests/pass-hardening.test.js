@@ -193,8 +193,12 @@ test('v076-8: npm tarball excludes repo-only src files, imports resolve in-packa
     return;
   }
   assert.equal(result.status, 0, result.stderr);
+  // npm <=11 prints an array of pack results; npm 12 prints an
+  // object keyed by package name. Accept both shapes.
   const parsed = JSON.parse(result.stdout);
-  const pack = Array.isArray(parsed) ? parsed[0] : parsed;
+  const pack = Array.isArray(parsed) ? parsed[0] : Object.values(parsed)[0];
+  assert.ok(pack && Array.isArray(pack.files),
+    `unexpected npm pack --json output: ${result.stdout.slice(0, 200)}`);
   const packed = new Set(pack.files.map(f => f.path));
   assert.equal(packed.has('src/benchmark.js'), false);
   assert.equal(packed.has('src/sync-dashboard-engine.js'), false);
