@@ -119,7 +119,7 @@ means it worked) (expected output:
 
 ## Status and honest limits
 
-> Status: **open source (Apache-2.0), free to self-host** (v0.9.0; running
+> Status: **open source (Apache-2.0), free to self-host** (v0.10.0; running
 > the bot on a cloud platform may cost money — see [docs/CLOUD_DEPLOY.md](https://github.com/Alen1115/veranth/blob/main/docs/CLOUD_DEPLOY.md)).
 > Practice data is synthetic, the demo pages run offline, and there is no
 > public hosted service yet — the official hosted bot is a coming free

@@ -14,6 +14,20 @@ a more realistic 1% share, only about 34.7% of flagged people are actually
 problem accounts (see "base rates first" in [BENCHMARK.md](BENCHMARK.md)).
 That is why the default is shadow mode: suggestions only, no enforcement.
 
+## v0.10.0 — 2026-12-30 (official bot mode, not yet public)
+
+The bot can now run in two modes. Self-hosted mode is unchanged: one
+server, your own bot, data stays on your machine. New official mode
+(`VERANTH_MODE=official`) serves many servers from one bot: admins run
+`/veranth setup` in a private channel, each server keeps its own channel
+and language settings, data is isolated per server, and removing the bot
+or running `/veranth delete-data` deletes that server's data. Pass is not
+part of official mode in this release. Draft privacy policy and terms are
+included. The official bot is **not public yet** — there is no official
+invite link today, and any invite you receive now is not official. Cards
+no longer say "private test", and the setup guide now includes uploading
+the project logo as the bot avatar. 496/496 tests pass. Written by Muse.
+
 ## v0.9.0 — 2026-12-30 (English everywhere, honest limits up front)
 
 Language is no longer bot-card-only. The SDK now defaults to English:
