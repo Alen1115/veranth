@@ -60,7 +60,7 @@ into the Discord bot** — you can practice them in the offline
 dashboard (`index.html`) and record decisions through the SDK
 feedback API, but your community must provide its own appeal channel
 (a form or a moderator people can message). Run it yourself:
-`npm run example:discord` (from a clone of this repository; the last lines are a "✅ done" confirmation
+`npm run example:discord` (from a clone of this repository; the last lines are a "✅ 跑完了 / ✅ 完成（Done）" confirmation
 plus a next step, in Chinese — that means it worked; CLI messages
 print in Traditional Chinese, config/pass-cli errors also carry an
 English `EN:` sentence) (expected output:

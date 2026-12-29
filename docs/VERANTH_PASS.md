@@ -41,7 +41,7 @@ npm run example:pass
 ```
 
 One evening, three AIs try to enter one Discord community: a tier-2
-helper is allowed, a fake "free giveaway assistant" with only a claim
+helper with no behavior record yet is restricted for observation first, a fake "free giveaway assistant" with only a claim
 and a screenshot is blocked, and twenty same-owner tier-1 passes are
 verified one by one, then restricted as a coordinated pattern. Then
 an honest appeal scene; a fifth scene comparing a self-claimed

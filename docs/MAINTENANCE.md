@@ -97,13 +97,37 @@ for you. Written by Muse.
   immediately, revoke every pass attested under it, re-attest
   legitimate agents under a new attester key, and tell members the
   old attestation is void. Until removal, treat tier-3 "verified"
-  cards from that attester as untrusted. Owner/agent key leaks are
-  revoke + reissue under new keys; there is no key recovery.
+  cards from that attester as untrusted. There is no key recovery.
+- **Owner key leak, step by step**: (1) tell every community admin
+  out-of-band immediately; (2) admins add **every** passId under that
+  owner to the registry `revocations` list (do not delete registry
+  entries); (3) audit the registry for unknown agentIds — the leaker
+  may have issued their own passes, and any pass issued after the
+  leak time is untrusted; (4) generate a new owner key
+  (`keygen --role owner`, new prefix, never overwrite), reissue →
+  challenge → present → register → join within 5 minutes, and warn
+  that approval / clean record / observation reset; (5) tier-3 needs
+  fresh attestation; (6) securely delete your copies of the old
+  private key once all its passes are revoked and expired.
+- **Agent key leak, step by step**: (1) revoke that pass first (the
+  leaker can present live proof and impersonate the agent); (2)
+  generate a new agent key (`keygen --role agent`), owner reissues
+  to the new agent public key → challenge → present → register;
+  (3) if the Discord bot token also leaked, that is a different key
+  — Reset Token per bot/SETUP.md; (4) an agent already inside the
+  community is not re-checked automatically: admins must manually
+  restrict/remove its roles; revocation only blocks the next join.
 - **Card / log retention**: suggestion cards (names, scores,
   reasons) stay in the Discord admin channel and logs stay wherever
   you run the bot until **you** delete them. Pick a retention
   window (for example 30 days), delete old cards/logs on schedule,
-  and keep the channel moderators-only. The memory file
+  and keep the channel moderators-only. ⚠️ Widening that channel's
+  permissions publishes **all historical cards** to the new audience;
+  the bot's fresh re-check only stops new cards. Delete old cards or
+  start a new channel before widening access; if you already widened
+  it by mistake, restore private access immediately, check who gained
+  access and when, delete old cards, and notify affected members and
+  admins per your community policy. The memory file
   auto-deletes by its retention setting; registry/state files do
   not — prune revoked/expired entries deliberately, keeping the
   revocation list.

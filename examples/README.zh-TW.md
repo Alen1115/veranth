@@ -25,7 +25,7 @@ macOS／Linux 指令相同。中文亂碼先跑 `chcp 65001` 或用 Windows Term
 PowerShell `$env:VERANTH_MODE="enforce"; npm run example:web`；
 bash `VERANTH_MODE=enforce npm run example:web`。
 
-## 預期輸出（v0.7.4，2026-12-29 實跑節錄）
+## 預期輸出（v0.7.6，2026-12-29 實跑節錄）
 
 數字可能因隨機 salt／時間戳小幅不同；**處置方向**應一致。
 看到「建議 阻擋建議 / 實際 放行」是只建議模式，不是壞掉。
@@ -157,4 +157,4 @@ VERANTH signal pipeline（訊號管線範例）：365 筆事件 → 11 個帳號
 欄位定義與推估方向見 [../docs/DEVELOPER.md](../docs/DEVELOPER.zh-TW.md) 與
 [../schemas/account-signals.schema.json](../schemas/account-signals.schema.json)。
 
-補充（v0.7.4，2026-12-29 實跑更新）：98.3% 是問題帳號佔**有標籤帳號** 52% 時的合成數字（共 360、有標籤 330、模稜 30 不進精確率／召回且全部被標記為挑戰）；程式輸出是繁中加英文處置碼，設定／pass-cli 錯誤另附英文 `EN:` 句。
+補充（v0.7.6，2026-12-29 實跑更新）：98.3% 是問題帳號佔**有標籤帳號** 52% 時的合成數字（共 360、有標籤 330、模稜 30 不進精確率／召回且全部被標記為挑戰）；程式輸出是繁中加英文處置碼，設定／pass-cli 錯誤另附英文 `EN:` 句。

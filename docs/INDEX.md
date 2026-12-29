@@ -7,7 +7,7 @@
 ## Start here (30 seconds)
 
 - **Just want to understand what it does**: the 30-second example at the top of [../README.md](../README.md)
-- **Want to try it yourself**: Route A (no install) or Route B (run the examples; seeing the "✅ done" line means success) in [QUICKSTART.md](QUICKSTART.md)
+- **Want to try it yourself**: Route A (no install) or Route B (run the examples; seeing the "✅ 跑完了 / ✅ 完成（Done）" line means success) in [QUICKSTART.md](QUICKSTART.md)
 - **Want to install the Discord bot for testing**: [../bot/SETUP.md](../bot/SETUP.md) (plain-language steps; recommends only, never kicks)
 - **Worried about false bans, privacy, or appeals**: [FAQ.md](FAQ.md) (plain-language Q&A), then the opening of [PRIVACY_SECURITY.md](PRIVACY_SECURITY.md)
 

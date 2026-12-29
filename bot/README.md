@@ -30,9 +30,9 @@ Traditional Chinese version: [README.zh-TW.md](README.zh-TW.md).
   names, scores, and reasons. The admin channel must be visible only to
   admins/moderators — never a public channel such as `#general`. The bot
   verifies this itself at startup, periodically, and **fresh right
-  before posting every card** (posting-path cache is 2 seconds, and
-  every post retry forces a fresh check, so a channel turned public
-  stops receiving cards within seconds): `@everyone` must be
+  before posting every card** (the posting path has no cache — TTL 0 —
+  and every post and retry forces a fresh check, so a channel turned
+  public does not receive the next card): `@everyone` must be
   explicitly denied View Channel, the channel must belong to the
   bound guild, and the roles allowed to view are logged for
   confirmation. Public or unverifiable means no card is posted
