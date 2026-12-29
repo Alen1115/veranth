@@ -131,7 +131,7 @@ test('user-facing docs explain jargon and do not claim the bot does not exist', 
   // count does not change when guards are added)
   for (const doc of ['CONTRIBUTING.md', 'CONTRIBUTING.zh-TW.md',
     '.github/PULL_REQUEST_TEMPLATE.md']) {
-    assert.match(read(doc), /474/, `${doc}: current test count`);
+    assert.match(read(doc), /496/, `${doc}: current test count`);
     assert.doesNotMatch(read(doc), /\b209\b|\b243\b/, `${doc}: stale test count`);
   }
   for (const doc of ['SECURITY.md', 'SECURITY.zh-TW.md']) {

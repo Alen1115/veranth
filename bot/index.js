@@ -4,6 +4,11 @@
 // admin channel. There is deliberately NO moderation code in this bot:
 // no kick, no ban, no timeout, no role changes. A human decides.
 //
+// Two modes (bot/config.js): self-hosted (default, one guild from
+// bot/.env) and official (VERANTH_MODE=official, many guilds, each
+// admin runs /veranth setup — bot/official.js + bot/guild-store.js;
+// no Pass, no memory file in official mode). Shadow only in both.
+//
 // Run: node bot/index.js   (after filling bot/.env — see bot/SETUP.md)
 // Stop: Ctrl+C. Closing this program takes the bot offline; that is fine.
 // If the connection drops, it reconnects by itself with backoff+jitter
@@ -56,6 +61,15 @@ import {
   checkAdminChannelPrivacy, resetChannelPrivacyCache
 } from './channel-privacy.js';
 import { createMemoryStore } from './memory.js';
+import { createGuildStore } from './guild-store.js';
+import {
+  createCommandRateLimiter, handleInteraction, registerSlashCommands
+} from './official.js';
+export { createGuildStore } from './guild-store.js';
+export {
+  VERANTH_COMMAND, createCommandRateLimiter, handleInteraction,
+  registerSlashCommands, hasManagePermission
+} from './official.js';
 import { createBotPassRegistry } from './pass-registry.js';
 export { createBotPassRegistry } from './pass-registry.js';
 export { parsePassRegistry, evaluateJoinPass } from './pass-registry.js';
@@ -1107,7 +1121,25 @@ export function createJoinTracker({
     },
     size(guildId = '') { return prunedJoins(guildId).length; },
     joins(guildId = '') { return [...prunedJoins(guildId)]; },
-    guildCount() { return guilds.size; }
+    guildCount() { return guilds.size; },
+    /**
+     * Forget one guild's RAM join memory and any pending burst
+     * summary (official mode GUILD_DELETE / delete-data, written by
+     * Muse). The optional memory file is NOT touched here: official
+     * mode has none, and self-hosted deletion stays an operator
+     * file decision. Returns true when anything was held.
+     */
+    deleteGuild(guildId) {
+      const key = String(guildId ?? '');
+      let held = guilds.delete(key);
+      const bucket = burstBuckets.get(key);
+      if (bucket) {
+        if (bucket.timer) clearTimeoutImpl(bucket.timer);
+        burstBuckets.delete(key);
+        held = true;
+      }
+      return held;
+    }
   };
 }
 
@@ -1265,6 +1297,17 @@ function maybePostOverflowSummary(channelId, { force = false } = {}) {
  */
 export async function postToAdminChannel(config, card, deps = {}) {
   const errorLog = resolveLogger(deps.errorLog, console.error);
+  if (config?.mode === 'official') {
+    // Official mode has no single admin channel: cards post through
+    // the per-guild channel from /veranth setup (synthesized
+    // self-hosted config in createBot), never through this entry
+    // point with the whole-bot config.
+    const message = t(config?.locale,
+      'Official mode posts cards to each guild\'s configured channel, not one admin channel; this card was not posted.',
+      '官方模式把卡貼到各伺服器自己設定的頻道，不是單一管理員頻道；這張卡沒有貼出。');
+    errorLog(t(config?.locale, `⚠️ Card post failed: ${message}`, `⚠️ 貼卡片失敗：${message}`));
+    return { ok: false, status: null, attempts: 0, message };
+  }
   let cfg;
   try {
     cfg = validateBotConfig(config);
@@ -1511,11 +1554,45 @@ export function createBot(config, deps = {}) {
   const log = resolveLogger(deps.log, console.log);
   const errorLog = resolveLogger(deps.errorLog, console.error);
   const exit = typeof deps.exit === 'function' ? deps.exit : (code => process.exit(code));
+  // Official multi-guild mode (written by Muse): per-guild settings
+  // from the guild store, one join tracker per card language (each
+  // tracker already isolates cohorts by guild id), no memory file,
+  // no Pass registry — config.js refuses those settings here. A
+  // corrupt guild store throws out of createBot: fail closed at
+  // startup instead of forgetting every guild's setup.
+  const official = cfg.mode === 'official';
+  let guildStore = null;
+  let trackers = null;
+  let commandRateLimiter = null;
+  if (official) {
+    if (deps.tracker) {
+      throw new Error(t(cfg.locale,
+        'Official mode uses one join tracker per language; pass deps.trackers { en, "zh-TW" } instead of deps.tracker.',
+        '官方模式每個語言用一個 join tracker；請傳 deps.trackers { en, "zh-TW" }，不要傳 deps.tracker。'));
+    }
+    guildStore = deps.guildStore ?? createGuildStore({
+      filePath: cfg.guildStoreFile, log, errorLog, locale: cfg.locale
+    });
+    trackers = deps.trackers ?? {
+      en: createJoinTracker({ log, locale: 'en' }),
+      'zh-TW': createJoinTracker({ log, locale: 'zh-TW' })
+    };
+    for (const lang of ['en', 'zh-TW']) {
+      if (typeof trackers[lang]?.handle !== 'function'
+        || typeof trackers[lang]?.deleteGuild !== 'function') {
+        throw new Error(t(cfg.locale,
+          `Official mode needs a join tracker with handle() and deleteGuild() for locale ${lang}.`,
+          `官方模式需要語言 ${lang} 的 join tracker 有 handle() 與 deleteGuild()。`));
+      }
+    }
+    commandRateLimiter = deps.commandRateLimiter
+      ?? createCommandRateLimiter();
+  }
   // Always a per-bot tracker with THIS bot's logger (audit round 3):
   // the shared default tracker logs join names to console, which
   // bypassed a custom deps.log setting whenever neither the memory
   // file nor the Pass registry was enabled.
-  const tracker = deps.tracker ?? createJoinTracker({
+  const tracker = official ? null : (deps.tracker ?? createJoinTracker({
       log, locale: cfg.locale,
       memoryStore: cfg.memoryFile ? createMemoryStore({
         filePath: cfg.memoryFile, guildId: cfg.guildId,
@@ -1535,8 +1612,8 @@ export function createBot(config, deps = {}) {
           log, errorLog, locale: cfg.locale
         })
         : null
-    });
-  if (!tracker || typeof tracker.handle !== 'function') {
+    }));
+  if (!official && (!tracker || typeof tracker.handle !== 'function')) {
     throw new Error(t(cfg.locale, 'createBot needs a join tracker with handle().', 'createBot 需要一個有 handle() 的 join tracker。'));
   }
 
@@ -1561,6 +1638,7 @@ export function createBot(config, deps = {}) {
   let lastPrivacyResult = null;
   let lastPrivacySequence = 0;
   let pendingReconnect = null; // {resume, delayMs?} set by op7/op9/zombie/deadlines
+  let commandsRegistered = false; // official mode: /veranth registered once
 
   const isCurrent = conn => conn === currentConn && !conn.closed;
 
@@ -1758,7 +1836,22 @@ export function createBot(config, deps = {}) {
       selfId = /^\d{1,20}$/.test(String(d.user?.id ?? '')) ? String(d.user.id) : null;
       maybeResetAttempt();
       log(t(cfg.locale, `✅ VERANTH bot online: ${sanitize(d.user?.username ?? '')} (shadow only: no kicks, no bans)`, `✅ VERANTH bot 上線：${sanitize(d.user?.username ?? '')}（只建議模式 shadow only，不踢人、不封鎖）`));
-      log(t(cfg.locale, 'It works: when someone joins, a suggestion card is posted to the admin channel and you decide.', '成功了：有人加入伺服器時，建議卡會貼到管理員頻道，你看卡再決定。'));
+      if (official) {
+        log(t(cfg.locale,
+          `Official mode: ${guildStore.size()} guild(s) configured. Guild admins run /veranth setup to choose their private admin channel and language; unconfigured guilds get no cards.`,
+          `官方模式：已設定 ${guildStore.size()} 個伺服器。各伺服器管理員跑 /veranth setup 選自己的私人管理員頻道與語言；沒設定的伺服器不會貼卡。`));
+        if (!commandsRegistered) {
+          // Registration failure only logs (official.js) and retries
+          // on the next READY; it never blocks join handling.
+          registerSlashCommands({
+            token: cfg.token, applicationId: selfId,
+            fetchImpl: deps.fetchImpl, log, errorLog, locale: cfg.locale
+          }).then(ok => { if (ok) commandsRegistered = true; })
+            .catch(() => {});
+        }
+      } else {
+        log(t(cfg.locale, 'It works: when someone joins, a suggestion card is posted to the admin channel and you decide.', '成功了：有人加入伺服器時，建議卡會貼到管理員頻道，你看卡再決定。'));
+      }
       log(t(cfg.locale, 'It only looks at public join-time data, never message content. Keep this window open (minimizing is fine); Ctrl+C stops it.', '它只看加入時的公開資料，不看訊息內容。這個視窗不要關（可以最小化）；按 Ctrl+C 關閉。'));
     } else if (payload.op === 0 && payload.t === 'RESUMED') {
       if (!conn.authSent || conn.readySeen) return;
@@ -1768,12 +1861,74 @@ export function createBot(config, deps = {}) {
     } else if (payload.op === 0 && payload.t === 'GUILD_MEMBER_ADD') {
       if (!conn.authSent) return; // joins before identify are not ours to judge
       const member = payload.d;
-      const verdict = shouldHandleMember(member, { guildId: cfg.guildId, selfId });
-      if (!verdict.ok) return;
       try {
+        if (official) {
+          const verdict = shouldHandleMember(member, { selfId });
+          if (!verdict.ok) return;
+          const guildId = String(member.guild_id ?? '');
+          const guildCfg = guildStore.getGuild(guildId);
+          // Unconfigured or disabled guild: no card, no tracker
+          // memory. Setup is the guild admin's explicit opt-in.
+          if (!guildCfg || !guildCfg.enabled) return;
+          const guildTracker = trackers[guildCfg.locale]
+            ?? trackers[resolveLocale(guildCfg.locale)];
+          // Post through the guild's CURRENT setting, re-read at
+          // post time: disable/delete-data/channel change between
+          // assessment and posting (burst summary, queue wait) is
+          // honored, and the privacy guard inside postToAdminChannel
+          // still runs forced-fresh before every card. Burst joins
+          // aggregate in the tracker exactly as self-hosted.
+          const postCard = card => {
+            const current = guildStore.getGuild(guildId);
+            if (!current || !current.enabled) {
+              return Promise.resolve({
+                ok: false, status: null, attempts: 0, blocked: true,
+                reason: 'guild-disabled',
+                message: t(guildCfg.locale,
+                  'This guild disabled or deleted its VERANTH setup; card not posted.',
+                  '這個伺服器已停用或刪除 VERANTH 設定；建議卡沒有貼出。')
+              });
+            }
+            return postToAdminChannel({
+              mode: 'self-hosted', token: cfg.token,
+              channelId: current.channelId, guildId,
+              locale: current.locale
+            }, card, deps);
+          };
+          await guildTracker.handle(member, postCard);
+          return;
+        }
+        const verdict = shouldHandleMember(member, { guildId: cfg.guildId, selfId });
+        if (!verdict.ok) return;
         await tracker.handle(member, card => postToAdminChannel(cfg, card, deps));
       } catch (err) {
         errorLog(t(cfg.locale, '⚠️ This join event was not handled cleanly (members unaffected, bot keeps running, nothing for you to do; if it keeps happening, open a GitHub issue with this line — never paste your token).', '⚠️ 這次加入事件沒處理好（不影響成員，bot 繼續運作，你不用做事；一直出現就請到 GitHub 開 issue 回報這行（不要貼鑰匙））。'));
+      }
+    } else if (payload.op === 0 && payload.t === 'INTERACTION_CREATE') {
+      if (!official || !conn.authSent) return; // self-hosted: no commands
+      try {
+        await handleInteraction(payload.d, {
+          token: cfg.token, guildStore, trackers,
+          rateLimiter: commandRateLimiter, locale: cfg.locale, deps
+        });
+      } catch {
+        errorLog(t(cfg.locale, '⚠️ A /veranth command was not handled cleanly (nothing was changed, bot keeps running).', '⚠️ 有一個 /veranth 指令沒處理好（沒有任何設定被改動，bot 繼續運作）。'));
+      }
+    } else if (payload.op === 0 && payload.t === 'GUILD_DELETE') {
+      if (!official || !conn.authSent) return;
+      const d = (payload.d && typeof payload.d === 'object') ? payload.d : {};
+      // unavailable=true is a Discord outage, not a removal: the
+      // guild's settings and memory must survive it.
+      if (d.unavailable === true) return;
+      const guildId = String(d.id ?? '');
+      const deleted = guildStore.deleteGuild(guildId);
+      for (const guildTracker of Object.values(trackers)) {
+        try { guildTracker.deleteGuild(guildId); } catch { /* best effort */ }
+      }
+      if (deleted) {
+        log(t(cfg.locale,
+          `[VERANTH] Removed from guild ${guildId}: its settings and join memory were deleted.`,
+          `[VERANTH] 已離開伺服器 ${guildId}：它的設定與加入記憶已刪除。`));
       }
     }
   }
@@ -1928,37 +2083,54 @@ export function createBot(config, deps = {}) {
       if (started) return; // double start must not open a second socket
       started = true;
       stopped = false;
-      // Prove the admin channel is private up front (and say which
-      // guild/channel/roles that means), then keep re-checking so a
-      // channel made public later is caught even between joins.
-      lastPrivacySignature = null; // startup always logs the result
-      runPrivacyCheck(true).catch(() => {});
-      // Cards that failed before a restart (memory file) repost now;
-      // postToAdminChannel still privacy-guards every card.
-      try {
-        tracker.repostPending?.(
-          card => postToAdminChannel(cfg, card, deps))?.catch?.(() => {});
-      } catch { /* repost retries on the first join */ }
-      const intervalMs = deps.privacyCheckIntervalMs === 0 ? 0
-        : clampOption(deps.privacyCheckIntervalMs, 1000, 3600000, 300000);
-      if (intervalMs > 0 && !privacyTimer) {
-        privacyTimer = setIntervalImpl(() => {
-          runPrivacyCheck(true).catch(() => {});
-        }, intervalMs);
+      if (!official) {
+        // Prove the admin channel is private up front (and say which
+        // guild/channel/roles that means), then keep re-checking so a
+        // channel made public later is caught even between joins.
+        // Official mode has no single channel: setup and every card
+        // post run the same guard per guild instead.
+        lastPrivacySignature = null; // startup always logs the result
+        runPrivacyCheck(true).catch(() => {});
+        // Cards that failed before a restart (memory file) repost now;
+        // postToAdminChannel still privacy-guards every card.
+        try {
+          tracker.repostPending?.(
+            card => postToAdminChannel(cfg, card, deps))?.catch?.(() => {});
+        } catch { /* repost retries on the first join */ }
+        const intervalMs = deps.privacyCheckIntervalMs === 0 ? 0
+          : clampOption(deps.privacyCheckIntervalMs, 1000, 3600000, 300000);
+        if (intervalMs > 0 && !privacyTimer) {
+          privacyTimer = setIntervalImpl(() => {
+            runPrivacyCheck(true).catch(() => {});
+          }, intervalMs);
+        }
       }
       connect(false);
     },
-    /** Re-run the admin-channel privacy check now (logs on change). */
-    checkChannelPrivacy() { return runPrivacyCheck(true); },
+    /** Re-run the admin-channel privacy check now (logs on change).
+     *  Official mode has no single channel: resolves null. */
+    checkChannelPrivacy() {
+      return official ? Promise.resolve(null) : runPrivacyCheck(true);
+    },
     stop() {
-      // Flush any aggregated burst summary, then persist memory.
-      // Aggregated entries persist as pending until their summary
-      // posts, so a hard stop still reposts after restart.
-      try {
-        tracker.flushBurst?.(
-          card => postToAdminChannel(cfg, card, deps))?.catch?.(() => {});
-      } catch { /* summary retries via pending memory state */ }
-      try { tracker.flushMemory?.(); } catch { /* memory never blocks stop */ }
+      if (official) {
+        // Flush each tracker's burst summaries through the per-guild
+        // postCard captured at join time (no override: one summary
+        // per guild must land in that guild's own channel).
+        for (const guildTracker of Object.values(trackers)) {
+          try { guildTracker.flushBurst?.()?.catch?.(() => {}); }
+          catch { /* summary is RAM-only in official mode */ }
+        }
+      } else {
+        // Flush any aggregated burst summary, then persist memory.
+        // Aggregated entries persist as pending until their summary
+        // posts, so a hard stop still reposts after restart.
+        try {
+          tracker.flushBurst?.(
+            card => postToAdminChannel(cfg, card, deps))?.catch?.(() => {});
+        } catch { /* summary retries via pending memory state */ }
+        try { tracker.flushMemory?.(); } catch { /* memory never blocks stop */ }
+      }
       started = false;
       stopped = true;
       clearHeartbeat();
@@ -1980,7 +2152,10 @@ export function createBot(config, deps = {}) {
       return {
         attempt, seq, selfId, awaitingAck,
         hasSession: Boolean(sessionId), stopped, started,
+        mode: cfg.mode,
         guildId: cfg.guildId, channelId: cfg.channelId, locale: cfg.locale,
+        configuredGuilds: official ? guildStore.size() : null,
+        commandsRegistered: official ? commandsRegistered : null,
         memoryEnabled: Boolean(cfg.memoryFile),
         passRegistryEnabled: Boolean(cfg.passRegistryFile),
         channelPrivacy: lastPrivacyResult

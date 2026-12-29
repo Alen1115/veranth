@@ -398,6 +398,14 @@ function resolveNow(deps) {
  * Never throws and never logs; the caller logs result.message.
  */
 export async function checkAdminChannelPrivacy(config, deps = {}) {
+  if (config?.mode === 'official') {
+    // Official mode has no single admin channel to check: each
+    // guild's channel is checked with a synthesized per-guild
+    // config (bot/official.js setup, bot/index.js card posting).
+    return failure('unverified', t(config?.locale,
+      '⚠️ Suggestion cards paused: official mode checks each guild\'s own channel, not one admin channel.',
+      '⚠️ 建議卡已暫停：官方模式檢查各伺服器自己的頻道，不是單一管理員頻道。'));
+  }
   let cfg;
   try {
     cfg = validateBotConfig(config);

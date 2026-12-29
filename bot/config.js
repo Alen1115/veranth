@@ -50,12 +50,27 @@ export const KNOWN_ENV_KEYS = Object.freeze([
   'DISCORD_BOT_TOKEN', 'VERANTH_ADMIN_CHANNEL_ID', 'VERANTH_GUILD_ID',
   'VERANTH_MEMORY_FILE', 'VERANTH_MEMORY_DAYS',
   'VERANTH_MEMORY_MAX_ENTRIES', 'VERANTH_PASS_REGISTRY',
-  'VERANTH_PASS_PRESET', 'VERANTH_LOCALE'
+  'VERANTH_PASS_PRESET', 'VERANTH_LOCALE',
+  'VERANTH_MODE', 'VERANTH_GUILD_STORE_FILE'
 ]);
 const KNOWN_SHAPED_KEYS = new Set([
   'token', 'channelId', 'guildId', 'memoryFile', 'memoryDays',
-  'memoryMaxEntries', 'passRegistryFile', 'passPreset', 'locale'
+  'memoryMaxEntries', 'passRegistryFile', 'passPreset', 'locale',
+  'mode', 'guildStoreFile'
 ]);
+
+/** Bot modes (official multi-guild mode, written by Muse):
+ *  'self-hosted' (default) binds one guild + one admin channel from
+ *  config, exactly as before. 'official' serves many guilds: each
+ *  guild admin runs /veranth setup and the per-guild settings live
+ *  in VERANTH_GUILD_STORE_FILE (bot/guild-store.js). The two modes
+ *  never mix: single-guild settings, the Pass registry, and the
+ *  memory file are refused loudly in official mode (Pass is not in
+ *  the official bot's first version), and the guild store file is
+ *  refused in self-hosted mode, so a leftover line can never
+ *  silently change what the bot does. */
+export const BOT_MODES = Object.freeze(['self-hosted', 'official']);
+export const DEFAULT_BOT_MODE = 'self-hosted';
 // Words people write meaning "off"/"on". For a file-path setting they
 // are NOT paths and NOT a disable spelling: empty is the only off, a
 // real path is the only on. Anything else fails loudly at startup
@@ -235,6 +250,53 @@ function checkLocale(raw) {
   return locale;
 }
 
+function checkMode(raw) {
+  const value = cleanValue(raw).toLowerCase();
+  if (!value) return DEFAULT_BOT_MODE;
+  if (!BOT_MODES.includes(value)) {
+    throw new Error(`模式設定不對：VERANTH_MODE 只能是 self-hosted（自架單伺服器，預設）或 official（官方多伺服器），或留空用 self-hosted。(EN: VERANTH_MODE must be self-hosted (the default) or official, or empty for self-hosted.)`);
+  }
+  return value;
+}
+
+// The guild store path follows the Pass registry rule: it is a file
+// path, never an on/off word, and a real path containing "paste"
+// must not be rejected by the token/ID paste heuristics.
+function checkGuildStoreFile(raw, baseDir) {
+  const value = cleanValue(raw);
+  if (!value) return null;
+  checkNotToggleWord(value, 'VERANTH_GUILD_STORE_FILE', './veranth-guilds.json');
+  if (value.includes('貼上') || value.includes('在這裡')
+      || /^placeholder/i.test(value) || !checkPathValue(value)) {
+    throw new Error(`官方模式的 guild 設定檔路徑看起來不對：VERANTH_GUILD_STORE_FILE 應該是一個檔案路徑（例如 ./veranth-guilds.json，相對路徑以 bot 資料夾為準）。(EN: VERANTH_GUILD_STORE_FILE must be a file path like ./veranth-guilds.json — relative paths are resolved from the bot folder.)`);
+  }
+  return resolvePassRegistryPath(value, baseDir);
+}
+
+const isSet = raw => cleanValue(raw) !== '';
+
+/** Official mode refuses the single-guild / Pass / memory settings
+ *  by name (written by Muse): silently ignoring them would leave
+ *  the operator believing Pass or the memory file is on when the
+ *  official bot has neither. `entries` is [displayName, rawValue]. */
+function rejectOfficialOnlySettings(mode, entries) {
+  if (mode !== 'official') return;
+  const present = entries.filter(([, raw]) => isSet(raw))
+    .map(([name]) => name);
+  if (present.length) {
+    throw new Error(`官方模式（VERANTH_MODE=official）不能同時設定 ${present.join('、')}：官方版每個伺服器用 /veranth setup 各自設定頻道與語言，第一版沒有 Pass、也沒有記憶檔。請刪掉這些行，或改回 VERANTH_MODE=self-hosted。(EN: official mode (VERANTH_MODE=official) cannot be combined with ${present.join(', ')} — each guild configures its own channel and language with /veranth setup, and the official bot's first version has no Pass and no memory file. Remove those lines, or switch back to VERANTH_MODE=self-hosted.)`);
+  }
+}
+
+function requireGuildStoreFile(mode, guildStoreFile) {
+  if (mode === 'official' && !guildStoreFile) {
+    throw new Error(`官方模式還沒填 guild 設定檔：VERANTH_MODE=official 時必須設定 VERANTH_GUILD_STORE_FILE（例如 ./veranth-guilds.json），每個伺服器的設定存在這個檔案裡，不填不能啟動。(EN: official mode requires VERANTH_GUILD_STORE_FILE (for example ./veranth-guilds.json) — per-guild settings live in that file; the bot refuses to start without it.)`);
+  }
+  if (mode !== 'official' && guildStoreFile) {
+    throw new Error(`VERANTH_GUILD_STORE_FILE 只有官方模式能用：自架模式（VERANTH_MODE=self-hosted，預設）請刪掉這行；要用官方多伺服器模式請同時設 VERANTH_MODE=official。(EN: VERANTH_GUILD_STORE_FILE is official-mode only — remove it in self-hosted mode, or also set VERANTH_MODE=official.)`);
+  }
+}
+
 function passOptions(values, keys, baseDir) {
   return {
     passRegistryFile: checkPassRegistryFile(values[keys.file], baseDir),
@@ -264,7 +326,35 @@ function memoryOptions(values, keys, baseDir = BOT_DIR) {
 export function validateConfig(values = {}, { envDir = BOT_DIR } = {}) {
   const safe = (values && typeof values === 'object') ? values : {};
   checkUnknownEnvKeys(safe);
+  const mode = checkMode(safe.VERANTH_MODE);
   const token = checkToken(cleanValue(safe.DISCORD_BOT_TOKEN));
+  const guildStoreFile = checkGuildStoreFile(
+    safe.VERANTH_GUILD_STORE_FILE, envDir);
+  requireGuildStoreFile(mode, guildStoreFile);
+  rejectOfficialOnlySettings(mode, [
+    ['VERANTH_ADMIN_CHANNEL_ID', safe.VERANTH_ADMIN_CHANNEL_ID],
+    ['VERANTH_GUILD_ID', safe.VERANTH_GUILD_ID],
+    ['VERANTH_MEMORY_FILE', safe.VERANTH_MEMORY_FILE],
+    ['VERANTH_MEMORY_DAYS', safe.VERANTH_MEMORY_DAYS],
+    ['VERANTH_MEMORY_MAX_ENTRIES', safe.VERANTH_MEMORY_MAX_ENTRIES],
+    ['VERANTH_PASS_REGISTRY', safe.VERANTH_PASS_REGISTRY],
+    ['VERANTH_PASS_PRESET', safe.VERANTH_PASS_PRESET]
+  ]);
+  if (mode === 'official') {
+    // Official mode needs only the token + guild store file.
+    // VERANTH_LOCALE stays allowed as the operator default language
+    // (command replies before a guild picks its own, operator logs);
+    // each guild's card language comes from /veranth setup.
+    return {
+      mode, token, channelId: null, guildId: null,
+      locale: checkLocale(safe.VERANTH_LOCALE),
+      // null, not defaults: official mode has no memory file, and a
+      // validated official config must round-trip through
+      // validateBotConfig without tripping the rejection above.
+      memoryFile: null, memoryDays: null, memoryMaxEntries: null,
+      passRegistryFile: null, passPreset: null, guildStoreFile
+    };
+  }
   const channelId = checkChannelId(cleanValue(safe.VERANTH_ADMIN_CHANNEL_ID));
   const guildId = checkGuildId(cleanValue(safe.VERANTH_GUILD_ID));
   const memory = memoryOptions(safe, {
@@ -274,7 +364,10 @@ export function validateConfig(values = {}, { envDir = BOT_DIR } = {}) {
   const pass = passOptions(safe, {
     file: 'VERANTH_PASS_REGISTRY', preset: 'VERANTH_PASS_PRESET'
   }, envDir);
-  return { token, channelId, guildId, locale: checkLocale(safe.VERANTH_LOCALE), ...memory, ...pass };
+  return {
+    mode, token, channelId, guildId, guildStoreFile: null,
+    locale: checkLocale(safe.VERANTH_LOCALE), ...memory, ...pass
+  };
 }
 
 /**
@@ -295,7 +388,30 @@ export function validateBotConfig(config = {}) {
   if (unknownKeys.length) {
     throw new Error(`不認識的 bot 設定欄位 ${unknownKeys.join('、')}：可能是拼錯了，拼錯會讓功能默默關閉，所以拒絕啟動。正確欄位只有 ${[...KNOWN_SHAPED_KEYS].join('、')}。(EN: unknown bot config field ${unknownKeys.join(', ')} — probably a typo that would silently disable a feature; refusing to start.)`);
   }
+  const mode = checkMode(safe.mode);
   const token = checkToken(cleanValue(safe.token));
+  const guildStoreFile = checkGuildStoreFile(safe.guildStoreFile, BOT_DIR);
+  requireGuildStoreFile(mode, guildStoreFile);
+  rejectOfficialOnlySettings(mode, [
+    ['channelId', safe.channelId],
+    ['guildId', safe.guildId],
+    ['memoryFile', safe.memoryFile],
+    ['memoryDays', safe.memoryDays],
+    ['memoryMaxEntries', safe.memoryMaxEntries],
+    ['passRegistryFile', safe.passRegistryFile],
+    ['passPreset', safe.passPreset]
+  ]);
+  if (mode === 'official') {
+    return {
+      mode, token, channelId: null, guildId: null,
+      locale: checkLocale(safe.locale),
+      // null, not defaults: official mode has no memory file, and a
+      // validated official config must round-trip through
+      // validateBotConfig without tripping the rejection above.
+      memoryFile: null, memoryDays: null, memoryMaxEntries: null,
+      passRegistryFile: null, passPreset: null, guildStoreFile
+    };
+  }
   const channelId = checkChannelId(cleanValue(safe.channelId));
   const guildId = checkGuildId(cleanValue(safe.guildId));
   const memory = memoryOptions(safe, {
@@ -308,8 +424,8 @@ export function validateBotConfig(config = {}) {
     file: 'passRegistryFile', preset: 'passPreset'
   }, BOT_DIR);
   return {
-    token, channelId, guildId, locale: checkLocale(safe.locale),
-    ...memory, ...pass
+    mode, token, channelId, guildId, guildStoreFile: null,
+    locale: checkLocale(safe.locale), ...memory, ...pass
   };
 }
 
@@ -333,7 +449,7 @@ export function loadConfig(env = process.env, envPath = null) {
       size = 0;
     }
     if (size > MAX_ENV_FILE_BYTES) {
-      throw new Error('bot/.env 檔案太長了，不像設定檔：它應該只有三行必填設定（加選配記憶檔、Pass 登記檔與語言，最多九行設定）。檢查是不是貼錯檔案，照 bot/SETUP.md 第 6 步重填。(EN: bot/.env is too long to be a settings file — it should hold only the three required settings plus optional memory/Pass/locale lines. Check you pasted the right file.)');
+      throw new Error('bot/.env 檔案太長了，不像設定檔：它應該只有三行必填設定（加選配記憶檔、Pass 登記檔、語言與官方模式設定，最多十一行設定）。檢查是不是貼錯檔案，照 bot/SETUP.md 第 6 步重填。(EN: bot/.env is too long to be a settings file — it should hold only the three required settings plus optional memory/Pass/locale/official-mode lines. Check you pasted the right file.)');
     }
     fileValues = parseEnvText(readFileSync(path, 'utf8'));
   }

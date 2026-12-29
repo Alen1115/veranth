@@ -1,0 +1,265 @@
+// VERANTH official bot — per-guild settings store (written by Muse).
+//
+// Official multi-guild mode keeps exactly one small settings record
+// per guild that ran /veranth setup:
+//   { channelId, locale: 'en'|'zh-TW', enabled, configuredBy,
+//     createdAt, updatedAt }
+// No member data, no join history, no message content ever lands in
+// this file — join memory stays in RAM (30 minutes) and the memory
+// file / Pass registry do not exist in official mode (bot/config.js
+// refuses those settings there).
+//
+// Safety rules, mirroring the rest of the bot:
+//  - Guild/channel/user ids must be Discord snowflakes before they
+//    are stored or used in a REST URL. Anything else is refused.
+//  - Records live in a Map keyed by validated snowflake, and the
+//    file is parsed into that Map field by field: a crafted
+//    "__proto__" / "constructor" key can never pollute prototypes
+//    (it is not a snowflake, so the file is refused as corrupt).
+//  - A corrupt/unreadable/oversized file fails CLOSED: creation
+//    throws and the bot refuses to start, rather than silently
+//    forgetting every guild's setup (or, worse, inventing one).
+//    The file is never overwritten on a failed load.
+//  - Writes are atomic (tmp file + rename, mode 0600) so a crash
+//    never halves the file. A failed setup/update write rolls the
+//    in-memory change back and throws, so /veranth setup can reply
+//    "not saved" truthfully. A failed delete write keeps the
+//    in-memory deletion (data the admin asked to remove must not
+//    come back to life in this process), logs loudly, and the next
+//    successful write rewrites the whole file without it.
+//  - The guild count is hard-capped so a join/setup flood cannot
+//    grow the file or memory without bound.
+import { randomBytes } from 'node:crypto';
+import {
+  chmodSync, existsSync, mkdirSync, readFileSync, renameSync,
+  statSync, unlinkSync, writeFileSync
+} from 'node:fs';
+import { dirname } from 'node:path';
+import { BOT_DIR, resolveLogger, resolvePassRegistryPath } from './config.js';
+import { resolveLocale, t } from './i18n.js';
+
+export const GUILD_STORE_VERSION = 1;
+export const DEFAULT_MAX_GUILDS = 10000;
+const MAX_FILE_BYTES = 8 * 1024 * 1024;
+const SNOWFLAKE_RE = /^[1-9]\d{16,19}$/;
+const RECORD_FIELDS = new Set([
+  'channelId', 'locale', 'enabled', 'configuredBy',
+  'createdAt', 'updatedAt'
+]);
+
+export const isSnowflake = value =>
+  typeof value === 'string' && SNOWFLAKE_RE.test(value);
+
+const isPlainObject = v => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+
+function corruptError(locale, detail) {
+  return new Error(t(locale,
+    `The guild settings file is corrupted or unreadable (${detail}), so the official bot refuses to start instead of forgetting every server's setup. The file was not changed. Fix it, or move it aside and let guild admins run /veranth setup again.`,
+    `guild 設定檔損壞或讀不到（${detail}），官方 bot 拒絕啟動，不會默默忘掉每個伺服器的設定。檔案沒有被改動。請修好它，或先移到旁邊、讓各伺服器管理員重新跑 /veranth setup。`));
+}
+
+/** Validate one stored record strictly -> normalized copy or null. */
+function validateRecord(raw) {
+  if (!isPlainObject(raw)) return null;
+  for (const key of Object.keys(raw)) {
+    if (!RECORD_FIELDS.has(key)) return null; // unknown field: not our file
+  }
+  if (!isSnowflake(raw.channelId) || !isSnowflake(raw.configuredBy)) return null;
+  if (raw.locale !== 'en' && raw.locale !== 'zh-TW') return null;
+  if (typeof raw.enabled !== 'boolean') return null;
+  const created = Date.parse(raw.createdAt);
+  const updated = Date.parse(raw.updatedAt);
+  if (!Number.isFinite(created) || !Number.isFinite(updated)) return null;
+  return {
+    channelId: raw.channelId,
+    locale: raw.locale,
+    enabled: raw.enabled,
+    configuredBy: raw.configuredBy,
+    createdAt: new Date(created).toISOString(),
+    updatedAt: new Date(updated).toISOString()
+  };
+}
+
+/**
+ * Create (and synchronously load) the guild settings store.
+ * Throws on a corrupt file: fail closed, never silently empty.
+ * deps: { filePath, maxGuilds, log, errorLog, locale, baseDir }
+ */
+export function createGuildStore({
+  filePath = null, maxGuilds = DEFAULT_MAX_GUILDS,
+  log, errorLog, locale = 'en', baseDir = BOT_DIR
+} = {}) {
+  const loc = resolveLocale(locale);
+  const L = (en, zh) => t(loc, en, zh);
+  const safeLog = resolveLogger(log, console.log);
+  const safeError = resolveLogger(errorLog, console.error);
+  if (typeof filePath !== 'string' || !filePath.trim()) {
+    throw new Error(L(
+      'The official bot needs a guild settings file path (VERANTH_GUILD_STORE_FILE).',
+      '官方 bot 需要 guild 設定檔路徑（VERANTH_GUILD_STORE_FILE）。'));
+  }
+  const path = resolvePassRegistryPath(filePath.trim(), baseDir);
+  const cap = Number.isInteger(maxGuilds) && maxGuilds >= 1
+    ? Math.min(maxGuilds, 100000) : DEFAULT_MAX_GUILDS;
+  const guilds = new Map(); // guildId -> record (validated snowflake keys only)
+  let dirty = false; // a delete could not be persisted yet
+
+  if (existsSync(path)) {
+    let text;
+    try {
+      const stat = statSync(path);
+      if (!stat.isFile()) throw corruptError(loc, 'not a file');
+      if (stat.size > MAX_FILE_BYTES) throw corruptError(loc, 'file too large');
+      text = readFileSync(path, 'utf8');
+    } catch (err) {
+      if (err.message.includes('guild settings file')
+        || err.message.includes('guild 設定檔')) throw err;
+      throw corruptError(loc, 'read failed');
+    }
+    let parsed;
+    try { parsed = JSON.parse(text); } catch { parsed = null; }
+    if (!isPlainObject(parsed) || parsed.version !== GUILD_STORE_VERSION
+      || !isPlainObject(parsed.guilds)) {
+      throw corruptError(loc, 'unexpected shape');
+    }
+    const entries = Object.entries(parsed.guilds);
+    if (entries.length > cap) throw corruptError(loc, 'too many guilds');
+    for (const [guildId, raw] of entries) {
+      // Snowflake keys only: "__proto__" and friends land here and
+      // refuse the whole file instead of touching any prototype.
+      if (!isSnowflake(guildId)) throw corruptError(loc, 'bad guild id');
+      const record = validateRecord(raw);
+      if (!record) throw corruptError(loc, `bad record for guild ${guildId}`);
+      guilds.set(guildId, record);
+    }
+    safeLog(L(
+      `[VERANTH] Official mode: loaded settings for ${guilds.size} guild(s) from ${path}.`,
+      `[VERANTH] 官方模式：已從 ${path} 載入 ${guilds.size} 個伺服器的設定。`));
+  } else {
+    safeLog(L(
+      `[VERANTH] Official mode: no guild settings file yet (${path}); guild admins run /veranth setup to configure their server.`,
+      `[VERANTH] 官方模式：還沒有 guild 設定檔（${path}）；各伺服器管理員跑 /veranth setup 設定自己的伺服器。`));
+  }
+
+  /** Rewrite the whole file atomically. Throws on failure. */
+  function persist() {
+    // Null-prototype object + validated snowflake keys: serialization
+    // can never smuggle a prototype-polluting key into the file.
+    const out = Object.create(null);
+    for (const [guildId, record] of guilds) out[guildId] = { ...record };
+    const payload = JSON.stringify(
+      { version: GUILD_STORE_VERSION, guilds: out }, null, 2);
+    const tmp = `${path}.tmp-${process.pid}-${randomBytes(6).toString('hex')}`;
+    try {
+      mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+      writeFileSync(tmp, payload, { encoding: 'utf8', mode: 0o600 });
+      renameSync(tmp, path); // atomic: a crash never halves the file
+      try { chmodSync(path, 0o600); } catch { /* Windows: best effort */ }
+      dirty = false;
+    } catch (err) {
+      try { unlinkSync(tmp); } catch { /* already gone */ }
+      throw err;
+    }
+  }
+
+  const copy = record => (record ? { ...record } : null);
+
+  function setGuild(guildId, { channelId, locale: guildLocale,
+    enabled = true, configuredBy } = {}, nowMs = Date.now()) {
+    if (!isSnowflake(guildId)) {
+      throw new Error(L('Invalid guild id.', '伺服器 ID 不正確。'));
+    }
+    if (!isSnowflake(channelId) || !isSnowflake(configuredBy)) {
+      throw new Error(L(
+        'Invalid channel or user id; nothing was saved.',
+        '頻道或使用者 ID 不正確，沒有儲存任何設定。'));
+    }
+    if (guildLocale !== 'en' && guildLocale !== 'zh-TW') {
+      throw new Error(L(
+        'Language must be en or zh-TW; nothing was saved.',
+        '語言只能是 en 或 zh-TW，沒有儲存任何設定。'));
+    }
+    const existing = guilds.get(guildId) ?? null;
+    if (!existing && guilds.size >= cap) {
+      throw new Error(L(
+        `The official bot is at its guild limit (${cap}); this server cannot be set up right now.`,
+        `官方 bot 已達伺服器數量上限（${cap}），這個伺服器現在無法設定。`));
+    }
+    const now = new Date(
+      Number.isFinite(nowMs) ? nowMs : Date.now()).toISOString();
+    const record = {
+      channelId,
+      locale: guildLocale,
+      enabled: enabled === true,
+      configuredBy,
+      createdAt: existing?.createdAt ?? now,
+      updatedAt: now
+    };
+    guilds.set(guildId, record);
+    try {
+      persist();
+    } catch (err) {
+      // Roll back: "not saved" must be the truth, in memory too.
+      if (existing) guilds.set(guildId, existing);
+      else guilds.delete(guildId);
+      throw new Error(L(
+        'The guild settings file could not be written, so nothing was saved. The bot operator should check the file path and permissions.',
+        'guild 設定檔寫不進去，所以沒有儲存任何設定。請 bot 營運者檢查檔案路徑與權限。'));
+    }
+    return copy(record);
+  }
+  return {
+    filePath: path,
+    maxGuilds: cap,
+    size() { return guilds.size; },
+    /** True when a delete is only in memory so far (write failed). */
+    isDirty() { return dirty; },
+    guildIds() { return [...guilds.keys()]; },
+
+    /** Settings copy for one guild, or null when never set up. */
+    getGuild(guildId) {
+      if (!isSnowflake(guildId)) return null;
+      return copy(guilds.get(guildId) ?? null);
+    },
+
+    /**
+     * Create or replace one guild's setup. createdAt survives a
+     * re-setup; updatedAt moves. Throws (with rollback) on invalid
+     * input, a full store, or a failed write — the caller must not
+     * tell the admin "saved" unless this returned.
+     */
+    setGuild,
+
+    /** Patch enabled/locale/channel of an existing guild. */
+    updateGuild(guildId, patch = {}, nowMs = Date.now()) {
+      const existing = isSnowflake(guildId) ? guilds.get(guildId) : null;
+      if (!existing) return null;
+      return setGuild(guildId, {
+        channelId: patch.channelId ?? existing.channelId,
+        locale: patch.locale ?? existing.locale,
+        enabled: patch.enabled ?? existing.enabled,
+        configuredBy: patch.configuredBy ?? existing.configuredBy
+      }, nowMs);
+    },
+
+    /**
+     * Delete one guild's settings (GUILD_DELETE / delete-data).
+     * Returns true when a record existed. The in-memory deletion
+     * stands even if the file write fails (dirty flag + loud log;
+     * the next successful write rewrites the file without it).
+     */
+    deleteGuild(guildId) {
+      if (!isSnowflake(guildId) || !guilds.has(guildId)) return false;
+      guilds.delete(guildId);
+      try {
+        persist();
+      } catch {
+        dirty = true;
+        safeError(L(
+          `⚠️ Guild ${guildId} settings were deleted from memory but the guild settings file could not be rewritten; the operator should check the file path and permissions. The deletion is retried on the next settings write.`,
+          `⚠️ 伺服器 ${guildId} 的設定已從記憶體刪除，但 guild 設定檔寫不回去；請營運者檢查檔案路徑與權限。下次寫入設定時會一併重寫。`));
+      }
+      return true;
+    }
+  };
+}

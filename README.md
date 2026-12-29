@@ -4,7 +4,7 @@ English · [繁體中文](README.zh-TW.md)
 
 <img src="https://raw.githubusercontent.com/Alen1115/veranth/main/assets/logo.svg" alt="VERANTH — Account Trust Infrastructure (logo A: a person inside the network)" width="320">
 
-`Open source · Apache-2.0` `Recommend-only (shadow)` `Offline demo` `Free self-hosted (cloud may cost)` `474 tests passing` `Built with Muse`
+`Open source · Apache-2.0` `Recommend-only (shadow)` `Offline demo` `Free self-hosted (cloud may cost)` `496 tests passing` `Built with Muse`
 
 **For moderators of mid-sized Discord communities: when a raid or a
 fake-account farm floods in, you should not have to review accounts one by
@@ -16,7 +16,13 @@ always makes the final call.
 **Start here:**
 
 - ▶ **See it first (no install):** [online demo](https://alen1115.github.io/veranth/home.html) — synthetic practice data, nothing to download.
-- 🛠 **Moderators:** [install the bot](bot/SETUP.md) in your own server (self-hosted, recommend-only).
+- 🛠 **Moderators (available now):** [install the bot](bot/SETUP.md) in your own server (self-hosted, recommend-only).
+- ☁️ **Official hosted bot (coming trial, not public yet):** an invite-only
+  setup is being prepared — **there is no public invite link yet**, so any
+  "VERANTH official bot" invite you receive today is not official. Draft
+  setup, privacy, and terms: [docs/OFFICIAL_BOT.md](docs/OFFICIAL_BOT.md),
+  [docs/PRIVACY.md](docs/PRIVACY.md), [docs/TERMS.md](docs/TERMS.md).
+  Until it launches, self-hosting above is the way to run the bot.
 - 👩‍💻 **Developers:** [quickstart](docs/QUICKSTART.md) — SDK (a code library you plug into your own project) on npm, zero dependencies.
 
 **VERANTH Pass** lets an authorized AI agent enter a community with a named
@@ -115,8 +121,11 @@ means it worked) (expected output:
 
 > Status: **open source (Apache-2.0), free to self-host** (v0.9.0; running
 > the bot on a cloud platform may cost money — see [docs/CLOUD_DEPLOY.md](https://github.com/Alen1115/veranth/blob/main/docs/CLOUD_DEPLOY.md)).
-> Practice data is synthetic, the demo pages run offline, there is no hosted
-> service, no payment, and no contracts. See [LICENSE](LICENSE) and [NOTICE](NOTICE). 繁體中文版：[README.zh-TW.md](README.zh-TW.md)
+> Practice data is synthetic, the demo pages run offline, and there is no
+> public hosted service yet — the official hosted bot is a coming free
+> trial with no public invite link (draft:
+> [docs/OFFICIAL_BOT.md](docs/OFFICIAL_BOT.md)); self-hosting is available
+> now. No payment and no contracts. See [LICENSE](LICENSE) and [NOTICE](NOTICE). 繁體中文版：[README.zh-TW.md](README.zh-TW.md)
 > Attribution: VERANTH was written by **Muse** (Built with Muse).
 
 ## ⚠️ Read the base-rate warning before any accuracy number
@@ -289,7 +298,7 @@ Developers working from this repository (Node.js 20+, zero external dependencies
 ```powershell
 # Windows PowerShell: Shift+right-click in the project folder -> "Open terminal here", or cd in
 node --version
-npm test            # 474 tests (474/474 passing)
+npm test            # 496 tests (496/496 passing)
 npm run benchmark   # re-run the synthetic benchmark (see BENCHMARK.md)
 npm run examples    # web signup / Discord join (mock) / agent authorization / signal pipeline / VERANTH Pass
 ```
@@ -304,8 +313,10 @@ The first wedge is **batch-review time savings for mid-sized Discord communities
 easiest to obtain, and moderators already have a review workflow to compare
 against. Distinguishing authorized AI agents is a capability of the same engine,
 not today's headline pain. Explicitly not: CAPTCHA, KYC, biometrics, anti-AI,
-a hosted bot, a cloud API, or payments — "no hosting, no payments" is what makes
-this maintainable by one person.
+a cloud API, or payments. The one hosting exception is the official bot
+free trial being prepared (not public yet, no invite link —
+[docs/OFFICIAL_BOT.md](docs/OFFICIAL_BOT.md)); everything else stays
+self-hosted, which is what keeps this maintainable by one person.
 
 ## Principles
 
@@ -494,8 +505,10 @@ and logo do not grant any right to imply official status.
 Maintenance pace, version policy, and pause policy (one maintainer, best-effort,
 forks welcome): [docs/MAINTENANCE.md](https://github.com/Alen1115/veranth/blob/main/docs/MAINTENANCE.md).
 Security reporting: [SECURITY.md](https://github.com/Alen1115/veranth/blob/main/SECURITY.md).
-No hosting, no payments, no contracts — contract, payment, and partnership
-offers are declined; this is purely open source.
+No payments and no contracts — contract, payment, and partnership offers
+are declined. The code is purely open source; the only hosted piece is the
+official bot free trial being prepared, which is not public yet
+([docs/OFFICIAL_BOT.md](docs/OFFICIAL_BOT.md)).
 
 ## FAQ
 

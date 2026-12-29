@@ -4,7 +4,7 @@
 
 <img src="https://raw.githubusercontent.com/Alen1115/veranth/main/assets/logo.svg" alt="VERANTH — Account Trust Infrastructure（logo A：人，在網絡裡）" width="320">
 
-`開源 · Apache-2.0` `只建議模式（shadow）` `離線示範` `免費自架（雲端可能付費）` `474 個測試全過` `Built with Muse`
+`開源 · Apache-2.0` `只建議模式（shadow）` `離線示範` `免費自架（雲端可能付費）` `496 個測試全過` `Built with Muse`
 
 **給中型 Discord 社群的管理員：raid／假帳號農場灌進來時，不用再一個
 一個看帳號。** VERANTH 把一批新帳號先分群，**14 個帳號變成只要看
@@ -14,7 +14,14 @@
 **從這裡開始：**
 
 - ▶ **先看示範（不用裝）：**[線上示範](https://alen1115.github.io/veranth/home.html)——合成練習資料，點開就能看。
-- 🛠 **管理員：**[安裝 bot](bot/SETUP.zh-TW.md) 到你自己的伺服器（自架、只給建議）。
+- 🛠 **管理員（現在就能用）：**[安裝 bot](bot/SETUP.zh-TW.md) 到你自己的伺服器（自架、只給建議）。
+- ☁️ **官方託管 bot（即將試用，尚未公開）：** 邀請制安裝正在準備中——
+  **現在還沒有公開邀請連結**，今天收到任何「VERANTH 官方 bot」邀請
+  都不是官方的。安裝、隱私、條款草稿見
+  [docs/OFFICIAL_BOT.zh-TW.md](docs/OFFICIAL_BOT.zh-TW.md)、
+  [docs/PRIVACY.zh-TW.md](docs/PRIVACY.zh-TW.md)、
+  [docs/TERMS.zh-TW.md](docs/TERMS.zh-TW.md)。正式上線前，要跑 bot
+  請用上面自架的方式。
 - 👩‍💻 **開發者：**[快速開始](docs/QUICKSTART.zh-TW.md)——SDK（給開發者接進自己程式的工具包）已上 npm，零依賴。
 
 **VERANTH Pass** 讓經授權的 AI 帶著責任進社群，出事知道找哪位主人——[教學](docs/VERANTH_PASS.zh-TW.md)。
@@ -89,7 +96,10 @@
 
 > 狀態：**開源（Apache-2.0）、免費自架**（v0.9.0；bot 放雲端平台可能
 > 要付費，見 [docs/CLOUD_DEPLOY.zh-TW.md](https://github.com/Alen1115/veranth/blob/main/docs/CLOUD_DEPLOY.zh-TW.md)）。
-> 練習資料為合成資料、示範頁離線可用、不託管、不收款、不簽約。授權見 [LICENSE](LICENSE) 與 [NOTICE](NOTICE)。英文版：[README.md](README.md)
+> 練習資料為合成資料、示範頁離線可用，目前沒有公開託管服務——官方
+> 託管 bot 是即將推出的免費試用、尚無公開邀請連結（草稿見
+> [docs/OFFICIAL_BOT.zh-TW.md](docs/OFFICIAL_BOT.zh-TW.md)）；自架現在
+> 就能用。不收款、不簽約。授權見 [LICENSE](LICENSE) 與 [NOTICE](NOTICE)。英文版：[README.md](README.md)
 > 署名：本專案由 **Muse** 撰寫（Built with Muse）。
 
 ## ⚠️ 先講比例，再看任何準確率數字
@@ -230,7 +240,7 @@ Agent 憑證見 [docs/DEVELOPER.zh-TW.md](https://github.com/Alen1115/veranth/bl
 ```powershell
 # Windows PowerShell：在專案資料夾空白處 Shift+右鍵「在終端機中開啟」，或 cd 進來
 node --version
-npm test            # 474 個測試（474/474 全過）
+npm test            # 496 個測試（496/496 全過）
 npm run benchmark   # 重跑合成基準（數字見 BENCHMARK.md）
 npm run examples    # 網站註冊 / Discord 加入（mock）/ Agent 授權 / 訊號管線 / VERANTH Pass
 ```
@@ -243,8 +253,10 @@ macOS／Linux 同樣四條指令。預期輸出與常見卡點見
 第一個楔子是**中型 Discord 社群（約 1,000–20,000 成員）的批次審核省時**：
 加入事件集中、群集訊號最容易取得、管理員已有審核流程可比對。
 分辨授權 AI 代理是同引擎的能力，但不是現在的主打痛點。
-不做：CAPTCHA、KYC、生物辨識、反 AI、託管 bot、雲端 API、收款——
-守住「不託管、不收款、不簽約」，個人維護才做得起。
+不做：CAPTCHA、KYC、生物辨識、反 AI、雲端 API、收款。唯一的託管
+例外是正在準備的官方 bot 免費試用（尚未公開、無邀請連結，見
+[docs/OFFICIAL_BOT.zh-TW.md](docs/OFFICIAL_BOT.zh-TW.md)）；其餘維持
+自架，個人維護才做得起。
 
 ## 判斷原則
 
@@ -380,7 +392,9 @@ bot 是每有人加入貼一張建議卡（附「這波加入」上下文），�
 修改、商用，保留授權與署名即可；VERANTH 名稱與 logo 不授予冒充官方的權利。
 維護節奏、版本政策與停更政策（個人維護、盡力而為、歡迎 fork）見
 [docs/MAINTENANCE.zh-TW.md](https://github.com/Alen1115/veranth/blob/main/docs/MAINTENANCE.zh-TW.md)；安全通報見 [SECURITY.zh-TW.md](https://github.com/Alen1115/veranth/blob/main/SECURITY.zh-TW.md)。
-本專案不託管、不收款、不簽約；簽約、付費、合作邀約一律不理，純開源。
+本專案不收款、不簽約；簽約、付費、合作邀約一律不理。程式碼純開源；
+唯一的託管部分是正在準備的官方 bot 免費試用，尚未公開（見
+[docs/OFFICIAL_BOT.zh-TW.md](docs/OFFICIAL_BOT.zh-TW.md)）。
 
 ## 常見問題（先看這裡，省得猜）
 

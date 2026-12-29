@@ -8,7 +8,8 @@
 
 - **只想看懂它在幹嘛**：[../README.zh-TW.md](../README.zh-TW.md) 開頭 30 秒範例
 - **想自己跑跑看**：[QUICKSTART.zh-TW.md](QUICKSTART.zh-TW.md) 路線 A（不用裝）或 B（跑範例，看到成功行就是成功——預設英文「✅ done」，設 `VERANTH_LOCALE=zh-TW` 才是「✅ 跑完了」）
-- **想裝 Discord bot 測試**：[../bot/SETUP.zh-TW.md](../bot/SETUP.zh-TW.md)（白話步驟；只建議、不踢人）
+- **想裝 Discord bot 測試**：[../bot/SETUP.zh-TW.md](../bot/SETUP.zh-TW.md)（白話步驟；自架、只建議、不踢人）
+- **想要官方託管 bot**：[OFFICIAL_BOT.zh-TW.md](OFFICIAL_BOT.zh-TW.md)——即將試用，**尚未公開、無邀請連結**；旁邊有[隱私政策草稿](PRIVACY.zh-TW.md)與[服務條款草稿](TERMS.zh-TW.md)
 - **擔心誤封／隱私／申訴**：[FAQ.zh-TW.md](FAQ.zh-TW.md)（白話問答），再看 [PRIVACY_SECURITY.zh-TW.md](PRIVACY_SECURITY.zh-TW.md) 開頭白話版
 
 ## 依身分走
@@ -20,7 +21,9 @@
 4. [../bot/README.zh-TW.md](../bot/README.zh-TW.md) — Discord bot（自架、只建議不執行）
 5. [CLOUD_DEPLOY.zh-TW.md](CLOUD_DEPLOY.zh-TW.md) — 把 bot 放到雲端 24 小時跑（正式用推薦；本機終端機只適合測試）
 6. [VERANTH_PASS.zh-TW.md](VERANTH_PASS.zh-TW.md) — VERANTH Pass：主人五步發證、管理員讀卡片選模式
-7. [FAQ.zh-TW.md](FAQ.zh-TW.md) — 管理員最常問的：誤封、隱私、申訴怎麼辦（白話問答）
+7. [OFFICIAL_BOT.zh-TW.md](OFFICIAL_BOT.zh-TW.md) — 官方託管 bot 安裝說明草稿：即將試用、尚未公開、無邀請連結（Pass 不在第一版）
+8. [PRIVACY.zh-TW.md](PRIVACY.zh-TW.md)／[TERMS.zh-TW.md](TERMS.zh-TW.md) — 官方 bot 隱私政策與服務條款草稿（尚未生效）
+9. [FAQ.zh-TW.md](FAQ.zh-TW.md) — 管理員最常問的：誤封、隱私、申訴怎麼辦（白話問答）
 
 ### 開發者
 1. [QUICKSTART.zh-TW.md](QUICKSTART.zh-TW.md) — 10 分鐘跑起來（含 Windows 指令與預期輸出）；英文正本是 [QUICKSTART.md](QUICKSTART.md)，根目錄 [../QUICKSTART.en.md](../QUICKSTART.en.md) 只是指向正本的轉址頁，不會再兩份漂移
@@ -33,6 +36,7 @@
 
 ### 評估可信度／做決策
 - [FAQ.zh-TW.md](FAQ.zh-TW.md) — 白話問答：誤封、隱私、申訴、單帳號限制、湧入摘要卡
+- [PRIVACY.zh-TW.md](PRIVACY.zh-TW.md)／[TERMS.zh-TW.md](TERMS.zh-TW.md) — 官方 bot 隱私／條款草稿；信任任一版前先跟自架版資料流向比較
 - [../BENCHMARK.zh-TW.md](../BENCHMARK.zh-TW.md) — 合成基準、比例換算（先看）、分片、消融
 
 ### 維護與社群
@@ -65,6 +69,10 @@
 11. **語言**：所有地方預設英文（SDK `locale: 'en'`、範例／假測試／bot
     `VERANTH_LOCALE=en`、示範網頁預設英文開啟附切換）；繁體中文用
     `locale: 'zh-TW'`／`VERANTH_LOCALE=zh-TW`／示範頁切換。
+12. **官方 bot 尚未公開**：託管官方版是即將推出的免費試用，**無公開
+    邀請連結、無已註冊雲端主機**；[OFFICIAL_BOT.zh-TW.md](OFFICIAL_BOT.zh-TW.md)、
+    [PRIVACY.zh-TW.md](PRIVACY.zh-TW.md)、[TERMS.zh-TW.md](TERMS.zh-TW.md)
+    都是草稿，Pass 不在第一版。今天能走的是自架。
 
 ## 文件維護規則（防雙語與文件量爆炸）
 
