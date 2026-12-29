@@ -412,7 +412,15 @@ ZIP 版改用：`cd "$env:USERPROFILE\Desktop\veranth-main"`，再跑
 
 （第一行是走進專案資料夾——專案根目錄，有 `package.json` 的那層；
 如果你的資料夾不在桌面，把引號裡換成你的資料夾路徑。
-也可以用 `npm run bot`，或雙擊 `bot/start.bat` 範本。之後 Pass
+也可以用 `npm run bot`，或雙擊 `bot/start.bat` 範本。
+**Windows 跳警告是正常的：** 如果程式碼是從 GitHub 下載 ZIP 來的，
+雙擊 `bot/start.bat` 可能跳 SmartScreen「Windows 已保護您的電腦／
+未知發行者」，因為 `.bat` 檔沒有數位簽章——免費開源專案我們不買
+程式碼簽章憑證，這個警告不代表抓到病毒。ZIP 確定來自
+https://github.com/Alen1115/veranth 才按**「其他資訊」→「仍要執行」**；
+來源不明、或要求系統管理員權限，就停下來刪掉。改在終端機跑
+`node bot/index.js`（上面兩行）不會跳這個警告，`git clone` 與
+`npm install veranth` 也不會。之後 Pass
 指令開**第二個**終端機站在同一專案根目錄跑，這個 bot 終端機
 不要關。設定鍵拼錯字（`VERANTH_*`）bot 會明確報錯點名是哪個鍵、
 不會默默忽略——升級後啟動失敗先看錯誤點名的那一行，改好拼字

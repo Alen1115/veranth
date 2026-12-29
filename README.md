@@ -143,6 +143,27 @@ Offline instead? Get the code first (or download the ZIP from the same page):
 `git clone https://github.com/Alen1115/veranth.git`, then enter the `veranth` folder.
 Repository: https://github.com/Alen1115/veranth
 
+> **Download warnings — what is normal?** VERANTH ships no `.exe`/`.msi`
+> installer and no install scripts, so the normal paths show **no**
+> "unknown publisher" warning: the online demo (nothing to download),
+> `git clone`, and `npm install veranth` (tested: installs clean, zero
+> dependencies). Two warnings can still appear, and both are expected:
+> (1) If you downloaded the **ZIP** from GitHub and double-click
+> `bot/start.bat` on Windows, SmartScreen may say "Windows protected
+> your PC / unknown publisher" — that is because a `.bat` file from the
+> internet is unsigned (we do not buy a code-signing certificate; the
+> project is free and open source). It does **not** mean a virus was
+> found. To continue: click **More info → Run anyway** — but only if
+> the ZIP came from the official repository above. You can also skip
+> `start.bat` entirely and start the bot from a terminal
+> (`node bot/index.js`), which does not trigger SmartScreen.
+> (2) Your browser may ask whether to keep a downloaded ZIP
+> ("this type of file can harm your computer") — choose **Keep** only
+> for files from the official GitHub repository or npm package page
+> (https://www.npmjs.com/package/veranth). **Stop and delete the file**
+> if it came from anywhere else, if it asks for administrator rights,
+> or if the name is not `veranth` / `veranth-main`. Written by Muse.
+
 1. Open `home.html` (landing) or `index.html` (dashboard) in any modern browser. Both work fully offline.
 2. First time: play `simulation/index.html` (~10 minutes;
    [simulation/README.md](https://github.com/Alen1115/veranth/blob/main/simulation/README.md)). It is a simplified demo with

@@ -99,6 +99,23 @@ shadow mode（只建議模式：只給建議、不執行）。還有知規則底
 `git clone https://github.com/Alen1115/veranth.git`，再進入 `veranth` 資料夾。
 專案頁面：https://github.com/Alen1115/veranth
 
+> **下載跳警告，正常嗎？** VERANTH 沒有 `.exe`/`.msi` 安裝檔、也沒有
+> 安裝腳本，所以正規路徑**不會**跳「未知發行者」警告：線上示範
+> （不用下載）、`git clone`、`npm install veranth`（實測乾淨安裝、
+> 零依賴）。有兩種警告仍可能出現，都是正常的：
+> (1) 從 GitHub 下載 **ZIP**、在 Windows 雙擊 `bot/start.bat` 時，
+> SmartScreen 可能跳「Windows 已保護您的電腦／未知發行者」——因為
+> 從網路來的 `.bat` 檔沒有數位簽章（我們不買程式碼簽章憑證；
+> 專案是免費開源）。這**不代表**抓到病毒。要繼續就按
+> **「其他資訊」→「仍要執行」**——但前提是 ZIP 來自上面官方專案頁。
+> 也可以完全不用 `start.bat`，改在終端機跑 `node bot/index.js`，
+> 不會觸發 SmartScreen。
+> (2) 瀏覽器下載 ZIP 時可能問要不要保留（「這類檔案可能會損害您的
+> 電腦」）——只有來自官方 GitHub 專案頁或 npm 套裝頁
+> （https://www.npmjs.com/package/veranth）的檔案才按**「保留」**。
+> **以下情況不要繼續、直接刪掉**：來源不是官方 GitHub/npm、要求
+> 系統管理員權限、或檔名不是 `veranth`／`veranth-main`。由 Muse 撰寫。
+
 1. 用瀏覽器直接打開 `home.html`（首頁）或 `index.html`（儀表板）（Chrome／Edge／Safari／Firefox 皆可，斷網也能用）。
 2. 第一次來先玩 `simulation/index.html`（自己伺服器模擬，約 10 分鐘，
    說明見 [simulation/README.zh-TW.md](https://github.com/Alen1115/veranth/blob/main/simulation/README.zh-TW.md)；它是簡化演示，

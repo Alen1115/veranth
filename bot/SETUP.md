@@ -563,7 +563,16 @@ ZIP copy instead: `cd "$env:USERPROFILE\Desktop\veranth-main"`, then
 containing `package.json`; if your folder is not on the Desktop,
 replace the quoted path with yours. You can
 also use `npm run bot`, or double-click the `bot/start.bat`
-template. Pass commands later go in a **second** terminal in the
+template. **Windows warning, normal:** if you got the code as a ZIP
+from GitHub, double-clicking `bot/start.bat` may trigger SmartScreen
+("Windows protected your PC / unknown publisher") because the `.bat`
+file is unsigned — we do not buy a code-signing certificate for a
+free open-source project, and the warning does not mean a virus was
+found. Click **More info → Run anyway** only if the ZIP came from
+https://github.com/Alen1115/veranth ; if it came from anywhere else,
+or asks for administrator rights, stop and delete it. Running
+`node bot/index.js` in a terminal (above) never triggers this
+warning, and neither does `git clone` or `npm install veranth`. Pass commands later go in a **second** terminal in the
 same project root; leave this bot terminal running.)
 
 Seeing `✅ VERANTH bot 上線` ("VERANTH bot is online") plus a message saying

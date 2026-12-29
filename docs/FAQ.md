@@ -214,3 +214,27 @@ spaced more than 10 minutes apart, or diverse old accounts look
 like legitimate onboarding at join time, and the first one or
 two may be allowed before a pattern triggers. Nobody should
 claim every coordinated pass is restricted upfront.
+
+## 18. Windows or my browser says the download may be unsafe. Is that normal?
+
+Mostly you should see **no** warning: VERANTH has no `.exe`/`.msi`
+installer and no install scripts, and the online demo, `git clone`,
+and `npm install veranth` show no "unknown publisher" warning. The
+one expected warning is Windows SmartScreen ("Windows protected
+your PC / unknown publisher") when you double-click `bot/start.bat`
+from a ZIP downloaded from GitHub — an unsigned `.bat` file from the
+internet always gets this, because we do not buy a code-signing
+certificate for a free open-source project. It does not mean a virus
+was found. Click **More info → Run anyway** only if the file came
+from the official repository https://github.com/Alen1115/veranth or
+the npm package https://www.npmjs.com/package/veranth . If your
+browser asks whether to keep a downloaded ZIP, choose **Keep** only
+for those same official sources. **Do not continue** — delete the
+file — if the source is anywhere else, if anything asks for
+administrator rights, or if the name is not `veranth` /
+`veranth-main`. To avoid the warning entirely, start the bot from a
+terminal with `node bot/index.js` instead of double-clicking
+`start.bat`. Discord's bot-authorize page listing the three
+permissions (View Channels, Send Messages, Embed Links) is also
+normal — it is Discord showing you exactly what you are granting;
+never tick Administrator. Written by Muse.

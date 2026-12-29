@@ -205,3 +205,22 @@ not the bot.*
   便宜的躲法還在：慢速滴入、間隔超過 10 分鐘、多樣老帳號，
   在加入當下跟正常加入分不出來；頭一兩個也可能先被放行。
   不能宣稱所有協同證一開始就被限制。
+
+## 18. Windows 或瀏覽器說下載不安全，正常嗎？
+
+**下載跳警告，正常嗎？** 大多情況應該**完全沒警告**：VERANTH
+沒有 `.exe`/`.msi` 安裝檔、也沒有安裝腳本，線上示範、
+`git clone`、`npm install veranth` 都不會跳「未知發行者」。
+唯一預期會跳的是：從 GitHub 下載 ZIP 後雙擊 `bot/start.bat`，
+Windows SmartScreen 跳「Windows 已保護您的電腦／未知發行者」——
+從網路來的未簽章 `.bat` 檔一律會這樣，因為免費開源專案我們不買
+程式碼簽章憑證。這不代表抓到病毒。檔案確定來自官方專案頁
+https://github.com/Alen1115/veranth 或 npm 套裝
+https://www.npmjs.com/package/veranth ，才按**「其他資訊」→
+「仍要執行」**。瀏覽器問要不要保留下載的 ZIP，也只有官方來源才按
+**「保留」**。**以下情況不要繼續、直接刪掉**：來源不是官方
+GitHub/npm、要求系統管理員權限、或檔名不是 `veranth`／
+`veranth-main`。想完全避開警告，就不要雙擊 `start.bat`，改在
+終端機跑 `node bot/index.js`。Discord 授權頁列出三個權限
+（看頻道、發訊息、Embed Links）也是正常的——那是 Discord 讓你
+看清楚你在給什麼權限；永遠不要勾 Administrator。由 Muse 撰寫。

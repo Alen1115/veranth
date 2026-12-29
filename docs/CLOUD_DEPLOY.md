@@ -95,6 +95,11 @@ footprint), so the smallest machine size is enough — do not buy a big one.
    from your GitHub repository, or you upload with the platform's CLI tool.
    **Before uploading, confirm `bot/.env` is not included** (the project's
    `.gitignore` already excludes it; do not manually add `.env` back).
+   Connecting a platform to GitHub shows GitHub's normal authorization
+   page listing what access you grant — that page is expected, not a
+   security warning; grant only the repository holding VERANTH, and
+   stop if a page asks for your GitHub password anywhere other than
+   github.com itself.
 
 Example config files are included in the project root and read automatically
 by the platforms: `Dockerfile` (Fly.io / any Docker platform), `Procfile`
