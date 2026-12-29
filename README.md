@@ -175,7 +175,8 @@ Repository: https://github.com/Alen1115/veranth
 > if it came from anywhere else, if it asks for administrator rights,
 > or if the name is not `veranth` / `veranth-main`.
 > (3) Windows **Smart App Control** (智慧型應用程式控制) is stricter:
-> if it is on, it may block unsigned files outright, with no
+> if it is on, opening this project's files may be blocked outright
+(unsigned files), with no
 > "Run anyway" button at all. Turning it off avoids the block but
 > lowers your PC's protection. On updated Windows (2026 updates)
 > it can be turned back on; on older builds turning it back on may

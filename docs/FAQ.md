@@ -238,7 +238,8 @@ terminal with `node bot/index.js` instead of double-clicking
 permissions (View Channels, Send Messages, Embed Links) is also
 normal — it is Discord showing you exactly what you are granting;
 never tick Administrator. One stricter case: Windows **Smart App
-Control** may block unsigned files outright, with no "Run anyway"
+Control** may block this project's unsigned files outright when
+you open them, with no "Run anyway"
 button. Turning it off avoids the block but lowers your PC's
 protection. On updated Windows (2026 updates) it can be turned
 back on; on older builds that may require resetting Windows, so

@@ -573,8 +573,9 @@ https://github.com/Alen1115/veranth ; if it came from anywhere else,
 or asks for administrator rights, stop and delete it. Running
 `node bot/index.js` in a terminal (above) never triggers this
 warning, and neither does `git clone` or `npm install veranth`.
-Stricter still, Windows **Smart App Control** may block unsigned
-files outright with no "Run anyway" button; turning it off lowers
+Stricter still, Windows **Smart App Control** may block this
+project's unsigned files outright when you open them, with no
+"Run anyway" button; turning it off lowers
 your PC's protection, and while updated Windows (2026 updates)
 lets you turn it back on, older builds may require resetting
 Windows — update Windows first, prefer the terminal path above,
@@ -591,7 +592,9 @@ cards are paused because the channel is public or could not be
 verified, fix the channel permissions as the warning says; the bot
 re-checks fresh before the next card (within seconds) and resumes by itself. The bot keeps running; **closing the window or pressing
 Ctrl+C takes it offline** — fine for testing on your own server, no
-server to rent.
+server to rent. While it is offline, people who join get no suggestion
+card, and restarting does not backfill cards for them; cards already
+posted stay in the admin channel.
 If you do not want to keep a terminal open, or this is for a real community,
 move the bot to the cloud: [docs/CLOUD_DEPLOY.md](../docs/CLOUD_DEPLOY.md)
 (recommended for real use; remember to stop the local copy afterwards, or
