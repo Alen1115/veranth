@@ -42,7 +42,13 @@ import {
   createIdentityAttestation, verifyIdentityAttestation,
   issuePass, renewPass, revokePass, createPassChallenge, presentPass,
   verifyPassPresentation, evaluatePassPreset, recommendPassAction,
-  formatPassAdminCard, formatPassMemberLabel
+  formatPassAdminCard, formatPassMemberLabel,
+  // Helpers the bundled bot already depends on (bot/card.js,
+  // bot/pass-registry.js, bot/pass-cli.js import them from
+  // src/pass.js): public here too so integrators building the
+  // same checks use the one shared implementation instead of
+  // copying it (audit item 13, written by Muse).
+  isOfficialImpersonationName, isPassId, normalizePassId
 } from './pass.js';
 
 export {
@@ -63,10 +69,11 @@ export {
   createIdentityAttestation, verifyIdentityAttestation,
   issuePass, renewPass, revokePass, createPassChallenge, presentPass,
   verifyPassPresentation, evaluatePassPreset, recommendPassAction,
-  formatPassAdminCard, formatPassMemberLabel
+  formatPassAdminCard, formatPassMemberLabel,
+  isOfficialImpersonationName, isPassId, normalizePassId
 };
 
-export const VERANTH_VERSION = '0.7.5';
+export const VERANTH_VERSION = '0.7.6';
 
 /** Every `reasons[].code` an assessment can carry. Branch on these
  *  stable codes in your UI/logs; `reasons[].text` is human wording and
@@ -422,7 +429,28 @@ function resolveThresholds(policy, overrides) {
  * trimmed and lower-cased so trivial formatting differences do not
  * split one identifier into two groups. Prototype helper only: output
  * is deterministic per salt, so treat it as pseudonymous, not anonymous.
+ *
+ * Salt strength (v0.7.6 audit, written by Muse): the documented
+ * floor is 32 random bytes. Salts under 32 bytes still work (so
+ * existing integrations do not break mid-flight) but emit a
+ * one-time process warning (code VERANTH_WEAK_HASH_SALT); salts
+ * that are a short pattern repeated to reach the length
+ * ("abcdabcdabcdabcd") are refused outright, as are salts under
+ * 16 characters or with fewer than 8 distinct characters.
  */
+let weakSaltWarned = false;
+function isRepeatedPatternSalt(salt) {
+  // True when the whole salt is one unit of <= 16 chars repeated
+  // (possibly truncated at the end): length without entropy.
+  for (let unit = 1; unit <= 16 && unit * 2 <= salt.length; unit += 1) {
+    let repeated = true;
+    for (let i = unit; i < salt.length; i += 1) {
+      if (salt[i] !== salt[i % unit]) { repeated = false; break; }
+    }
+    if (repeated) return true;
+  }
+  return false;
+}
 export function hashIdentifier(value, rawOptions = {}) {
   const options = strictOptions(rawOptions, ['salt', 'purpose'], 'hashIdentifier');
   const { salt, purpose } = options;
@@ -433,10 +461,19 @@ export function hashIdentifier(value, rawOptions = {}) {
       `hashIdentifier requires a non-empty string value of at most ${VERANTH_LIMITS.maxHashInputLength} characters with no control/invisible characters`);
   }
   if (typeof salt !== 'string' || salt.length < 16 || salt.length > 1024 ||
-      new Set(salt).size < 8) {
+      new Set(salt).size < 8 || isRepeatedPatternSalt(salt)) {
     throw new TypeError(
-      'hashIdentifier requires a per-tenant secret salt of 16-1024 varied characters ' +
-      '(use 32+ random bytes; keep it secret)');
+      'hashIdentifier requires a per-tenant secret salt of 16-1024 varied, ' +
+      'non-repeating characters (use 32+ random bytes; keep it secret)');
+  }
+  if (!weakSaltWarned && Buffer.byteLength(salt, 'utf8') < 32) {
+    weakSaltWarned = true;
+    process.emitWarning(
+      'hashIdentifier salt is under 32 bytes: use at least 32 random ' +
+      'bytes from your secret manager (a short salt lets an attacker ' +
+      'who learns one hash brute-force the identifier space). ' +
+      'This warning is shown once per process.',
+      { code: 'VERANTH_WEAK_HASH_SALT' });
   }
   if (purpose !== undefined &&
       (typeof purpose !== 'string' || purpose.length === 0 ||

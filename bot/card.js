@@ -80,6 +80,13 @@ export function sanitize(value, max = 100) {
     .replace(/(discord(?:app)?|dsc|invite)(\s*\.\s*)(gg|com|me)\b/gi,
       '$1\u200b$2$3')
     .replace(/(discord\.com)(\s*\/\s*)(invite)\b/gi, '$1\u200b$2$3')
+    // Bare domains linkify in Discord even without a scheme
+    // (v0.7.6 audit, written by Muse): evil.com/phish in a name
+    // must not reach the card as a clickable link. Same rule as
+    // src/pass.js sanitizeCardText; version numbers (v0.7.5) and
+    // abbreviations (e.g.) do not match.
+    .replace(/\b([A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)(\.)(?=[A-Za-z0-9-]+\.[A-Za-z]{2,}\b|[A-Za-z]{2,}(?:\/|\b))/g,
+      '$1\u200b$2')
     .replace(/([\\`*_~|[\]()<>])/g, '\\$1'); // escape markdown incl. [link](url) and <@id>
 }
 

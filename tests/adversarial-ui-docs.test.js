@@ -37,7 +37,9 @@ test('all five pages are offline, titled, CSP-guarded and mobile-viewport ready'
     assert.match(html, /<title>[^<]+<\/title>/, page);
     assert.match(html, /Content-Security-Policy[^>]*default-src 'none'/, `${page} needs a CSP`);
     assert.match(html, /rel="icon"/, `${page} needs a favicon (no 404 / blank tab icon)`);
-    const external = [...html.matchAll(/(?:src|href)="(https?:[^"]+|\/\/[^"]+)"/g)].map((m) => m[1]);
+    // Loading external resources breaks offline use; plain navigation
+    // links (<a href>) only load when clicked (v0.7.6 doc links).
+    const external = [...html.matchAll(/<(?:script|img|iframe|link|source|video|audio|embed|object)\b[^>]*(?:src|href)="((?:https?:)?\/\/[^"]+)"/gi)].map((m) => m[1]);
     assert.deepEqual(external, [], `${page} must not load external resources`);
     assert.doesNotMatch(html, /@import|url\(\s*['"]?https?:/, `${page} must not fetch external CSS/fonts`);
   }

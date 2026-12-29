@@ -170,6 +170,7 @@ export async function postJsonWithRetry({
     return { ok: false, status: null, attempts: 0, message: '卡片內容無法序列化，這是程式問題，請到 GitHub 開 issue 回報這行（不要貼鑰匙）。' };
   }
   let lastStatus = null;
+  let lastRetryAfterMs = null;
   for (let attempt = 0; attempt <= retries; attempt++) {
     let failureMessage = null;
     try {
@@ -189,7 +190,38 @@ export async function postJsonWithRetry({
       const ok = Number.isFinite(status) ? status >= 200 && status < 300 : res?.ok === true;
       if (ok) return { ok: true, status: lastStatus, attempts: attempt + 1, message: '' };
       if (!isRetryableStatus(status) || attempt === retries) {
-        return { ok: false, status: lastStatus, attempts: attempt + 1, message: httpErrorZh(status) };
+        // Surface Discord's 429 wait so the caller can cool down
+        // instead of immediately firing the next card (v0.7.6).
+        let retryAfterMs = null;
+        if (status === 429) {
+          try {
+            const data = await withDeadline(
+              res.clone?.().json?.() ?? res.json?.(),
+              Math.min(timeout, 2000),
+              () => new Error('body read timeout'));
+            if (Number.isFinite(data?.retry_after)) {
+              retryAfterMs = Math.min(30000, Math.max(250, Math.ceil(data.retry_after * 1000)));
+            }
+          } catch { /* header/backoff below */ }
+          if (retryAfterMs === null) {
+            try {
+              const header = res.headers?.get?.('retry-after');
+              if (header != null && String(header).trim() !== '') {
+                const headerSec = Number(header);
+                retryAfterMs = Number.isFinite(headerSec) && headerSec >= 0
+                  ? Math.min(30000, Math.max(250, Math.ceil(headerSec * 1000)))
+                  : null;
+              }
+            } catch { /* ignore */ }
+          }
+          retryAfterMs ??= 5000;
+          lastRetryAfterMs = retryAfterMs;
+        }
+        return {
+          ok: false, status: lastStatus, attempts: attempt + 1,
+          message: httpErrorZh(status),
+          ...(retryAfterMs !== null ? { retryAfterMs } : {})
+        };
       }
       let bodyRetryAfterSec = null;
       try {

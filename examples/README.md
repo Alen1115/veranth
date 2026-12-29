@@ -191,7 +191,7 @@ For field definitions and estimation guidance, see
 [../docs/DEVELOPER.md](../docs/DEVELOPER.md) and
 [../schemas/account-signals.schema.json](../schemas/account-signals.schema.json).
 
-Supplement (re-run and updated on v0.7.4, 2026-12-29): 98.3% is the synthetic figure at a 52% problem-account
+Supplement (re-run and updated on v0.7.4, 2026-12-29): 98.3% is the synthetic figure at 52% of labeled accounts being problem-account
 rate **among labeled accounts** (360 total, 330 labeled, 30 ambiguous
 excluded from precision/recall and all flagged as challenges); program
 output is Traditional Chinese with English action codes, and

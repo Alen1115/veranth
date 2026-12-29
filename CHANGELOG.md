@@ -8,10 +8,65 @@ Written by **Muse** (Built with Muse).
 
 Before reading any numbers: every accuracy figure here comes from
 **synthetic practice data** and does not represent real-world accuracy. In
-the synthetic benchmark, problem accounts make up 52% of joins; converted to
+the synthetic benchmark, problem accounts make up 52% of labeled accounts
+(172 of 330 labeled; 30 ambiguous accounts excluded); converted to
 a more realistic 1% share, only about 34.7% of flagged people are actually
 problem accounts (see "base rates first" in [BENCHMARK.md](BENCHMARK.md)).
 That is why the default is shadow mode: suggestions only, no enforcement.
+
+## v0.7.6 — 2026-12-29 (audit hardening: registry, names, packaging)
+
+A read-only audit round (security probes, architecture review, docs
+walk) found no critical hole — signatures, revocation, and replay
+defenses held — but a batch of medium issues that bite at scale or
+in normal operation. All fixed with regression tests (447/447).
+Written by Muse.
+
+- **Registry trust no longer resurrects**: identity is pinned in the
+  state file; changing owner/agent/community/pack/tier/purpose
+  strips official approval, clean record, and contact permanently
+  (unrelated edits, restarts, and offline file edits cannot revive
+  them; re-approval must be deliberate). Observation time is bound
+  to tier/purpose/pack, so offline upgrades restart the wait.
+- **State file cannot write itself unreadable**: compact writes,
+  priority trimming under the size cap, unexpired consumed nonces
+  are never dropped (fail closed instead). State merge now covers
+  every field, so a CLI run cannot erase the bot's coordination
+  window or observation records; multi-owner coordination survives
+  restarts.
+- **Raid performance**: registry/state are stamp-cached (external
+  edits still hot-reload); an unregistered-bot join dropped from
+  ~122ms to ~0.3ms in local measurement, so a 300-join raid no
+  longer stalls the bot. 429 cooldowns and a bounded overflow
+  summary queue added.
+- **Impersonation names**: the wordlist now covers staff/客服/版主
+  and "official" in ~25 languages, with homoglyph, leet, diacritic,
+  and repeated-letter folding. It is a wordlist, not a proof —
+  unlisted synonyms can still slip through, and docs now say so.
+- **CLI safety**: printed next-step commands quote every argument;
+  a malicious community ID pasted into a shell no longer executes.
+  Revocation entries with stray spaces (copy-paste) now still
+  revoke, with a warning on the card.
+- **npm packaging**: `src/benchmark.js` and
+  `src/sync-dashboard-engine.js` are excluded from the tarball
+  (they referenced files outside the package); every shipped
+  module's imports resolve inside the package. The npm README now
+  carries the doorway first screen with the live demo link.
+- **Cards and names**: bare domains (evil.com/phish) are
+  neutralized on admin cards; pass names/purposes containing common
+  bare domains are rejected at issue time — existing passes with
+  such names verify as malformed. Weak `hashIdentifier` salts warn,
+  and padded repeating-pattern salts are rejected.
+- **Architecture**: canonical JSON signing bytes are shared from
+  `src/internal.js` (byte-identical, verified against old output);
+  `isOfficialImpersonationName`, `isPassId`, and `normalizePassId`
+  are public exports; test files renamed to describe what they
+  guard instead of audit history. `src/pass.js` was not split this
+  round (high value, high risk).
+- **Homepage/docs**: mobile first screen shows the headline and
+  demo button; doc links open rendered GitHub pages instead of raw
+  Markdown; key-leak and channel-visibility warnings sit where the
+  risky choice is made.
 
 ## v0.7.5 — 2026-12-29 (documentation walkthrough fixes)
 
@@ -464,7 +519,7 @@ and rewrites the claims to match reality. Written by Muse.
 - All 209 tests pass; synthetic benchmark numbers as below (not real-world
   accuracy).
 
-## Unreleased — 2026-12-27 (brand assets and documentation presentation)
+## Pre-release (internal, shipped in v0.4.0) — 2026-12-27 (brand assets and documentation presentation)
 
 ### Added
 
@@ -485,14 +540,15 @@ and rewrites the claims to match reality. Written by Muse.
 ### Status (that day's numbers)
 
 - Tests: **209 total, 209/209 passing** (`npm test`, run on 2026-12-27).
-- Synthetic fixed benchmark (360 accounts, problem accounts at 52%):
+- Synthetic fixed benchmark (360 accounts, problem accounts at 52% of
+  labeled accounts):
   Precision 98.3%, Recall 100.0%, FPR 1.9%, Hard FP 0.0%, zero blocks among
   negatives; held-out (different seed, 1080 accounts) Precision 97.1%,
   Recall 98.6%.
 - Not yet public at that point (open source from v0.4.0); not published to
   npm, no domain purchased.
 
-## Unreleased — 2026-12-27 (deep bug hunt and reassurance checks)
+## Pre-release (internal, shipped in v0.4.0) — 2026-12-27 (deep bug hunt and reassurance checks)
 
 ### Fixed
 
@@ -517,7 +573,7 @@ and rewrites the claims to match reality. Written by Muse.
   deployed to the cloud, and there was no real-device phone testing;
   synthetic numbers do not represent real-world accuracy.
 
-## Unreleased — 2026-12-27 (weakness fixes, updated numbers)
+## Pre-release (internal, shipped in v0.4.0) — 2026-12-27 (weakness fixes, updated numbers)
 
 ### Improved
 
@@ -535,12 +591,12 @@ and rewrites the claims to match reality. Written by Muse.
 - The lower precision figures published earlier are superseded by this entry
   and must not be cited externally again.
 
-## Unreleased — 2026-12-27 (documentation consistency)
+## Pre-release (internal, shipped in v0.4.0) — 2026-12-27 (documentation consistency)
 
 - Documentation number and link consistency checks completed; the draft
   licence was later settled as Apache-2.0 in v0.4.0.
 
-## Unreleased — 2026-12-27 (front door, documentation, and maintenance)
+## Pre-release (internal, shipped in v0.4.0) — 2026-12-27 (front door, documentation, and maintenance)
 
 ### Added
 

@@ -275,6 +275,20 @@ async function getJson(fetchImpl, url, token, timeoutMs) {
   if (!Number.isFinite(status) || status < 200 || status >= 300) {
     const err = new Error(`HTTP ${Number.isFinite(status) ? status : 'unknown'}`);
     err.status = Number.isFinite(status) ? status : null;
+    if (status === 429) {
+      // Honor Retry-After so the cooldown below matches Discord's
+      // ask instead of hammering 3 GETs per card (v0.7.6).
+      try {
+        const raw = res.headers?.get?.('retry-after');
+        const sec = Number(raw);
+        if (Number.isFinite(sec) && sec >= 0) {
+          err.retryAfterMs = Math.ceil(sec * 1000);
+        } else if (raw && Number.isFinite(Date.parse(String(raw)))) {
+          err.retryAfterMs = Math.max(0,
+            Date.parse(String(raw)) - Date.now());
+        }
+      } catch { /* header unreadable: default cooldown applies */ }
+    }
     throw err;
   }
   if (typeof res.json !== 'function') {
@@ -300,12 +314,19 @@ const cache = new Map(); // key -> { result, checkedAtMs, sequence }
 const inFlight = new Map(); // key -> { sequence, promise }
 const latestSequence = new Map(); // key -> newest fetch sequence started
 let cacheGeneration = 0;
+// 429 cooldown per guild+channel (v0.7.6, Built with Muse): once
+// Discord rate-limits the privacy GETs, further checks fail closed
+// locally until the cooldown ends instead of firing 3 more GETs
+// per card and deepening the limit.
+const rateLimitCooldowns = new Map(); // key -> { untilMs }
+export const PRIVACY_429_DEFAULT_COOLDOWN_MS = 5000;
 
 /** Test/maintenance hook: forget cached privacy results. */
 export function resetChannelPrivacyCache() {
   cache.clear();
   inFlight.clear();
   latestSequence.clear();
+  rateLimitCooldowns.clear();
   cacheGeneration++;
 }
 
@@ -366,6 +387,17 @@ export async function checkAdminChannelPrivacy(config, deps = {}) {
       }
     }
   }
+  const cooldown = rateLimitCooldowns.get(key);
+  if (cooldown && cooldown.untilMs > nowMs) {
+    return {
+      ...failure('rate-limited',
+        '⚠️ 建議卡已暫停：Discord 剛剛限速了頻道隱私檢查（429），'
+        + '冷卻期間 bot 不會重複查詢、也不會在無法確認私人頻道時貼卡；'
+        + '冷卻結束後下一張卡會自動再檢查，你不用做事。', cfg),
+      cached: false, checkedAtMs: nowMs,
+      retryAfterMs: cooldown.untilMs - nowMs
+    };
+  }
   const generation = cacheGeneration;
   const sequence = (latestSequence.get(key) ?? 0) + 1;
   latestSequence.set(key, sequence);
@@ -384,6 +416,15 @@ export async function checkAdminChannelPrivacy(config, deps = {}) {
       ];
       const settled = await Promise.allSettled(
         queries.map(([, url]) => getJson(fetchImpl, url, cfg.token, timeoutMs)));
+      const limited = settled.find(q => q.status === 'rejected' &&
+        q.reason?.status === 429);
+      if (limited) {
+        const waitMs = clampMs(limited.reason.retryAfterMs,
+          1000, 60000, PRIVACY_429_DEFAULT_COOLDOWN_MS);
+        rateLimitCooldowns.set(key, {
+          untilMs: resolveNow(deps) + waitMs
+        });
+      }
       const [channelQ, guildQ, rolesQ] = settled;
       if (settled.every(q => q.status === 'fulfilled')) {
         result = evaluateChannelPrivacy(
@@ -421,6 +462,14 @@ export async function checkAdminChannelPrivacy(config, deps = {}) {
       || latestSequence.get(key) !== sequence;
     // Fail closed: a superseded "private" verdict must not be acted
     // on by ANY caller — a newer check already knows better.
+    const cooldownNow = rateLimitCooldowns.get(key);
+    if (cooldownNow && cooldownNow.untilMs > checkedAtMs &&
+        result.reason === 'unverified') {
+      result = {
+        ...result, reason: 'rate-limited',
+        retryAfterMs: cooldownNow.untilMs - checkedAtMs
+      };
+    }
     const finalResult = superseded && result.ok
       ? {
           ...result, ok: false, reason: 'superseded',

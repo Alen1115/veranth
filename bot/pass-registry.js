@@ -125,6 +125,15 @@ const MAX_CONSUMED_NONCES = 50000;
 const MAX_FIRST_SEEN = 5000;
 const MAX_RECENT_JOINS = 10000;
 const MAX_ISSUED_CHALLENGES = 10000;
+const MAX_BATCH_JOINS = 1000;
+const MAX_IDENTITY_BINDINGS = 1000;
+// v0.7.6 (Built with Muse): the state writer must never produce a
+// file its own loader refuses. Writes are compact and trimmed to a
+// budget safely under the loader cap, unexpired consumed nonces
+// first (they are never evicted; see trimStateForWrite).
+const STATE_WRITE_BUDGET_BYTES = MAX_STATE_BYTES - 65536;
+const BATCH_JOIN_RETENTION_MS = 15 * 60000;
+const sha256Hex = text => createHash('sha256').update(String(text), 'utf8').digest('hex');
 
 const ENTRY_FIELDS = ['agentId', 'ownerPublicKey', 'pass', 'proof',
   'cleanRecord', 'cleanRecordAt', 'violations', 'ownerMemberId',
@@ -345,10 +354,29 @@ function normalizeRevocations(raw) {
   // with it, verification of every pass).
   const revocations = [];
   let warnings = 0;
+  // Copy-paste whitespace (v0.7.6, Built with Muse): a revocation
+  // pasted with leading/trailing spaces must still revoke — trim it,
+  // count a warning so the admin fixes the file, and also record the
+  // whitespace-collapsed spelling when internal runs of whitespace
+  // look like a paste artifact. Dropping it would fail OPEN.
+  const pushRevocation = (passId, extra = {}) => {
+    const trimmed = typeof passId === 'string' ? passId.trim() : passId;
+    if (!isPassId(trimmed)) return false;
+    if (trimmed !== passId) warnings++;
+    const asEntry = id => (Object.keys(extra).length
+      ? { passId: normalizePassId(id), ...extra }
+      : normalizePassId(id));
+    revocations.push(asEntry(trimmed));
+    const collapsed = trimmed.replace(/\s+/g, ' ');
+    if (collapsed !== trimmed && isPassId(collapsed)) {
+      warnings++;
+      revocations.push(asEntry(collapsed));
+    }
+    return true;
+  };
   for (const entry of raw) {
     if (typeof entry === 'string') {
-      if (isPassId(entry)) revocations.push(normalizePassId(entry));
-      else warnings++;
+      if (!pushRevocation(entry)) warnings++;
       continue;
     }
     if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
@@ -358,7 +386,8 @@ function normalizeRevocations(raw) {
     // Unknown annotation fields are ignored, never a reason to skip
     // the revocation itself: dropping a revocation over an extra
     // field would fail OPEN. The identity fields are still strict.
-    const ok = isPassId(entry.passId) &&
+    const ok = isPassId(typeof entry.passId === 'string'
+        ? entry.passId.trim() : entry.passId) &&
       (entry.ownerFingerprint === undefined ||
         (typeof entry.ownerFingerprint === 'string' &&
           FINGERPRINT_RE.test(entry.ownerFingerprint))) &&
@@ -366,17 +395,16 @@ function normalizeRevocations(raw) {
       (entry.reason === undefined ||
         (typeof entry.reason === 'string' && entry.reason.length <= 200));
     if (!ok) {
-      warnings++;
       // Fail closed for the named pass: a malformed revocation
       // (bad revokedAt/reason/fingerprint) must never silently
-      // un-revoke it. Keep a bare {passId} revocation.
-      if (isPassId(entry.passId)) {
-        revocations.push({ passId: normalizePassId(entry.passId) });
-      }
+      // un-revoke it. Keep a bare {passId} revocation. One warning
+      // per malformed entry, whitespace correction included.
+      const before = warnings;
+      pushRevocation(entry.passId);
+      warnings = before + 1;
       continue;
     }
-    revocations.push({
-      passId: normalizePassId(entry.passId),
+    pushRevocation(entry.passId, {
       ...(entry.ownerFingerprint !== undefined
         ? { ownerFingerprint: entry.ownerFingerprint } : {}),
       ...(entry.revokedAt !== undefined ? { revokedAt: entry.revokedAt } : {}),
@@ -594,10 +622,14 @@ export function loadPassRegistryFile(filePath, options = {}) {
 /** Atomic JSON write: tmp file in the same directory + rename, so a
  *  crash never halves the file. Mode 0600 where the OS supports it
  *  (Windows largely ignores POSIX modes; the CLI warns there). */
-export function writePassJsonAtomic(filePath, value) {
+export function writePassJsonAtomic(filePath, value, { compact = false } = {}) {
   const tmp = `${filePath}.tmp-${process.pid}-${randomBytes(6).toString('hex')}`;
   try {
-    writeFileSync(tmp, JSON.stringify(value, null, 2) + '\n',
+    // State files are machine-read and can hold tens of thousands of
+    // records: pretty-printing inflated them past the loader's own
+    // byte cap (v0.7.6, Built with Muse). Registries stay pretty.
+    writeFileSync(tmp, (compact ? JSON.stringify(value)
+      : JSON.stringify(value, null, 2)) + '\n',
       { encoding: 'utf8', mode: 0o600, flag: 'wx' });
     renameSync(tmp, filePath);
     try { chmodSync(filePath, 0o600); } catch { /* Windows: best effort */ }
@@ -636,9 +668,31 @@ export function writePassJsonAtomic(filePath, value) {
 export function emptyPassState() {
   return {
     version: PASS_STATE_VERSION, consumedNonces: [], firstSeen: [],
-    recentJoins: [], issuedChallenges: []
+    recentJoins: [], issuedChallenges: [],
+    // v0.7.6 (Built with Muse): identityBindings pins each agent's
+    // owner/identity so an offline owner swap is detected on restart
+    // and stripped trust cannot resurrect on the next unrelated edit;
+    // batchJoins persists the owner-independent coordination window.
+    identityBindings: [], batchJoins: []
   };
 }
+
+/** File stamp for cache invalidation: inode+size+mtime+ctime at
+ *  nanosecond precision, so an external edit is detected even when
+ *  it lands inside the same millisecond with the same size, while
+ *  an untouched file costs one stat instead of a full re-read,
+ *  re-hash, and re-parse on every join (v0.7.6, Built with Muse).
+ *  Returns 'missing' when absent, null when unstatable. */
+export function passFileStamp(filePath) {
+  try {
+    const st = statSync(filePath, { bigint: true });
+    if (!st.isFile()) return null;
+    return `${st.ino}:${st.size}:${st.mtimeNs}:${st.ctimeNs}`;
+  } catch (err) {
+    return err?.code === 'ENOENT' ? 'missing' : null;
+  }
+}
+
 
 const validTimeMs = v => Number.isFinite(v) && v > 0 && v <= 8.64e15;
 
@@ -654,15 +708,21 @@ export function parsePassState(data) {
   if (data.version !== PASS_STATE_VERSION) bad();
   for (const key of Object.keys(data)) {
     if (!['version', 'consumedNonces', 'firstSeen', 'recentJoins',
-      'issuedChallenges'].includes(key)) bad();
+      'issuedChallenges', 'identityBindings', 'batchJoins'].includes(key)) bad();
   }
   const { consumedNonces, firstSeen, recentJoins } = data;
   const issuedChallenges = data.issuedChallenges ?? [];
+  const identityBindings = data.identityBindings ?? [];
+  const batchJoins = data.batchJoins ?? [];
   if (!Array.isArray(consumedNonces) || consumedNonces.length > MAX_CONSUMED_NONCES ||
       !Array.isArray(firstSeen) || firstSeen.length > MAX_FIRST_SEEN ||
       !Array.isArray(recentJoins) || recentJoins.length > MAX_RECENT_JOINS ||
       !Array.isArray(issuedChallenges) ||
-      issuedChallenges.length > MAX_ISSUED_CHALLENGES) bad();
+      issuedChallenges.length > MAX_ISSUED_CHALLENGES ||
+      !Array.isArray(identityBindings) ||
+      identityBindings.length > MAX_IDENTITY_BINDINGS ||
+      !Array.isArray(batchJoins) ||
+      batchJoins.length > MAX_BATCH_JOINS) bad();
   for (const n of consumedNonces) {
     if (!n || typeof n !== 'object' || Array.isArray(n) ||
         typeof n.nonce !== 'string' || !NONCE_RE.test(n.nonce) ||
@@ -691,6 +751,11 @@ export function parsePassState(data) {
           (typeof f.displayName !== 'string' ||
             f.displayName.length === 0 ||
             f.displayName.length > 200)) ||
+        (f.tier !== undefined &&
+          (!Number.isInteger(f.tier) || f.tier < 1 || f.tier > 3)) ||
+        (f.purposeHash !== undefined &&
+          (typeof f.purposeHash !== 'string' ||
+            !FINGERPRINT_RE.test(f.purposeHash))) ||
         !validTimeMs(f.firstSeenAtMs)) bad();
   }
   for (const c of issuedChallenges) {
@@ -715,6 +780,55 @@ export function parsePassState(data) {
           (typeof j.guildId !== 'string' || !SAFE_ID_RE.test(j.guildId))) ||
         !validTimeMs(j.joinedAtMs)) bad();
   }
+  const hashOrUndef = v => v === undefined ||
+    (typeof v === 'string' && FINGERPRINT_RE.test(v));
+  for (const b of identityBindings) {
+    if (!b || typeof b !== 'object' || Array.isArray(b) ||
+        typeof b.agentId !== 'string' || !/^\d{1,20}$/.test(b.agentId) ||
+        typeof b.ownerFingerprint !== 'string' ||
+        !FINGERPRINT_RE.test(b.ownerFingerprint) ||
+        !hashOrUndef(b.agentKeyHash) || !hashOrUndef(b.communityHash) ||
+        !hashOrUndef(b.packHash) || !hashOrUndef(b.purposeHash) ||
+        !hashOrUndef(b.nameHash) || !hashOrUndef(b.displayNameHash) ||
+        !hashOrUndef(b.strippedTrustHash) ||
+        (b.tier !== undefined &&
+          (!Number.isInteger(b.tier) || b.tier < 1 || b.tier > 3)) ||
+        (b.firstSeenResetAtMs !== undefined &&
+          !validTimeMs(b.firstSeenResetAtMs)) ||
+        !validTimeMs(b.updatedAtMs)) bad();
+  }
+  const boundedNum = (v, min, max) => v === undefined ||
+    (Number.isFinite(v) && v >= min && v <= max);
+  const nameHashOrUndef = v => v === undefined || v === '' ||
+    (typeof v === 'string' && /^h:[0-9a-f]{32}$/.test(v));
+  for (const j of batchJoins) {
+    if (!j || typeof j !== 'object' || Array.isArray(j) ||
+        typeof j.agentId !== 'string' || !/^\d{1,20}$/.test(j.agentId) ||
+        typeof j.guildId !== 'string' || !SAFE_ID_RE.test(j.guildId) ||
+        !validTimeMs(j.joinedAtMs) ||
+        (j.isBot !== undefined && typeof j.isBot !== 'boolean') ||
+        (j.passVerified !== undefined &&
+          typeof j.passVerified !== 'boolean') ||
+        (j.hasAvatar !== undefined && typeof j.hasAvatar !== 'boolean') ||
+        (j.hasGlobalName !== undefined &&
+          typeof j.hasGlobalName !== 'boolean') ||
+        (j.pending !== undefined && typeof j.pending !== 'boolean') ||
+        (j.publicFlags !== undefined &&
+          (!Number.isInteger(j.publicFlags) || j.publicFlags < 0 ||
+            j.publicFlags > 0x7fffffff)) ||
+        !boundedNum(j.nameLength, 0, 64) ||
+        !boundedNum(j.nameDigitTail, 0, 64) ||
+        !boundedNum(j.nameDigitRatio, 0, 1) ||
+        !nameHashOrUndef(j.nameBaseHash) ||
+        !nameHashOrUndef(j.nameTemplateHash) ||
+        !boundedNum(j.nameEntropy, 0, 8) ||
+        (j.hasKeyword !== undefined && typeof j.hasKeyword !== 'boolean') ||
+        (j.hasWeakKeyword !== undefined &&
+          typeof j.hasWeakKeyword !== 'boolean') ||
+        (j.birthYearTail !== undefined &&
+          typeof j.birthYearTail !== 'boolean') ||
+        !boundedNum(j.patternRisk, 0, 1)) bad();
+  }
   return {
     version: PASS_STATE_VERSION,
     consumedNonces: consumedNonces.map(n => ({ nonce: n.nonce, expiresAtMs: n.expiresAtMs })),
@@ -729,7 +843,10 @@ export function parsePassState(data) {
       ...(f.agentDisplayName !== undefined
         ? { agentDisplayName: f.agentDisplayName } : {}),
       ...(f.displayName !== undefined
-        ? { displayName: f.displayName } : {})
+        ? { displayName: f.displayName } : {}),
+      ...(f.tier !== undefined ? { tier: f.tier } : {}),
+      ...(f.purposeHash !== undefined
+        ? { purposeHash: f.purposeHash } : {})
     })),
     recentJoins: recentJoins.map(j => ({
       agentId: j.agentId, ownerFingerprint: j.ownerFingerprint,
@@ -741,6 +858,23 @@ export function parsePassState(data) {
       nonce: c.nonce, communityId: c.communityId, action: c.action,
       ...(c.agentId !== undefined ? { agentId: c.agentId } : {}),
       issuedAtMs: c.issuedAtMs, expiresAtMs: c.expiresAtMs
+    })),
+    identityBindings: identityBindings.map(b => ({
+      agentId: b.agentId, ownerFingerprint: b.ownerFingerprint,
+      updatedAtMs: b.updatedAtMs,
+      ...Object.fromEntries(['agentKeyHash', 'communityHash', 'packHash',
+        'purposeHash', 'nameHash', 'displayNameHash', 'tier',
+        'strippedTrustHash', 'firstSeenResetAtMs']
+        .filter(k => b[k] !== undefined).map(k => [k, b[k]]))
+    })),
+    batchJoins: batchJoins.map(j => ({
+      agentId: j.agentId, guildId: j.guildId, joinedAtMs: j.joinedAtMs,
+      ...Object.fromEntries(['isBot', 'passVerified', 'hasAvatar',
+        'hasGlobalName', 'pending', 'publicFlags', 'nameLength',
+        'nameDigitTail', 'nameDigitRatio', 'nameBaseHash',
+        'nameTemplateHash', 'nameEntropy', 'hasKeyword',
+        'hasWeakKeyword', 'birthYearTail', 'patternRisk']
+        .filter(k => j[k] !== undefined).map(k => [k, j[k]]))
     }))
   };
 }
@@ -780,38 +914,129 @@ export function loadPassStateFile(filePath) {
   return parsePassState(data);
 }
 
-/** Save state, merging issuedChallenges/consumedNonces already on
- *  disk first (audit round 4, written by Muse): the bot and the
- *  CLI (or two bot instances) share this file, and a whole-file
- *  overwrite from a stale snapshot must not resurrect a consumed
- *  proof or drop a recorded challenge. Union by nonce; the later
- *  expiry wins. `releasedNonces` names reservations the caller is
- *  deliberately releasing (failed card post), which the merge
- *  must not resurrect. A corrupt existing file is never
- *  overwritten: the load error propagates and the caller fails
- *  closed. There is still no lock — two writers in the exact same
+/** Trim a state about to be written so the file always fits the
+ *  loader's byte cap and count caps (v0.7.6, Built with Muse).
+ *  Priority, highest first: unexpired consumed nonces (NEVER
+ *  evicted — dropping one reopens proof replay; if they alone
+ *  overflow, the save fails closed instead of writing an
+ *  unreadable file), identity bindings carrying a stripped-trust
+ *  tombstone, in-window coordination joins, firstSeen, issued
+ *  challenges (dropping one only restricts: fail closed), batch
+ *  joins. Expired records go first via prunePassState. */
+function trimStateForWrite(state, now) {
+  prunePassState(state, now);
+  const byTime = key => (a, b) => a[key] - b[key];
+  state.recentJoins.sort(byTime('joinedAtMs'));
+  state.batchJoins.sort(byTime('joinedAtMs'));
+  state.firstSeen.sort(byTime('firstSeenAtMs'));
+  state.issuedChallenges.sort(byTime('expiresAtMs'));
+  if (state.consumedNonces.length > MAX_CONSUMED_NONCES) {
+    throw stateError(
+      '狀態檔的已用證明已達上限，未過期的紀錄不會被淘汰洗掉單次使用；這次沒有寫入，先降級等管理員處理。',
+      'the consumed-nonce store is full; unexpired records are never evicted to wash single-use, so nothing was written — downgrade for admin review.');
+  }
+  state.recentJoins = state.recentJoins.slice(-MAX_RECENT_JOINS);
+  state.batchJoins = state.batchJoins.slice(-MAX_BATCH_JOINS);
+  state.firstSeen = state.firstSeen.slice(-MAX_FIRST_SEEN);
+  state.issuedChallenges = state.issuedChallenges
+    .slice(-MAX_ISSUED_CHALLENGES);
+  if (state.identityBindings.length > MAX_IDENTITY_BINDINGS) {
+    const stripped = state.identityBindings
+      .filter(b => b.strippedTrustHash);
+    const rest = state.identityBindings
+      .filter(b => !b.strippedTrustHash)
+      .sort(byTime('updatedAtMs'));
+    state.identityBindings = [...stripped, ...rest]
+      .slice(-MAX_IDENTITY_BINDINGS);
+  }
+  const size = () => Buffer.byteLength(JSON.stringify(state), 'utf8');
+  if (size() <= STATE_WRITE_BUDGET_BYTES) return state;
+  // Drop lowest-priority records in chunks until it fits.
+  const dropOldest = (arr, fraction = 0.25) => {
+    if (!arr.length) return false;
+    if (fraction >= 1) { arr.splice(0, arr.length); return true; }
+    // Drop enough at once (estimated from a sample) instead of
+    // re-stringifying the whole state per small chunk.
+    const excess = size() - STATE_WRITE_BUDGET_BYTES;
+    const sample = arr.slice(0, 100);
+    const avg = Math.max(1,
+      Buffer.byteLength(JSON.stringify(sample), 'utf8') / sample.length);
+    const count = Math.min(arr.length,
+      Math.max(1, Math.ceil(excess / avg) + 1));
+    arr.splice(0, count);
+    return true;
+  };
+  const stages = [
+    () => dropOldest(state.batchJoins, 1),
+    () => { // coordination joins outside the 10-minute window
+      const before = state.recentJoins.length;
+      state.recentJoins = state.recentJoins
+        .filter(j => now - j.joinedAtMs <= COORDINATED_WINDOW_MS);
+      return state.recentJoins.length !== before;
+    },
+    () => dropOldest(state.firstSeen),
+    () => dropOldest(state.recentJoins),
+    () => dropOldest(state.issuedChallenges),
+    () => { // bindings without a tombstone, oldest first
+      const before = state.identityBindings.length;
+      state.identityBindings = state.identityBindings
+        .filter(b => b.strippedTrustHash);
+      return state.identityBindings.length !== before;
+    },
+    () => dropOldest(state.firstSeen, 1),
+    () => dropOldest(state.recentJoins, 1),
+    () => dropOldest(state.issuedChallenges, 1)
+  ];
+  for (const stage of stages) {
+    while (size() > STATE_WRITE_BUDGET_BYTES && stage()) { /* trim */ }
+    if (size() <= STATE_WRITE_BUDGET_BYTES) return state;
+  }
+  throw stateError(
+    '狀態檔太大，未過期的已用證明不能刪，這次沒有寫入（寫出去 bot 自己也讀不回來）；先降級等管理員處理。',
+    'the state file is too large and unexpired consumed nonces cannot be dropped, so nothing was written (the bot could not read it back); downgrade for admin review.');
+}
+
+/** Save state, merging EVERYTHING already on disk first (v0.7.6,
+ *  Built with Muse; audit round 4 merged only nonces/challenges,
+ *  so a routine CLI save erased the bot's coordination window and
+ *  observation records). Union/earliest/latest per field:
+ *  consumed/issued by nonce (later expiry wins), firstSeen by
+ *  identity key (earliest wins), recent/batch joins by
+ *  agent+guild+time (verified flags OR together), identity
+ *  bindings by agent (newer wins; a stripped-trust tombstone wins
+ *  ties). `releasedNonces` names reservations deliberately
+ *  released (failed card post), which the merge must not
+ *  resurrect. `expectedDiskStamp` lets the bot skip the disk
+ *  re-read when the file is exactly the one it last loaded/wrote
+ *  (raid performance); any external edit changes the stamp and
+ *  forces the full merge. A corrupt existing file is never
+ *  overwritten. The write is compact and budget-trimmed so the
+ *  bot can always read its own state back. Returns the new file
+ *  stamp. There is still no lock — two writers in the exact same
  *  instant can race the rename — but the merge narrows the loss
- *  window to that instant instead of a whole evaluate/post cycle. */
-export function savePassStateFile(filePath, state, { releasedNonces, now = Date.now() } = {}) {
+ *  window to that instant. */
+export function savePassStateFile(filePath, state, {
+  releasedNonces, now = Date.now(), expectedDiskStamp
+} = {}) {
   const next = parsePassState(state);
-  if (existsSync(filePath)) {
+  const released = releasedNonces instanceof Set
+    ? releasedNonces : new Set(releasedNonces ?? []);
+  const diskStamp = passFileStamp(filePath);
+  const diskUnchanged = expectedDiskStamp !== undefined &&
+    diskStamp !== null && diskStamp === expectedDiskStamp;
+  if (!diskUnchanged && diskStamp !== 'missing') {
     const disk = loadPassStateFile(filePath);
-    const released = releasedNonces instanceof Set
-      ? releasedNonces : new Set(releasedNonces ?? []);
-    const consumed = new Map(
-      next.consumedNonces.map(n => [n.nonce, n]));
+    const consumed = new Map(next.consumedNonces.map(n => [n.nonce, n]));
     for (const n of disk.consumedNonces) {
       if (released.has(n.nonce)) continue;
-      if (n.expiresAtMs + NONCE_SKEW_MS <= now) continue; // pruned stays pruned
+      if (n.expiresAtMs + NONCE_SKEW_MS <= now) continue;
       const prev = consumed.get(n.nonce);
       if (!prev || n.expiresAtMs > prev.expiresAtMs) {
         consumed.set(n.nonce, n);
       }
     }
-    next.consumedNonces = [...consumed.values()]
-      .filter(n => !released.has(n.nonce));
-    const issued = new Map(
-      next.issuedChallenges.map(c => [c.nonce, c]));
+    next.consumedNonces = [...consumed.values()];
+    const issued = new Map(next.issuedChallenges.map(c => [c.nonce, c]));
     for (const c of disk.issuedChallenges) {
       if (c.expiresAtMs + NONCE_SKEW_MS <= now) continue;
       const prev = issued.get(c.nonce);
@@ -820,22 +1045,73 @@ export function savePassStateFile(filePath, state, { releasedNonces, now = Date.
       }
     }
     next.issuedChallenges = [...issued.values()];
+    const seenKey = f => [f.agentId, normalizePassId(f.passId),
+      f.ownerFingerprint, f.communityId ?? '', f.agentPublicKey ?? '',
+      f.permissionPack ?? '', f.agentDisplayName ?? '',
+      f.displayName ?? '', f.tier ?? '', f.purposeHash ?? ''].join('|');
+    const seen = new Map(next.firstSeen.map(f => [seenKey(f), f]));
+    for (const f of disk.firstSeen) {
+      const prev = seen.get(seenKey(f));
+      if (!prev || f.firstSeenAtMs < prev.firstSeenAtMs) {
+        seen.set(seenKey(f), f);
+      }
+    }
+    next.firstSeen = [...seen.values()];
+    const joinKey = j => `${j.agentId}|${j.guildId ?? ''}|${j.joinedAtMs}`;
+    const joins = new Map(next.recentJoins.map(j => [
+      `${joinKey(j)}|${j.ownerFingerprint}`, j]));
+    for (const j of disk.recentJoins) {
+      const key = `${joinKey(j)}|${j.ownerFingerprint}`;
+      const prev = joins.get(key);
+      if (!prev) joins.set(key, j);
+      else if (j.verifiedProof === true && prev.verifiedProof !== true) {
+        joins.set(key, { ...prev, verifiedProof: true });
+      }
+    }
+    next.recentJoins = [...joins.values()];
+    const batch = new Map(next.batchJoins.map(j => [joinKey(j), j]));
+    for (const j of disk.batchJoins) {
+      const prev = batch.get(joinKey(j));
+      if (!prev) batch.set(joinKey(j), j);
+      else if ((j.passVerified === true && prev.passVerified !== true) ||
+          (j.isBot === true && prev.isBot !== true)) {
+        batch.set(joinKey(j), {
+          ...prev,
+          ...(j.passVerified === true ? { passVerified: true } : {}),
+          ...(j.isBot === true ? { isBot: true } : {})
+        });
+      }
+    }
+    next.batchJoins = [...batch.values()];
+    const bindings = new Map(
+      next.identityBindings.map(b => [b.agentId, b]));
+    for (const b of disk.identityBindings) {
+      const prev = bindings.get(b.agentId);
+      if (!prev || b.updatedAtMs > prev.updatedAtMs ||
+          (b.updatedAtMs === prev.updatedAtMs &&
+            b.strippedTrustHash && !prev.strippedTrustHash)) {
+        bindings.set(b.agentId, b);
+      }
+    }
+    next.identityBindings = [...bindings.values()];
   }
-  writePassJsonAtomic(filePath, parsePassState(next));
-  // Reflect the merged view back into the caller's object so its
-  // in-memory state matches what is on disk.
-  state.consumedNonces = next.consumedNonces;
-  state.issuedChallenges = next.issuedChallenges;
+  next.consumedNonces = next.consumedNonces
+    .filter(n => !released.has(n.nonce));
+  trimStateForWrite(next, now);
+  const written = parsePassState(next);
+  writePassJsonAtomic(filePath, written, { compact: true });
+  // Reflect the merged/trimmed view back into the caller's object
+  // so its in-memory state matches what is on disk.
+  Object.assign(state, written);
+  return passFileStamp(filePath);
 }
 
-/** Drop expired records. Unexpired consumed/issued nonces and
- *  in-window joins are NEVER evicted to fit a cap (written by
- *  Muse): evicting them would wash single-use proofs and the
- *  coordination window under a flood. Over-cap state instead fails
- *  to save (parsePassState caps) and the caller downgrades to
- *  review — fail closed, never silently reusable. firstSeen is the
- *  one safe eviction (losing it only restarts observation, i.e.
- *  restrict). Mutates and returns the state. */
+/** Drop expired records. Unexpired consumed nonces are NEVER
+ *  evicted to fit a cap (written by Muse): evicting them would
+ *  wash single-use proofs under a flood. trimStateForWrite drops
+ *  lower-priority records (batch/recent joins, firstSeen, issued
+ *  challenges — each loss only restricts) before a save can fail.
+ *  Mutates and returns the state. */
 export function prunePassState(state, now = Date.now()) {
   state.consumedNonces = (state.consumedNonces ?? [])
     .filter(n => n.expiresAtMs + NONCE_SKEW_MS > now);
@@ -844,6 +1120,11 @@ export function prunePassState(state, now = Date.now()) {
   state.recentJoins = (state.recentJoins ?? [])
     .filter(j => now - j.joinedAtMs <= STATE_JOIN_RETENTION_MS &&
       j.joinedAtMs <= now + NONCE_SKEW_MS);
+  state.batchJoins = (state.batchJoins ?? [])
+    .filter(j => now - j.joinedAtMs <= BATCH_JOIN_RETENTION_MS &&
+      j.joinedAtMs <= now + NONCE_SKEW_MS)
+    .slice(-MAX_BATCH_JOINS);
+  state.identityBindings ??= [];
   state.firstSeen = (state.firstSeen ?? [])
     .filter(f => now - f.firstSeenAtMs <= STATE_FIRST_SEEN_RETENTION_MS)
     .slice(-MAX_FIRST_SEEN);
@@ -901,13 +1182,21 @@ export function hasIssuedChallenge(state, {
  *    sightings never cross communities. */
 export function lookupFirstSeen(state, {
   agentId, passId, ownerFingerprint, communityId, agentPublicKey,
-  permissionPack, agentDisplayName, displayName
+  permissionPack, agentDisplayName, displayName, tier, purpose
 } = {}) {
   let best = null;
   const wantedPassId = normalizePassId(passId);
+  const purposeHash = purpose === undefined ? undefined
+    : sha256Hex(String(purpose).normalize('NFC'));
+  // Identity-change tombstone (v0.7.6, Built with Muse): sightings
+  // from before a detected identity change never count again, even
+  // if a state merge resurrects the deleted record.
+  const resetAtMs = (state?.identityBindings ?? [])
+    .find(b => b.agentId === String(agentId))?.firstSeenResetAtMs;
   for (const f of state?.firstSeen ?? []) {
     if (f.ownerFingerprint !== ownerFingerprint) continue;
     if (f.agentId !== String(agentId)) continue;
+    if (resetAtMs !== undefined && f.firstSeenAtMs < resetAtMs) continue;
     const exactPass = normalizePassId(f.passId) === wantedPassId;
     const boundCommunity = f.communityId !== undefined;
     const boundKey = f.agentPublicKey !== undefined;
@@ -937,12 +1226,27 @@ export function lookupFirstSeen(state, {
     if (displayName !== undefined && f.displayName !== undefined &&
         f.displayName.normalize('NFC') !==
           String(displayName).normalize('NFC')) continue;
+    // Tier/purpose binding (v0.7.6, Built with Muse): upgrading to
+    // tier 3 or changing the stated purpose restarts observation;
+    // an offline edit cannot inherit the old window. Records
+    // stamped before this binding carry no tier/purpose and count
+    // only for their exact passId (below), never for a renewal.
+    if (tier !== undefined && f.tier !== undefined &&
+        f.tier !== tier) continue;
+    if (purposeHash !== undefined && f.purposeHash !== undefined &&
+        f.purposeHash !== purposeHash) continue;
     if (!exactPass) {
       // Renewal continuity requires a fully bound record matching
       // this community and agent key; legacy unbound records never
       // carry observation to a different pass.
       if (!boundCommunity || !boundKey || communityId === undefined ||
           agentPublicKey === undefined) continue;
+      // Records stamped by this version bind pack/name/tier/
+      // purpose and mismatch above resets observation (including
+      // a pack upgrade aged while not held). Pre-binding records
+      // bound to community+key still carry a renewal (migration);
+      // the persisted identity binding catches identity changes
+      // against the pinned identity in the bot flow.
     }
     if (best === null || f.firstSeenAtMs < best) best = f.firstSeenAtMs;
   }
@@ -962,7 +1266,7 @@ export function lookupFirstSeen(state, {
 export function stampFirstSeen(state, {
   agentId, passId, ownerFingerprint, now, verifiedProof,
   communityId, agentPublicKey, permissionPack, agentDisplayName,
-  displayName
+  displayName, tier, purpose
 } = {}) {
   if (verifiedProof !== true) return false;
   const cleanName = v => v === undefined ||
@@ -976,7 +1280,12 @@ export function stampFirstSeen(state, {
         !/^[A-Za-z0-9_-]{40,200}$/.test(String(agentPublicKey))) ||
       (permissionPack !== undefined &&
         !SAFE_ID_RE.test(String(permissionPack))) ||
-      !cleanName(agentDisplayName) || !cleanName(displayName)) {
+      !cleanName(agentDisplayName) || !cleanName(displayName) ||
+      (tier !== undefined &&
+        (!Number.isInteger(tier) || tier < 1 || tier > 3)) ||
+      (purpose !== undefined &&
+        (typeof purpose !== 'string' || purpose.length === 0 ||
+          purpose.length > 1000))) {
     return false;
   }
   const identity = {
@@ -985,11 +1294,15 @@ export function stampFirstSeen(state, {
       ? { agentDisplayName: String(agentDisplayName).normalize('NFC') }
       : {}),
     ...(displayName !== undefined
-      ? { displayName: String(displayName).normalize('NFC') } : {})
+      ? { displayName: String(displayName).normalize('NFC') } : {}),
+    ...(tier !== undefined ? { tier } : {}),
+    ...(purpose !== undefined
+      ? { purposeHash: sha256Hex(String(purpose).normalize('NFC')) }
+      : {})
   };
   const existing = lookupFirstSeen(state, {
     agentId, passId, ownerFingerprint, communityId, agentPublicKey,
-    permissionPack, agentDisplayName, displayName
+    permissionPack, agentDisplayName, displayName, tier, purpose
   });
   if (existing !== null && existing <= now) {
     // Still record a fully bound record for this exact
@@ -1008,7 +1321,9 @@ export function stampFirstSeen(state, {
       (agentDisplayName === undefined ||
         f.agentDisplayName === identity.agentDisplayName) &&
       (displayName === undefined ||
-        f.displayName === identity.displayName));
+        f.displayName === identity.displayName) &&
+      (tier === undefined || f.tier === tier) &&
+      (purpose === undefined || f.purposeHash === identity.purposeHash));
     if (hasBound || communityId === undefined) return false;
     state.firstSeen.push({
       agentId: String(agentId), passId: normalizePassId(passId),
@@ -1213,10 +1528,14 @@ export function evaluateJoinPass(registry, {
   const displayName =
     typeof entry.pass?.payload?.accountability?.displayName === 'string'
       ? entry.pass.payload.accountability.displayName : undefined;
+  const tier = Number.isInteger(entry.pass?.payload?.accountability?.tier)
+    ? entry.pass.payload.accountability.tier : undefined;
+  const purpose = typeof entry.pass?.payload?.purpose === 'string'
+    ? entry.pass.payload.purpose : undefined;
   const firstSeenExisting = lookupFirstSeen(state, {
     agentId, passId, ownerFingerprint,
     communityId: String(guildId), agentPublicKey,
-    permissionPack, agentDisplayName, displayName
+    permissionPack, agentDisplayName, displayName, tier, purpose
   });
   const firstSeenAt = firstSeenExisting ?? at;
 
@@ -1224,12 +1543,16 @@ export function evaluateJoinPass(registry, {
   // The handle reserves the nonce in persisted state at evaluate
   // time (see createBotPassRegistry) so the same proof cannot
   // produce two allow cards while the first card is posting.
+  // Only this proof's nonce can matter to the core check; building
+  // a Set of every consumed nonce per join was O(state) raid cost
+  // (v0.7.6, Built with Muse).
   const scratchNonces = new Set();
-  for (const n of state?.consumedNonces ?? []) {
-    if (n.expiresAtMs + NONCE_SKEW_MS > at) scratchNonces.add(n.nonce);
-  }
-  if (consumedNonces instanceof Set) {
-    for (const nonce of consumedNonces) scratchNonces.add(nonce);
+  const proofNonce = entry.proof?.nonce;
+  if (typeof proofNonce === 'string' &&
+      ((state?.consumedNonces ?? []).some(n =>
+        n.nonce === proofNonce && n.expiresAtMs + NONCE_SKEW_MS > at) ||
+       (consumedNonces instanceof Set && consumedNonces.has(proofNonce)))) {
+    scratchNonces.add(proofNonce);
   }
 
   const verification = verifyPassPresentation(entry.pass, entry.proof ?? null, {
@@ -1243,10 +1566,13 @@ export function evaluateJoinPass(registry, {
     // Core fail-closed gate (audit round 4): hand it the
     // community-issued challenges from state, never an unsafe
     // allowance. Self-minted proofs now fail in the core too.
-    issuedNonces: (state?.issuedChallenges ?? []).map(c => ({
-      nonce: c.nonce, communityId: c.communityId,
-      action: c.action, agentId: c.agentId
-    })),
+    // Likewise only records for this proof's nonce (v0.7.6).
+    issuedNonces: (state?.issuedChallenges ?? [])
+      .filter(c => c.nonce === proofNonce)
+      .map(c => ({
+        nonce: c.nonce, communityId: c.communityId,
+        action: c.action, agentId: c.agentId
+      })),
     trustedAttesters: registry.trustedAttesters ?? [],
     communityApprovedOfficial: entry.communityApprovedOfficial === true,
     firstSeenAt
@@ -1368,8 +1694,8 @@ export function evaluateJoinPass(registry, {
     extraEn.push('The clean-record entry is expired or undated (a clean record counts for 30 days), so it does not count this time.');
   }
   if (registry.revocationWarnings > 0) {
-    extraZh.push(`注意：登記檔有 ${registry.revocationWarnings} 筆撤銷紀錄格式不對、已被略過，請管理員修好。`);
-    extraEn.push(`Note: ${registry.revocationWarnings} revocation entr${registry.revocationWarnings === 1 ? 'y is' : 'ies are'} malformed and skipped; please fix the registry.`);
+    extraZh.push(`注意：登記檔有 ${registry.revocationWarnings} 筆撤銷紀錄格式不對（多空格的已自動修正並仍然撤銷，無法辨認的已略過），請管理員修好。`);
+    extraEn.push(`Note: ${registry.revocationWarnings} revocation entr${registry.revocationWarnings === 1 ? 'y is' : 'ies are'} malformed (extra-whitespace entries were corrected and still revoke; unrecognizable ones were skipped); please fix the registry.`);
   }
   if (retroactiveAlert) {
     extraZh.push(retroactiveAlert.textZh);
@@ -1417,7 +1743,7 @@ export function evaluateJoinPass(registry, {
             agentId: String(agentId), passId, ownerFingerprint,
             now: at, verifiedProof: true,
             communityId: String(guildId), agentPublicKey,
-            permissionPack, agentDisplayName, displayName
+            permissionPack, agentDisplayName, displayName, tier, purpose
           }
         : null,
       // Only verified, community-challenged joins enter the
@@ -1519,12 +1845,14 @@ export function createBotPassRegistry({
 
   let registry;
   let loadedHash = null;
+  let loadedStamp = null;
   if (data) {
     registry = parsePassRegistry(data, { preset });
   } else {
     // Startup corrupt/missing registry: refuse to start (see header).
     const text = readRegistryTextOrThrow(registryPath);
     loadedHash = createHash('sha256').update(text).digest('hex');
+    loadedStamp = passFileStamp(registryPath);
     registry = parseRegistryText(text, { preset });
   }
   warnExpiredProofs(registry, loadNowMs());
@@ -1554,6 +1882,23 @@ export function createBotPassRegistry({
     : emptyPassState();
   let state = memoryState;
   let stateErr = null;
+  // Stamp caches (v0.7.6, Built with Muse): an untouched registry
+  // or state file costs one stat per join instead of a full
+  // read+hash+parse (1000 entries + 3MB state was ~100-270ms per
+  // join). Any external edit changes the stamp and hot-reloads.
+  let failedStamp = null;
+  let stateStamp = null;
+  let stateErrStamp = null;
+  let bindingsDirty = false;
+  let bindingsAppliedKey = null;
+  // Identity changes seen against the previous in-memory registry
+  // on reload, applied even if the state file was replaced and has
+  // no binding yet (v0.7.6, Built with Muse).
+  const pendingIdentityChanges = new Map();
+  // Agents already stripped in THIS in-memory registry copy: a
+  // re-apply must not mistake our own stripping for the admin
+  // deliberately removing trust from the file (v0.7.6).
+  const strippedInMemory = new Set();
 
   function readRegistryTextOrThrow(path) {
     try {
@@ -1570,81 +1915,216 @@ export function createBotPassRegistry({
     }
   }
 
-  /** Reload when content changed; returns degraded info or null. */
+  // --- identity bindings (v0.7.6, Built with Muse) ----------------
+  // Each agent's owner/identity is pinned in persisted state. An
+  // identity change (owner key, agent key, community, pack, tier,
+  // purpose, names) strips inherited approval/clean-record/contact
+  // and resets observation, and the strip is recorded as a
+  // tombstone (strippedTrustHash) in state: the next unrelated
+  // registry edit — or a restart after an offline owner swap —
+  // cannot resurrect the old trust, because the file still carries
+  // the exact trust fields that were stripped. The admin re-earns
+  // trust deliberately: remove the trust fields (one reload), then
+  // re-add them after confirming the new owner; or record different
+  // trust values. Violations are always kept.
+  const identityOf = entry => {
+    const payload = entry.pass?.payload ?? {};
+    const hashOrUndef = v => v === undefined || v === null
+      ? undefined : sha256Hex(String(v).normalize('NFC'));
+    return {
+      ownerFingerprint: entry.ownerFingerprint,
+      agentKeyHash: hashOrUndef(payload.agentPublicKey),
+      communityHash: hashOrUndef(
+        Array.isArray(payload.communities)
+          ? payload.communities.join(',') : undefined),
+      packHash: hashOrUndef(payload.permissionPack),
+      tier: Number.isInteger(payload.accountability?.tier)
+        ? payload.accountability.tier : undefined,
+      purposeHash: hashOrUndef(payload.purpose),
+      nameHash: hashOrUndef(payload.agentDisplayName),
+      displayNameHash: hashOrUndef(payload.accountability?.displayName)
+    };
+  };
+  const trustOf = entry => ({
+    present: entry.communityApprovedOfficial === true ||
+      entry.cleanRecord === true || Boolean(entry.ownerMemberId),
+    hash: sha256Hex(JSON.stringify([
+      entry.communityApprovedOfficial === true,
+      entry.cleanRecord === true,
+      entry.ownerMemberId ?? null]))
+  });
+  const stripTrust = entry => {
+    entry.communityApprovedOfficial = false;
+    entry.cleanRecord = false;
+    delete entry.cleanRecordAt;
+    delete entry.ownerMemberId;
+  };
+  const identityWarningText = (agentId, changed) =>
+    `⚠️ 帳號 ${agentId} 的${changed.join('/')}變了，` +
+    '舊的官方核准、乾淨紀錄、主人聯絡人與觀察期已重置、不會繼承；' +
+    '違規紀錄保留。管理員確認新主人後，先把登記檔裡的核准／乾淨紀錄／聯絡人刪掉存檔，再重新登記。' +
+    ` (EN: WARNING: ${changed.join('/')} changed for agent ` +
+    `${agentId}; inherited official approval, clean record, owner ` +
+    'contact, and observation were reset and do not carry over. ' +
+    'Violations are kept. After confirming the new owner, remove ' +
+    'the approval/clean-record/contact from the registry, save, ' +
+    'then re-register them.)';
+  /** Apply identity bindings to a parsed registry. Returns true
+   *  when state changed and should be persisted. */
+  function applyIdentityBindings(reg, at) {
+    if (!state || stateErr) return false;
+    state.identityBindings ??= [];
+    let changed = false;
+    const byAgent = new Map(
+      state.identityBindings.map(b => [b.agentId, b]));
+    for (const entry of reg.entries.values()) {
+      const identity = identityOf(entry);
+      const trust = trustOf(entry);
+      let binding = byAgent.get(entry.agentId);
+      const forcedChange = pendingIdentityChanges.get(entry.agentId);
+      if (!binding && forcedChange) {
+        binding = {
+          agentId: entry.agentId, updatedAtMs: at,
+          ...Object.fromEntries(Object.entries(identity)
+            .filter(([, v]) => v !== undefined))
+        };
+        state.identityBindings.push(binding);
+        byAgent.set(entry.agentId, binding);
+        stripTrust(entry);
+        strippedInMemory.add(`${loadedHash}:${entry.agentId}`);
+        pendingFirstSeenInvalidations.add(entry.agentId);
+        if (trust.present) binding.strippedTrustHash = trust.hash;
+        binding.firstSeenResetAtMs = at;
+        const warning = identityWarningText(entry.agentId, forcedChange);
+        identityChangeWarnings.set(entry.agentId, warning);
+        safeErrorLog(warning);
+        changed = true;
+        continue;
+      }
+      if (!binding) {
+        const created = {
+          agentId: entry.agentId, updatedAtMs: at,
+          ...Object.fromEntries(Object.entries(identity)
+            .filter(([, v]) => v !== undefined))
+        };
+        state.identityBindings.push(created);
+        byAgent.set(entry.agentId, created);
+        changed = true;
+        continue;
+      }
+      const changedFields = [];
+      const fieldNames = [
+        ['ownerFingerprint', 'owner key'], ['agentKeyHash', 'agent key'],
+        ['communityHash', 'community'], ['packHash', 'permission pack'],
+        ['tier', 'tier'], ['purposeHash', 'purpose'],
+        ['nameHash', 'display name'], ['displayNameHash', 'display name']
+      ];
+      for (const [key, label] of fieldNames) {
+        if (binding[key] !== identity[key] &&
+            !changedFields.includes(label)) changedFields.push(label);
+      }
+      if (changedFields.length) {
+        stripTrust(entry);
+        strippedInMemory.add(`${loadedHash}:${entry.agentId}`);
+        pendingFirstSeenInvalidations.add(entry.agentId);
+        for (const [key] of fieldNames) {
+          if (identity[key] === undefined) delete binding[key];
+          else binding[key] = identity[key];
+        }
+        if (trust.present) binding.strippedTrustHash = trust.hash;
+        else delete binding.strippedTrustHash;
+        binding.firstSeenResetAtMs = at;
+        binding.updatedAtMs = at;
+        const warning = identityWarningText(entry.agentId, changedFields);
+        identityChangeWarnings.set(entry.agentId, warning);
+        safeErrorLog(warning);
+        changed = true;
+        continue;
+      }
+      if (binding.strippedTrustHash) {
+        if (!trust.present &&
+            strippedInMemory.has(`${loadedHash}:${entry.agentId}`)) {
+          // Our own in-memory stripping, not an admin edit: keep
+          // the tombstone and warning.
+          if (!identityChangeWarnings.has(entry.agentId)) {
+            identityChangeWarnings.set(entry.agentId,
+              identityWarningText(entry.agentId, ['owner/identity']));
+          }
+        } else if (!trust.present ||
+            trust.hash !== binding.strippedTrustHash) {
+          // Deliberate re-registration after confirming the owner.
+          delete binding.strippedTrustHash;
+          binding.updatedAtMs = at;
+          identityChangeWarnings.delete(entry.agentId);
+          changed = true;
+        } else {
+          // The exact stripped trust is still in the file: keep it
+          // stripped across unrelated edits and restarts.
+          stripTrust(entry);
+          strippedInMemory.add(`${loadedHash}:${entry.agentId}`);
+          if (!identityChangeWarnings.has(entry.agentId)) {
+            identityChangeWarnings.set(entry.agentId,
+              identityWarningText(entry.agentId, ['owner/identity']));
+          }
+        }
+      }
+    }
+    pendingIdentityChanges.clear();
+    return changed;
+  }
+
+  /** Reload when content changed; returns degraded info or null.
+   *  Stamp-first (v0.7.6): untouched file = one stat, no re-read. */
   function reloadIfChanged(now) {
     if (!registryPath) return null;
+    const stamp = passFileStamp(registryPath);
+    if (stamp !== null && stamp === loadedStamp &&
+        degradedSinceMs === null) return null;
+    if (stamp !== null && stamp === failedStamp && reloadError) {
+      return {
+        sinceMs: degradedSinceMs,
+        ageMs: now - degradedSinceMs,
+        phase: now - degradedSinceMs <= REGISTRY_GRACE_MS
+          ? 'grace' : 'expired',
+        error: reloadError
+      };
+    }
     try {
       const text = readRegistryTextOrThrow(registryPath);
       const hash = createHash('sha256').update(text).digest('hex');
       if (hash !== loadedHash) {
         const previous = registry;
-        const next = parseRegistryText(text, { preset });
-        for (const entry of next.entries.values()) {
+        registry = parseRegistryText(text, { preset });
+        loadedHash = hash;
+        for (const entry of registry.entries.values()) {
           const old = previous.entries.get(entry.agentId);
           if (!old) continue;
-          const oldP = old.pass?.payload ?? {};
-          const newP = entry.pass?.payload ?? {};
-          const changed = [];
-          if (old.ownerFingerprint !== entry.ownerFingerprint) {
-            changed.push('owner key');
-          }
-          if (oldP.agentPublicKey !== newP.agentPublicKey) {
-            changed.push('agent key');
-          }
-          if (oldP.communities?.[0] !== newP.communities?.[0]) {
-            changed.push('community');
-          }
-          if (oldP.permissionPack !== newP.permissionPack) {
-            changed.push('permission pack');
-          }
-          if (oldP.agentDisplayName !== newP.agentDisplayName ||
-              oldP.accountability?.displayName !==
-                newP.accountability?.displayName) {
-            changed.push('display name');
-          }
-          if (oldP.accountability?.tier !==
-              newP.accountability?.tier) {
-            changed.push('tier');
-          }
-          if (oldP.purpose !== newP.purpose) {
-            changed.push('purpose');
-          }
-          if (changed.length) {
-            // Never inherit approval / clean record / contact /
-            // observation across an identity change (audit round
-            // 4, written by Muse) — unconditionally, not only
-            // when the new entry happens to carry inheritable
-            // fields: a pack upgrade or rename alone must restart
-            // the observation window. Violations are kept:
-            // resetting them would launder a bad record.
-            entry.communityApprovedOfficial = false;
-            entry.cleanRecord = false;
-            delete entry.cleanRecordAt;
-            delete entry.ownerMemberId;
-            pendingFirstSeenInvalidations.add(entry.agentId);
-            const warning =
-              `⚠️ 帳號 ${entry.agentId} 的${changed.join('/')}變了，` +
-              '舊的官方核准、乾淨紀錄、主人聯絡人與觀察期已重置、不會繼承；' +
-              '違規紀錄保留。管理員確認新主人後再重新登記核准／聯絡人。' +
-              ` (EN: WARNING: ${changed.join('/')} changed for agent ` +
-              `${entry.agentId}; inherited official approval, clean ` +
-              'record, owner contact, and observation were reset and ' +
-              'do not carry over. Violations are kept. Re-register ' +
-              'approval/contact only after confirming the new owner.)';
-            identityChangeWarnings.set(entry.agentId, warning);
-            safeErrorLog(warning);
+          const a = identityOf(old);
+          const b = identityOf(entry);
+          const labels = [
+            ['ownerFingerprint', 'owner key'],
+            ['agentKeyHash', 'agent key'],
+            ['communityHash', 'community'],
+            ['packHash', 'permission pack'], ['tier', 'tier'],
+            ['purposeHash', 'purpose'], ['nameHash', 'display name'],
+            ['displayNameHash', 'display name']
+          ].filter(([k]) => a[k] !== b[k]).map(([, l]) => l);
+          const unique = [...new Set(labels)];
+          if (unique.length) {
+            pendingIdentityChanges.set(entry.agentId, unique);
           }
         }
-        registry = next;
-        loadedHash = hash;
         warnExpiredProofs(registry, now);
       }
+      loadedStamp = stamp ?? passFileStamp(registryPath);
+      failedStamp = null;
       degradedSinceMs = null;
       reloadError = null;
       return null;
     } catch (err) {
       if (degradedSinceMs === null) degradedSinceMs = now;
       reloadError = err;
+      failedStamp = stamp;
       return {
         sinceMs: degradedSinceMs,
         ageMs: now - degradedSinceMs,
@@ -1654,21 +2134,34 @@ export function createBotPassRegistry({
     }
   }
 
-  /** Re-read the state file (two instances share it); corrupt state
-   *  is remembered and fails closed, never crashes, never overwritten. */
+  /** Re-read the state file when its stamp changed (two instances
+   *  share it; external CLI edits are picked up); corrupt state is
+   *  remembered and fails closed, never crashes, never overwritten.
+   *  Untouched file = cached parse (v0.7.6, Built with Muse). */
   function refreshState() {
     if (!statePath) {
       state = memoryState;
       stateErr = null;
       return state;
     }
+    const stamp = passFileStamp(statePath);
+    if (stamp !== null && stamp === stateStamp && state && !stateErr) {
+      return state;
+    }
+    if (stamp !== null && stamp === stateErrStamp && stateErr) {
+      state = null;
+      return state;
+    }
     try {
       state = loadPassStateFile(statePath);
       memoryState = state;
       stateErr = null;
+      stateStamp = stamp ?? passFileStamp(statePath);
+      stateErrStamp = null;
     } catch (err) {
       state = null;
       stateErr = err;
+      stateErrStamp = stamp;
     }
     return state;
   }
@@ -1677,14 +2170,35 @@ export function createBotPassRegistry({
     prunePassState(state, now);
     if (!statePath) {
       memoryState = state;
+      bindingsDirty = false;
       return true;
     }
     try {
-      savePassStateFile(statePath, state, { ...options, now });
+      stateStamp = savePassStateFile(statePath, state, {
+        ...options, now,
+        expectedDiskStamp: stateStamp ?? undefined
+      });
       memoryState = state;
+      bindingsDirty = false;
       return true;
     } catch {
       return false;
+    }
+  }
+
+  // Startup: pin/verify identity bindings against persisted state
+  // so an offline owner swap is caught before the first join is
+  // judged, and the baseline is persisted even if no join ever
+  // comes (v0.7.6, Built with Muse). Corrupt state skips this and
+  // fails closed through the normal stateErr path.
+  refreshState();
+  if (!stateErr && state) {
+    bindingsDirty = applyIdentityBindings(registry, loadNowMs());
+    bindingsAppliedKey = `${loadedHash}|${stateStamp}`;
+    if (bindingsDirty && statePath &&
+        !persistState(loadNowMs())) {
+      safeErrorLog('⚠️ Pass 狀態檔寫不進去，身分綁定還沒存下來；請檢查 bot 對登記檔資料夾的寫入權限。' +
+        ' (EN: the pass state file could not be written; identity bindings are not persisted yet — check write permission on the registry folder.)');
     }
   }
 
@@ -1733,9 +2247,18 @@ export function createBotPassRegistry({
     evaluateJoin({ agentId, guildId, now = Date.now(), recentJoins = [], isBot } = {}) {
       if (isBot !== true) return null; // humans never take the pass path
       const at = Number.isFinite(now) ? now : Date.now();
-      const degraded = reloadIfChanged(at);
-      warnExpiredProofs(registry, at);
       refreshState();
+      const degraded = reloadIfChanged(at);
+      // Expired-proof warnings fire at load/reload, not by scanning
+      // every entry on every join (v0.7.6).
+      if (!stateErr && state) {
+        const key = `${loadedHash}|${stateStamp}`;
+        if (key !== bindingsAppliedKey) {
+          bindingsDirty = applyIdentityBindings(registry, at) ||
+            bindingsDirty;
+          bindingsAppliedKey = key;
+        }
+      }
       const registered = registry.entries.has(String(agentId));
 
       if (stateErr) {
@@ -1758,13 +2281,15 @@ export function createBotPassRegistry({
         });
       }
 
+      let stateChanged = bindingsDirty;
       if (pendingFirstSeenInvalidations.size) {
-        // Identity changed on reload: observation restarts for
-        // those agents before this join is judged, and the
-        // deletion is persisted so a restart cannot resurrect it.
+        // Identity changed: observation restarts for those agents
+        // before this join is judged. The binding's reset tombstone
+        // keeps merged-back records from counting again.
         state.firstSeen = (state.firstSeen ?? []).filter(
           f => !pendingFirstSeenInvalidations.has(f.agentId));
-        if (persistState(at)) pendingFirstSeenInvalidations.clear();
+        pendingFirstSeenInvalidations.clear();
+        stateChanged = true;
       }
       for (const [nonce, expiresAtMs] of inFlightReservations) {
         if (expiresAtMs + NONCE_SKEW_MS <= at) {
@@ -1775,6 +2300,7 @@ export function createBotPassRegistry({
         agentId, guildId, now: at, recentJoins, state, isBot
       });
       if (!result) {
+        if (stateChanged) persistState(at);
         // Unregistered: no Pass section, except a rate-limited
         // registry-error notice while the registry is degraded.
         return degraded ? unregisteredNotice(at, degraded) : null;
@@ -1789,13 +2315,11 @@ export function createBotPassRegistry({
       // releaseProof removes it when the post fails.
       if (result.pendingProof) {
         const { nonce, expiresAtMs } = result.pendingProof;
-        let conflict = inFlightReservations.has(nonce);
-        if (!conflict && statePath) {
-          try {
-            conflict = loadPassStateFile(statePath).consumedNonces
-              .some(n => n.nonce === nonce);
-          } catch { conflict = false; /* persist below fails closed */ }
-        }
+        // State was stamp-refreshed above: a second instance's
+        // reservation changes the file stamp, is reloaded, and the
+        // consumed nonce already failed verification — no extra
+        // full state re-read per join (v0.7.6, Built with Muse).
+        const conflict = inFlightReservations.has(nonce);
         if (conflict) {
           result.recommendation = 'review';
           result.memberLabelZh = null;
@@ -1819,18 +2343,23 @@ export function createBotPassRegistry({
             state.consumedNonces.push({ nonce, expiresAtMs });
           }
           result.proofReserved = true;
+          stateChanged = true;
         }
       }
       // Persist firstSeen + join window + the proof reservation
-      // now (they describe what was seen/reserved).
-      let changed = false;
+      // now, but only when something actually changed: rewriting a
+      // multi-MB state file on every proof-pending raid join was
+      // the other half of the per-join cost (v0.7.6).
       if (result.stateUpdates?.firstSeenRecord) {
-        changed = stampFirstSeen(state, result.stateUpdates.firstSeenRecord) || changed;
+        stateChanged = stampFirstSeen(
+          state, result.stateUpdates.firstSeenRecord) || stateChanged;
       }
       if (result.stateUpdates?.joinRecord) {
-        changed = recordRecentJoin(state, result.stateUpdates.joinRecord) || changed;
+        stateChanged = recordRecentJoin(
+          state, result.stateUpdates.joinRecord) || stateChanged;
       }
-      const persisted = persistState(at);
+      const persisted = stateChanged ? persistState(at) : true;
+      result.proofReservationPersisted = persisted;
       if (!persisted) {
         result.recommendation = result.recommendation === 'allow'
           ? 'review' : result.recommendation;
@@ -1906,9 +2435,22 @@ export function createBotPassRegistry({
       }
       prunePassState(state, at);
       if (state.consumedNonces.some(n => n.nonce === pending.nonce)) {
+        if (reservedHere &&
+            resultOrPending?.proofReservationPersisted !== false) {
+          // Our own evaluate-time reservation, already persisted:
+          // the card posted, so it simply stays consumed.
+          inFlightReservations.delete(pending.nonce);
+          return { ok: true };
+        }
         if (reservedHere) {
-          // Our own evaluate-time reservation: the card posted,
-          // so it simply stays consumed.
+          // Reservation never reached disk (evaluate-time write
+          // failed): persist the burn now that the card posted.
+          if (!persistState(at)) {
+            return {
+              ok: false, reason: 'state-write-failed',
+              message: 'Pass 狀態檔寫不進去，證明沒有燒掉，請檢查寫入權限。(EN: the pass state file could not be written; the proof was not burned.)'
+            };
+          }
           inFlightReservations.delete(pending.nonce);
           return { ok: true };
         }
@@ -1936,6 +2478,98 @@ export function createBotPassRegistry({
       }
       inFlightReservations.delete(pending.nonce);
       return { ok: true };
+    },
+
+    /**
+     * Persist one bot join into the owner-independent coordination
+     * window (v0.7.6, Built with Muse): multi-owner verified-bot
+     * batches must still be remembered after a restart. Only
+     * derived name traits are stored, never raw names. Capped and
+     * pruned with the rest of state. Returns true when recorded.
+     */
+    recordBatchJoin(record, now = Date.now()) {
+      const at = Number.isFinite(now) ? now : Date.now();
+      refreshState();
+      if (stateErr || !state || !record ||
+          !/^\d{1,20}$/.test(String(record.agentId ?? '')) ||
+          !SAFE_ID_RE.test(String(record.guildId ?? '')) ||
+          !validTimeMs(record.joinedAtMs)) return false;
+      state.batchJoins ??= [];
+      prunePassState(state, at);
+      const existing = state.batchJoins.find(j =>
+        j.agentId === String(record.agentId) &&
+        j.guildId === String(record.guildId) &&
+        at - j.joinedAtMs <= COORDINATED_WINDOW_MS &&
+        j.joinedAtMs <= at);
+      if (existing) {
+        let changed = false;
+        if (record.passVerified === true &&
+            existing.passVerified !== true) {
+          existing.passVerified = true;
+          changed = true;
+        }
+        if (record.isBot === true && existing.isBot !== true) {
+          existing.isBot = true;
+          changed = true;
+        }
+        return changed ? persistState(at) : true;
+      }
+      state.batchJoins.push({
+        agentId: String(record.agentId),
+        guildId: String(record.guildId),
+        joinedAtMs: record.joinedAtMs,
+        ...Object.fromEntries(['isBot', 'passVerified', 'hasAvatar',
+          'hasGlobalName', 'pending', 'publicFlags', 'nameLength',
+          'nameDigitTail', 'nameDigitRatio', 'nameBaseHash',
+          'nameTemplateHash', 'nameEntropy', 'hasKeyword',
+          'hasWeakKeyword', 'birthYearTail', 'patternRisk']
+          .filter(k => record[k] !== undefined)
+          .map(k => [k, record[k]]))
+      });
+      return persistState(at);
+    },
+
+    /** Persisted coordination-window joins for a guild, shaped as
+     *  tracker entries for signals.batchCoordinationFlag. */
+    batchJoins(guildId, now = Date.now()) {
+      const at = Number.isFinite(now) ? now : Date.now();
+      refreshState();
+      if (stateErr || !state) return [];
+      return (state.batchJoins ?? [])
+        .filter(j => j.guildId === String(guildId) &&
+          at - j.joinedAtMs <= COORDINATED_WINDOW_MS &&
+          j.joinedAtMs <= at + NONCE_SKEW_MS)
+        .map(j => ({
+          id: j.agentId,
+          joinedAtMs: j.joinedAtMs,
+          passVerified: j.passVerified === true,
+          restored: true,
+          restoredTraits: {
+            hasGlobalName: j.hasGlobalName === true,
+            name: {
+              length: j.nameLength ?? 0,
+              digitTail: j.nameDigitTail ?? 0,
+              digitRatio: j.nameDigitRatio ?? 0,
+              base: j.nameBaseHash ?? '',
+              templateKey: j.nameTemplateHash ?? '',
+              entropy: j.nameEntropy ?? 0,
+              hasKeyword: j.hasKeyword === true,
+              hasWeakKeyword: j.hasWeakKeyword === true,
+              birthYearTail: j.birthYearTail === true,
+              patternRisk: j.patternRisk ?? 0
+            }
+          },
+          member: {
+            guild_id: j.guildId,
+            ...(j.pending !== undefined ? { pending: j.pending } : {}),
+            user: {
+              id: j.agentId, username: '', global_name: null,
+              avatar: j.hasAvatar ? 'present' : null,
+              bot: j.isBot === true,
+              public_flags: j.publicFlags ?? null
+            }
+          }
+        }));
     },
 
     /**

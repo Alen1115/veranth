@@ -408,6 +408,11 @@ function looksLikePrivateKeyFile(path) {
  *  private-key file (always), or existing file without --force. */
 function preflightWriteOut(outPath, force) {
   if (!outPath) return;
+  if (/[\u0000-\u001f\u007f]/.test(outPath)) {
+    throw cliError(
+      '--out 路徑裡有看不見的控制字元（例如換行），拒絕寫入，換一個正常檔名。',
+      '--out path contains control characters (such as a newline); refusing to write. Pick a normal file name.');
+  }
   const stat = lstatOrNull(outPath);
   if (stat?.isSymbolicLink()) {
     throw cliError(`--out 指到的 ${outPath} 是捷徑（symlink），拒絕寫入，換一個真正的檔案路徑。`,
@@ -457,10 +462,33 @@ function assertRegistryNotSymlink(registryPath) {
   }
 }
 
-/** Shell-quote a path for printed next-step commands. */
+/** Shell-quote a value for printed next-step commands (v0.7.6
+ *  audit, written by Muse). The values printed here can come
+ *  from a pass/registry file someone else wrote (communityId,
+ *  agentId), so an unquoted `$(...)`, backtick, `;`, `&` or `|`
+ *  in one would run when the admin copy-pastes the printed
+ *  command. Rules, safe in PowerShell (the documented shell)
+ *  and POSIX sh alike:
+ *  - plain [A-Za-z0-9_+=:./-] values print bare (@, % and ,
+ *    are NOT bare-safe: PowerShell splatting/array syntax and
+ *    cmd.exe %VAR% expansion);
+ *  - everything else is single-quoted: inside single quotes
+ *    neither shell expands $, `, ;, &, |, " or \. An embedded
+ *    single quote is doubled (''), which PowerShell reads back
+ *    as one quote exactly; POSIX sh reads '' as an empty string
+ *    (the quote is dropped, but nothing can execute);
+ *  - control characters (including newline, which could forge a
+ *    second printed command line) are refused outright instead
+ *    of printed. */
 function quoteArg(value) {
   const text = String(value);
-  return /[\s"']/.test(text) ? `"${text.replace(/"/g, '\\"')}"` : text;
+  if (/[\u0000-\u001f\u007f]/.test(text)) {
+    throw cliError(
+      '要印出的下一步指令裡有看不見的控制字元（例如換行），拒絕印出，避免貼上時執行到藏起來的指令。請檢查登記檔／證裡的 ID 與路徑。',
+      'a value in the printed next-step command contains control characters (such as a newline); refusing to print it so a pasted command cannot run something hidden. Check the ids and paths in the registry/pass.');
+  }
+  if (/^[A-Za-z0-9_+=:./-]+$/.test(text)) return text;
+  return `'${text.replace(/'/g, "''")}'`;
 }
 
 /** Parse an Ed25519 owner public key text or throw bilingual. */
@@ -1518,7 +1546,7 @@ export function runPassCli(argv, {
         log(`續期好了：新證 ${days} 天，寫在 ${outPath}。下一步照順序做（用續期後的新證檔 ${outPath}，不要用舊證檔）：`);
         log(`1. node bot/pass-cli.js challenge --community ${quoteArg(community)} --registry ${quoteArg(flags.registry)} --agent-id ${quoteArg(agentId)} --out challenge.json`);
         log(`2. node bot/pass-cli.js present --pass ${quoteArg(outPath)} --challenge challenge.json --agent-key <agent.private.pem> --out proof.json`);
-        log(`3. node bot/pass-cli.js register --registry ${quoteArg(flags.registry)} --agent-id ${quoteArg(agentId)} --owner-public-key ${entry.ownerPublicKeyText} --pass ${quoteArg(outPath)} --proof proof.json`);
+        log(`3. node bot/pass-cli.js register --registry ${quoteArg(flags.registry)} --agent-id ${quoteArg(agentId)} --owner-public-key ${quoteArg(entry.ownerPublicKeyText)} --pass ${quoteArg(outPath)} --proof proof.json`);
         log('然後讓 AI 在證明五分鐘內加入。續期保留觀察期（同主人、同 AI 鑰匙、同社群就不重算；登記本身不會開始觀察期）。' +
           ' (EN: renewed — run the three commands above with the NEW pass file, then have the agent join within the proof\'s five minutes. Renewal keeps the observation window for the same owner/agent key/community.)');
         return 0;

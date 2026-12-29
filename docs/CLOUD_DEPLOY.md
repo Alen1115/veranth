@@ -35,7 +35,10 @@
    write the token into any file and upload that. The program is already
    wired for this: environment variables win when present, and `bot/.env` is
    only read for local testing. Never share the token with anyone, and never
-   let it enter the code or the repository.
+   let it enter the code or the repository. ⚠️ If it ever leaks, anyone
+   holding it can impersonate your bot until you click **Reset Token** in
+   the Developer Portal (old token dies immediately), then update the
+   environment variable here and redeploy.
 
 ## Choosing a platform
 

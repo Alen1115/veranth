@@ -4,7 +4,7 @@
 
 > [Documentation index](INDEX.md) · [README (English)](../README.md) · [Quickstart](QUICKSTART.md) · [Traditional Chinese](DEVELOPER.zh-TW.md)
 
-> Open source (Apache-2.0, v0.7.5): published on npm as `veranth` (`npm install veranth`), no hosted API, calibrated on synthetic data.
+> Open source (Apache-2.0, v0.7.6): published on npm as `veranth` (`npm install veranth`), no hosted API, calibrated on synthetic data.
 > The goal is to prove that "an external developer can integrate locally in 10 minutes and get explainable scores",
 > not to claim production readiness. Start with **shadow mode (recommendations only: record them, enforce nothing)**; do not start by banning people.
 >
@@ -44,7 +44,10 @@ bind the exact agent name and permission pack (`agentDisplayName`
 bigger pack or a renamed agent); challenges are community-issued
 with fresh random nonces (never caller-chosen) and verifiers
 should pass `issuedNonces` so self-minted/pre-signed proofs are
-refused; official-looking names anywhere never allow unattested.
+refused; names matching the official-name word list (English,
+Traditional/Simplified Chinese, some Japanese terms — scope in
+PASS_SPEC.md) anywhere never allow unattested, and a non-match is
+not a guarantee against impersonation.
 Full guide: [VERANTH_PASS.md](VERANTH_PASS.md).
 
 ## 2. Minimal integration (3 minutes)

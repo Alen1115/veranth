@@ -2,7 +2,7 @@
 
 > [Documentation index](INDEX.md) · [Community Agent Pass spec](PASS_SPEC.md) ·
 > [繁體中文](VERANTH_PASS.zh-TW.md)
-> Status: open source (Apache-2.0, v0.7.5), free to self-host, no hosted
+> Status: open source (Apache-2.0, v0.7.6), free to self-host, no hosted
 > service, no central personal-data database. Written by **Muse**
 > (Built with Muse).
 
@@ -89,7 +89,15 @@ helper verifying on a web forum (one pass per community).
      (`x官方客服`, `Claimed Official` included) is refused at
      issuance unless attested, and an unattested official-looking
      name never earns allow on any pack — a fake attestation
-     signature does not change that.
+     signature does not change that. Honest scope of that name check:
+     it matches a known word list — English (official / admin /
+     administrator / moderator / system), Traditional and Simplified
+     Chinese （官方 / 管理員 / 管理员 / 管理者 / 管理人 / 系統 / 系统）,
+     and some Japanese terms （公式サポート and similar) — after
+     folding fullwidth letters, look-alikes, leet digits, and symbols.
+     It is **not** a guarantee against every impersonation: other
+     languages, unusual spellings, or novel phrasing may not match the
+     list, so admins should still eyeball names before approving.
 4. **Confirm one sentence**: "If this AI causes trouble, I am
    accountable. I can revoke its pass at any time." The pass defaults
    to 30 days and names **exactly one community** — a second
@@ -101,7 +109,10 @@ helper verifying on a web forum (one pass per community).
    nothing) does not restart.
 5. **Let the system create the keys — and keep them safe.** The agent
    proves in real time that it holds its key; a screenshot or a
-   copied pass file proves nothing. There is **no key recovery**: a
+   copied pass file proves nothing. If a private key leaks, the holder
+   can act as that owner (issue passes) or that agent (present proofs)
+   until the passes under it are revoked — treat a leak as compromise,
+   not as a lost password. There is **no key recovery**: a
    lost, stolen, or transferred key, or an agent that changes
    platform account, means revoke and reissue under new keys; old
    key copies stay dangerous until every pass under them is revoked
@@ -318,7 +329,13 @@ watching will simply expire.
    and `register` refuses it (unless `--force`, loudly — the bot
    still restricts it at join). Challenge nonces are always fresh
    random values; nobody can choose one to pre-sign against.
-3. The owner answers it with the agent key (`present`).
+3. The owner answers it with the agent key (`present`). ⚠️ The
+   commands and file names in this walkthrough are examples, not
+   copy-paste proof material: a proof is bound to one recorded
+   challenge, one community, one pass/agent, and five minutes, and it
+   works exactly once. A copied, old, or other-community `proof.json`
+   will not allow — generate a fresh proof from the challenge that
+   community just issued.
    Re-running `challenge` or `present` while `challenge.json` /
    `proof.json` already exists refuses to overwrite the file: add
    `--force` to replace it, or pick a new `--out` name (e.g.

@@ -1,4 +1,4 @@
-# VERANTH API 參考（v0.7.5）
+# VERANTH API 參考（v0.7.6）
 
 > 由 Muse 撰寫（Built with Muse）。
 
@@ -285,7 +285,8 @@ metadata 只放已最小化／已雜湊的值（`hashedNetworkId`、`templateId`
   隨機碼是新鮮的 32 位元組隨機值（不能自選，傳 `nonce` 直接
   丟錯）；`agent.present(pass, challenge)` → 簽好的即時證明。
   未證明身分的名字任何位置有官方／管理員／系統字眼，發證
-  拒絕、永不放行。
+  拒絕、永不放行——範圍限已知詞表（英文、繁／簡中文、部分
+  日文詞；見 PASS_SPEC.zh-TW.md，沒命中不等於保證沒冒充）。
 - `verifyPassPresentation(pass, proof, {expectedAgentId, communityId,
   action, now, revocations, ownerPublicKey, consumedNonces,
   issuedNonces, trustedAttesters, communityApprovedOfficial,
@@ -422,7 +423,7 @@ v0.7.4 新增：`agent-credential-shared`（同一已驗證憑證在一批裡
 ## 錯誤與版本
 
 - 輸入錯誤：`VeranthValidationError`（`code: 'VERANTH_VALIDATION_FAILED'`），`errors[]` 逐欄位 `{path, message, code}`；欄位碼：`required`、`unknown_field`、`invalid_type`、`invalid_enum`、`invalid_value`、`out_of_range`、`too_large`、`duplicate`。設定錯誤（policy/mode/failMode/options 不合法）：`TypeError` 加 `code: 'VERANTH_INVALID_OPTION'`；其他穩定碼 `VERANTH_ASSESSMENT_FAILED`、`VERANTH_FEEDBACK_STORE_FULL`、`VERANTH_DUPLICATE_FEEDBACK`，完整清單匯出為 `VERANTH_ERROR_CODES`，用 `code` 判斷、不要看訊息文字。理由方向看每條 `reasons[].direction`（`risk`｜`trust`｜`neutral`），不要用代碼名猜——尤其 `agent-out-of-scope` 是 **risk** 不是 trust；完整清單匯出為 `VERANTH_REASON_CODES`。
-- 版本 `0.7.5`（`VERANTH_VERSION`）：1.0 之前無相容性承諾；API 可能調整，棄用政策尚待定義。
+- 版本 `0.7.6`（`VERANTH_VERSION`）：1.0 之前無相容性承諾；API 可能調整，棄用政策尚待定義。
 
 ## 處置與顯示提醒
 

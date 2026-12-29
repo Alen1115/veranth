@@ -27,9 +27,11 @@
   },
   "type": "module",
   "types": "src/index.d.ts",
-  "version": "0.7.5",
+  "version": "0.7.6",
   "files": [
     "src",
+    "!src/benchmark.js",
+    "!src/sync-dashboard-engine.js",
     "schemas",
     "README.md",
     "README.zh-TW.md",

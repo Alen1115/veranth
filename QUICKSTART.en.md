@@ -1,7 +1,7 @@
 # VERANTH Quickstart (10 minutes)
 
 > Written by Muse (Built with Muse).
-> Status: open source (Apache-2.0, v0.7.5), synthetic practice data.
+> Status: open source (Apache-2.0, v0.7.6), synthetic practice data.
 > Default is shadow mode: recommend only, enforce nothing.
 
 This file is only a signpost so old links keep working. The canonical
@@ -23,4 +23,4 @@ The three ways in, in one line each (details in the canonical page):
   `VERANTH_ADMIN_CHANNEL_ID`, and `VERANTH_GUILD_ID` on your cloud
   platform (see [docs/CLOUD_DEPLOY.md](docs/CLOUD_DEPLOY.md)).
 
-Verify a clone with `npm test` (425 tests, 425/425 passing).
+Verify a clone with `npm test` (447 tests, 447/447 passing).

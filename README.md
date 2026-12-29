@@ -4,7 +4,7 @@ English · [繁體中文](README.zh-TW.md)
 
 <img src="https://raw.githubusercontent.com/Alen1115/veranth/main/assets/logo.svg" alt="VERANTH — Account Trust Infrastructure (logo A: a person inside the network)" width="320">
 
-`Open source · Apache-2.0` `Recommend-only (shadow)` `Offline demo` `Free self-hosted (cloud may cost)` `425 tests passing` `Built with Muse`
+`Open source · Apache-2.0` `Recommend-only (shadow)` `Offline demo` `Free self-hosted (cloud may cost)` `447 tests passing` `Built with Muse`
 
 **For moderators of mid-sized Discord communities: when a raid or a
 fake-account farm floods in, you should not have to review accounts one by
@@ -17,7 +17,7 @@ always makes the final call.
 
 - ▶ **See it first (no install):** [online demo](https://alen1115.github.io/veranth/home.html) — synthetic practice data, nothing to download.
 - 🛠 **Moderators:** [install the bot](bot/SETUP.md) in your own server (self-hosted, recommend-only).
-- 👩‍💻 **Developers:** [quickstart](docs/QUICKSTART.md) — SDK on npm, zero dependencies.
+- 👩‍💻 **Developers:** [quickstart](docs/QUICKSTART.md) — SDK (a code library you plug into your own project) on npm, zero dependencies.
 
 **VERANTH Pass** lets an authorized AI agent enter a community with a named
 human accountable for it — [guide](docs/VERANTH_PASS.md).
@@ -68,7 +68,7 @@ English `EN:` sentence) (expected output:
 
 ## Status and honest limits
 
-> Status: **open source (Apache-2.0), free to self-host** (v0.7.5; running
+> Status: **open source (Apache-2.0), free to self-host** (v0.7.6; running
 > the bot on a cloud platform may cost money — see [docs/CLOUD_DEPLOY.md](https://github.com/Alen1115/veranth/blob/main/docs/CLOUD_DEPLOY.md)).
 > Practice data is synthetic, the demo pages run offline, there is no hosted
 > service, no payment, and no contracts. See [LICENSE](LICENSE) and [NOTICE](NOTICE). 繁體中文版：[README.zh-TW.md](README.zh-TW.md)
@@ -76,7 +76,7 @@ English `EN:` sentence) (expected output:
 
 ## ⚠️ Read the base-rate warning before any accuracy number
 
-The synthetic benchmark is 52% problem accounts; real communities are far lower.
+The synthetic benchmark is 52% problem accounts **of labeled accounts**; real communities are far lower.
 Those numbers measure the **full-signal synthetic engine** (measured
 beneficiary, shared device/IP hash, upheld reports, behavior change, and
 other signals a real platform may not have). They are **not** Discord-bot
@@ -195,7 +195,7 @@ Developers working from this repository (Node.js 20+, zero external dependencies
 ```powershell
 # Windows PowerShell: Shift+right-click in the project folder -> "Open terminal here", or cd in
 node --version
-npm test            # 425 tests (425/425 passing as of 2026-12-28)
+npm test            # 447 tests (447/447 passing as of 2026-12-29, v0.7.6)
 npm run benchmark   # re-run the synthetic benchmark (see BENCHMARK.md)
 npm run examples    # web signup / Discord join (mock) / agent authorization / signal pipeline / VERANTH Pass
 ```
@@ -409,7 +409,7 @@ AI agents, appeals, cloud, open-source status): [docs/FAQ.md](https://github.com
   recommendation cards with reasons; there is no kick/ban code path.
   A moderator always decides.
 - **Is 98.3% the real-world accuracy?** No — that is a synthetic benchmark
-  at a 52% problem-account rate; at a realistic 1% rate the same figures
+  at a 52% problem-account rate among labeled accounts; at a realistic 1% rate the same figures
   imply about 34.7% precision (see the base-rate warning above).
 - **Does it cost money / need installs?** Viewing is free (open the HTML
   files). Examples need Node.js 20+ (the bot needs 22+), zero external

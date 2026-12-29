@@ -594,6 +594,12 @@ export function createVeranthClient(options?: {
   thresholds?: Partial<Thresholds>;
 }): VeranthClient;
 export function explain(assessment: Assessment): string[];
+/**
+ * HMAC-SHA256 group id for an identifier. `salt` must be a
+ * per-tenant secret of at least 32 random bytes; salts under
+ * 32 bytes emit a one-time process warning
+ * (VERANTH_WEAK_HASH_SALT), and short/repeating salts throw.
+ */
 export function hashIdentifier(
   value: string,
   options: { salt: string; purpose?: string }
@@ -1049,3 +1055,23 @@ export function formatPassMemberLabel(
   locale?: 'zh-TW' | 'en',
   options?: { now?: string | number | Date }
 ): string;
+/**
+ * True when a display name looks like an official/admin/support
+ * account (multilingual term list after NFKC, diacritic,
+ * look-alike-letter and leet folding; explicit disclaimers such
+ * as "unofficial" / 非官方 do not flag). This is the same check
+ * pass issuance and the bundled bot card use; it is a term list,
+ * not a proof that an unflagged name is honest.
+ */
+export function isOfficialImpersonationName(name: string): boolean;
+/**
+ * True when `value` is a usable passId: Chinese/special
+ * characters and internal spaces are allowed; invisible/control
+ * characters, surrounding whitespace and over-length are not.
+ * With `forIssue`, email-shaped ids are also refused.
+ */
+export function isPassId(
+  value: unknown, options?: { forIssue?: boolean }
+): boolean;
+/** NFC-normalize a passId for matching (non-strings pass through). */
+export function normalizePassId<T>(value: T): T;

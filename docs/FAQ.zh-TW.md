@@ -21,13 +21,13 @@ recommendation cards, and a moderator always decides.*
 
 ## 2. 98.3% 是真實準確率嗎？
 
-不是。那是合成練習資料的數字，裡面問題帳號佔 52%，比真實社群高很多。
+不是。那是合成練習資料的數字，裡面問題帳號佔**有標籤帳號的 52%**，比真實社群高很多。
 把同樣的數字換算到真實一點的比例：問題帳號佔 1% 時，被標記的人裡
 真的有問題的只剩約 34.7%；每 1000 名正常新成員約 19 人會被挑戰
 （軟性處置，不是封鎖）。所以它才預設只建議、不執行。
 完整換算見 [../BENCHMARK.md](../BENCHMARK.zh-TW.md)「先講比例」。
 
-*EN: No. 98.3% is a synthetic benchmark at a 52% problem-account rate;
+*EN: No. 98.3% is a synthetic benchmark at a 52% problem-account rate among labeled accounts;
 at a realistic 1% rate the same figures imply about 34.7% precision.*
 
 ## 3. 它會看我的訊息嗎？隱私怎麼辦？
@@ -154,7 +154,8 @@ not the bot.*
   直到你刪掉，終端機／雲端紀錄會留 bot 印過的東西，選配記憶檔
   （預設關閉）會在你機器上保留最小加入特徵，選配 Pass 登記檔與
   狀態檔會保留證、證明、撤銷與首次見到紀錄。請訂卡片與紀錄的
-  刪除習慣（見 MAINTENANCE.zh-TW.md）。
+  刪除習慣（見 MAINTENANCE.zh-TW.md）。⚠️ 管理員頻道若之後改成
+  公開，完整歷史（名字、分數、理由）都會曝光，改公開前先清頻道。
 
 ## 13. 單獨一個詐騙者加入（例如 `freegift1234`），為什麼 bot 沒標記？
 

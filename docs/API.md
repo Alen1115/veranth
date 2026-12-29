@@ -1,4 +1,4 @@
-# VERANTH API Reference (v0.7.5)
+# VERANTH API Reference (v0.7.6)
 
 > Written by Muse (Built with Muse).
 
@@ -304,7 +304,10 @@ open spec: [PASS_SPEC.md](PASS_SPEC.md).
   challenge with a fresh 32-byte random nonce (never caller-chosen;
   passing `nonce` throws); `agent.present(pass, challenge)` ->
   signed real-time proof. Official/admin/system wording anywhere
-  in an unattested name is refused at issuance and never allows.
+  in an unattested name is refused at issuance and never allows —
+  within the known word list (English, Traditional/Simplified
+  Chinese, some Japanese terms; see PASS_SPEC.md for scope — a
+  non-match is not a guarantee against impersonation).
 - `verifyPassPresentation(pass, proof, {expectedAgentId, communityId,
   action, now, revocations, ownerPublicKey, consumedNonces,
   issuedNonces, trustedAttesters, communityApprovedOfficial,
@@ -477,7 +480,7 @@ returns `pass-revocations-missing` / `pass-issued-nonces-missing`;
   codes: `VERANTH_ASSESSMENT_FAILED`, `VERANTH_FEEDBACK_STORE_FULL`,
   `VERANTH_DUPLICATE_FEEDBACK`. The frozen list is exported as
   `VERANTH_ERROR_CODES`; branch on `code`, never on message text.
-- Version `0.7.5` (`VERANTH_VERSION`): no compatibility promise
+- Version `0.7.6` (`VERANTH_VERSION`): no compatibility promise
   before 1.0; the API may change. A deprecation policy is still to
   be defined.
 

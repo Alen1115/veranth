@@ -87,6 +87,7 @@ import {
 import {
   isSafeIdentifier, isIsoTimestampString, snapshotObject, hasUnsafeTextChars
 } from './validate.js';
+import { canonicalJson } from './internal.js';
 
 export const PASS_TYPE = 'community-agent-pass';
 export const PASS_VERSION = 1;
@@ -191,12 +192,10 @@ const ACTION_LABELS = {
 };
 const ALL_ACTIONS = Object.freeze(Object.keys(ACTION_LABELS));
 
-function canonical(value) {
-  if (value === null || typeof value !== 'object') return JSON.stringify(value);
-  if (Array.isArray(value)) return '[' + value.map(canonical).join(',') + ']';
-  return '{' + Object.keys(value).sort()
-    .map(k => JSON.stringify(k) + ':' + canonical(value[k])).join(',') + '}';
-}
+// Canonical JSON is shared with src/agent.js via src/internal.js
+// (one implementation, byte-identical signing output; written by
+// Muse). `canonical` stays as the local alias at call sites.
+const canonical = canonicalJson;
 function payloadHash(payload) {
   return createHash('sha256').update(canonical(payload)).digest('hex');
 }
@@ -220,9 +219,19 @@ const MARKDOWN_RE = /[*_`~|<>[\]]/;
 // (0912.345.678), long digit runs, and email forms above.
 const IPV4_RE = /\b\d{1,3}(?:\s*\.\s*\d{1,3}){3}\b/;
 const PHONE_GROUP_RE = /\d{3,4}[\s.-]\d{3,4}[\s.-]\d{3,4}/;
+// Bare domains are links too (v0.7.6 audit, written by Muse):
+// evil.com/phish in a name or purpose linkifies in Discord with
+// no scheme at all, so issuance refuses domain-shaped text with a
+// common TLD. The TLD list keeps ordinary dotted words issuable
+// (Node.js, Dr.Smith, mei.ling); the admin card additionally
+// breaks ANY domain-shaped token at display time, so a TLD not
+// listed here still cannot reach the card as a clickable link.
+const BARE_DOMAIN_RE =
+  /\b[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*\.(?:com|net|org|io|gg|me|co|xyz|top|site|online|click|link|app|dev|info|biz|cc|tv|ly|to|club|vip|pro|live|fun|store|tech|ai|gov|edu|mil|cn|tw|hk|jp|kr|uk|de|fr|ru|br|in|id|vn|th|ph|my|sg|au|ca|us|eu|su|pw|ws|mobi|name|asia|tel|sucks|gripe|security|protection)\b/i;
 function hasPiiText(v) {
   return EMAIL_RE.test(v) || OBFUSCATED_EMAIL_RE.test(v) ||
-    IPV4_RE.test(v) || PHONE_GROUP_RE.test(v) || /\d{7,}/.test(v);
+    IPV4_RE.test(v) || PHONE_GROUP_RE.test(v) || /\d{7,}/.test(v) ||
+    BARE_DOMAIN_RE.test(v);
 }
 // Lone surrogates are not valid text: they render as replacement
 // glyphs, break Discord payloads, and split one identity into
@@ -235,64 +244,198 @@ const hasLoneSurrogate = v =>
 // Official-name impersonation check — ONE shared normalization for
 // the core and the bot card (audit round 4, written by Muse;
 // bot/card.js imports isOfficialImpersonationName from here so the
-// two can never disagree again). NFKC-fold (fullwidth
-// Ｏｆｆｉｃｉａｌ -> Official), fold look-alike letters and leet
-// digits, then strip every symbol/punctuation/space, so （官方）,
-// ★官方 and [ Official ] all reduce to the bare official term.
-// Decorating an official name does not launder it. Leet "1" folds
-// BOTH ways (off1cial -> official with 1=i, adm1n -> admin with
-// 1=i, he1per-style 1=l is also tried): every variant is checked.
+// two can never disagree again). Guarantee scope (v0.7.6 audit,
+// written by Muse): a name is flagged when, after NFKC folding,
+// diacritic stripping, Cyrillic/Greek/Armenian/Latin look-alike
+// (confusable) folding, leet folding, and removal of every
+// symbol/punctuation/space, it contains one of the official-role
+// terms below (English, Chinese traditional/simplified, Japanese,
+// Korean, and the word for "official"/"administrator"/"moderator"/
+// "customer service" in ~25 other languages), or a
+// repeated-letter-squeezed form of one (offficial, staaff), or
+// the standalone token mod/mods.
+// Decorating an official name does not launder it: （官方）, ★官方,
+// [ Official ], o.f.f.i.c.i.a.l, οfficial (Greek omicron), admιn
+// (Greek iota), 0ff1c14l and Discord Staff all flag. This is a
+// term list, not a proof: a novel synonym, a language not listed,
+// or a visual trick outside the fold table can still slip through,
+// which is why flagged-or-not only ever gates the unattested
+// "allow" wording and a human admin still decides.
 const CONFUSABLE_FOLD = {
+  // Cyrillic look-alikes
   '\u0430': 'a', '\u0435': 'e', '\u043e': 'o', '\u0440': 'p',
   '\u0441': 'c', '\u0445': 'x', '\u0456': 'i', '\u0458': 'j',
-  '\u04bb': 'h', '\u0455': 's', '\u0443': 'y', '0': 'o',
-  '3': 'e', '4': 'a', '5': 's', '7': 't', '!': 'i', '$': 's',
-  '@': 'a'
+  '\u04bb': 'h', '\u0455': 's', '\u0443': 'y', '\u0432': 'b',
+  '\u043a': 'k', '\u043c': 'm', '\u043d': 'h', '\u0442': 't',
+  '\u043f': 'n', '\u044f': 'r', '\u044d': 'e',
+  // Greek look-alikes
+  '\u03b1': 'a', '\u03b2': 'b', '\u03b3': 'r', '\u03b5': 'e',
+  '\u03b7': 'n', '\u03b8': 'o', '\u03b9': 'i', '\u03ba': 'k',
+  '\u03bc': 'u', '\u03bd': 'v', '\u03bf': 'o', '\u03c0': 'n',
+  '\u03c1': 'p', '\u03c3': 'o', '\u03c4': 't', '\u03c5': 'u',
+  '\u03c7': 'x', '\u03c9': 'w', '\u03c2': 'c', '\u03f2': 'c',
+  '\u03f3': 'j',
+  // Armenian look-alikes
+  '\u0585': 'o', '\u0578': 'n', '\u057d': 'u',
+  // Latin look-alikes that NFKC/diacritic stripping do not fold
+  '\u0251': 'a', '\u0131': 'i', '\u0142': 'l', '\u00f8': 'o',
+  '\u0111': 'd', '\u0127': 'h', '\u0167': 't', '\u0192': 'f',
+  '\u0269': 'i', '\u0254': 'c', '\u0259': 'e',
+  // Leet / symbol substitutions
+  '0': 'o', '3': 'e', '4': 'a', '5': 's', '7': 't', '$': 's',
+  '@': 'a', '\u20ac': 'e', '+': 't'
 };
+const CONFUSABLE_RE = new RegExp(
+  '[' + Object.keys(CONFUSABLE_FOLD).join('') + ']', 'g');
+/** Fold a name for comparison: NFKC (fullwidth Ｏｆｆｉｃｉａｌ ->
+ *  Official), lowercase, strip diacritics (modérateur -> moderateur,
+ *  επίσημος -> επισημος; NFC recomposition keeps Hangul syllables
+ *  whole), then fold look-alike letters and leet. Ambiguous leet
+ *  characters (1, !, | can each read as i or l: off1cial, adm!n,
+ *  officia!) are left in place here and expanded into variants by
+ *  normalizeNameVariants. Written by Muse. */
+function foldNameText(name) {
+  return name.normalize('NFKC').toLowerCase()
+    .normalize('NFD').replace(/\p{Mn}/gu, '').normalize('NFC')
+    .replace(CONFUSABLE_RE, ch => CONFUSABLE_FOLD[ch] ?? ch);
+}
 function normalizeNameVariants(name) {
   if (typeof name !== 'string') return [];
-  const folded = name.normalize('NFKC').toLowerCase()
-    .replace(/[\u0430\u0435\u043e\u0440\u0441\u0445\u0456\u0458\u04bb\u0455\u044303457!$@]/g,
-      ch => CONFUSABLE_FOLD[ch] ?? ch);
-  // "1" is ambiguous leet (i or l): check both readings.
-  return [...new Set(['i', 'l'].map(one =>
-    folded.replace(/1/g, one).replace(/[^\p{L}\p{N}]+/gu, '')))];
+  const folded = foldNameText(name);
+  // 1, ! and | are ambiguous leet (i or l): check every reading.
+  const variants = new Set();
+  for (const one of ['i', 'l']) for (const bang of ['i', 'l']) {
+    for (const pipe of ['i', 'l']) {
+      variants.add(folded.replace(/1/g, one).replace(/!/g, bang)
+        .replace(/\|/g, pipe).replace(/[^\p{L}\p{N}]+/gu, ''));
+    }
+  }
+  return [...variants];
+}
+/** Word tokens of a name (camelCase split, then folded), for the
+ *  few role words that are only impersonation as a standalone word:
+ *  "Mod Helper" and "DiscordMod" flag, "Modern Model" does not. */
+function nameTokens(name) {
+  if (typeof name !== 'string') return [];
+  const spaced = name.normalize('NFKC')
+    .replace(/([\p{Ll}\p{N}])([\p{Lu}])/gu, '$1 $2')
+    .replace(/([\p{Lu}]+)([\p{Lu}][\p{Ll}])/gu, '$1 $2');
+  return foldNameText(spaced).replace(/[1!|]/g, 'i')
+    .split(/[^\p{L}\p{N}]+/u).filter(Boolean);
 }
 // Impersonation terms ANYWHERE in the name count, not only as a
 // prefix (written by Muse): xAdminx, myadminbot, thesystembot,
-// helperadmin, Discord System, x官方客服, 系统管理员助手 (simplified
-// Chinese) and 公式サポート (Japanese) are all official-looking.
-// The only ordinary-word exceptions are badminton (contains
-// "admin") and systematic/systematically (contains "system");
-// removing the exception word first means badmintonadmin and
-// systematicadmin still flag on what remains.
-const IMPERSONATION_TERMS = [
+// helperadmin, Discord Staff, 客服中心, 版主助手, x官方客服,
+// 系统管理员助手 (simplified Chinese), 公式サポート (Japanese),
+// 공식 운영팀 (Korean), Equipo Oficial (Spanish) and Offizielles
+// Team (German) are all official-looking. Terms are stored in
+// their natural spelling and folded through the same pipeline as
+// names, so a Russian/Greek/Arabic term still matches after
+// look-alike folding. Ordinary-word exceptions (badminton contains
+// "admin", systematic contains "system", Flagstaff/Stafford
+// contain "staff", supporter/supportive contain "support",
+// unverified contains "verified", 公式計算 is a math-formula
+// helper) are removed first, so badmintonadmin, systematicadmin
+// and 公式計算客服 still flag on what remains.
+const IMPERSONATION_TERMS_RAW = [
+  // Chinese (traditional + simplified)
   '系統', '系统', '管理員', '管理员', '管理者', '管理人', '官方',
+  '客服', '版主', '版務', '版务', '管理團隊', '管理团队', '管理組',
+  '管理组', '運營團隊', '运营团队', '運營', '运营', '技術支援',
+  '技术支援', '支援中心', '支援團隊',
+  // Japanese / Korean
+  'システム', '公式', '運営', 'サポートチーム', 'カスタマーサポート',
+  'オフィシャル',
+  '공식', '운영팀', '운영진', '운영자', '관리자', '시스템', '고객센터',
+  '스태프', '모더레이터', '오피셜',
+  // English role words. Bare "support" does NOT flag ("Example
+  // Support" is an ordinary organization name); support only
+  // flags in role compounds (Customer Support, Support Team).
   'administrator', 'official', 'moderator', 'admin', 'system',
-  'システム', '公式サポート', '公式アカウント', '公式支援',
-  '公式運営', '運営チーム'
+  'staff', 'helpdesk', 'servicedesk', 'customerservice',
+  'customersupport', 'techsupport', 'supportteam', 'supportbot',
+  'supportagent', 'supporthelper', 'supportcenter', 'supportcentre',
+  'supportdesk', 'discordsupport',
+  'verified', 'discordteam', 'discordmod', 'modteam', 'modbot',
+  'modhelper', 'modonly',
+  // "official / administrator / moderator / customer-service" in
+  // other languages (stems where the ending inflects)
+  'oficial', 'administrador', 'moderador', 'sistema',
+  'soportetecnico', 'suportetecnico',
+  'offiziell', 'kundenservice', 'verwaltung',
+  'officiel', 'administrateur', 'modérateur', 'serviceclient',
+  'ufficiale', 'amministratore', 'moderatore', 'assistenzaclienti',
+  'officieel', 'beheerder', 'systeem', 'klantenservice',
+  'oficjaln', 'offisiell', 'virallinen', 'ylläpitäjä',
+  'moderaattori', 'hivatalos', 'sistem', 'resmi', 'rasmi',
+  'opisyal', 'yönetici', 'chínhthức', 'quảntrị', 'hệthống',
+  'официальн', 'администратор', 'модератор', 'система',
+  'службаподдержки', 'техподдержка', 'офіційн', 'адміністратор',
+  'επίσημ', 'διαχειριστ',
+  'ทางการ', 'ผู้ดูแล', 'แอดมิน',
+  'आधिकारिक', 'प्रशासक',
+  'رسمي', 'مشرف', 'إدارة', 'رسمی', 'سرکاری',
+  'רשמי',
+  'অফিসিয়াল', 'அதிகாரப்பூர்வ', 'అధికారిక', 'ಅಧಿಕೃತ',
+  'ഔദ്യോഗിക', 'अधिकृत',
+  'ოფიციალური', 'պաշտոնական', 'ресми'
 ];
-// Explicit disclaimers (unofficial / 非官方 / 非公式 / not official)
-// only clear a name when NOTHING official remains besides the
-// disclaimer itself (audit round 4, written by Muse):
-// "unofficial helper" and 非官方小幫手 are honest disclaimer names
-// and may be issued; "Official Support (unofficial)" and
-// 官方客服（非官方） still claim official status and flag.
-const DISCLAIMER_PHRASES = [
+const IMPERSONATION_EXCEPTIONS_RAW = [
+  'systematically', 'systematic', 'badminton', 'flagstaff',
+  'stafford', 'staffy', 'staffshire', 'supporter', 'supportive',
+  'unverified', '公式計算', '公式集'
+];
+// Explicit disclaimers (unofficial / 非官方 / 非公式 / not official
+// and the same in other languages) only clear a name when NOTHING
+// official remains besides the disclaimer itself (audit round 4,
+// written by Muse): "unofficial helper", 非官方小幫手 and
+// Equipo Inoficial are honest disclaimer names and may be issued;
+// "Official Support (unofficial)" and 官方客服（非官方） still
+// claim official status and flag.
+const DISCLAIMER_PHRASES_RAW = [
   'unofficial', 'notanofficial', 'notofficial', 'nonofficial',
-  '不是官方', '非官方', '非公式'
+  'notverified', '不是官方', '非官方', '非公式', '公式ではない',
+  '公式じゃない', '비공식', 'inoficial', 'inoffiziell',
+  'nonofficiel', 'inofficiel', 'uoffisiell', 'epävirallinen',
+  'nemhivatalos', 'neoficial', 'gayriresmi', 'tidakresmi',
+  'diopisyal'
 ];
+const foldTerm = term =>
+  foldNameText(term).replace(/[^\p{L}\p{N}]+/gu, '');
+const IMPERSONATION_TERMS = [...new Set(
+  IMPERSONATION_TERMS_RAW.map(foldTerm).filter(Boolean))];
+const IMPERSONATION_EXCEPTIONS = [...new Set(
+  IMPERSONATION_EXCEPTIONS_RAW.map(foldTerm).filter(Boolean))];
+const DISCLAIMER_PHRASES = [...new Set(
+  DISCLAIMER_PHRASES_RAW.map(foldTerm).filter(Boolean))];
+/** Collapse repeated letters: offficiaaal -> oficial. Compared
+ *  against squeezed terms/exceptions/disclaimers, so padding an
+ *  official word with doubled letters does not launder it. */
+const squeezeName = text => text.replace(/(.)\1+/gu, '$1');
+const SQUEEZED_TERMS = [...new Set(IMPERSONATION_TERMS.map(squeezeName))];
+const SQUEEZED_EXCEPTIONS = [...new Set(
+  IMPERSONATION_EXCEPTIONS.map(squeezeName))];
+const SQUEEZED_DISCLAIMERS = [...new Set(
+  DISCLAIMER_PHRASES.map(squeezeName))];
+function variantFlags(variant, terms, exceptions, disclaimers) {
+  let rest = variant;
+  for (const word of exceptions) rest = rest.split(word).join('');
+  for (const phrase of disclaimers) rest = rest.split(phrase).join('');
+  return terms.some(term => rest.includes(term));
+}
 export function isOfficialImpersonationName(name) {
   if (typeof name !== 'string' || !name) return false;
-  return normalizeNameVariants(name).some(variant => {
-    let rest = variant
-      .replace(/systematically/g, '')
-      .replace(/systematic/g, '')
-      .replace(/badminton/g, '');
-    for (const phrase of DISCLAIMER_PHRASES) {
-      rest = rest.split(phrase).join('');
-    }
-    return IMPERSONATION_TERMS.some(term => rest.includes(term));
+  const flagged = normalizeNameVariants(name).some(variant =>
+    variantFlags(variant, IMPERSONATION_TERMS,
+      IMPERSONATION_EXCEPTIONS, DISCLAIMER_PHRASES) ||
+    variantFlags(squeezeName(variant), SQUEEZED_TERMS,
+      SQUEEZED_EXCEPTIONS, SQUEEZED_DISCLAIMERS));
+  if (flagged) return true;
+  // Standalone "mod"/"mods" (moderator slang) only: substring
+  // matching would flag modern/model/module.
+  return nameTokens(name).some(token => {
+    const squeezed = squeezeName(token);
+    return squeezed === 'mod' || squeezed === 'mods';
   });
 }
 const isImpersonationName = isOfficialImpersonationName;
@@ -363,17 +506,27 @@ function isCleanAppealRoute(v) {
  *  buried at any nesting depth — a PEM string, or a
  *  private/secret/token/password/seed-shaped field name — makes the
  *  whole object malformed, not just the level that was checked.
- *  Bounded (depth/nodes) and cycle-safe; unreadable = malformed. */
+ *  Bounded (depth/nodes) and cycle-safe; unreadable = malformed.
+ *  Size caps run BEFORE any full scan (v0.7.6 audit, written by
+ *  Muse): keys are enumerated with an early stop instead of
+ *  Object.keys(), so a hostile pass object with millions of keys
+ *  is refused after the first 65 instead of materializing the
+ *  whole key list and child stack (measured 2.4s at 2M keys).
+ *  Every child pushed counts against the node budget, so the
+ *  stack itself can never grow past the budget either. A real
+ *  pass object has at most 14 keys at any level; 64 is generous. */
 const PRIVATE_FIELD_RE = /private|secret|token|password|seed/i;
 const PEM_PRIVATE_KEY_RE = /-----BEGIN[^-]*PRIVATE KEY-----/i;
+const MAX_SCAN_KEYS_PER_OBJECT = 64;
+const MAX_SCAN_NODES = 2000;
 function hasNestedPrivateMaterial(root) {
   try {
     const seen = new Set();
     const stack = [[root, 0]];
-    let nodes = 0;
+    let nodes = 1;
     while (stack.length) {
       const [current, depth] = stack.pop();
-      if (++nodes > 2000 || depth > 12) return true;
+      if (depth > 12) return true;
       if (typeof current === 'string') {
         if (PEM_PRIVATE_KEY_RE.test(current)) return true;
         continue;
@@ -389,12 +542,19 @@ function hasNestedPrivateMaterial(root) {
         // an array is still caught by the unknown-field / type
         // checks on every known array field.
         for (let i = 0; i < 64; i += 1) {
-          if (i in current) stack.push([current[i], depth + 1]);
+          if (i in current) {
+            if (++nodes > MAX_SCAN_NODES) return true;
+            stack.push([current[i], depth + 1]);
+          }
         }
         continue;
       }
-      for (const key of Object.keys(current)) {
+      let keys = 0;
+      for (const key in current) {
+        if (!Object.prototype.hasOwnProperty.call(current, key)) continue;
+        if (++keys > MAX_SCAN_KEYS_PER_OBJECT) return true;
         if (PRIVATE_FIELD_RE.test(key)) return true;
+        if (++nodes > MAX_SCAN_NODES) return true;
         stack.push([current[key], depth + 1]);
       }
     }
@@ -2681,7 +2841,8 @@ function actionList(actions, locale) {
 /** Sanitize user-controlled text for the card/label (written by
  *  Muse), mirroring the bot card: newlines and control/bidi chars
  *  collapse to spaces (a name cannot forge extra card lines),
- *  mentions and invite links are broken, markdown is escaped, and
+ *  mentions, invite links and bare domains are broken, markdown
+ *  is escaped, and
  *  a leading recommendation-like line is labelled as user text so
  *  it cannot pose as the card's own recommendation. Truncation is
  *  code-point safe and happens BEFORE any warning wrapper is added,
@@ -2700,6 +2861,15 @@ function sanitizeCardText(value, locale, max = 200) {
     .replace(/(https?)(:)/gi, '$1\u200b$2')
     .replace(/\b(www)(\.)/gi, '$1\u200b$2')
     .replace(/discord(\s*\.\s*gg)/gi, 'discord\u200b$1')
+    // Bare domains linkify in Discord even without a scheme
+    // (v0.7.6 audit, written by Muse): evil.com/phish in a name
+    // or purpose must not reach the card as a clickable link.
+    // Break every domain-shaped token (label.label with a
+    // letter TLD, optional path) with a zero-width space before
+    // its first dot. Version numbers (v0.7.5) and abbreviations
+    // (e.g.) do not match: the final label must be 2+ letters.
+    .replace(/\b([A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)(\.)(?=[A-Za-z0-9-]+\.[A-Za-z]{2,}\b|[A-Za-z]{2,}(?:\/|\b))/g,
+      '$1\u200b$2')
     .replace(/([\\`*_~|[\]<>])/g, '\\$1');
   if (/^(建議|推薦|建議動作|按鈕|recommendation|buttons)\s*[:：]/i.test(text)) {
     text = (locale === 'en' ? '(user text) ' : '（使用者文字）') + text;

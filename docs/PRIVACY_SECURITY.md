@@ -19,7 +19,7 @@ real trial, review again against the target market's laws and platform terms.
 - **A score is not a verdict**: a high score only means "worth an admin taking a second look"; it does not mean the person
   is a fake account. Most flagged people may be normal (see the base-rate warning in the README),
   so the default is recommend-only, and any action must be appealable and reversible.
-- **Where data lives**: by default the bot's join cohort lives only in RAM and a restart forgets it — but suggestion cards stay in your Discord admin channel until you delete them, logs keep what was printed, and the optional memory file / Pass registry + state file persist on the admin's machine (both off by default).
+- **Where data lives**: by default the bot's join cohort lives only in RAM and a restart forgets it — but suggestion cards stay in your Discord admin channel until you delete them, logs keep what was printed, and the optional memory file / Pass registry + state file persist on the admin's machine (both off by default). ⚠️ If that admin channel is ever made public, its full history — every old card with names and scores — becomes visible; clear the channel before making it public.
   With the SDK version, the integrating platform decides retention; before a trial, tell members clearly the purpose,
   retention period, and deletion method (see "Retention and deletion").
 - **If you are misjudged**: see the concrete steps under "False positives, appeals, and human override" below;

@@ -41,9 +41,10 @@
 //    authorized label
 import { createVeranthClient } from '../src/index.js';
 import { loadConfig, validateBotConfig, resolveLogger } from './config.js';
+import { createHash } from 'node:crypto';
 import {
   memberToAccount, membersToAccounts, cheapJoinPrecheck,
-  batchCoordinationFlag
+  batchCoordinationFlag, toJoinRecord
 } from './signals.js';
 import {
   buildCard, buildPassCoordinationAlertCard,
@@ -325,7 +326,7 @@ export function createJoinTracker({
    * and owner-independent batch coordination. Pure join evidence
    * floors at review, never block.
    */
-  function joinGuards(member, joins, now, passResult) {
+  function joinGuards(member, joins, now, passResult, guildKey = null) {
     const isBot = member?.user?.bot === true;
     const officialName = officialNameOf(member);
     const passProven = passResult?.status === 'verified'
@@ -360,7 +361,20 @@ export function createJoinTracker({
         } : {})
       };
     }
-    const batch = batchCoordinationFlag(member, joins, now, {
+    // Persisted coordination window (v0.7.6, Built with Muse):
+    // multi-owner verified-bot batches survive a restart through
+    // the pass state file; live joins win on duplicate ids.
+    let batchJoins = joins;
+    try {
+      const persisted = guildKey !== null && passRegistry?.batchJoins
+        ? passRegistry.batchJoins(guildKey, now) : [];
+      if (persisted.length) {
+        const liveIds = new Set(joins.map(j => String(j.id)));
+        batchJoins = [...joins,
+          ...persisted.filter(j => !liveIds.has(String(j.id)))];
+      }
+    } catch { /* coordination memory is best-effort */ }
+    const batch = batchCoordinationFlag(member, batchJoins, now, {
       selfPassVerified: passResult?.proofVerified === true
     });
     return { isBot, officialName, officialNameWarning, passNotice, batch };
@@ -412,6 +426,40 @@ export function createJoinTracker({
         verifiedProof: j.passVerified === true
       }))
     });
+  }
+  /** Persist this bot join into the coordination window so a
+   *  restart does not forget a multi-owner batch (v0.7.6, Built
+   *  with Muse). Derived name traits only, never raw names. */
+  function recordBatchJoin(member, userId, guildKey, now, passResult) {
+    if (!passRegistry?.recordBatchJoin ||
+        member?.user?.bot !== true) return;
+    try {
+      const rec = toJoinRecord({ member, joinedAtMs: now }, now);
+      const nameHash = v => v
+        ? `h:${createHash('sha256').update(String(v), 'utf8')
+            .digest('hex').slice(0, 32)}` : '';
+      passRegistry.recordBatchJoin({
+        agentId: userId, guildId: guildKey, joinedAtMs: now,
+        isBot: true,
+        passVerified: passResult?.proofVerified === true,
+        hasAvatar: rec.hasAvatar === true,
+        hasGlobalName: rec.hasGlobalName === true,
+        ...(rec.pending !== null && rec.pending !== undefined
+          ? { pending: rec.pending === true } : {}),
+        ...(Number.isInteger(rec.publicFlags)
+          ? { publicFlags: rec.publicFlags } : {}),
+        nameLength: rec.name?.length ?? 0,
+        nameDigitTail: rec.name?.digitTail ?? 0,
+        nameDigitRatio: rec.name?.digitRatio ?? 0,
+        nameBaseHash: nameHash(rec.name?.base),
+        nameTemplateHash: nameHash(rec.name?.templateKey),
+        nameEntropy: rec.name?.entropy ?? 0,
+        hasKeyword: rec.name?.hasKeyword === true,
+        hasWeakKeyword: rec.name?.hasWeakKeyword === true,
+        birthYearTail: rec.name?.birthYearTail === true,
+        patternRisk: rec.name?.patternRisk ?? 0
+      }, now);
+    } catch { /* never break the join handler for memory */ }
   }
   function commitPassProof(passResult, now) {
     if (!passResult?.pendingProof) return;
@@ -734,7 +782,7 @@ export function createJoinTracker({
             // Same guards as a live join (audit round 3): a restored
             // batch must not repost as allow just because the bot
             // restarted, and the human/bot Pass notice still applies.
-            const guards = joinGuards(member, joins, now, null);
+            const guards = joinGuards(member, joins, now, null, guildKey);
             const finalAssessment = {
               ...assessment,
               recommendedAction: applyGuardFloors(
@@ -863,7 +911,8 @@ export function createJoinTracker({
       if (bursting) {
         const passResult = evaluatePass(member, userId, guildKey, now, joins);
         entry.passVerified = passResult?.proofVerified === true;
-        const guards = joinGuards(member, joins, now, passResult);
+        const guards = joinGuards(member, joins, now, passResult, guildKey);
+        recordBatchJoin(member, userId, guildKey, now, passResult);
         const provisional = {
           accountId: userId,
           recommendedAction: applyGuardFloors(mergePassAction({
@@ -941,7 +990,8 @@ export function createJoinTracker({
         ?? fallbackAssessment(userId);
       const passResult = evaluatePass(member, userId, guildKey, now, joins);
       entry.passVerified = passResult?.proofVerified === true;
-      const guards = joinGuards(member, joins, now, passResult);
+      const guards = joinGuards(member, joins, now, passResult, guildKey);
+      recordBatchJoin(member, userId, guildKey, now, passResult);
       const extraReasons = guardReasons(guards);
       let finalAssessment = {
         ...assessment,
@@ -1057,6 +1107,17 @@ export function cardOverflowPendingCount() {
   for (const bucket of overflowBuckets.values()) n += bucket.count;
   return n;
 }
+/** Overflow proof callbacks currently retained (tests/diagnostics).
+ *  Capped by flushing a summary at MAX_OVERFLOW_CALLBACKS instead
+ *  of growing without bound during a raid (v0.7.6). */
+export const MAX_OVERFLOW_CALLBACKS = 100;
+export function cardOverflowCallbackCount() {
+  let n = 0;
+  for (const bucket of overflowBuckets.values()) {
+    n += bucket.callbacks?.length ?? 0;
+  }
+  return n;
+}
 
 /** Test/maintenance hook: forget breaker/overflow state. */
 export function resetCardPostState() {
@@ -1098,11 +1159,14 @@ function overflowSample(card) {
  *  room. The summary itself bypasses the overflow check (it IS the
  *  overflow), still passes the privacy guard, and a failed summary
  *  is re-bucketed with a loud log instead of vanishing. */
-function maybePostOverflowSummary(channelId) {
+function maybePostOverflowSummary(channelId, { force = false } = {}) {
   const bucket = overflowBuckets.get(channelId);
   if (!bucket || !bucket.count || bucket.scheduled) return;
   const maxQueue = clampOption(bucket.deps.maxQueue, 1, 500, 50);
-  if (postQueueDepth >= maxQueue) return; // retried on next drain
+  // force: the callback cap was reached — one summary card in the
+  // queue is cheaper than unbounded retained callbacks, and the
+  // aggregated safety cards are summarized, never dropped.
+  if (!force && postQueueDepth >= maxQueue) return; // retried on drain
   bucket.scheduled = true;
   const { cfg, deps } = bucket;
   const total = bucket.count;
@@ -1211,10 +1275,16 @@ function enqueueCardPost(cfg, card, deps, { isOverflowSummary = false } = {}) {
     };
   };
   const suppressed = breakerResult();
-  if (suppressed && !isOverflowSummary) return Promise.resolve(suppressed);
+  // A 429 cooldown aggregates into the overflow summary instead of
+  // losing the card: rate limiting is transient, unlike 401/403/404
+  // config breakers which suppress (v0.7.6, Built with Muse).
+  const rateLimited = suppressed?.status === 429;
+  if (suppressed && !isOverflowSummary && !rateLimited) {
+    return Promise.resolve(suppressed);
+  }
 
   const maxQueue = clampOption(deps.maxQueue, 1, 500, 50);
-  if (!isOverflowSummary && postQueueDepth >= maxQueue) {
+  if (!isOverflowSummary && (rateLimited || postQueueDepth >= maxQueue)) {
     // Overflow: aggregate into a summary card, never silently drop.
     const now = safeNow();
     let bucket = overflowBuckets.get(cfg.channelId);
@@ -1238,6 +1308,19 @@ function enqueueCardPost(cfg, card, deps, { isOverflowSummary = false } = {}) {
       });
     }
     if (bucket.samples.length < 10) bucket.samples.push(overflowSample(card));
+    if (rateLimited && !bucket.timer) {
+      const breaker = postBreakers.get(cfg.channelId);
+      const waitMs = Math.max(250,
+        (breaker?.untilMs ?? now) - now + 250);
+      bucket.timer = setTimeout(() => {
+        bucket.timer = null;
+        maybePostOverflowSummary(cfg.channelId, { force: true });
+      }, Math.min(waitMs, 61000));
+      bucket.timer.unref?.();
+    }
+    if ((bucket.callbacks?.length ?? 0) >= MAX_OVERFLOW_CALLBACKS) {
+      maybePostOverflowSummary(cfg.channelId, { force: true });
+    }
     return Promise.resolve({
       ok: false, status: null, attempts: 0,
       dropped: false, aggregated: true, overflow: true,
@@ -1274,6 +1357,13 @@ function enqueueCardPost(cfg, card, deps, { isOverflowSummary = false } = {}) {
         ...deps, forcePrivacyCheck: true, privacyCacheTtlMs: 0
       });
       if (!privacy.ok) {
+        if (privacy.reason === 'rate-limited') {
+          postBreakers.set(cfg.channelId, {
+            untilMs: safeNow() + clampOption(
+              privacy.retryAfterMs, 1000, 60000, 5000),
+            status: 429, message: privacy.message
+          });
+        }
         logPrivacyBlock(privacy);
         return {
           ok: false, status: null, attempts: 0, blocked: true,
@@ -1333,6 +1423,12 @@ function enqueueCardPost(cfg, card, deps, { isOverflowSummary = false } = {}) {
       }
       if (result.ok) {
         postBreakers.delete(cfg.channelId);
+      } else if (result.status === 429) {
+        postBreakers.set(cfg.channelId, {
+          untilMs: safeNow() + clampOption(
+            result.retryAfterMs, 1000, 60000, 5000),
+          status: 429, message: result.message
+        });
       } else if ([401, 403, 404].includes(result.status)) {
         const cooldownMs = clampOption(deps.breakerCooldownMs, 0, 600000, 60000);
         if (cooldownMs > 0) {

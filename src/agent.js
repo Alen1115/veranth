@@ -48,6 +48,7 @@ export { AGENT_VERIFICATION_TTL_MS };
 import {
   isSafeIdentifier, isIsoTimestampString, snapshotObject, findPrivateKeyField
 } from './validate.js';
+import { canonicalJson } from './internal.js';
 
 const CREDENTIAL_TYPE = 'veranth.agent-authorization';
 const CREDENTIAL_VERSION = 1;
@@ -59,14 +60,11 @@ const MAX_ID_LENGTH = 128;
 const MAX_SCOPES = 32;
 const MAX_SCOPE_LENGTH = 64;
 
-function canonical(value) {
-  if (value === null || typeof value !== 'object') return JSON.stringify(value);
-  if (Array.isArray(value)) return '[' + value.map(canonical).join(',') + ']';
-  return '{' + Object.keys(value).sort()
-    .map(k => JSON.stringify(k) + ':' + canonical(value[k])).join(',') + '}';
-}
+// Canonical JSON is shared with src/pass.js via src/internal.js
+// (one implementation, byte-identical signing output; written by
+// Muse).
 function signingBytes(payload) {
-  return Buffer.from(SIGNING_DOMAIN + canonical(payload));
+  return Buffer.from(SIGNING_DOMAIN + canonicalJson(payload));
 }
 const isNonEmptyString = (v, max) => isSafeIdentifier(v, max);
 function validScopes(scopes) {

@@ -48,7 +48,10 @@ test('home and simulation pages are offline and mobile-ready', () => {
   for (const page of ['home.html', 'simulation/index.html']) {
     const html = read(page);
     assert.match(html, /<meta name="viewport" content="width=device-width/, page);
-    const external = [...html.matchAll(/(?:src|href)="(https?:[^"]+)"/g)].map((m) => m[1]);
+    // Loading external resources breaks offline use; plain navigation
+    // links (<a href>) are fine — they only load when clicked
+    // (v0.7.6: home.html doc links point at GitHub blob rendering).
+    const external = [...html.matchAll(/<(?:script|img|iframe|link|source|video|audio|embed|object)\b[^>]*(?:src|href)="(https?:[^"]+)"/gi)].map((m) => m[1]);
     assert.deepEqual(external, [], `${page} must not load external resources`);
     // No fixed pixel widths that would overflow a phone (max-width is fine).
     const fixed = [...html.matchAll(/(?<!max-)(?<!min-)width:\s*(\d+)px/g)]

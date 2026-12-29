@@ -40,8 +40,11 @@ account age, join rhythm, whether names follow the same template, whether a
 crowd is flooding in at once, and the like. The Discord bot version only looks
 at public data available at join time. Identifiers (IP, device, etc.) are
 hashed into codes before use; hashing is pseudonymization, not full anonymity,
-and the documentation says so honestly. See [PRIVACY_SECURITY.md](PRIVACY_SECURITY.md)
-for details.
+and the documentation says so honestly. Suggestion cards stay in your
+private admin channel until you delete them — if that channel is ever
+made public, its full history (names, scores, reasons) becomes visible,
+so clear it before changing it to public. See
+[PRIVACY_SECURITY.md](PRIVACY_SECURITY.md) for details.
 
 ## 4. Where does the data live? Is it uploaded anywhere?
 

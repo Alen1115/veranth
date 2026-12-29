@@ -128,6 +128,11 @@ either way; only where the bot runs and where the token goes differ.
 > explicitly denied View Channel, if the channel is not in the server
 > you bound it to, or if it cannot verify the permissions, it **refuses
 > to post cards** and logs a plain-language warning instead.
+> ⚠️ **If you ever make this channel public later, every old card in it
+> (names, scores, reasons) becomes visible to everyone who can then see
+> the channel — Discord shows the full history.** Before changing the
+> channel to public, delete the old cards first (or keep it private and
+> make a new public channel instead).
 
 1. In your server, create a channel only you can see, for example
    `#veranth-suggestions`.
@@ -164,7 +169,11 @@ VERANTH_GUILD_ID=paste-the-server-ID-from-step-5-required
 ```
 
 3. Save. `.env` is excluded by gitignore and will not be uploaded. The token
-   must never go into code or the repository.
+   must never go into code or the repository. ⚠️ **If this file or the
+   token ever leaks** (pasted in chat, committed to GitHub, screenshot):
+   anyone holding it can impersonate your bot until you act — go to the
+   Developer Portal → Bot → **Reset Token** immediately (the old token
+   dies at once), put the new token in `.env`, and restart the bot.
 4. Spell the keys exactly as above. Since v0.7.2 a misspelled
    `VERANTH_*` key (in `bot/.env` or cloud environment variables) is
    a **loud startup error naming the key**, not a silently ignored
@@ -291,7 +300,13 @@ VERANTH_PASS_REGISTRY=./veranth-passes.json
    `node bot/pass-cli.js keygen --out agent --role agent`, then
    `node bot/pass-cli.js issue --owner-key owner.private.pem --agent-id "<the AI account's Discord user ID>" --agent-name "<name>" --agent-public-key "<printed public key>" --purpose "<one line>" --community "<your server ID>" --out pass.json`.
    Private key files stay with the owner/agent; never share or upload
-   them. `--out` refuses to overwrite an existing file unless you add
+   them. ⚠️ **If a private key leaks:** a leaked *owner* key lets anyone
+   issue passes in the owner's name, and a leaked *agent* key lets
+   anyone present proofs as that agent. There is no undo and no key
+   recovery — revoke every pass issued under the leaked key (add the
+   passIds to the registry `revocations`, step 5 note below), make fresh
+   keys with `keygen`, re-issue, and tell the community admins; old key
+   copies stay dangerous until those passes are revoked and expired. `--out` refuses to overwrite an existing file unless you add
    `--force` (private keys are never overwritten, not even with
    `--force` — pick another `--out` name), and unknown flags are
    errors, not silently ignored.
@@ -358,7 +373,13 @@ VERANTH_PASS_REGISTRY=./veranth-passes.json
    `present` command.
 4. The owner answers with the agent key:
    `node bot/pass-cli.js present --pass pass.json --challenge challenge.json --agent-key agent.private.pem --out proof.json`
-   and gives you `proof.json`. Same overwrite rule: re-running
+   and gives you `proof.json`. ⚠️ **A proof is not portable and the
+   examples here are not copy-paste material:** each proof is bound to
+   one recorded challenge, one community (server), one pass/agent, and
+   five minutes, and it works exactly once. Copying someone else's
+   `proof.json`, reusing an old one, or presenting it to a different
+   server will not allow — always generate a fresh proof from the
+   challenge that community just issued. Same overwrite rule: re-running
    `present` while `proof.json` already exists refuses — add
    `--force` to replace it, or use a new name (e.g.
    `--out proof2.json`) and register that file instead.
@@ -511,25 +532,36 @@ or a VPS with a persistent disk. Written by Muse.
 
 Easiest: double-click **`launch.html`** in the project folder and follow its
 one-click copy commands (an offline file; it makes no network requests).
-Or open a terminal yourself and run, line by line. In **cmd**
-(Win + R, type `cmd`):
+Or open a terminal yourself and run, line by line. First, what is your
+project folder called? If you got the code with
+`git clone https://github.com/Alen1115/veranth.git`, the folder is named
+**`veranth`**; if you downloaded the ZIP from GitHub and unzipped it, the
+folder is named **`veranth-main`**. The commands below assume that folder
+sits on your Desktop — copy the line that matches how you got the code.
+In **cmd** (Win + R, type `cmd`), cloned copy:
 
 ```
-cd /d "%USERPROFILE%\Desktop\VERANTH"
+cd /d "%USERPROFILE%\Desktop\veranth"
 node bot/index.js
 ```
+
+ZIP copy instead: `cd /d "%USERPROFILE%\Desktop\veranth-main"`, then
+`node bot/index.js`.
 
 In **PowerShell** the first line is different — `cd /d` and
-`%USERPROFILE%` are cmd syntax and fail there:
+`%USERPROFILE%` are cmd syntax and fail there. Cloned copy:
 
 ```powershell
-cd "$env:USERPROFILE\Desktop\VERANTH"
+cd "$env:USERPROFILE\Desktop\veranth"
 node bot/index.js
 ```
 
+ZIP copy instead: `cd "$env:USERPROFILE\Desktop\veranth-main"`, then
+`node bot/index.js`.
+
 (The first line steps into the project folder — the project root,
-containing `package.json`; if your folder is not on the Desktop or
-has a different name, replace the quoted path with yours. You can
+containing `package.json`; if your folder is not on the Desktop,
+replace the quoted path with yours. You can
 also use `npm run bot`, or double-click the `bot/start.bat`
 template. Pass commands later go in a **second** terminal in the
 same project root; leave this bot terminal running.)

@@ -4,7 +4,7 @@
 
 <img src="https://raw.githubusercontent.com/Alen1115/veranth/main/assets/logo.svg" alt="VERANTH — Account Trust Infrastructure（logo A：人，在網絡裡）" width="320">
 
-`開源 · Apache-2.0` `只建議模式（shadow）` `離線示範` `免費自架（雲端可能付費）` `425 個測試全過` `Built with Muse`
+`開源 · Apache-2.0` `只建議模式（shadow）` `離線示範` `免費自架（雲端可能付費）` `447 個測試全過` `Built with Muse`
 
 **給中型 Discord 社群的管理員：raid／假帳號農場灌進來時，不用再一個
 一個看帳號。** VERANTH 把一批新帳號先分群，**14 個帳號變成只要看
@@ -15,7 +15,7 @@
 
 - ▶ **先看示範（不用裝）：**[線上示範](https://alen1115.github.io/veranth/home.html)——合成練習資料，點開就能看。
 - 🛠 **管理員：**[安裝 bot](bot/SETUP.zh-TW.md) 到你自己的伺服器（自架、只給建議）。
-- 👩‍💻 **開發者：**[快速開始](docs/QUICKSTART.zh-TW.md)——SDK 已上 npm，零依賴。
+- 👩‍💻 **開發者：**[快速開始](docs/QUICKSTART.zh-TW.md)——SDK（給開發者接進自己程式的工具包）已上 npm，零依賴。
 
 **VERANTH Pass** 讓經授權的 AI 帶著責任進社群，出事知道找哪位主人——[教學](docs/VERANTH_PASS.zh-TW.md)。
 
@@ -49,14 +49,14 @@
 
 ## 狀態與誠實限制
 
-> 狀態：**開源（Apache-2.0）、免費自架**（v0.7.5；bot 放雲端平台可能
+> 狀態：**開源（Apache-2.0）、免費自架**（v0.7.6；bot 放雲端平台可能
 > 要付費，見 [docs/CLOUD_DEPLOY.zh-TW.md](https://github.com/Alen1115/veranth/blob/main/docs/CLOUD_DEPLOY.zh-TW.md)）。
 > 練習資料為合成資料、示範頁離線可用、不託管、不收款、不簽約。授權見 [LICENSE](LICENSE) 與 [NOTICE](NOTICE)。英文版：[README.md](README.md)
 > 署名：本專案由 **Muse** 撰寫（Built with Muse）。
 
 ## ⚠️ 先講比例，再看任何準確率數字
 
-合成基準裡問題帳號佔 52%，真實社群通常低得多。這些數字量的是
+合成基準裡問題帳號佔**有標籤帳號的 52%**，真實社群通常低得多。這些數字量的是
 **完整訊號的合成引擎**（有實測的誰受益、共用裝置/IP 雜湊、檢舉成立、
 行為突變等真實平台未必拿得到的訊號），**不是** Discord bot 的數字：
 bot 只看加入當下公開訊號（見下方「bot 訊號範圍」），不能拿合成召回
@@ -148,7 +148,7 @@ Agent 憑證見 [docs/DEVELOPER.zh-TW.md](https://github.com/Alen1115/veranth/bl
 ```powershell
 # Windows PowerShell：在專案資料夾空白處 Shift+右鍵「在終端機中開啟」，或 cd 進來
 node --version
-npm test            # 425 個測試（2026-12-28 實跑 425/425 全過）
+npm test            # 447 個測試（2026-12-29、v0.7.6 實跑 447/447 全過）
 npm run benchmark   # 重跑合成基準（數字見 BENCHMARK.md）
 npm run examples    # 網站註冊 / Discord 加入（mock）/ Agent 授權 / 訊號管線 / VERANTH Pass
 ```
@@ -306,7 +306,7 @@ bot 是每有人加入貼一張建議卡（附「這波加入」上下文），�
 
 - **它會自動封人嗎？** 不會。預設 shadow mode 只給建議卡與理由，
   程式裡沒有踢人／封鎖功能，最後決定永遠是管理員。
-- **98.3% 是真實準確率嗎？** 不是。那是問題帳號佔 52% 的合成基準；
+- **98.3% 是真實準確率嗎？** 不是。那是問題帳號佔**有標籤帳號 52%** 的合成基準；
   真實比例 1% 時換算精確率約 34.7%（見上方比例警告）。
 - **要花錢／要裝東西嗎？** 看畫面雙擊 HTML 就好、免費；
   跑範例要 Node.js 20+（bot 要 22+），零外部依賴；從複製（clone）下來的倉庫跑不用 `npm install`（把 SDK 裝進自己專案則是上面的 `npm install veranth`）。

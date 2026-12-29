@@ -91,6 +91,9 @@
 > 定期、和每張卡貼出之前都會查；只要 `@everyone` 沒有被明確關閉
 > 「看頻道」、頻道不在綁定的伺服器裡、或查不到權限，它就**拒絕貼卡**，
 > 並在紀錄裡用白話警告你，不會把卡貼到公開頻道。
+> ⚠️ **之後若把這個頻道改成公開，裡面所有舊卡（名字、分數、理由）
+> 都會被看得到頻道的人看到——Discord 會顯示完整歷史。**改公開之前
+> 先清掉舊卡（或保持私人、另外開一個新的公開頻道）。
 
 1. 在你的伺服器建一個只有你看得到的頻道，例如 `#veranth-建議`。
 2. **把 bot 本身也加進這個頻道**（最容易漏，漏了 bot 完全不能用）：開頻道
@@ -117,7 +120,11 @@ VERANTH_ADMIN_CHANNEL_ID=貼上第5步的頻道ID
 VERANTH_GUILD_ID=貼上第5步的伺服器ID（必填）
 ```
 
-3. 存檔。`.env` 已被 gitignore 排除，不會被上傳。
+3. 存檔。`.env` 已被 gitignore 排除，不會被上傳；鑰匙永遠不要放進
+   程式碼或倉庫。⚠️ **如果這個檔案或鑰匙外洩**（貼到聊天室、推上
+   GitHub、被截圖）：拿到的人在你處理之前可以冒充你的 bot——立刻去
+   Developer Portal → Bot → 按 **Reset Token**（舊鑰匙立刻失效），
+   把新鑰匙填回 `.env`，重啟 bot。
 
 
 ### 選配：記憶檔（預設關閉）
@@ -210,7 +217,12 @@ VERANTH_PASS_REGISTRY=./veranth-passes.json
    `node bot/pass-cli.js keygen --out owner --role owner`、
    `node bot/pass-cli.js keygen --out agent --role agent`，然後
    `node bot/pass-cli.js issue --owner-key owner.private.pem --agent-id "<AI 帳號的 Discord 使用者 ID>" --agent-name "<名字>" --agent-public-key "<印出的公鑰>" --purpose "<一句用途>" --community "<你的伺服器 ID>" --out pass.json`。
-   私鑰檔留在主人／AI 手上，永遠不要分享或上傳。`--out` 沒有
+   私鑰檔留在主人／AI 手上，永遠不要分享或上傳。⚠️ **私鑰外洩的
+   後果：**主人**私鑰外洩，任何人都能用主人的名義發證；**AI** 私鑰
+   外洩，任何人都能冒充那個 AI 出示證明。沒有復原、鑰匙也找不回——
+   把那把鑰匙名下的證全部撤銷（passId 加進登記檔 `revocations`，
+   見下方第 5 步說明）、用 `keygen` 做新鑰匙、重新發證，並通知社群
+   管理員；舊鑰匙副本在那些證被撤銷並到期之前一直危險。`--out` 沒有
    `--force` 就拒絕覆寫已存在的檔案（私鑰永遠不覆寫，連
    `--force` 也不行，換一個 `--out` 名字），不認識的旗標直接
    報錯、不會默默忽略。第三級預設永遠不標成已證明：沒有你登記檔
@@ -259,7 +271,11 @@ VERANTH_PASS_REGISTRY=./veranth-passes.json
    指令也要用新檔名。
 4. 主人用 AI 的鑰匙回答：
    `node bot/pass-cli.js present --pass pass.json --challenge challenge.json --agent-key agent.private.pem --out proof.json`，
-   把 `proof.json` 給你。同樣地，重跑 `present` 時
+   把 `proof.json` 給你。⚠️ **證明不能移植，這裡的範例也不能直接
+   複製來用：**每份證明只綁一個已登記的挑戰、一個社群（伺服器）、
+   一張證／一個 AI，效期五分鐘、只能用一次。複製別人的
+   `proof.json`、重用舊證明、或拿去別的伺服器出示，都不會放行——
+   永遠用那個社群剛發出的挑戰現做一份新的。同樣地，重跑 `present` 時
    `proof.json` 已存在會拒絕覆寫：加 `--force` 換掉，或換新
    檔名（例如 `--out proof2.json`），登記時改用那個檔案。
 5. 你存登記（只有公開資料）：
@@ -369,23 +385,33 @@ VERANTH_PASS_REGISTRY=./veranth-passes.json
 ## 第 7 步：啟動
 
 最簡單：雙擊專案資料夾裡的 **`launch.html`**，照上面的一鍵複製指令做（離線檔案，不連網路）。
-或自己開終端機逐行跑。**cmd**（Win + R 輸入 `cmd`）用：
+或自己開終端機逐行跑。先看你的專案資料夾叫什麼：用
+`git clone https://github.com/Alen1115/veranth.git` 拿的，資料夾叫
+**`veranth`**；從 GitHub 下載 ZIP 解壓的，資料夾叫 **`veranth-main`**。
+下面指令假設資料夾放在桌面，複製符合你拿法的一行。**cmd**
+（Win + R 輸入 `cmd`），clone 版：
 
 ```
-cd /d "%USERPROFILE%\Desktop\VERANTH"
+cd /d "%USERPROFILE%\Desktop\veranth"
 node bot/index.js
 ```
+
+ZIP 版改用：`cd /d "%USERPROFILE%\Desktop\veranth-main"`，再跑
+`node bot/index.js`。
 
 **PowerShell** 第一行不一樣——`cd /d` 與 `%USERPROFILE%` 是 cmd
-寫法，在 PowerShell 會失敗：
+寫法，在 PowerShell 會失敗。clone 版：
 
 ```powershell
-cd "$env:USERPROFILE\Desktop\VERANTH"
+cd "$env:USERPROFILE\Desktop\veranth"
 node bot/index.js
 ```
 
+ZIP 版改用：`cd "$env:USERPROFILE\Desktop\veranth-main"`，再跑
+`node bot/index.js`。
+
 （第一行是走進專案資料夾——專案根目錄，有 `package.json` 的那層；
-如果你的資料夾不在桌面或名字不同，把引號裡換成你的資料夾路徑。
+如果你的資料夾不在桌面，把引號裡換成你的資料夾路徑。
 也可以用 `npm run bot`，或雙擊 `bot/start.bat` 範本。之後 Pass
 指令開**第二個**終端機站在同一專案根目錄跑，這個 bot 終端機
 不要關。設定鍵拼錯字（`VERANTH_*`）bot 會明確報錯點名是哪個鍵、

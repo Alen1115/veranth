@@ -46,7 +46,7 @@
 ## Honest limits at a glance (check any public claim against these four)
 
 1. **Synthetic is not real**: synthetic metrics do not represent real-world accuracy; any citation must include the problem-account rate.
-2. **The 1% conversion**: synthetic precision of 98.3% (at a 52% rate) becomes about 34.7% at a realistic 1% rate;
+2. **The 1% conversion**: synthetic precision of 98.3% (problem accounts at 52% of labeled accounts) becomes about 34.7% at a realistic 1% rate;
    about 19 of every 1000 normal newcomers get a soft challenge. See "Base rates first" in `../BENCHMARK.md`.
 3. **Known-rules floor**: diluting coordination signals to about 0.38 or below, or splitting into groups of ≤5, can still pass;
    effectiveness drops after publication, and marketing must not claim more than this. See [../BENCHMARK.md](../BENCHMARK.md).

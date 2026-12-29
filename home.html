@@ -304,6 +304,23 @@ body{animation:page-in .2s ease both}
   ::view-transition-old(site-brand),::view-transition-new(site-brand){animation:none}
   body{animation:none}
 }
+
+/* 手機第一屏：導覽單排橫滑、英文摘要移到主標題與示範按鈕之後（桌面不變） */
+@media(max-width:640px){
+  .header-in{flex-wrap:nowrap;height:56px;padding:0;column-gap:12px}
+  header nav{order:0;flex:1 1 auto;margin-left:auto;flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+  header nav a{padding:8px 9px;font-size:13px}
+  main{display:flex;flex-direction:column}
+  .hero{order:-1;padding:30px 0 44px}
+  .en-summary{padding-top:16px!important;padding-bottom:4px}
+  .eyebrow{margin-bottom:14px}
+  h1{font-size:30px;line-height:1.2}
+  .en-sub{margin-top:14px;font-size:15px;line-height:1.6}
+  .hero-copy .en-sub[lang="en"]{display:none}
+  .cta-row{flex-direction:row;margin-top:22px}
+  .cta-row .btn{flex:1 1 0;justify-content:center;width:auto;padding:12px 10px}
+  .badges{margin-top:18px}
+}
 </style>
 </head>
 <body>
@@ -321,7 +338,7 @@ body{animation:page-in .2s ease both}
       <a href="#pass">VERANTH Pass</a>
       <a href="simulation/index.html">模擬器</a>
       <a href="index.html">儀表板</a>
-      <a href="docs/QUICKSTART.zh-TW.md">開發者</a>
+      <a href="https://github.com/Alen1115/veranth/blob/main/docs/QUICKSTART.zh-TW.md">開發者</a>
       <a href="#faq">常見問題</a>
       <a href="#honest">誠實區</a>
     </nav>
@@ -329,13 +346,13 @@ body{animation:page-in .2s ease both}
 </header>
 
 <main id="main">
-  <div class="wrap" lang="en" style="padding-top:18px">
+  <div class="wrap en-summary" lang="en" style="padding-top:18px">
     <p style="border:1px solid #333;border-radius:16px;padding:14px 18px;color:#b0b0b0;line-height:1.6">
       <strong style="color:#f4f4f4">English summary:</strong> VERANTH helps moderators tell real users,
       coordinated fake accounts, and authorized AI agents apart — recommend-only, with reasons and an
       appeal path, never silent bans. This offline demo page is in Traditional Chinese; the full English
-      documentation starts at <a href="README.md" style="color:#f4f4f4">README.md</a> and
-      <a href="QUICKSTART.en.md" style="color:#f4f4f4">QUICKSTART.en.md</a>.
+      documentation starts at <a href="https://github.com/Alen1115/veranth/blob/main/README.md" style="color:#f4f4f4">README.md</a> and
+      <a href="https://github.com/Alen1115/veranth/blob/main/QUICKSTART.en.md" style="color:#f4f4f4">QUICKSTART.en.md</a>.
     </p>
   </div>
   <div class="hero">
@@ -474,9 +491,9 @@ body{animation:page-in .2s ease both}
       </div>
       <p class="demo-note">誠實講：證證明授權，不證明行為。行為另外算，協同風險在模式觸發後限制，管理員永遠是最後決定的人。身分分三級、社群自己選，預設第二級、30 天到期，一張證只對一個社群；第三級身分只有社群信任的證明者簽了章才算已驗證，否則卡片寫「自稱」。Discord bot 只在加入時檢查證，進來之後權限包與頻率上限不由 bot 執行，已經加入的也不重新檢查。沒有中央個資資料庫，登記留在社群自己家。</p>
       <div class="pass-links">
-        <a class="btn" href="docs/VERANTH_PASS.md" lang="en">VERANTH Pass guide</a>
-        <a class="btn ghost" href="docs/PASS_SPEC.md" lang="en">Community Agent Pass spec</a>
-        <a class="btn ghost" href="docs/VERANTH_PASS.zh-TW.md">繁中教學</a>
+        <a class="btn" href="https://github.com/Alen1115/veranth/blob/main/docs/VERANTH_PASS.md" lang="en">VERANTH Pass guide</a>
+        <a class="btn ghost" href="https://github.com/Alen1115/veranth/blob/main/docs/PASS_SPEC.md" lang="en">Community Agent Pass spec</a>
+        <a class="btn ghost" href="https://github.com/Alen1115/veranth/blob/main/docs/VERANTH_PASS.zh-TW.md">繁中教學</a>
       </div>
     </div>
   </section>
@@ -500,7 +517,7 @@ body{animation:page-in .2s ease both}
           <p>用編造的練習帳號看完整審核：選情境、調嚴格程度、點帳號看理由、看一群帳號一起行動的關係圖。</p>
           <span class="go">打開儀表板</span>
         </a>
-        <a class="entry" data-reveal style="--d:0.16s" href="docs/QUICKSTART.zh-TW.md">
+        <a class="entry" data-reveal style="--d:0.16s" href="https://github.com/Alen1115/veranth/blob/main/docs/QUICKSTART.zh-TW.md">
           <span class="icon-badge" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m8 7-5 5 5 5M16 7l5 5-5 5"/></svg></span>
           <span class="k" lang="en">Developers</span>
           <h3>開發者快速開始</h3>
@@ -615,7 +632,7 @@ body{animation:page-in .2s ease both}
         </details>
         <details class="faq" data-reveal>
           <summary>現在能用嗎？</summary>
-          <p class="faq-a">可以先玩這頁的示範、<a href="simulation/index.html">模擬器</a>和<a href="index.html">儀表板</a>，開發者也可以照<a href="docs/QUICKSTART.zh-TW.md">快速開始</a>在自己電腦跑範例。但要講清楚：示範用的都是編造的練習資料，數字不代表在真實社群會多準；Discord bot 是自架版（只給建議、不會踢人），裝在你自己的伺服器。</p>
+          <p class="faq-a">可以先玩這頁的示範、<a href="simulation/index.html">模擬器</a>和<a href="index.html">儀表板</a>，開發者也可以照<a href="https://github.com/Alen1115/veranth/blob/main/docs/QUICKSTART.zh-TW.md">快速開始</a>在自己電腦跑範例。但要講清楚：示範用的都是編造的練習資料，數字不代表在真實社群會多準；Discord bot 是自架版（只給建議、不會踢人），裝在你自己的伺服器。</p>
         </details>
       </div>
     </div>
@@ -630,7 +647,7 @@ body{animation:page-in .2s ease both}
       <div class="cta-row">
         <a class="btn" href="simulation/index.html">玩模擬器</a>
         <a class="btn ghost" href="index.html">看儀表板</a>
-        <a class="btn ghost" href="docs/QUICKSTART.zh-TW.md">開發者快速開始</a>
+        <a class="btn ghost" href="https://github.com/Alen1115/veranth/blob/main/docs/QUICKSTART.zh-TW.md">開發者快速開始</a>
       </div>
     </div>
   </section>
@@ -659,7 +676,7 @@ body{animation:page-in .2s ease both}
       <nav class="foot-col" aria-label="頁尾：開發者">
         <h3>開發者</h3>
         <ul>
-          <li><a href="docs/QUICKSTART.zh-TW.md">快速開始</a></li>
+          <li><a href="https://github.com/Alen1115/veranth/blob/main/docs/QUICKSTART.zh-TW.md">快速開始</a></li>
           <li><a href="#how">怎麼運作</a></li>
           <li><a href="#open">開源與限制</a></li>
         </ul>

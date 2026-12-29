@@ -2,7 +2,7 @@
 
 > [Documentation index](INDEX.md) · [VERANTH Pass guide](VERANTH_PASS.md) ·
 > [繁體中文](PASS_SPEC.zh-TW.md)
-> Status: open specification draft implemented by VERANTH Pass v0.7.5
+> Status: open specification draft implemented by VERANTH Pass v0.7.6
 > (Apache-2.0). English is the primary version. Written by **Muse**
 > (Built with Muse).
 
@@ -71,6 +71,15 @@ Rules:
   clean the record (a garbage attestation signature included).
   Ordinary words that merely contain those letters (`badminton`)
   and explicit disclaimers (`unofficial`, `非官方`) are not claims.
+  Scope, honestly: the reference check matches a known word list —
+  English (official / admin / administrator / moderator / system),
+  Traditional and Simplified Chinese （官方 / 管理員 / 管理员 /
+  管理者 / 管理人 / 系統 / 系统）, and some Japanese terms
+  （公式サポート, 公式アカウント, 公式支援, 公式運営, 運営チーム,
+  システム) — after NFKC folding plus look-alike/leet/symbol
+  normalization. Names in other languages, unusual spellings, or
+  novel phrasing may not match; implementations and admins must not
+  treat a non-match as proof a name is not impersonating.
 - A higher tier does not imply better behavior. A tier-3 agent that
   spams is downgraded; a tier-1 agent with a long clean record may earn
   more privileges from the community.
@@ -389,7 +398,8 @@ at least these public attack tests (the reference implementation's
     documented evasions, not silent passes. Self-minted/pre-signed
     challenge proofs are refused; an attestation cannot be
     transplanted to a bigger pack or a renamed agent; an
-    official-looking name anywhere never allows unattested;
+    a name matching the official-name word list (scope above)
+    anywhere never allows unattested;
     Chinese/special passIds issue and revoke (NFC both sides).
 13. Unknown or personal-data-shaped fields are rejected at issuance and
     make a presented pass malformed.
