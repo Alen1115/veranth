@@ -173,7 +173,17 @@ Repository: https://github.com/Alen1115/veranth
 > for files from the official GitHub repository or npm package page
 > (https://www.npmjs.com/package/veranth). **Stop and delete the file**
 > if it came from anywhere else, if it asks for administrator rights,
-> or if the name is not `veranth` / `veranth-main`. Written by Muse.
+> or if the name is not `veranth` / `veranth-main`.
+> (3) Windows **Smart App Control** (智慧型應用程式控制) is stricter:
+> if it is on, it may block unsigned files outright, with no
+> "Run anyway" button at all. Turning it off avoids the block but
+> lowers your PC's protection. On updated Windows (2026 updates)
+> it can be turned back on; on older builds turning it back on may
+> require resetting Windows — so update Windows first, and do not
+> turn it off just for this. First use the terminal path (`node bot/index.js`),
+> which avoids the block; only if a file is still blocked should
+> you decide for yourself whether turning it off is worth it.
+> Written by Muse.
 
 1. Open `home.html` (landing) or `index.html` (dashboard) in any modern browser. Both work fully offline.
 2. First time: play `simulation/index.html` (~10 minutes;

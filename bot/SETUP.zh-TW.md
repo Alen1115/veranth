@@ -420,7 +420,12 @@ ZIP 版改用：`cd "$env:USERPROFILE\Desktop\veranth-main"`，再跑
 https://github.com/Alen1115/veranth 才按**「其他資訊」→「仍要執行」**；
 來源不明、或要求系統管理員權限，就停下來刪掉。改在終端機跑
 `node bot/index.js`（上面兩行）不會跳這個警告，`git clone` 與
-`npm install veranth` 也不會。之後 Pass
+`npm install veranth` 也不會。更嚴格的 Windows **智慧型應用程式
+控制**（Smart App Control）可能直接擋下未簽章檔案，連「仍要
+執行」都沒有；關掉它會降低電腦保護，新版 Windows（2026 年
+更新後）關掉還能再開啟，舊版可能要重設 Windows——先更新
+Windows、優先用上面終端機跑法，真的被擋再自己決定要不要關。
+之後 Pass
 指令開**第二個**終端機站在同一專案根目錄跑，這個 bot 終端機
 不要關。設定鍵拼錯字（`VERANTH_*`）bot 會明確報錯點名是哪個鍵、
 不會默默忽略——升級後啟動失敗先看錯誤點名的那一行，改好拼字

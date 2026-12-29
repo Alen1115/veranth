@@ -572,7 +572,14 @@ found. Click **More info → Run anyway** only if the ZIP came from
 https://github.com/Alen1115/veranth ; if it came from anywhere else,
 or asks for administrator rights, stop and delete it. Running
 `node bot/index.js` in a terminal (above) never triggers this
-warning, and neither does `git clone` or `npm install veranth`. Pass commands later go in a **second** terminal in the
+warning, and neither does `git clone` or `npm install veranth`.
+Stricter still, Windows **Smart App Control** may block unsigned
+files outright with no "Run anyway" button; turning it off lowers
+your PC's protection, and while updated Windows (2026 updates)
+lets you turn it back on, older builds may require resetting
+Windows — update Windows first, prefer the terminal path above,
+and only decide for yourself if a file is still blocked.
+Pass commands later go in a **second** terminal in the
 same project root; leave this bot terminal running.)
 
 Seeing `✅ VERANTH bot 上線` ("VERANTH bot is online") plus a message saying

@@ -223,4 +223,10 @@ GitHub/npm、要求系統管理員權限、或檔名不是 `veranth`／
 `veranth-main`。想完全避開警告，就不要雙擊 `start.bat`，改在
 終端機跑 `node bot/index.js`。Discord 授權頁列出三個權限
 （看頻道、發訊息、Embed Links）也是正常的——那是 Discord 讓你
-看清楚你在給什麼權限；永遠不要勾 Administrator。由 Muse 撰寫。
+看清楚你在給什麼權限；永遠不要勾 Administrator。更嚴格的情況：
+Windows **智慧型應用程式控制**（Smart App Control）可能直接擋下
+未簽章檔案，連「仍要執行」都沒有。關掉它能避開，但會降低
+電腦保護；新版 Windows（2026 年更新後）關掉還能再開啟，舊版
+可能要重設 Windows 才開得回來，所以先更新 Windows、不要為了
+這個專案就關掉它，先用終端機 `node bot/index.js`，真的被擋
+再自己決定。由 Muse 撰寫。

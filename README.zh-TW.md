@@ -124,7 +124,14 @@ shadow mode（只建議模式：只給建議、不執行）。還有知規則底
 > 電腦」）——只有來自官方 GitHub 專案頁或 npm 套裝頁
 > （https://www.npmjs.com/package/veranth）的檔案才按**「保留」**。
 > **以下情況不要繼續、直接刪掉**：來源不是官方 GitHub/npm、要求
-> 系統管理員權限、或檔名不是 `veranth`／`veranth-main`。由 Muse 撰寫。
+> 系統管理員權限、或檔名不是 `veranth`／`veranth-main`。
+> (3) Windows **智慧型應用程式控制**（Smart App Control）更嚴格：
+> 如果它是開啟的，可能直接擋下未簽章檔案，連「仍要執行」按鈕
+> 都沒有。關掉它能避開阻擋，但會降低電腦保護。新版 Windows
+> （2026 年更新後）關掉還能再開啟；舊版可能要重設 Windows
+> 才開得回來——所以先更新 Windows，也不要為了這個專案就關掉它。
+> 先用終端機跑 `node bot/index.js` 避開；
+> 真的還是被擋，再自己決定要不要關。由 Muse 撰寫。
 
 1. 用瀏覽器直接打開 `home.html`（首頁）或 `index.html`（儀表板）（Chrome／Edge／Safari／Firefox 皆可，斷網也能用）。
 2. 第一次來先玩 `simulation/index.html`（自己伺服器模擬，約 10 分鐘，
