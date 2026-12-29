@@ -32,7 +32,7 @@ function contrast(a, b) {
 test('all five pages are offline, titled, CSP-guarded and mobile-viewport ready', () => {
   for (const page of PAGES) {
     const html = read(page);
-    assert.match(html, /<html lang="zh-Hant">/, page);
+    assert.match(html, page === 'home.html' ? /<html lang="en">/ : /<html lang="zh-Hant">/, page);
     assert.match(html, /<meta name="viewport" content="width=device-width/, page);
     assert.match(html, /<title>[^<]+<\/title>/, page);
     assert.match(html, /Content-Security-Policy[^>]*default-src 'none'/, `${page} needs a CSP`);
@@ -273,8 +273,13 @@ test('layout does not jump and copy stays plain-language', () => {
   // first demo case is pre-rendered in HTML: no JS-driven shift, readable with JS off
   const panelAt = home.indexOf('id="demo-panel"');
   const panelHtml = home.slice(panelAt, home.indexOf('class="demo-note"', panelAt));
-  assert.match(panelHtml, /小安42/, 'home: demo panel pre-rendered, not empty until JS runs');
-  assert.match(panelHtml, /建議：放行/, 'home: pre-rendered verdict matches the JS render');
+  assert.match(panelHtml, /xiaoan42/, 'home: demo panel pre-rendered in English, not empty until JS runs');
+  assert.match(panelHtml, /Recommend allow/, 'home: pre-rendered English verdict matches the JS render');
+  assert.match(home, /<html lang="en">/, 'home: English-native source, Chinese is the toggle');
+  assert.match(home, /discord\.gg\/54aWSUnhWD/, 'home: community link on the landing page');
+  assert.match(home, /bot\/SETUP\.md/, 'home: install entry for moderators');
+  assert.match(home, /real-card-example\.en\.svg/, 'home: real card on the first screen');
+  assert.match(home, /v0\.11\.0/, 'home: current version stated');
   assert.match(home, /class="skip" href="#main"/, 'home: skip link for keyboard users');
   assert.match(home, /<main id="main">/, 'home: skip link target exists');
   assert.match(home, /render\("human", false\)/, 'home: first render must not replay the fade animation');
