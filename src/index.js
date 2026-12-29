@@ -73,7 +73,7 @@ export {
   isOfficialImpersonationName, isPassId, normalizePassId
 };
 
-export const VERANTH_VERSION = '0.7.8';
+export const VERANTH_VERSION = '0.7.9';
 
 /** Every `reasons[].code` an assessment can carry. Branch on these
  *  stable codes in your UI/logs; `reasons[].text` is human wording and

@@ -14,6 +14,21 @@ a more realistic 1% share, only about 34.7% of flagged people are actually
 problem accounts (see "base rates first" in [BENCHMARK.md](BENCHMARK.md)).
 That is why the default is shadow mode: suggestions only, no enforcement.
 
+## v0.7.9 — 2026-12-30 (Smart App Control guidance)
+
+Documentation-only release so the npm package carries the Smart App
+Control guidance. No code behavior changes. Written by Muse.
+
+- **Windows Smart App Control**: the download-warning sections
+  (README, bot setup, FAQ; English and Traditional Chinese) now explain
+  that Smart App Control may block unsigned files outright, with no
+  "Run anyway" option.
+- Turning it off avoids the block but lowers protection; on current
+  Windows (2026 updates) it can be turned back on, older versions may
+  need a reset — update Windows first, prefer the terminal path
+  (`node bot/index.js`), and decide for yourself. We do not tell you
+  to turn security features off for this project.
+
 ## v0.7.8 — 2026-12-30 (real card example)
 
 Documentation-only release so the npm package carries the real
