@@ -42,3 +42,6 @@ veranth-passes.json*
 *veranth-state*.json
 !schemas/*.schema.json
 !examples/**/*.json
+
+# Generated bot avatar PNG (node scripts/make-bot-avatar.mjs)
+assets/bot-avatar.png

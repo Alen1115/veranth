@@ -620,8 +620,8 @@ export function buildCard(member, account, assessment, nowMs = Date.now(),
         }
       ],
       footer: { text: t(loc,
-        'VERANTH private test · suggestion only, no action taken · public join signals only',
-        'VERANTH 私人測試 · 只建議不執行 · 資料只用公開加入訊號') },
+        'VERANTH · suggestion only, no action taken · public join signals only',
+        'VERANTH · 只建議不執行 · 資料只用公開加入訊號') },
       timestamp
     }],
     allowed_mentions: { parse: [] }
@@ -693,8 +693,8 @@ export function buildPassCoordinationAlertCard(alert, nowMs = Date.now(),
         }
       ],
       footer: { text: t(loc,
-        'VERANTH private test · suggestion only, no action taken · Pass coordination alert',
-        'VERANTH 私人測試 · 只建議不執行 · Pass 協同警示') },
+        'VERANTH · suggestion only, no action taken · Pass coordination alert',
+        'VERANTH · 只建議不執行 · Pass 協同警示') },
       timestamp
     }],
     allowed_mentions: { parse: [] }
@@ -773,8 +773,8 @@ export function buildBatchCoordinationAlertCard(alert, nowMs = Date.now(),
         }
       ],
       footer: { text: t(loc,
-        'VERANTH private test · suggestion only, no action taken · Batch-join alert',
-        'VERANTH 私人測試 · 只建議不執行 · 同批加入警示') },
+        'VERANTH · suggestion only, no action taken · Batch-join alert',
+        'VERANTH · 只建議不執行 · 同批加入警示') },
       timestamp
     }],
     allowed_mentions: { parse: [] }
@@ -926,8 +926,8 @@ export function buildBurstSummaryCard(summary, nowMs = Date.now(),
         }
       ],
       footer: { text: t(loc,
-        'VERANTH private test · suggestion only, no action taken · Burst summary',
-        'VERANTH 私人測試 · 只建議不執行 · 爆量摘要') },
+        'VERANTH · suggestion only, no action taken · Burst summary',
+        'VERANTH · 只建議不執行 · 爆量摘要') },
       timestamp
     }],
     allowed_mentions: { parse: [] }

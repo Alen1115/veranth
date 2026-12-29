@@ -37,6 +37,7 @@ Black-and-white, understated and minimal: no shields, no padlocks, no color.
 | [showcase.svg](showcase.svg) | Product showcase illustration, 1200×675 (**illustration, not a screenshot**) | Black (built in) |
 | [showcase.zh-TW.svg](showcase.zh-TW.svg) | Traditional Chinese version of the showcase illustration | Black (built in) |
 | [logo-preview.html](logo-preview.html) | Brand page: sizes, background comparison, rules; offline single file | — |
+| `bot-avatar.png` (generated) | Discord bot avatar / app icon, 1024×1024 PNG. Discord rejects SVG uploads, so run `node scripts/make-bot-avatar.mjs` to generate it from logo-mark.svg, then upload it in the Developer Portal (see bot/SETUP.md Step 1). Built with Muse | Black (built in) |
 
 If you can't tell the transparent and mono versions apart: the transparent
 version (logo-transparent) has a gray subtitle and is the primary version with

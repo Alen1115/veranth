@@ -34,6 +34,7 @@
 | [showcase.zh-TW.svg](showcase.zh-TW.svg) | 產品展示示意圖（繁中版）1200×675（**示意圖，非截圖**） | 黑底（自帶） |
 | [showcase.svg](showcase.svg) | 產品展示示意圖（英文版） | 黑底（自帶） |
 | [logo-preview.html](logo-preview.html) | 品牌頁：大小、底色對照、守則，離線單檔 | — |
+| `bot-avatar.png`（產生檔） | Discord bot 頭像／App Icon，1024×1024 PNG。Discord 不收 SVG 上傳，先跑 `node scripts/make-bot-avatar.mjs` 從 logo-mark.svg 產生，再到 Developer Portal 上傳（見 bot/SETUP.zh-TW.md 第 1 步）。由 Muse 撰寫 | 黑底（自帶） |
 
 分不清透明版與單色版時：透明版（logo-transparent）副標是灰的，是主版的
 去底版；單色版整支只有一種顏色，給印刷、蓋章、只能用一色的場合。

@@ -49,6 +49,20 @@
 3. 左邊選單按 **Bot**。
    - 📸 畫面位置：左側清單裡的「Bot」
 4. 按 **Add Bot** → **Yes, do it!**（如果已經有 bot 就跳過）
+5. 選配但建議——把 bot 頭像換成 VERANTH logo，不要用 Discord 預設圖，
+   管理員一眼就認得。Discord 只收 PNG/JPG/GIF 上傳（不收 SVG），所以先在
+   專案資料夾產生 PNG（需要 Node.js，第 7 步本來就要用）：
+
+   ```text
+   node scripts/make-bot-avatar.mjs
+   ```
+
+   會產生 `assets/bot-avatar.png`（1024×1024，黑底白 logo；原始圖標是
+   `assets/logo-mark.svg`）。然後在 Developer Portal：**Bot** 頁面 →
+   點 bot 的頭像圖 → 選 `assets/bot-avatar.png` → **Save Changes**。
+   **General Information → App Icon** 也上傳同一張，授權頁面才一致。
+   - 📸 畫面位置：Bot 頁面，bot 名字旁邊的圓形圖片。
+   - 由 Muse 撰寫。
 
 ## 第 2 步：拿鑰匙（token）
 

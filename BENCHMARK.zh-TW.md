@@ -9,7 +9,7 @@
 基準的出身版本，不是目前發行版本。
 狀態：開源版（Apache-2.0）合成基準。  
 固定基準：`adversarial` 情境，種子 `20261227`，360 帳號。Held-out：種子 `20270101`、`20270202`、`20270303`，各 360 帳號並加參數擾動。
-重跑方式：`npm run benchmark`（機器可讀：`npm run --silent benchmark -- --json`）；測試 `npm test` 為 472/472 全過。
+重跑方式：`npm run benchmark`（機器可讀：`npm run --silent benchmark -- --json`）；測試 `npm test` 為 474/474 全過。
 
 > **數字更新說明（2026-12-27 弱點修復後重跑）**：本輪修五個已知弱點（共用網路常駐真人 autoclear、資料稀疏但乾淨新用戶放行、授權 Agent 低越界＋行為異常挑戰、疑似被盜老帳號進復原審核、聯合協同證據壓低知規則稀釋底線）。固定基準 Precision 91.9%→98.3%、Recall 99.4%→100.0%、FPR 9.5%→1.9%、Hard FP 維持 0.0%、FN 1→0、FP 15→3（全為軟挑戰）。代價明講：Human Review Burden 18.6%→22.2%、Batch Review Burden 8.1%（29 單位）→12.8%（46 單位），主因是被盜帳號改進逐帳號復原審核（+17 單位，無法批次化）。可用 `npm run benchmark` 重跑驗證。本檔以下表格皆為修復後數字，先前公布的 91.9% 等數字已被取代（README／home.html 標題數字已同步；2026-12-27 對抗深挖後引擎再修，人工審核 84→80 人、挑戰 121→125 人，其餘標題數字不變）。
 
@@ -234,7 +234,7 @@ Risk Score 仍不是機率；UI 只顯示低／中低／高／極高合成校準
 
 ## 回歸使用方式
 
-每次改權重、門檻或政策，都用 `npm run benchmark` 重跑固定種子 `20261227` 與三個 held-out 種子（並跑 `npm test`，目前 472/472），比較 Precision、Recall、FPR、Hard FP、Flagged／Human／Batch Burden、慢速與真人農場分片、負例阻擋與模稜安全率。任何指標交換都必須明講。
+每次改權重、門檻或政策，都用 `npm run benchmark` 重跑固定種子 `20261227` 與三個 held-out 種子（並跑 `npm test`，目前 474/474），比較 Precision、Recall、FPR、Hard FP、Flagged／Human／Batch Burden、慢速與真人農場分片、負例阻擋與模稜安全率。任何指標交換都必須明講。
 
 ## 知道規則的攻擊者（M13，已量測）
 

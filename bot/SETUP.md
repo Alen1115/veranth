@@ -73,6 +73,22 @@ either way; only where the bot runs and where the token goes differ.
 3. Click **Bot** in the left-hand menu.
    - 📸 Where it is: "Bot" in the list on the left.
 4. Click **Add Bot** → **Yes, do it!** (skip this if a bot already exists).
+5. Optional but recommended — give the bot the VERANTH logo as its avatar
+   instead of Discord's default picture, so admins recognize it at a glance.
+   Discord only accepts PNG/JPG/GIF uploads (not SVG), so first generate the
+   PNG from the project folder (needs Node.js, which Step 7 uses anyway):
+
+   ```text
+   node scripts/make-bot-avatar.mjs
+   ```
+
+   That writes `assets/bot-avatar.png` (1024×1024, white logo on black;
+   source mark: `assets/logo-mark.svg`). Then in the Developer Portal:
+   **Bot** page → click the bot's avatar picture → choose
+   `assets/bot-avatar.png` → **Save Changes**. Do the same under
+   **General Information → App Icon** so the authorization page matches.
+   - 📸 Where it is: Bot page, the round picture next to the bot's name.
+   - Built with Muse.
 
 ## Step 2: Get the token (the bot's key)
 

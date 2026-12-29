@@ -29,4 +29,4 @@ The three ways in, in one line each (details in the canonical page):
   `VERANTH_ADMIN_CHANNEL_ID`, and `VERANTH_GUILD_ID` on your cloud
   platform (see [docs/CLOUD_DEPLOY.md](docs/CLOUD_DEPLOY.md)).
 
-Verify a clone with `npm test` (472 tests, 472/472 passing).
+Verify a clone with `npm test` (474 tests, 474/474 passing).

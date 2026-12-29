@@ -1,4 +1,4 @@
-// VERANTH Discord bot — private test, shadow only, zero dependencies.
+// VERANTH Discord bot — shadow only, zero dependencies.
 // Node >= 22 built-in WebSocket + fetch talk to the Discord Gateway/REST.
 // It only listens for member joins and posts a suggestion card to the
 // admin channel. There is deliberately NO moderation code in this bot:
