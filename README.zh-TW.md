@@ -94,7 +94,7 @@
 
 ## 狀態與誠實限制
 
-> 狀態：**開源（Apache-2.0）、免費自架**（v0.10.1；bot 放雲端平台可能
+> 狀態：**開源（Apache-2.0）、免費自架**（v0.11.0；bot 放雲端平台可能
 > 要付費，見 [docs/CLOUD_DEPLOY.zh-TW.md](https://github.com/Alen1115/veranth/blob/main/docs/CLOUD_DEPLOY.zh-TW.md)）。
 > 練習資料為合成資料、示範頁離線可用，目前沒有公開託管服務——官方
 > 託管 bot 是即將推出的免費試用、尚無公開邀請連結（草稿見

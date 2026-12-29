@@ -14,6 +14,22 @@ a more realistic 1% share, only about 34.7% of flagged people are actually
 problem accounts (see "base rates first" in [BENCHMARK.md](BENCHMARK.md)).
 That is why the default is shadow mode: suggestions only, no enforcement.
 
+## v0.11.0 — 2026-12-30 (accuracy: evidence families, re-review, baselines)
+
+Accuracy S-tier five (Built with Muse): evidence-family deduplication
+with confidence recomputation (the same fact is no longer counted five
+times); delayed re-review at 10m/1h/24h with provisional/re-reviewed
+cards; per-server baselines with conservative cold start; admin
+feedback labels plus random sampling of allowed joins (record only, no
+enforcement); structured activity-mode roster matching. Red-team fixes:
+re-review never silently withdraws a warning on stale data, harm-driven
+reviews are not dampened by baseline/activity factors, feedback
+tombstones stop old buttons reviving labels, delete failures report
+honestly, per-guild quotas, and baseline raid-poisoning resistance.
+Held-out synthetic: precision 97.1→97.5, recall 98.6→98.8, FPR
+3.2→2.7; human-review burden 22.2→20.6%. Synthetic numbers only, not
+real-world accuracy. 592/592 tests pass.
+
 ## v0.10.1 — 2026-12-30 (red-team hardening)
 
 Red-team exercise fixes (Built with Muse): Pass CLI echoes strip terminal
