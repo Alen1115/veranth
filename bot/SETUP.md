@@ -857,3 +857,79 @@ Only **public data at join time** is used; message content is never read:
   file) — never point one registry at two servers. There is no
   health endpoint or metrics dashboard; "is it alive" means the
   Discord green dot plus recent log lines (see docs/MAINTENANCE.md).
+
+## Optional S-tier features: rechecks, baseline, feedback, activity windows
+
+Written by Muse. All new storage is **off by default** (opt-in env vars).
+Nothing here kicks, bans, timeouts, or changes roles — cards and records only.
+
+### Delayed rechecks (on by default, RAM only)
+
+Join cards are marked **(provisional)**. At 10 minutes, 1 hour, and 24 hours
+the bot rechecks with the cohort visible then and posts **(rechecked)**
+updates only when something material changed: a cluster formed, risk
+escalated, or — at the 10-minute stage, while the cohort is still
+measurable — a flagged crowd now looks legitimate (downgrade/withdraw
+cards tell moderators to reconsider or lift restrictions). At 1h/24h the
+cohort has aged out, so rechecks only maintain (insufficient-data) or
+escalate; they never silently withdraw a warning. Unchanged rechecks are
+batched into deduplicated summaries. Pending rechecks live in RAM only —
+restarting the bot drops them. Disable with `VERANTH_RECHECK=off`.
+
+### Per-server baseline (`VERANTH_BASELINE_FILE`)
+
+```ini
+VERANTH_BASELINE_FILE=./veranth-baseline.json
+```
+
+Learns each server's normal join rhythm (per-guild keyed, atomic writes,
+mode 0600). A join is assessed **before** it is observed, so a raid cannot
+teach the baseline to accept itself. Cold start changes nothing; while
+warming up it can only raise, never lower. The factor only scales the batch
+component: it can raise allow to challenge/review, never creates a block,
+and never lowers a flagged suggestion to allow. Delete the file (or use
+`/veranth delete-data` in official mode) to erase it.
+
+### Moderator feedback + audit sampling (`VERANTH_FEEDBACK_FILE`)
+
+```ini
+VERANTH_FEEDBACK_FILE=./veranth-feedback.json
+# VERANTH_FEEDBACK_AUDIT_RATE=0.05
+```
+
+Cards get confirmed-problem / confirmed-human / unsure buttons. Only members
+with Manage Server (or Administrator) can use them, clicks are bound to the
+same guild (self-hosted: also the configured admin channel), and a click
+**only records a label** — it never acts on the account. A random sample of
+allowed joins (default 5%, `VERANTH_FEEDBACK_AUDIT_RATE` 0-1, 0 disables)
+is posted as an audit card so misses become visible. Setting the rate
+without the file is a loud startup error, not a silent no-op. Official mode
+adds `/veranth feedback` and `/veranth feedback-stats`; stats never change
+thresholds automatically. Without the file, buttons/commands/audit are off.
+
+### Activity windows (`VERANTH_ACTIVITY_FILE`)
+
+```ini
+VERANTH_ACTIVITY_FILE=./veranth-activity.json
+```
+
+Before a class/orientation/fan event, an admin declares the window in
+official mode: `/veranth activity hours:6 roster:student01,student02`
+(roster-kind: roster/seat/account/name). Discord join events do not say
+which invite was used, so invite matching is not offered; seat rosters
+match the seat number in the joining username/display name. Roster values
+are stored **hashed only**, per guild. A matched join gets a
+lower batch component but is **never auto-allowed**; unmatched joins are
+judged normally; reusing the same roster entry does not keep lowering.
+`/veranth activity-clear` ends windows early. Self-hosted mode has no slash
+commands, so activity declarations there come from the official command or
+a pre-written activity file. A bare time window with no roster is
+rejected — time alone must never whitelist joins.
+
+### Official vs self-hosted, deletion
+
+Official mode keeps baseline/feedback/activity records keyed per guild, so
+servers cannot see or affect each other. `/veranth delete-data`, removing
+the bot from a server, deletes that guild's baseline/activity/feedback
+records; disabling (`/veranth disable`) stops cards but keeps history.
+Self-hosted: delete the opt-in files to erase the data.

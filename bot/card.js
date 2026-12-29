@@ -1,6 +1,8 @@
 // VERANTH Discord bot — admin suggestion card (embed) builder.
-// Shadow only: the card is advice for a human admin. It contains no
-// buttons and triggers no action. Wording is plain language in the
+// Shadow only: the card is advice for a human admin and triggers no
+// moderation action. The only buttons are optional admin feedback
+// labels (confirmed problem / confirmed human / unsure, written by
+// Muse): they record calibration data and change nobody's access. Wording is plain language in the
 // configured locale (en by default, or zh-TW; see bot/i18n.js):
 // every engine reason code is translated, cohort context is shown with
 // real numbers, and what we cannot measure is stated, not hidden.
@@ -618,8 +620,8 @@ export function alignPassCardText(text, recommendation, locale = 'en') {
 }
 
 /**
- * Honest wording for the Pass section. There are no buttons on this
- * card and the bot never renames anyone or changes roles, so any
+ * Honest wording for the Pass section. Pass actions are text only
+ * (feedback label buttons aside) and the bot never renames anyone or changes roles, so any
  * core formatter line that implies clickable buttons is rewritten
  * as plain text an admin acts on manually in Discord. Idempotent:
  * pass-registry.js applies it when composing card text, and
@@ -744,6 +746,131 @@ function passField(passResult, locale = 'en') {
   };
 }
 
+// --- S-tier card sections (written by Muse) -----------------------
+// Feedback buttons: custom_id carries only snowflakes, an enum label,
+// the suggested action and a permille risk score — never names or
+// free text. Parsing/permission checks live in bot/official.js; the
+// buttons record a label only and take no moderation action.
+export const FEEDBACK_BUTTON_LABELS = Object.freeze([
+  'confirmed-problem', 'confirmed-human', 'unsure'
+]);
+const FEEDBACK_BUTTON_TEXT = {
+  'confirmed-problem': ['Confirmed problem', '確認有問題'],
+  'confirmed-human': ['Confirmed human', '真人'],
+  unsure: ['Unsure', '不確定']
+};
+export function feedbackCustomId({ guildId, accountId, label, action,
+  riskScore } = {}) {
+  const permille = Number.isFinite(riskScore)
+    ? Math.round(Math.min(1, Math.max(0, riskScore)) * 1000) : -1;
+  return `veranth:fb:v1:${label}:${guildId}:${accountId}:` +
+    `${action ?? 'unknown'}:${permille}`;
+}
+export function feedbackComponents(feedback, locale = 'en') {
+  const loc = resolveLocale(locale);
+  const fb = asObject(feedback);
+  if (!/^[1-9]\d{16,19}$/.test(String(fb.guildId ?? ''))
+    || !/^[1-9]\d{16,19}$/.test(String(fb.accountId ?? ''))) return null;
+  return [{
+    type: 1,
+    components: FEEDBACK_BUTTON_LABELS.map(label => ({
+      type: 2,
+      style: 2,
+      label: t(loc, FEEDBACK_BUTTON_TEXT[label][0],
+        FEEDBACK_BUTTON_TEXT[label][1]),
+      custom_id: feedbackCustomId({
+        guildId: fb.guildId, accountId: fb.accountId, label,
+        action: fb.action, riskScore: fb.riskScore
+      })
+    }))
+  }];
+}
+
+function recheckField(recheck, locale) {
+  const loc = resolveLocale(locale);
+  const r = asObject(recheck);
+  if (!r.status) return null;
+  const stage = sanitize(String(r.stageLabel ?? ''), 40);
+  if (r.status === 'rechecked') {
+    return {
+      name: t(loc, 'Rechecked judgment', '已複評判斷'),
+      value: t(loc,
+        `This is a delayed recheck${stage ? ` (${stage} after joining)` : ''}, ` +
+        'not the first impression. It replaces the provisional card for ' +
+        'decision-making; still shadow only, a human decides.',
+        `這是延遲複評${stage ? `（加入後 ${stage}）` : ''}，不是第一印象。` +
+        '做決定請以這張已複評為準；仍只建議不執行，人做決定。')
+    };
+  }
+  return {
+    name: t(loc, 'Provisional judgment — recheck scheduled',
+      '暫定判斷 — 已排程複評'),
+    value: t(loc,
+      'This card was judged at join time with the least information. ' +
+      'The bot rechecks at 10 minutes, 1 hour and 24 hours and posts ' +
+      'an update only if a cluster forms, the suggestion changes, or ' +
+      'this warning should be downgraded/withdrawn; unchanged ' +
+      'rechecks are summarized, not spammed.',
+      '這張卡是加入當下、資訊最少時判的。bot 會在 10 分鐘、1 小時、' +
+      '24 小時複評；只有群集形成、建議改變、或警示該降級／撤回時才貼' +
+      '更新卡，沒變的複評會彙總成摘要，不洗版。')
+  };
+}
+
+function batchContextField(context, locale) {
+  const loc = resolveLocale(locale);
+  const c = asObject(context);
+  if (!c.baseline && !c.activity) return null;
+  const lines = [];
+  const baseline = asObject(c.baseline);
+  if (baseline.status === 'cold-start') {
+    lines.push(t(loc,
+      'Server baseline: not enough history yet, so no baseline adjustment (cold start never adjusts).',
+      '伺服器基準線：歷史還不夠，不做基準線調整（冷啟動永不調整）。'));
+  } else if (baseline.status) {
+    lines.push(t(loc,
+      `Server baseline (${baseline.status}): batch factor x${baseline.anomalyFactor ?? 1} applied to the coordination component only.`,
+      `伺服器基準線（${baseline.status === 'ready' ? '已就緒' : '累積中'}）：批次因子 x${baseline.anomalyFactor ?? 1}，只乘一起行動分量。`));
+    for (const reason of (Array.isArray(baseline.reasons)
+      ? baseline.reasons : []).slice(0, 3)) {
+      if (reason?.label) lines.push(`• ${sanitize(reason.label, 200)}`);
+    }
+  }
+  const activity = asObject(c.activity);
+  if (activity.matched) {
+    lines.push(t(loc,
+      `Activity mode: matches the declared roster/source, batch factor x${activity.batchFactor ?? 1}. ` +
+      'This dampens batch suspicion only — it is not an automatic allow and the individual judgment stands.',
+      `活動模式：符合宣告名單／來源，批次因子 x${activity.batchFactor ?? 1}。` +
+      '這只降低批次警戒，不是自動放行，個人判斷照常。'));
+  } else if (activity.activityId) {
+    lines.push(t(loc,
+      'Activity mode: a window is declared but this join does not match it, so it is judged normally.',
+      '活動模式：有宣告活動，但這個加入不符合名單／來源，照常判斷。'));
+  }
+  if (!lines.length) return null;
+  return {
+    name: t(loc, 'Batch context (baseline / activity)',
+      '批次背景（基準線／活動）'),
+    value: truncatePreservingWarnings(lines, 1000)
+  };
+}
+
+function feedbackField(feedback, locale) {
+  const loc = resolveLocale(locale);
+  if (!feedbackComponents(feedback, loc)) return null;
+  return {
+    name: t(loc, 'Admin feedback (record only)', '管理員回饋（只記錄）'),
+    value: t(loc,
+      'Buttons below record your label for calibration only. They do ' +
+      'not kick, ban, timeout, allow, or change any role — a human ' +
+      'still decides and acts manually.',
+      '下面按鈕只記錄你的標籤供校準，不會踢人、封鎖、禁言、放行或改' +
+      '身分組——仍由人決定並手動處理。')
+  };
+}
+
+
 export function buildCard(member, account, assessment, nowMs = Date.now(),
     passResult = null, locale = 'en') {
   const loc = resolveLocale(locale);
@@ -856,10 +983,17 @@ export function buildCard(member, account, assessment, nowMs = Date.now(),
   const when = Number.isFinite(nowMs) && Math.abs(nowMs) <= 8.64e15 ? nowMs : Date.now();
   let timestamp;
   try { timestamp = new Date(when).toISOString(); } catch { timestamp = new Date().toISOString(); }
+  const recheck = asObject(safeAssessment.recheck);
+  const titleSuffix = recheck.status === 'provisional'
+    ? t(loc, ' (provisional)', '（暫定）')
+    : recheck.status === 'rechecked'
+      ? t(loc, ' (rechecked)', '（已複評）') : '';
+  const components = feedbackComponents(safeAssessment.feedback, loc);
   return guardEmbedCard({
     embeds: [{
       title: sliceCodePoints(en
-        ? `VERANTH suggestion: ${action}` : `VERANTH 建議：${action}`, 256),
+        ? `VERANTH suggestion: ${action}${titleSuffix}`
+        : `VERANTH 建議：${action}${titleSuffix}`, 256),
       description: en
         ? `New member **${sanitize(safeAccount.displayName)}** (\`${sanitize(user.username)}\`) just joined.\n` +
           'This is shadow-only mode: the bot does not kick, block, or change roles; ' +
@@ -878,8 +1012,13 @@ export function buildCard(member, account, assessment, nowMs = Date.now(),
         { name: t(loc, 'Avatar / display name', '頭像／顯示名稱'), value: en ? `${meta.hasAvatar ? 'has avatar' : 'no avatar'} / ${meta.hasGlobalName ? 'has' : 'no'} display name` : `${meta.hasAvatar ? '有頭像' : '沒頭像'}／${meta.hasGlobalName ? '有' : '沒'}顯示名稱`, inline: true },
         { name: t(loc, 'This join wave', '這波加入'), value: sliceCodePoints(cohortContext(meta, loc), 1000) },
         { name: t(loc, 'Reasons (plain language)', '理由（白話）'), value: reasons },
+        ...(recheckField(recheck, loc) ? [recheckField(recheck, loc)] : []),
+        ...(batchContextField(safeAssessment.batchContext, loc)
+          ? [batchContextField(safeAssessment.batchContext, loc)] : []),
         ...(noticeField ? [noticeField] : []),
         ...(batchField ? [batchField] : []),
+        ...(feedbackField(safeAssessment.feedback, loc)
+          ? [feedbackField(safeAssessment.feedback, loc)] : []),
         ...(passField(pass, loc) ? [passField(pass, loc)] : []),
         {
           name: t(loc, 'Admin next step (including appeal reminder)', '管理員下一步（含申訴提醒）'),
@@ -904,6 +1043,7 @@ export function buildCard(member, account, assessment, nowMs = Date.now(),
         'VERANTH · 只建議不執行 · 資料只用公開加入訊號') },
       timestamp
     }],
+    ...(components ? { components } : {}),
     allowed_mentions: { parse: [] }
   });
 }
@@ -1186,6 +1326,10 @@ export function buildBurstSummaryCard(summary, nowMs = Date.now(),
             sampleNames.length ? sampleNames
               : [t(loc, '(no names to list)', '（沒有可列的名字）')], 1000)
         },
+        ...(recheckField(safe.recheck, loc)
+          ? [recheckField(safe.recheck, loc)] : []),
+        ...(batchContextField(safe.batchContext, loc)
+          ? [batchContextField(safe.batchContext, loc)] : []),
         {
           name: t(loc, 'Admin next step (including appeal reminder)', '管理員下一步（含申訴提醒）'),
           value: truncatePreservingWarnings([
@@ -1210,6 +1354,257 @@ export function buildBurstSummaryCard(summary, nowMs = Date.now(),
         'VERANTH · 只建議不執行 · 爆量摘要') },
       timestamp
     }],
+    allowed_mentions: { parse: [] }
+  });
+}
+
+/**
+ * Delayed-recheck update card (written by Muse): a cluster formed
+ * after the provisional card, the suggestion escalated, or an
+ * earlier warning should be downgraded/withdrawn because the group
+ * now looks human. update: { outcome, stageLabel, accountId,
+ * displayName, actionFrom, actionTo, coordinationFrom,
+ * coordinationTo, coordinatedCount, earlierIds, feedback }
+ */
+export function buildRecheckUpdateCard(update, nowMs = Date.now(),
+    locale = 'en') {
+  const loc = resolveLocale(locale);
+  const en = loc === 'en';
+  const safe = asObject(update);
+  const outcome = ['cluster-formed', 'escalated', 'downgrade', 'withdraw']
+    .includes(safe.outcome) ? safe.outcome : 'escalated';
+  const stage = sanitize(String(safe.stageLabel ?? ''), 40);
+  const accountId = sanitize(String(safe.accountId ?? ''), 32);
+  const name = sanitize(String(safe.displayName ?? ''), 60);
+  const from = en ? (ACTION_EN[safe.actionFrom] ?? safe.actionFrom ?? '?')
+    : (ACTION_ZH[safe.actionFrom] ?? safe.actionFrom ?? '?');
+  const to = en ? (ACTION_EN[safe.actionTo] ?? safe.actionTo ?? '?')
+    : (ACTION_ZH[safe.actionTo] ?? safe.actionTo ?? '?');
+  const earlier = (Array.isArray(safe.earlierIds) ? safe.earlierIds : [])
+    .slice(0, 20).map(id => sanitize(String(id), 32)).filter(Boolean);
+  const when = Number.isFinite(nowMs) && Math.abs(nowMs) <= 8.64e15
+    ? nowMs : Date.now();
+  let timestamp;
+  try { timestamp = new Date(when).toISOString(); }
+  catch { timestamp = new Date().toISOString(); }
+  const titles = {
+    'cluster-formed': t(loc,
+      'VERANTH cluster update (rechecked): a coordinated group formed after the provisional card',
+      'VERANTH 群集更新（已複評）：暫定卡之後形成了協同群集'),
+    escalated: t(loc,
+      'VERANTH recheck update: the suggestion escalated',
+      'VERANTH 複評更新：建議升級'),
+    downgrade: t(loc,
+      'VERANTH recheck update: earlier warning downgraded',
+      'VERANTH 複評更新：先前警示降級'),
+    withdraw: t(loc,
+      'VERANTH recheck update: earlier warning withdrawn',
+      'VERANTH 複評更新：先前警示撤回')
+  };
+  const bodies = {
+    'cluster-formed': t(loc,
+      'At join time this looked individual; by this recheck the joins ' +
+      'around it form a coordinated cluster. Earlier joins may already ' +
+      'have been allowed one by one — please look back at the group ' +
+      'together. Real people may be mixed in (a class or event also ' +
+      'arrives as a group): check one by one, do not punish everyone.',
+      '加入當下看起來像個人；到這次複評，周圍的加入已形成協同群集。' +
+      '先前加入的人可能已逐一被放行，請回頭把這群人一起看。群裡可能' +
+      '混著真人（班級／活動也會整群來）：逐個確認，不要整群連坐。'),
+    escalated: t(loc,
+      'The recheck found stronger batch evidence than the provisional ' +
+      'card had. Please look again before allowing; this is still a ' +
+      'suggestion, not a verdict.',
+      '複評找到比暫定卡更強的批次證據。放行前請再看一次；這仍是建議，' +
+      '不是宣判。'),
+    downgrade: t(loc,
+      'The group now looks more like real people arriving together ' +
+      '(for example a class, orientation, or shared network), so the ' +
+      'earlier warning is downgraded. If you already restricted anyone ' +
+      'based on the provisional card, please reconsider and use the ' +
+      'appeal route; do not keep a restriction the evidence no longer ' +
+      'supports.',
+      '這群人現在更像真人一起來（例如班級、迎新或共用網路），所以先前' +
+      '警示降級。如果你已依暫定卡限制了任何人，請重新考慮並走申訴' +
+      '管道；不要保留證據已不支持的限制。'),
+    withdraw: t(loc,
+      'The recheck no longer supports the earlier warning, so it is ' +
+      'withdrawn. If you already restricted anyone based on the ' +
+      'provisional card, please lift it and tell them; a withdrawn ' +
+      'warning must not follow a real person around.',
+      '複評已不支持先前警示，所以撤回。如果你已依暫定卡限制了任何人，' +
+      '請解除並告訴他；撤回的警示不該跟著真人走。')
+  };
+  const components = feedbackComponents(safe.feedback, loc);
+  return guardEmbedCard({
+    embeds: [{
+      title: sliceCodePoints(titles[outcome], 256),
+      description: bodies[outcome] + t(loc,
+        ' Shadow only: the bot does not kick, block, or change roles; an admin decides.',
+        ' 只建議模式：bot 不會踢人、不會封鎖、不會改身分組，由管理員決定。'),
+      color: outcome === 'withdraw' ? 0x2ecc71
+        : outcome === 'downgrade' ? 0xf1c40f : 0xe67e22,
+      fields: [
+        {
+          name: t(loc, 'Rechecked judgment (replaces provisional)',
+            '已複評判斷（取代暫定）'),
+          value: truncatePreservingWarnings([
+            t(loc,
+              `Stage: ${stage || 'delayed recheck'} after joining`,
+              `階段：加入後 ${stage || '延遲複評'}`),
+            ...(name || accountId ? [t(loc,
+              `Account: ${name || '(name not stored)'} (User ID ${accountId || '?'})`,
+              `帳號：${name || '（名字未保存）'}（使用者 ID ${accountId || '?'}）`)] : []),
+            t(loc, `Suggestion: ${from} → ${to}`,
+              `建議：${from} → ${to}`),
+            t(loc,
+              `Coordination risk: ${count(safe.coordinationFrom) ?? '?'} → ${count(safe.coordinationTo) ?? '?'}`,
+              `一起行動風險：${count(safe.coordinationFrom) ?? '?'} → ${count(safe.coordinationTo) ?? '?'}`)
+          ], 1000)
+        },
+        ...(earlier.length ? [{
+          name: t(loc, 'Group members to look back at (ids only)',
+            '請回頭看的群組成員（只有 ID）'),
+          value: sliceCodePoints(earlier.map(id => t(loc,
+            `User ID ${id}`, `使用者 ID ${id}`)).join('\n'), 1000)
+        }] : []),
+        ...(feedbackField(safe.feedback, loc)
+          ? [feedbackField(safe.feedback, loc)] : []),
+        {
+          name: t(loc, 'Admin next step (including appeal reminder)',
+            '管理員下一步（含申訴提醒）'),
+          value: outcome === 'downgrade' || outcome === 'withdraw'
+            ? t(loc,
+              'Reconsider any restriction made from the provisional card, ' +
+              'lift what the evidence no longer supports, and keep an appeal route open.',
+              '重新考慮依暫定卡做的任何限制，解除證據已不支持的，並保留申訴管道。')
+            : t(loc,
+              'Look at the group together, confirm one by one whether this is an ' +
+              'event, a shared network, or a coordinated farm; record the reason ' +
+              'and give an appeal route when you act.',
+              '把這群人一起看，逐個確認是活動、共用網路還是協同農場；處置時' +
+              '記下理由並給申訴方法。')
+        }
+      ],
+      footer: { text: t(loc,
+        'VERANTH · suggestion only, no action taken · Delayed recheck (rechecked)',
+        'VERANTH · 只建議不執行 · 延遲複評（已複評）') },
+      timestamp
+    }],
+    ...(components ? { components } : {}),
+    allowed_mentions: { parse: [] }
+  });
+}
+
+/**
+ * Deduped recheck summary: unchanged rechecks for one guild+stage
+ * coalesce into ONE card (counts + capped sample ids), never one
+ * card per join. summary: { stageLabel, total, unchanged, downgraded,
+ * withdrawn, escalated, clusterFormed, sampleIds }
+ */
+export function buildRecheckSummaryCard(summary, nowMs = Date.now(),
+    locale = 'en') {
+  const loc = resolveLocale(locale);
+  const safe = asObject(summary);
+  const stage = sanitize(String(safe.stageLabel ?? ''), 40);
+  const total = count(safe.total) ?? 0;
+  const sample = (Array.isArray(safe.sampleIds) ? safe.sampleIds : [])
+    .slice(0, 10).map(id => sanitize(String(id), 32)).filter(Boolean);
+  const when = Number.isFinite(nowMs) && Math.abs(nowMs) <= 8.64e15
+    ? nowMs : Date.now();
+  let timestamp;
+  try { timestamp = new Date(when).toISOString(); }
+  catch { timestamp = new Date().toISOString(); }
+  const line = (enText, zhText, value) => t(loc,
+    `${enText}: ${count(value) ?? 0}`, `${zhText}：${count(value) ?? 0}`);
+  return guardEmbedCard({
+    embeds: [{
+      title: sliceCodePoints(t(loc,
+        `VERANTH recheck summary (rechecked): ${total} joins rechecked${stage ? ` at ${stage}` : ''}`,
+        `VERANTH 複評摘要（已複評）：${total} 個加入已複評${stage ? `（${stage}）` : ''}`), 256),
+      description: t(loc,
+        'Delayed rechecks with nothing material to report are summarized ' +
+        'here instead of one card per join. Material changes (cluster ' +
+        'formed, downgrade/withdraw) get their own update cards. Shadow ' +
+        'only: a human decides.',
+        '沒有重大變化的延遲複評彙總在這裡，不逐張貼卡。重大變化（群集' +
+        '形成、降級／撤回）會另外貼更新卡。只建議不執行：人做決定。'),
+      color: 0x95a5a6,
+      fields: [
+        {
+          name: t(loc, 'Recheck outcomes', '複評結果'),
+          value: [
+            line('Unchanged', '沒變', safe.unchanged),
+            line('Downgraded', '降級', safe.downgraded),
+            line('Withdrawn', '撤回', safe.withdrawn),
+            line('Escalated', '升級', safe.escalated),
+            line('Cluster formed', '群集形成', safe.clusterFormed)
+          ].join('\n')
+        },
+        ...(sample.length ? [{
+          name: t(loc, 'Sample account ids (up to 10)',
+            '帳號 ID 範例（最多 10 個）'),
+          value: sliceCodePoints(sample.map(id => t(loc,
+            `User ID ${id}`, `使用者 ID ${id}`)).join('\n'), 1000)
+        }] : [])
+      ],
+      footer: { text: t(loc,
+        'VERANTH · suggestion only, no action taken · Recheck summary (deduped)',
+        'VERANTH · 只建議不執行 · 複評摘要（已去重）') },
+      timestamp
+    }],
+    allowed_mentions: { parse: [] }
+  });
+}
+
+/**
+ * Random-audit card for an allowed account (written by Muse):
+ * allowed accounts are the ones nobody looks at, so a sampled share
+ * asks an admin for a label. Record only — the account stays allowed
+ * whatever the admin clicks; sampling changes no access.
+ * audit: { accountId, displayName, riskScore, feedback }
+ */
+export function buildAuditCard(audit, nowMs = Date.now(), locale = 'en') {
+  const loc = resolveLocale(locale);
+  const safe = asObject(audit);
+  const accountId = sanitize(String(safe.accountId ?? ''), 32);
+  const name = sanitize(String(safe.displayName ?? ''), 60);
+  const when = Number.isFinite(nowMs) && Math.abs(nowMs) <= 8.64e15
+    ? nowMs : Date.now();
+  let timestamp;
+  try { timestamp = new Date(when).toISOString(); }
+  catch { timestamp = new Date().toISOString(); }
+  const components = feedbackComponents(safe.feedback, loc);
+  return guardEmbedCard({
+    embeds: [{
+      title: t(loc,
+        'VERANTH random audit: an allowed account was sampled for an admin label',
+        'VERANTH 隨機抽查：一個已放行帳號被抽中，請管理員標籤'),
+      description: t(loc,
+        'This account was suggested allow and randomly sampled so admins ' +
+        'also label accounts the bot let through — otherwise misses are ' +
+        'invisible. Please label it with the buttons below. Record only: ' +
+        'the label changes nobody\u2019s access and takes no action.',
+        '這個帳號被建議放行，並被隨機抽中，讓管理員也標籤 bot 放行的人' +
+        '——不然漏判永遠看不見。請用下面按鈕標籤。只記錄：標籤不會改變' +
+        '任何人的權限，也不會執行任何處置。'),
+      color: 0x95a5a6,
+      fields: [
+        {
+          name: t(loc, 'Sampled account', '被抽查帳號'),
+          value: t(loc,
+            `${name || '(name not stored)'} (User ID ${accountId || '?'})`,
+            `${name || '（名字未保存）'}（使用者 ID ${accountId || '?'}）`)
+        },
+        ...(feedbackField(safe.feedback, loc)
+          ? [feedbackField(safe.feedback, loc)] : [])
+      ],
+      footer: { text: t(loc,
+        'VERANTH · suggestion only, no action taken · Random audit of allowed accounts',
+        'VERANTH · 只建議不執行 · 放行者隨機抽查') },
+      timestamp
+    }],
+    ...(components ? { components } : {}),
     allowed_mentions: { parse: [] }
   });
 }

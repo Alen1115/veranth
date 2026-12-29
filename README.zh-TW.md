@@ -4,7 +4,7 @@
 
 <img src="https://raw.githubusercontent.com/Alen1115/veranth/main/assets/logo.svg" alt="VERANTH — Account Trust Infrastructure（logo A：人，在網絡裡）" width="320">
 
-`開源 · Apache-2.0` `只建議模式（shadow）` `離線示範` `免費自架（雲端可能付費）` `524 個測試全過` `Built with Muse`
+`開源 · Apache-2.0` `只建議模式（shadow）` `離線示範` `免費自架（雲端可能付費）` `592 個測試全過` `Built with Muse`
 
 **給中型 Discord 社群的管理員：raid／假帳號農場灌進來時，不用再一個
 一個看帳號。** VERANTH 把一批新帳號先分群，**14 個帳號變成只要看
@@ -240,7 +240,7 @@ Agent 憑證見 [docs/DEVELOPER.zh-TW.md](https://github.com/Alen1115/veranth/bl
 ```powershell
 # Windows PowerShell：在專案資料夾空白處 Shift+右鍵「在終端機中開啟」，或 cd 進來
 node --version
-npm test            # 524 個測試（524/524 全過）
+npm test            # 592 個測試（592/592 全過）
 npm run benchmark   # 重跑合成基準（數字見 BENCHMARK.md）
 npm run examples    # 網站註冊 / Discord 加入（mock）/ Agent 授權 / 訊號管線 / VERANTH Pass
 ```
@@ -312,9 +312,9 @@ v0.3 固定基準（共 360 帳號；有標籤 330 個，其中問題帳號 172 
 即佔**有標籤帳號的 52%**；另有 30 個模稜帳號不進 Precision／
 Recall，而且 30 個全部被標記為軟挑戰、不是默默放行）：Precision 98.3%、Recall 100.0%、
 F1 99.1%、FPR 1.9%、Hard FP 0.0%、負例零阻擋（TP 172 / FP 3 / TN 155 / FN 0）；
-慢速與真人代操農場標記率皆 100%（多為挑戰）。人工逐帳號審核負擔 22.2%，
-批次審核 46 單位（12.8%，含被盜帳號逐帳號復原審核）。Held-out（換種子＋參數擾動，1080 帳號）：
-Precision 97.1%、Recall 98.6%。本輪弱點修復後誤標只剩 3 人軟挑戰（宿舍真人、稀疏新用戶摩擦大幅下降），Hard FP 仍 0.0%；代價是人工審核負擔上升（被盜帳號改逐帳號復原審核）。可用 `npm run benchmark` 重跑驗證。
+慢速與真人代操農場標記率皆 100%（多為挑戰）。人工逐帳號審核負擔 20.6%，
+批次審核 45 單位（12.5%，含被盜帳號逐帳號復原審核）。Held-out（換種子＋參數擾動，1080 帳號）：
+Precision 97.5%、Recall 98.8%、F1 98.2%、FPR 2.7%。本輪弱點修復後誤標只剩 3 人軟挑戰（宿舍真人、稀疏新用戶摩擦大幅下降），Hard FP 仍 0.0%；代價是人工審核負擔上升（被盜帳號改逐帳號復原審核）。可用 `npm run benchmark` 重跑驗證。
 方法、分片、校準、消融與錯誤分析見 [BENCHMARK.zh-TW.md](https://github.com/Alen1115/veranth/blob/main/BENCHMARK.zh-TW.md)。
 Risk Score 不是機率，只能排序，不能講成「幾 % 是假帳號」。
 這些數字的適用範圍：只有完整訊號合成引擎——不是 bot（bot 只看加入
@@ -344,6 +344,36 @@ Discord bot 只量加入當下的公開特徵：帳號年齡、名字模板、�
 開關——絕不能把加入特徵白名單化，因為農場可以挑你的活動時間混進來。
 一旦出現危害證據（垃圾訊息檢舉、越界濫用），立刻離開活動處理。
 見 [docs/FAQ.zh-TW.md](https://github.com/Alen1115/veranth/blob/main/docs/FAQ.zh-TW.md)。
+
+### 暫定卡、複評、基準、回饋、活動窗
+
+加入卡標示**（暫定）**，並在 10 分鐘、1 小時、24 小時複評（只存記憶體；
+`VERANTH_RECHECK=off` 可關）。後來形成群集時，管理員會收到群集更新卡；
+若被標記的人群在 cohort 仍可量測時（10 分鐘階段）看起來是正常集體，
+會貼降級／撤回卡，提醒重新考慮或解除限制。1 小時／24 小時 cohort 已
+老化出計算範圍，複評只能維持（標示資料不足）或升級——分數變平靜永不
+默默撤回警示。沒變化的複評合併成去重摘要，不洗版。複評只貼卡——永遠不踢人、
+不封鎖、不禁言、不改身分組。
+
+三個 opt-in 儲存（**預設全部關閉**；把 env 設成檔案路徑才啟用，見
+[bot/SETUP.zh-TW.md](https://github.com/Alen1115/veranth/blob/main/bot/SETUP.zh-TW.md)）：
+
+- **每伺服器基準**（`VERANTH_BASELINE_FILE`）：學每個伺服器平常的加入
+  節奏。先判斷、後觀察；冷啟動不調整，factor 只乘批次分量——可把放行
+  升到挑戰／審核，但永不產生阻擋，也永不把已標記建議降成放行。
+- **管理員回饋**（`VERANTH_FEEDBACK_FILE`）：卡片有「確認有問題／真人／
+  不確定」按鈕（僅 Manage Server、只記錄不處置），放行者隨機抽查
+  （`VERANTH_FEEDBACK_AUDIT_RATE`，預設 5%），`/veranth feedback-stats`
+  看每伺服器統計。統計永不自動改門檻。
+- **活動窗**（`VERANTH_ACTIVITY_FILE`）：用 `/veranth activity` 宣告預期
+  活動並附名單（Discord 加入事件不會說用了哪個邀請碼，所以不提供邀請
+  比對；座號名單比對加入者使用者名稱／顯示名稱中的座號）。名單只存
+  雜湊；比對到的加入只降批次分量，
+  **永不自動放行**，同一名單項目重複使用不會一直降。
+
+官方 bot 模式每伺服器的基準／回饋／活動資料以 guild 分開；
+`/veranth delete-data`（或移除 bot）刪除該伺服器紀錄。自架模式支援相同
+opt-in 檔案與回饋按鈕；slash 指令僅官方模式。由 Muse 撰寫。
 
 ## 這版能測什麼
 

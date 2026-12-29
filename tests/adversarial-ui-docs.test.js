@@ -140,13 +140,13 @@ test('headline numbers in docs match BENCHMARK.md and the real test count', () =
   assert.match(read('README.md'), /FPR \|[^|]*1\.9%/, 'README glossary FPR example must be the current 1.9%');
   assert.doesNotMatch(read('README.md'), /9\.5%/, 'README still quotes the old 9.5% FPR');
   const api = read('docs/API.md');
-  assert.match(api, /conservative.*98\.8%.*99\.4%.*12\.5%/, 'API conservative preset numbers must match BENCHMARK.md');
-  assert.match(api, /high-recall.*97\.2%.*100\.0%.*13\.9%/, 'API high-recall preset numbers must match BENCHMARK.md');
+  assert.match(api, /conservative.*98\.8%.*98\.8%.*12\.2%/, 'API conservative preset numbers must match BENCHMARK.md');
+  assert.match(api, /high-recall.*97\.7%.*100\.0%.*2\.5%/, 'API high-recall preset numbers must match BENCHMARK.md');
   const pilot = readOpt('internal/pilot-viewer.html');
-  matchIf(pilot, /conservative Batch 12\.5%/, 'pilot-viewer conservative Batch must match BENCHMARK.md');
+  matchIf(pilot, /conservative Batch 12\.2%/, 'pilot-viewer conservative Batch must match BENCHMARK.md');
   matchIf(pilot, /high-recall Batch 13\.9%/, 'pilot-viewer high-recall Batch must match BENCHMARK.md');
-  assert.match(read('docs/CHALLENGE_MENU.md'), /125 of 360 accounts land in/, 'challenge count must match the rerun benchmark (125)');
-  assert.match(read('docs/CHALLENGE_MENU.zh-TW.md'), /125 個進 challenge/);
+  assert.match(read('docs/CHALLENGE_MENU.md'), /131 of 360 accounts land in/, 'challenge count must match the rerun benchmark (131)');
+  assert.match(read('docs/CHALLENGE_MENU.zh-TW.md'), /131 個進 challenge/);
 });
 
 test('cloud and bot setup steps can actually be followed in order', () => {

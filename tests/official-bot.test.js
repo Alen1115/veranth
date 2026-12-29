@@ -234,7 +234,7 @@ test('guild store: failed write rolls back setup, delete stays deleted', () => {
   const parent = join(path, '..');
   rmSync(parent, { recursive: true, force: true });
   writeFileSync(parent, 'blocker');
-  assert.equal(store2.deleteGuild(GUILD_A), true);
+  assert.throws(() => store2.deleteGuild(GUILD_A), /Deletion is NOT complete/); // Written by Muse: write failure must not fake success
   assert.equal(store2.getGuild(GUILD_A), null, 'deletion stands in memory');
   assert.equal(store2.isDirty(), true);
 });
@@ -408,7 +408,8 @@ test('READY registers /veranth once; identify keeps minimal intents', async () =
   assert.equal(cmd.dm_permission, false);
   assert.equal(cmd.default_member_permissions, '40'); // ManageGuild|Administrator
   assert.deepEqual(cmd.options.map(o => o.name),
-    ['setup', 'status', 'disable', 'delete-data']);
+    ['setup', 'status', 'disable', 'delete-data',
+      'feedback', 'feedback-stats', 'activity', 'activity-clear']);
   assert.equal(h.bot.getState().mode, 'official');
   assert.equal(h.bot.getState().commandsRegistered, true);
   h.bot.stop();

@@ -20,10 +20,15 @@ const CJK = /[\u3400-\u9fff\uf900-\ufaff]/;
 const enClient = createVeranthClient();
 const zhClient = createVeranthClient({ locale: 'zh-TW' });
 
+// Younger/weaker identity than normalSignals: with evidence-family
+// dedupe the old mild fixture (900d, OAuth) now scores trust >80
+// ('low'), so the medium-low band case uses a 90d email account.
 const mildSignals = {
-  ...normalSignals, cadenceRegularity: 0.6, contentSimilarity: 0.4,
-  behaviorEntropy: 0.5, syncScore: 0.4, networkClustering: 0.4,
-  goalCoordinationScore: 0.3, longWindowCoordination: 0.3
+  ...normalSignals, accountAgeDays: 90, activeDays: 30,
+  verificationLevel: 'email', cadenceRegularity: 0.6,
+  contentSimilarity: 0.4, behaviorEntropy: 0.5, syncScore: 0.4,
+  networkClustering: 0.4, goalCoordinationScore: 0.3,
+  longWindowCoordination: 0.3
 };
 const midSignals = {
   ...normalSignals, accountAgeDays: 30, activeDays: 20,

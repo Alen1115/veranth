@@ -1893,6 +1893,66 @@ function snapshotSignals(signals){
     lifecycleSyncScore: signals.lifecycleSyncScore
   };
 }
+/* ============================================================
+   2b. Evidence families — dedupe correlated signals (written by Muse)
+   ============================================================
+   Many signals are re-expressions of one underlying observation:
+   beneficiaryConcentration is derived from goal coordination,
+   templateFamily from content similarity, lifecycleSync from sync,
+   peer averages repeat the same goal/long-window values, and
+   cumulativeEvidence used to be fed back into coordinationRisk.
+   Counting each re-expression at full weight let one observation
+   stack into "strong evidence" several times over — exactly how a
+   legitimate class/orientation crowd (one join burst, one name
+   template) could look like many independent proofs.
+
+   Signals are therefore grouped into evidence families:
+     automation  cadenceRegularity, behaviorEntropy
+     timing      syncScore, longWindowCoordination, lifecycleSync
+     content     contentSimilarity, templateFamily
+     goal        goalCoordination, beneficiaryConcentration
+     network     networkClustering, shared-hash cluster
+     harm        reports/appeals (abuseRisk), scopeViolation
+     change      behaviorChange
+     identity    account age / active days / verification (trust side)
+   Within a family, extra signals add only a diminishing margin
+   (evidenceFamilyScore: 2nd signal 30% of its remaining headroom,
+   3rd 12%). Across families, corroboration is what raises the
+   score: cumulative/coordination carry an explicit cross-family
+   term (familyCorroboration) instead of re-adding an aggregate
+   that already contains the same signals. strongEvidence counts
+   independent families at/above 0.55, not reason lines, and
+   confidence is discounted when the measured/strong evidence is
+   concentrated in few families. Join-only evidence still caps at
+   review (see joinOnlyEvidence below); family dedupe only makes
+   that cap harder to reach by stacking, never easier to block. */
+function evidenceFamilyScore(values){
+  const sorted = (Array.isArray(values) ? values : [])
+    .map(v => clamp(typeof v === 'number' && Number.isFinite(v) ? v : 0, 0, 1))
+    .sort((a, b) => b - a);
+  if (sorted.length === 0) return 0;
+  let score = sorted[0];
+  if (sorted.length > 1) score += 0.30 * sorted[1] * (1 - sorted[0]);
+  if (sorted.length > 2) {
+    score += 0.12 * sorted[2] * (1 - sorted[0]) * (1 - sorted[1]);
+  }
+  return clamp(score, 0, 1);
+}
+/** Cross-family corroboration: based on the average of the two
+ *  weakest family scores, rescaled so corroboration only starts
+ *  once those weakest families are themselves above a moderate
+ *  0.30. One strong family alone corroborates nothing (the weakest
+ *  families stay low), moderate-everywhere legit accounts (shared
+ *  dorm exits, AI-assisted users) gain no corroboration points,
+ *  and a single unmeasured axis does not zero the term either. */
+function familyCorroboration(familyScores){
+  const sorted = (Array.isArray(familyScores) ? familyScores : [])
+    .map(v => clamp(typeof v === 'number' && Number.isFinite(v) ? v : 0, 0, 1))
+    .sort((a, b) => a - b);
+  if (sorted.length < 2) return 0;
+  const weakestPair = (sorted[0] + sorted[1]) / 2;
+  return clamp((weakestPair - 0.30) / 0.70, 0, 1);
+}
 function scoreAccount(account, clusterInfo, locale){
   const en = resolveLocale(locale) === 'en';
   if (!account || typeof account !== 'object' || Array.isArray(account)) {
@@ -1945,7 +2005,12 @@ function scoreAccount(account, clusterInfo, locale){
   const rawHashScore = clamp((hashSize - 1) / 8, 0, 1);
   const hashScore = sharedNetworkContext ? rawHashScore * 0.18 : rawHashScore;
 
-  const automationRisk = 100 * (0.45 * cadence + 0.35 * (1 - entropy) + 0.20 * contentSim);
+  /* Automation family (cadence + entropy). Content similarity is
+     primarily content-family evidence counted in coordination, so
+     here it keeps only a discounted weight (0.10, was 0.20)
+     instead of being counted at full weight in both places. */
+  const automationRisk = 100 * (0.48 * cadence + 0.42 * (1 - entropy)
+    + 0.10 * contentSim);
   /* v0.3 累積弱證據：共同目標、受益者集中、模板家族、生命週期同步與同儕長窗證據。
      真人代操不靠自動化訊號，靠「多人長期朝同一受益目標行動」辨識。 */
   const peer = (clusterInfo && clusterInfo.peer) || {};
@@ -1966,16 +2031,41 @@ function scoreAccount(account, clusterInfo, locale){
   const lifecycleSync = Math.max(lifecycleInput,
     clamp(num(peer.lifecycleSync, 0), 0, 1) * clamp(0.30 + 0.70 * clamp(sync / 0.65, 0, 1), 0, 1),
     clusterLifecycle);
-  const peerGoal = clamp(num(peer.avgGoal, 0), 0, 1);
-  const peerLongWindow = clamp(num(peer.avgLongWindow, 0), 0, 1);
+  /* Derived beneficiary/template/lifecycle values saturate toward
+     1 whenever a cluster share is 1 — they re-express cluster
+     membership, not an independent measurement. Evidence
+     aggregation therefore uses them at a 0.7 discount, while a
+     platform-measured input value keeps full weight. The raw
+     derived values are still reported on the assessment. */
+  const beneficiaryEvidence = Math.max(
+    beneficiaryInput, beneficiaryConcentration * 0.7);
+  const templateEvidence = Math.max(templateInput, templateFamily * 0.7);
+  const lifecycleEvidence = Math.max(lifecycleInput, lifecycleSync * 0.7);
+  /* Cumulative evidence, family-deduped: beneficiary (derived from
+     goal) and lifecycle (derived from sync/long-window) keep only a
+     discounted weight, peer goal/long-window averages are dropped
+     (they already enter through the derived beneficiary/template/
+     lifecycle values above), and the freed weight goes to an
+     explicit cross-family corroboration term across the goal,
+     timing and content families. One family alone therefore caps
+     well below the old stacked total; three families agreeing is
+     what lifts cumulative evidence into review territory. */
+  const goalFamily = evidenceFamilyScore([goalCoordination, beneficiaryEvidence]);
+  const timingCumulativeFamily = evidenceFamilyScore([longWindow, lifecycleEvidence]);
+  const contentFamily = evidenceFamilyScore([contentSim, templateEvidence]);
   const cumulativeEvidence = 100 * clamp(
-    0.24 * goalCoordination + 0.22 * longWindow + 0.16 * beneficiaryConcentration
-    + 0.13 * templateFamily + 0.13 * lifecycleSync
-    + 0.06 * peerGoal + 0.06 * peerLongWindow, 0, 1);
+    0.24 * goalCoordination + 0.22 * longWindow + 0.12 * beneficiaryEvidence
+    + 0.13 * templateEvidence + 0.09 * lifecycleEvidence
+    + 0.24 * familyCorroboration(
+      [goalFamily, timingCumulativeFamily, contentFamily]), 0, 1);
   const clusterRisk = cnum(clusterInfo?.clusterRisk, 100);
   const benignShared = sharedNetworkContext && goalCoordination < 0.50 && longWindow < 0.55
     && cumulativeEvidence < 42 && reports === 0;
-  const aiAssistedContext = automationRisk >= 55 && goalCoordination < 0.45 && longWindow < 0.45
+  /* Threshold 50 (was 55 before content was discounted in the
+     automation family): the automation scale shifted down for
+     content-heavy AI-assisted users, and losing this context on a
+     cliff edge flagged exactly the legit users it protects. */
+  const aiAssistedContext = automationRisk >= 50 && goalCoordination < 0.45 && longWindow < 0.45
     && cumulativeEvidence < 40 && abuseRisk < 20 && identityAssurance >= 50 && scopeViolation < 0.3;
   const sparseBenign = completeness >= 0.25 && completeness < 0.62
     && goalCoordination < 0.42 && longWindow < 0.42
@@ -1983,9 +2073,20 @@ function scoreAccount(account, clusterInfo, locale){
   const sharedDiscount = benignShared;
   const effectiveSync = sharedDiscount ? sync * 0.36 : sync;
   const effectiveNetwork = sharedDiscount ? network * 0.46 : network;
+  /* Coordination, family-deduped: cumulativeEvidence is an aggregate
+     of these same goal/timing/content signals, so feeding it back
+     in counted them twice. Its weight now goes to cross-family
+     corroboration across timing/content/goal/network: stacking
+     re-expressions of one family cannot substitute for independent
+     families agreeing. */
+  const timingFamily = evidenceFamilyScore(
+    [effectiveSync, longWindow, lifecycleEvidence]);
+  const networkFamily = evidenceFamilyScore([effectiveNetwork, hashScore]);
   const baseCoordination = 100 * (
     0.16 * hashScore + 0.13 * effectiveSync + 0.14 * contentSim + 0.12 * effectiveNetwork
-    + 0.16 * longWindow + 0.16 * goalCoordination + 0.13 * (cumulativeEvidence / 100));
+    + 0.16 * longWindow + 0.16 * goalCoordination
+    + 0.13 * familyCorroboration(
+      [timingFamily, contentFamily, goalFamily, networkFamily]));
   /* 群集層級證據有上限地傳播：混合群集真人不連坐，農場成員因同儕證據被補強。 */
   const individualCoordinationEvidence = clamp(
     0.34 * goalCoordination + 0.30 * longWindow + 0.18 * contentSim + 0.18 * network, 0, 1);
@@ -1995,7 +2096,11 @@ function scoreAccount(account, clusterInfo, locale){
     clusterPropagation *= 0.45;
   const clusterBoost = Math.max(0, clusterRisk - 42) * 0.42 * clusterPropagation;
   const coordinationRisk = clamp(baseCoordination + clusterBoost, 0, 100);
-  const takeoverRisk = 100 * (0.68 * behaviorChange + 0.20 * conflict + 0.12 * sync);
+  /* Change family (behavior change + conflict). Sync is primarily
+     timing-family evidence counted in coordination, so here it
+     keeps only a discounted weight (0.08, was 0.12). */
+  const takeoverRisk = 100 * (0.72 * behaviorChange + 0.20 * conflict
+    + 0.08 * sync);
   const scopeViolationRisk = 100 * scopeViolation;
 
   const agentRef = account.agent;
@@ -2027,8 +2132,48 @@ function scoreAccount(account, clusterInfo, locale){
   // trust is capped at 50 (challenge territory, never block); the cap
   // lifts as real signal coverage grows.
   const trustScore = Math.min(rawTrustScore, 50 + 50 * completeness);
-  /* 信心同時受完整度、新鮮度與訊號衝突影響；衝突不證明有罪，只降低把握 */
-  const confidence = clamp(completeness * 100 - conflict * 26 - (1 - freshness) * 16, 4, 100);
+  /* 信心同時受完整度、新鮮度與訊號衝突影響；衝突不證明有罪，只降低把握。
+     Evidence independence (written by Muse): completeness counts
+     fields, but ten fields re-expressing one family are not ten
+     independent observations. Confidence is therefore discounted
+     when few families were actually measured, or when the strong
+     risk evidence sits in a single family (the other families
+     cannot corroborate it — and if they were measured clean, that
+     is evidence against, so the discount is smaller). It is raised
+     only when at least three independent families are strong AND
+     at least seven families were measured, so join-only data
+     (identity/automation/timing/content/goal/network = 6) keeps
+     its completeness ceiling and never gains block-grade
+     confidence from stacking join traits. */
+  const measuredFamilies = [
+    ['accountAgeDays', 'activeDays', 'verificationLevel'],
+    ['cadenceRegularity', 'behaviorEntropy'],
+    ['syncScore', 'longWindowCoordination', 'lifecycleSyncScore'],
+    ['contentSimilarity', 'templateFamilyScore'],
+    ['goalCoordinationScore', 'beneficiaryConcentration'],
+    ['networkClustering', 'sharedHashClusterSize'],
+    ['reportsUpheld', 'appealsApproved', 'appealsRejected', 'scopeViolationScore'],
+    ['behaviorChangeScore']
+  ].filter(fields => fields.some(f => signalValueCounts(f, s[f]))).length;
+  const harmFamily = evidenceFamilyScore([abuseRisk / 100, scopeViolation]);
+  const riskFamilyScores = [
+    automationRisk / 100, timingFamily, contentFamily, goalFamily,
+    networkFamily, harmFamily, behaviorChange
+  ];
+  const strongFamilyCount = riskFamilyScores.filter(v => v >= 0.55).length;
+  let independenceFactor = 1;
+  if (measuredFamilies <= 2) independenceFactor *= 0.85;
+  else if (measuredFamilies === 3) independenceFactor *= 0.93;
+  if (strongFamilyCount === 1) {
+    independenceFactor *= measuredFamilies >= 5 ? 0.94 : 0.85;
+  } else if (strongFamilyCount === 2) {
+    independenceFactor *= 0.97;
+  }
+  const corroborationBonus =
+    strongFamilyCount >= 3 && measuredFamilies >= 7 ? 4 : 0;
+  const confidence = clamp(
+    (completeness * 100 - conflict * 26 - (1 - freshness) * 16)
+      * independenceFactor + corroborationBonus, 4, 100);
 
   /* 聯合協同證據：大群集中五個協同訊號（共同目標、長窗、受益者、模板、
      生命週期）同時中等等級，本身就是證據——知規則攻擊者把每個訊號
@@ -2251,7 +2396,11 @@ function scoreAccount(account, clusterInfo, locale){
   if (freshness < 0.55) add('stale-signals', 'neutral', 1 - freshness, en ? 'Signals are delayed or stale (freshness ' + Math.round(freshness * 100) + '%); judgment should be more conservative.' : '線索延遲或過舊（新鮮度 ' + Math.round(freshness * 100) + '%），判斷應更保守。');
   if (reasons.length === 0) add('no-anomaly', 'trust', 0.5, en ? 'No obvious anomaly found.' : '沒發現明顯異常。');
 
-  const strongEvidence = reasons.filter(r => r.direction === 'risk' && r.strength >= 0.55).length;
+  /* strongEvidence counts independent evidence families at/above
+     0.55 (automation/timing/content/goal/network/harm/change), not
+     reason lines: five reasons re-expressing one join burst are one
+     strong family, and block gates require at least three. */
+  const strongEvidence = strongFamilyCount;
 
   return {
     apiVersion: VERANTH_API_VERSION,
@@ -2564,10 +2713,22 @@ function buildGraph(accounts, locale){
     const lifecycleShare = maxGroupShare(members, 'syncGroup');
     const benignShare = benignCount / nMembers;
     const suspiciousShare = suspiciousCount / nMembers;
+    /* Cluster risk, family-deduped (written by Muse): group shares
+       (beneficiary/template/lifecycle) re-express the same group
+       membership behind the member averages, and suspiciousShare
+       re-counts goal/long/content thresholds, so share weights are
+       discounted (0.07/0.05/0.04 -> 0.04/0.03/0.02), suspiciousShare
+       is dropped, and the freed weight goes to cross-family
+       corroboration across the primary member averages
+       (goal/long-window/content/network). evidenceScore already
+       rewards multiple edge types, i.e. multiple families linking
+       the cluster. */
     const clusterRisk = clamp(100 * (
-      0.20 * evidenceScore + 0.17 * avgGoal + 0.16 * avgLong + 0.11 * avgContent
-      + 0.09 * avgSync + 0.08 * avgNetwork + 0.07 * beneficiaryShare
-      + 0.05 * templateShare + 0.04 * lifecycleShare + 0.03 * suspiciousShare)
+      0.20 * evidenceScore + 0.17 * avgGoal + 0.16 * avgLong
+      + 0.11 * avgContent + 0.09 * avgSync + 0.08 * avgNetwork
+      + 0.04 * beneficiaryShare + 0.03 * templateShare
+      + 0.02 * lifecycleShare
+      + 0.10 * familyCorroboration([avgGoal, avgLong, avgContent, avgNetwork]))
       - benignShare * 18 - clamp(avgIdentity - 55, 0, 45) * 0.08, 0, 100);
     const cluster = {
       id: clusterIdFor(memberIds), memberIds: memberIds.slice(),
@@ -2733,10 +2894,21 @@ function recommendAction(assessment, thresholds){
 
   if (a.takeoverRisk >= 56) return 'challenge';
   if (a.scopeViolationRisk >= 42) return 'challenge';
-  if (a.coordinationRisk >= 48 && cumulative >= 55) return 'challenge';
-  if (clusterRisk >= 55 && cumulative >= 42 && a.coordinationRisk >= 43
+  /* Thresholds recalibrated to the family-deduped scales (written
+     by Muse): cumulativeEvidence and clusterRisk no longer stack
+     re-expressions of the same observation, so both run several
+     points lower for the same underlying evidence — most visibly
+     for slow/human farms whose beneficiary/template/lifecycle
+     values are derived, not measured. Keeping the old cut-offs
+     silently converted that dedupe into missed slow farms.
+     Resident/benign shared-network accounts return allow above,
+     before these paths, so mixed-cluster dorm residents are not
+     re-flagged by the lower cut-offs. Soft route only: challenge,
+     never block. */
+  if (a.coordinationRisk >= 45 && cumulative >= 45) return 'challenge';
+  if (clusterRisk >= 49 && cumulative >= 36 && a.coordinationRisk >= 38
       && (a.beneficiaryConcentration || 0) >= 58) return 'challenge';
-  if (clusterRisk >= 64 && cumulative >= 43 && a.coordinationRisk >= 45) return 'challenge';
+  if (clusterRisk >= 60 && cumulative >= 38 && a.coordinationRisk >= 42) return 'challenge';
   if (a.trustScore < t.challengeTrust) return 'challenge';
   if (a.confidence < 35 && a.trustScore < 70) return 'challenge';
   /* 聯合協同證據：大群集五訊號同時中等等級（知規則稀釋型態），

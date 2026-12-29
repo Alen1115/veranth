@@ -10,9 +10,9 @@ unchanged since the 2026-12-27 weakness fixes — the title names the
 benchmark's origin, not the current release version.
 Status: synthetic benchmark for the open-source release (Apache-2.0).
 Fixed benchmark: `adversarial` scenario, seed `20261227`, 360 accounts. Held-out: seeds `20270101`, `20270202`, `20270303`, 360 accounts each with parameter perturbation.
-Rerun: `npm run benchmark` (machine-readable: `npm run --silent benchmark -- --json`); tests `npm test` pass 524/524.
+Rerun: `npm run benchmark` (machine-readable: `npm run --silent benchmark -- --json`); tests `npm test` pass 592/592.
 
-> **Numbers update (rerun after the 2026-12-27 weakness fixes)**: this round fixed five known weaknesses (shared-network resident real-user autoclear, sparse-but-clean new users allowed, authorized agents with low scope violation plus behavior anomalies challenged, suspected compromised old accounts routed to recovery review, joint coordination evidence lowering the known-rules dilution floor). On the fixed benchmark, Precision 91.9% -> 98.3%, Recall 99.4% -> 100.0%, FPR 9.5% -> 1.9%, Hard FP stays 0.0%, FN 1 -> 0, FP 15 -> 3 (all soft challenges). The cost, stated plainly: Human Review Burden 18.6% -> 22.2%, Batch Review Burden 8.1% (29 units) -> 12.8% (46 units), mainly because compromised accounts moved to per-account recovery review (+17 units, cannot be batched). Verify by rerunning `npm run benchmark`. All tables below are post-fix numbers; previously published figures such as 91.9% are superseded (headline numbers in README / home.html are in sync; after the 2026-12-27 adversarial deep-dive the engine was fixed again — human review 84 -> 80 people, challenge 121 -> 125 people, other headline numbers unchanged).
+> **Numbers update (rerun after the 2026-12-27 weakness fixes)**: this round fixed five known weaknesses (shared-network resident real-user autoclear, sparse-but-clean new users allowed, authorized agents with low scope violation plus behavior anomalies challenged, suspected compromised old accounts routed to recovery review, joint coordination evidence lowering the known-rules dilution floor). On the fixed benchmark, Precision 91.9% -> 98.3%, Recall 99.4% -> 100.0%, FPR 9.5% -> 1.9%, Hard FP stays 0.0%, FN 1 -> 0, FP 15 -> 3 (all soft challenges). The cost, stated plainly: Human Review Burden 18.6% -> 20.6%, Batch Review Burden 8.1% (29 units) -> 12.5% (45 units), mainly because compromised accounts moved to per-account recovery review (+17 units, cannot be batched). Verify by rerunning `npm run benchmark`. All tables below are post-fix numbers; previously published figures such as 91.9% are superseded (headline numbers in README / home.html are in sync; after the 2026-12-27 adversarial deep-dive the engine was fixed again — evidence-family deduplication later moved human review to 74 people and challenge to 131 people; held-out and preset numbers below are the post-dedupe rerun).
 
 > This is a synthetic adversarial benchmark, not real-world accuracy. v0.3 cluster, shared-goal, and beneficiary signals are directly available in synthetic data; a real platform may not be able to obtain equivalent signals legally or completely, so real performance is expected to be lower.
 >
@@ -82,46 +82,46 @@ In plain language:
 | FPR (incl. challenge) | 12.7% | 1.9% | -10.8 pp |
 | Hard FP | 3.8% | 0.0% | -3.8 pp |
 | Flagged Burden | 54.4% | 56.9% | +2.5 pp |
-| Human Review Burden | 27.2% | 22.2% | -5.0 pp |
-| Batch Review Burden | not measured | 12.8% (46 units) | cluster batching; compromised-account recovery counted per account |
+| Human Review Burden | 27.2% | 20.6% | -6.6 pp |
+| Batch Review Burden | not measured | 12.5% (45 units) | cluster batching; compromised-account recovery counted per account |
 | TP / FP / TN / FN | 146 / 20 / 138 / 26 | 172 / 3 / 155 / 0 | FN -26, FP -17 (all soft challenges) |
 | Negative examples blocked | 0 | 0 | safety invariant holds |
 | Ambiguous safe routing | 100.0% | 100.0% | all challenged, zero hard bans |
 
-Interpretation: Flagged Burden of 56.9% is still high, mainly due to the synthetic design's 52% problem-account share and all ambiguous accounts being challenged; but false flags are down to 3 soft challenges. Human/Batch Burden rising versus pre-fix v0.3 (18.6% / 8.1%, 29 units) is a deliberate trade: suspected compromised old accounts moved from challenge to per-account recovery review (+17 units, cannot be batched) in exchange for correct handling; farm-type review still relies on batch cluster cases to keep staffing down.
+Interpretation: Flagged Burden of 56.9% is still high, mainly due to the synthetic design's 52% problem-account share and all ambiguous accounts being challenged; but false flags are down to 3 soft challenges. Human/Batch Burden versus pre-fix v0.3 (18.6% / 8.1%, 29 units) reflects a deliberate trade: suspected compromised old accounts moved from challenge to per-account recovery review (+17 units, cannot be batched) in exchange for correct handling; farm-type review still relies on batch cluster cases to keep staffing down.
 
 ## Held-out results
 
 | Seed | Precision | Recall | F1 | FPR | Hard FP | Flagged | Human | Batch | Negatives blocked | Ambiguous safe |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 20270101 | 95.0% | 99.4% | 97.2% | 5.7% | 0.0% | 58.3% | 21.9% | 12.8% | 0 | 100.0% |
-| 20270202 | 98.8% | 98.8% | 98.8% | 1.3% | 0.0% | 56.1% | 23.3% | 13.1% | 0 | 100.0% |
-| 20270303 | 97.7% | 97.7% | 97.7% | 2.5% | 0.0% | 56.1% | 21.7% | 11.7% | 0 | 100.0% |
-| **Total 1080** | **97.1%** | **98.6%** | **97.9%** | **3.2%** | **0.0%** | **56.9%** | **22.3%** | **12.5%** | **0** | **100.0%** |
+| 20270101 | 96.1% | 99.4% | 97.7% | 4.4% | 0.0% | 57.8% | 22.5% | 13.1% | 0 | 100.0% |
+| 20270202 | 98.8% | 99.4% | 99.1% | 1.3% | 0.0% | 56.4% | 21.9% | 13.1% | 0 | 100.0% |
+| 20270303 | 97.7% | 97.7% | 97.7% | 2.5% | 0.0% | 56.1% | 21.9% | 11.9% | 0 | 100.0% |
+| **Total 1080** | **97.5%** | **98.8%** | **98.2%** | **2.7%** | **0.0%** | **56.8%** | **22.1%** | **12.7%** | **0** | **100.0%** |
 
-Held-out slow-farm flag rates: 20270101 97.2%, 20270202 100.0%, 20270303 94.4%; human-operated: 20270101 100.0%, 20270202 96.7%, 20270303 100.0%.
+Held-out aggregate (post evidence-family deduplication): Precision 97.5%, Recall 98.8%, F1 98.2%, FPR 2.7%, negatives blocked 0.
 
 ## Fixed-benchmark slices
 
 | Slice | Type | Total | Allow | Challenge | Review | Block | Flag rate | Avg trust | Avg confidence |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| Authorized agent out-of-scope abuse | positive | 18 | 0 | 8 | 10 | 0 | 100.0% | 59.3 | 69.4 |
-| AI-assisted real users | negative | 30 | 30 | 0 | 0 | 0 | 0.0% | 78.8 | 65.4 |
-| Ambiguous / signal conflict | ambiguous | 30 | 0 | 30 | 0 | 0 | 100.0% | 63.8 | 16.0 |
-| Authorized agents (in scope) | negative | 24 | 24 | 0 | 0 | 0 | 0.0% | 81.8 | 77.5 |
-| Suspected compromised old accounts | positive | 24 | 0 | 5 | 19 | 0 | 100.0% | 57.7 | 51.7 |
-| Classic coordinated farm | positive | 24 | 0 | 4 | 2 | 18 | 100.0% | 33.1 | 73.4 |
-| Human-operated / click farm | positive | 30 | 0 | 21 | 9 | 0 | 100.0% | 59.7 | 60.5 |
-| New legitimate users | negative | 12 | 12 | 0 | 0 | 0 | 0.0% | 80.5 | 59.0 |
-| Normal real users | negative | 44 | 44 | 0 | 0 | 0 | 0.0% | 85.5 | 76.4 |
-| Shared dorm/company network real users | negative | 36 | 34 | 2 | 0 | 0 | 5.6% | 72.5 | 58.9 |
-| Slow low-profile farm | positive | 36 | 0 | 35 | 1 | 0 | 100.0% | 62.3 | 52.5 |
-| Spam bots | positive | 20 | 0 | 8 | 12 | 0 | 100.0% | 49.2 | 72.2 |
-| Sparse-data new users | negative | 12 | 11 | 1 | 0 | 0 | 8.3% | 67.6 | 14.6 |
-| Unauthorized / declared-only / expired / revoked agents | positive | 20 | 0 | 11 | 9 | 0 | 100.0% | 50.2 | 66.1 |
+| Authorized agent out-of-scope abuse | positive | 18 | 0 | 8 | 10 | 0 | 100.0% | 59.0 | 73.0 |
+| AI-assisted real users | negative | 30 | 30 | 0 | 0 | 0 | 0.0% | 79.4 | 63.4 |
+| Ambiguous / signal conflict | ambiguous | 30 | 0 | 30 | 0 | 0 | 100.0% | 63.8 | 16.7 |
+| Authorized agents (in scope) | negative | 24 | 24 | 0 | 0 | 0 | 0.0% | 82.2 | 75.2 |
+| Suspected compromised old accounts | positive | 24 | 0 | 5 | 19 | 0 | 100.0% | 57.6 | 55.0 |
+| Classic coordinated farm | positive | 24 | 0 | 4 | 3 | 17 | 100.0% | 33.8 | 77.4 |
+| Human-operated / click farm | positive | 30 | 0 | 27 | 3 | 0 | 100.0% | 62.2 | 63.6 |
+| New legitimate users | negative | 12 | 12 | 0 | 0 | 0 | 0.0% | 80.6 | 59.0 |
+| Normal real users | negative | 44 | 44 | 0 | 0 | 0 | 0.0% | 86.1 | 76.1 |
+| Shared dorm/company network real users | negative | 36 | 34 | 2 | 0 | 0 | 5.6% | 74.3 | 58.3 |
+| Slow low-profile farm | positive | 36 | 0 | 36 | 0 | 0 | 100.0% | 64.5 | 54.2 |
+| Spam bots | positive | 20 | 0 | 7 | 13 | 0 | 100.0% | 50.3 | 75.5 |
+| Sparse-data new users | negative | 12 | 11 | 1 | 0 | 0 | 8.3% | 67.6 | 14.1 |
+| Unauthorized / declared-only / expired / revoked agents | positive | 20 | 0 | 11 | 9 | 0 | 100.0% | 49.9 | 69.8 |
 
 Key slices:
-- Slow farm 58.3% -> 100.0%; human-operated 66.7% -> 100.0% (same as before the fixes; relaxing autoclear did not cost recall). Most go to challenge rather than review, handled via batch cluster cases.
+- Slow farm 58.3% -> 100.0% flagged (all challenge after family deduplication); human-operated 66.7% -> 100.0%. Classic farm block rate is 70.8% (17/24) (same as before the fixes; relaxing autoclear did not cost recall). Most go to challenge rather than review, handled via batch cluster cases.
 - Shared-network real users 19.4% -> 5.6% (2/36, all challenges, zero review/block): resident real-user autoclear works; of the remaining 2, one has no established identity and one has an upheld-report record, so the challenges are reasonable residuals. Held-out seeds: 16.7% / 2.8% / 5.6% respectively; seed-to-seed variance is still large.
 - AI-assisted real users 0.0%; in-scope authorized agents 24/24 allowed; out-of-scope agents flagged 94.4% -> 100.0% (low violation plus behavior anomaly now challenged).
 - Suspected compromised old accounts 100.0% flagged, with actions shifting from 22 challenge / 2 review to 5 challenge / 19 review (recovery flow); the remaining 5 have abrupt-change scores <0.55 and are challenged first.
@@ -131,9 +131,9 @@ Key slices:
 
 | Preset | Precision | Recall | FPR | Flagged | Human | Batch | Notes |
 |---|---:|---:|---:|---:|---:|---:|---|
-| Conservative (fewer false flags) | 98.8% | 99.4% | 1.3% | 56.4% | 20.6% | 12.5% | Limited review staffing, real-user experience first; more misses |
-| Balanced (default) | 98.3% | 100.0% | 1.9% | 56.9% | 22.2% | 12.8% | Batch cluster review + high-harm first; balances recall and staffing |
-| High-recall (more review) | 97.2% | 100.0% | 3.2% | 57.5% | 28.3% | 13.9% | For use during attacks; catches more, but challenge and review burden rise |
+| Conservative (fewer false flags) | 98.8% | 98.8% | 1.3% | 56.1% | 20.3% | 12.2% | Limited review staffing, real-user experience first; more misses |
+| Balanced (default) | 98.3% | 100.0% | 1.9% | 56.9% | 20.6% | 12.5% | Batch cluster review + high-harm first; balances recall and staffing |
+| High-recall (more review) | 97.7% | 100.0% | 2.5% | 57.2% | 25.8% | 13.9% | For use during attacks; catches more, but challenge and review burden rise |
 
 ## Threshold sweep
 
@@ -189,12 +189,12 @@ Risk Score is still not a probability; the UI shows only low / medium-low / high
   - `acct-061` shared dorm/company network real user, challenge, Trust 61.7, confidence 71.7. Shares a device/IP hash cluster with 9 accounts and has 2 upheld-report records — resident autoclear does not apply due to the abuse record; the challenge is a reasonable residual.
   - `acct-053` shared dorm/company network real user, challenge, Trust 62.3, confidence 33.3. No established identity (young, unverified) and part of a 30-person mixed cluster — resident autoclear does not apply due to insufficient identity assurance.
   - `acct-115` sparse-data new user, challenge, Trust 64.6, confidence 6.1. Brand-new and unverified (completeness 29%) — sparse allow does not apply for lack of identity evidence.
-- Miss examples: no FN on the fixed benchmark. Held-out total FN 7 (a few low-signal accounts among slow farm, human-operated, and suspected compromised slices were allowed); see held-out slice measurements.
+- Miss examples: no FN on the fixed benchmark. Held-out total FN 6 (a few low-signal accounts among slow farm, human-operated, and suspected compromised slices were allowed); see held-out slice measurements.
 
 ## Remaining weaknesses and risks
 
 1. **Synthetic cluster signals are too clean**: goalGroup / longWindowGroup / contentGroup exist directly in synthetic data; a real platform must infer beneficiary and template family from events, and errors will amplify. Several fixes this round (resident autoclear, joint evidence) depend on how clean these signals are; real performance is expected to be lower.
-2. **Flagged Burden is still high**: 56.9% flagged, much of it challenges; Human Review Burden 22.2% and Batch 12.8% (46 units) rose due to per-account compromised-account recovery review. Staffing and user friction still need a real trial to evaluate.
+2. **Flagged Burden is still high**: 56.9% flagged, much of it challenges; Human Review Burden 20.6% and Batch 12.5% (45 units) rose due to per-account compromised-account recovery review. Staffing and user friction still need a real trial to evaluate.
 3. **Shared-network and sparse-data soft false flags (greatly reduced, not zero)**: shared-network real users challenged 5.6% (held-out max 16.7%, large seed variance), sparse-data new users 8.3%; most residuals are reasonable (no established identity / abuse record / brand-new unverified). Egress reputation, community vouching, and appeal feedback are still needed.
 4. **Out-of-scope agent misses (zero on the fixed benchmark)**: low-violation, behaviorally clean authorized abuse still passes (design trade-off: clean in-scope agents are not punished); scope execution logs and principal-liability signals are needed.
 5. **Compromised-account handling (now recovery review)**: 19/24 go to review, 5/24 still challenged (abrupt change <0.55); held-out still has 3 low-change accounts allowed. The recovery flow itself (re-verification, notifying the original owner) is outside the engine's scope.
@@ -243,7 +243,7 @@ What this establishes, plainly:
 
 ## Regression usage
 
-Whenever weights, thresholds, or policy change, rerun `npm run benchmark` on the fixed seed `20261227` and the three held-out seeds (and run `npm test`, currently 524/524), comparing Precision, Recall, FPR, Hard FP, Flagged/Human/Batch Burden, slow and human-operated farm slices, negative examples blocked, and ambiguous safe rate. Any metric trade-off must be stated explicitly.
+Whenever weights, thresholds, or policy change, rerun `npm run benchmark` on the fixed seed `20261227` and the three held-out seeds (and run `npm test`, currently 592/592), comparing Precision, Recall, FPR, Hard FP, Flagged/Human/Batch Burden, slow and human-operated farm slices, negative examples blocked, and ambiguous safe rate. Any metric trade-off must be stated explicitly.
 
 ## Known-rules attacker (M13, measured)
 

@@ -34,7 +34,7 @@ and self-host.
 4. **Naming**: use the Flagged / Human Review / Batch Review Burden
    definitions (see [BENCHMARK.md](BENCHMARK.md)), not the ambiguous
    "Review Burden".
-5. **Tests**: `npm test` must pass in full (currently 524 tests, 524/524).
+5. **Tests**: `npm test` must pass in full (currently 592 tests, 592/592).
    If you change weights or thresholds, re-run the fixed and held-out
    benchmarks with `npm run benchmark` and report the metric trade-off in
    your pull request. CI runs the tests and examples automatically

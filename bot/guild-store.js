@@ -25,8 +25,11 @@
 //    in-memory change back and throws, so /veranth setup can reply
 //    "not saved" truthfully. A failed delete write keeps the
 //    in-memory deletion (data the admin asked to remove must not
-//    come back to life in this process), logs loudly, and the next
-//    successful write rewrites the whole file without it.
+//    come back to life in this process) and logs loudly, but it
+//    THROWS (written by Muse, red-team fix): deletion persistence
+//    failure is reported as failure, never as success. Retrying
+//    the delete re-attempts the write even when the record is
+//    already gone from memory.
 //  - The guild count is hard-capped so a join/setup flood cannot
 //    grow the file or memory without bound.
 import { randomBytes } from 'node:crypto';
@@ -245,21 +248,28 @@ export function createGuildStore({
     /**
      * Delete one guild's settings (GUILD_DELETE / delete-data).
      * Returns true when a record existed. The in-memory deletion
-     * stands even if the file write fails (dirty flag + loud log;
-     * the next successful write rewrites the file without it).
+     * stands even if the file write fails, but the failure THROWS
+     * (written by Muse) so no caller can reply "deleted" when the
+     * deletion was not saved to disk. A retry after a failed write
+     * re-attempts persistence even if the record is already gone
+     * from memory (returns false once the write lands).
      */
     deleteGuild(guildId) {
-      if (!isSnowflake(guildId) || !guilds.has(guildId)) return false;
-      guilds.delete(guildId);
+      if (!isSnowflake(guildId)) return false;
+      const existed = guilds.delete(guildId);
+      if (!existed && !dirty) return false;
       try {
         persist();
       } catch {
         dirty = true;
         safeError(L(
-          `⚠️ Guild ${guildId} settings were deleted from memory but the guild settings file could not be rewritten; the operator should check the file path and permissions. The deletion is retried on the next settings write.`,
-          `⚠️ 伺服器 ${guildId} 的設定已從記憶體刪除，但 guild 設定檔寫不回去；請營運者檢查檔案路徑與權限。下次寫入設定時會一併重寫。`));
+          `⚠️ Guild ${guildId} settings were deleted from memory but the guild settings file could not be rewritten; reporting the deletion as failed. The operator should check the file path and permissions and retry the deletion.`,
+          `⚠️ 伺服器 ${guildId} 的設定已從記憶體刪除，但 guild 設定檔寫不回去；刪除回報為失敗。請營運者檢查檔案路徑與權限並重試刪除。`));
+        throw new Error(L(
+          'Deletion is NOT complete: the guild settings file could not be rewritten, so the deletion was not saved to disk. The operator should check the file path and permissions, then run /veranth delete-data again.',
+          '刪除尚未完成：guild 設定檔寫不回去，刪除沒有存到磁碟。請營運者檢查檔案路徑與權限，然後再跑一次 /veranth delete-data。'));
       }
-      return true;
+      return existed;
     }
   };
 }

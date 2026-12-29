@@ -114,9 +114,9 @@ Policy presets (carried over from the v0.3 dashboard thresholds):
 
 | Preset | Orientation | Synthetic benchmark reference |
 |---|---|---|
-| conservative | Fewer false flags, limited staff | Precision (share of flagged accounts that really are a problem) 98.8%, Recall (share of real problems caught) 99.4%, Batch (batch review units share) 12.5% |
-| balanced | Default, batch review + high-harm first | Precision 98.3%, Recall 100.0%, Batch 12.8% |
-| high-recall | During an attack, more challenges and review | Precision 97.2%, Recall 100.0%, Batch 13.9% |
+| conservative | Fewer false flags, limited staff | Precision (share of flagged accounts that really are a problem) 98.8%, Recall (share of real problems caught) 98.8%, Batch (batch review units share) 12.2% |
+| balanced | Default, batch review + high-harm first | Precision 98.3%, Recall 100.0%, Batch 12.5% |
+| high-recall | During an attack, more challenges and review | Precision 97.7%, Recall 100.0%, FPR 2.5%, Batch 13.9% |
 
 > ⚠️ **Read the 98.3% above honestly**: it is a **synthetic** figure
 > measured when problem accounts make up 52% of **labeled** accounts
@@ -158,7 +158,8 @@ Main output `Assessment` fields:
 | `trustScore` / `riskScore` | 0-100 ranking scores, not probabilities |
 | `automationRisk` / `coordinationRisk` / `identityAssurance` | Sub-scores 0-100 |
 | `takeoverRisk` / `scopeViolationRisk` / `cumulativeEvidence` / `clusterRisk` | v0.3 extension sub-scores |
-| `confidence` | How much the data supports the judgment; low confidence never blocks |
+| `confidence` | How much the data supports the judgment, including evidence independence (below); low confidence never blocks |
+| `strongEvidence` | Count of independent evidence families scoring >= 0.55 (not reason lines); block gates need >= 3 |
 | `agentAuthorization` | none / declared / verified / expired / revoked / out-of-scope |
 | `recommendedAction` | allow / challenge / review / block |
 | `effectiveAction` | Always allow in shadow mode; equals the recommendation in enforce mode |
@@ -173,6 +174,22 @@ allow: coordination, abuse, scope-violation, or behavior-change
 evidence can still challenge/review/block a verified agent
 (`agent-verified-but-abused`), and out-of-scope loses protection.
 Unproven/expired/revoked agents performing automated actions get at least challenge (SDK policy guard).
+
+**Evidence families (deduplication)**: correlated signals are grouped into
+families — automation (cadence/entropy), timing (sync/long-window/lifecycle),
+content (similarity/template), goal (coordination/beneficiary), network
+(clustering/shared-hash), harm (reports/scope violation), change (behavior
+change); identity (age/active days/verification) is trust-side. Inside one
+family the second signal adds only 30% of the remaining headroom and the
+third 12%, so stacking correlated join traits cannot manufacture strength.
+`strongEvidence` counts independent families at >= 0.55, and `confidence`
+is scaled by evidence independence: few measured families or only 1-2 strong
+families cap confidence below block grade; only >= 3 strong families with
+>= 7 measured families can reach it. Join-only evidence still caps at
+review — deduplication makes that cap harder to stack past, never easier.
+Bot-side batch factor / recheck / feedback / activity behavior is documented
+in `../bot/SETUP.md`; those are bot internals, not npm public exports.
+Written by Muse.
 
 
 **Join-only evidence semantics**: if none of the beyond-join axes is

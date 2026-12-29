@@ -37,6 +37,15 @@
 //    sequence guard so a stale "private" can never overwrite a
 //    newer "public"): @everyone explicitly denied View Channel,
 //    channel inside the bound guild, or no card at all
+//  - S-tier integration (written by Muse): join cards are labelled
+//    provisional and rechecked at 10m/1h/24h (bot/recheck.js; cluster
+//    updates, downgrade/withdraw warnings, deduped summaries); a
+//    per-server baseline + declared activity windows adjust ONLY the
+//    batch component (bot/batch-context.js, assess-before-observe,
+//    cold start adjusts nothing, dampening never auto-allows); admin
+//    feedback buttons/commands + random audit of allowed accounts
+//    record calibration labels only (bot/feedback-store.js, opt-in
+//    file, Manage Server/Administrator only, no disposition)
 //  - bot-layer guards (audit round 3, written by Muse): a human
 //    account never takes the Pass path and the card/log say so; an
 //    official-looking name without proven authorization warns and
@@ -55,19 +64,33 @@ import {
 import {
   buildCard, buildPassCoordinationAlertCard,
   buildBatchCoordinationAlertCard, buildBurstSummaryCard, sanitize,
+  buildRecheckUpdateCard, buildRecheckSummaryCard, buildAuditCard,
   isOfficialImpersonationName, alignPassCardText, guardEmbedCard
 } from './card.js';
+import { createBatchContext, applyBatchFactor } from './batch-context.js';
+import {
+  createRecheckScheduler, classifyRecheck, createSummaryDeduper,
+  recheckStageLabel, RECHECK_STAGES_MS, RECHECK_COHORT_WINDOW_MS
+} from './recheck.js';
+import { createFeedbackStore } from './feedback-store.js';
+export { createBatchContext, applyBatchFactor } from './batch-context.js';
+export { createFeedbackStore } from './feedback-store.js';
+export {
+  createRecheckScheduler, classifyRecheck, RECHECK_STAGES_MS
+} from './recheck.js';
 import {
   checkAdminChannelPrivacy, resetChannelPrivacyCache
 } from './channel-privacy.js';
 import { createMemoryStore } from './memory.js';
 import { createGuildStore } from './guild-store.js';
 import {
-  createCommandRateLimiter, handleInteraction, registerSlashCommands
+  createCommandRateLimiter, handleInteraction,
+  handleComponentInteraction, registerSlashCommands
 } from './official.js';
 export { createGuildStore } from './guild-store.js';
 export {
   VERANTH_COMMAND, createCommandRateLimiter, handleInteraction,
+  handleComponentInteraction, parseFeedbackCustomId,
   registerSlashCommands, hasManagePermission
 } from './official.js';
 import { createBotPassRegistry } from './pass-registry.js';
@@ -198,7 +221,15 @@ export function createJoinTracker({
   passRegistry = null, assessBatch = null, getQueueDepth = null,
   burstThresholdJoins = BURST_THRESHOLD_JOINS,
   burstBatchSize = BURST_BATCH_SIZE, burstFlushMs = BURST_FLUSH_MS,
-  setTimeoutImpl = setTimeout, clearTimeoutImpl = clearTimeout
+  setTimeoutImpl = setTimeout, clearTimeoutImpl = clearTimeout,
+  // S-tier (written by Muse): batchContext/feedbackStore are shared
+  // across locale trackers in official mode (per-guild isolation
+  // lives inside them). Defaults: RAM-only baseline/activity, no
+  // feedback storage, recheck on. nowImpl injects the scheduler
+  // clock for tests; handle() timestamps remain authoritative.
+  batchContext = null, feedbackStore = null, recheckEnabled = true,
+  recheckStagesMs = RECHECK_STAGES_MS, recheckSummaryDelayMs = 60000,
+  nowImpl = null
 } = {}) {
   const safeLog = resolveLogger(log, console.log);
   const lang = resolveLocale(locale);
@@ -206,8 +237,14 @@ export function createJoinTracker({
   const burstBuckets = new Map(); // guildId -> {items, firstAtMs, lastAtMs, postCard, timer, flushing}
   const stats = {
     fullAssessments: 0, aggregatedJoins: 0, summariesPosted: 0,
-    repostedCards: 0
+    repostedCards: 0, rechecksRun: 0, recheckCardsPosted: 0,
+    auditCardsPosted: 0
   };
+  const batchCtx = batchContext ?? createBatchContext({ locale: lang });
+  const feedback = feedbackStore ?? null;
+  const recheckSummaries = new Map(); // guild:stage -> bucket
+  const summaryDeduper = createSummaryDeduper();
+  let recheckScheduler = null; // wired below, after helpers exist
   let lastNowMs = null;
   let lastSweepAtMs = null;
   let handlesSinceSweep = 0;
@@ -448,6 +485,298 @@ export function createJoinTracker({
     }
     return reasons;
   }
+  // --- S-tier helpers (written by Muse) ---------------------------
+  const clusterOf = (assessment, guards) => Boolean(guards?.batch)
+    || ((assessment?.clusterSize ?? 0) >= 4
+      && (assessment?.coordinationRisk ?? 0) >= 55)
+    || (assessment?.coordinationRisk ?? 0) >= 68;
+  const feedbackFor = (guildKey, userId, action, assessment) => feedback
+    ? {
+        guildId: guildKey, accountId: userId, action,
+        riskScore: Number.isFinite(assessment?.riskScore)
+          ? Math.min(1, Math.max(0, assessment.riskScore / 100))
+          : Number.isFinite(assessment?.trustScore)
+            ? Math.min(1, Math.max(0, (100 - assessment.trustScore) / 100))
+            : null
+      }
+    : null;
+  /**
+   * Apply the baseline/activity factor to the batch component only.
+   * Guard floors and Pass review/block hold dampening up; a proven
+   * Pass caps raising at challenge. Never creates block or allow.
+   */
+  function applyContext(assessment, context, guards, passResult) {
+    const preAction = applyGuardFloors(
+      mergePassAction(assessment, passResult), guards);
+    let floorAction = null;
+    if (guards?.officialNameWarning || guards?.batch) {
+      floorAction = preAction;
+    }
+    if (passResult && ['review', 'block', 'restrict']
+      .includes(passResult.recommendation)) {
+      floorAction = preAction;
+    }
+    const provenPass = passResult?.status === 'verified'
+      && passResult?.proofVerified !== false
+      && passResult?.degraded !== true
+      && passResult?.recommendation === 'allow';
+    const applied = applyBatchFactor(
+      { ...assessment, recommendedAction: preAction },
+      context?.factor ?? 1,
+      { floorAction, capAction: provenPass ? 'challenge' : null });
+    return { ...applied, preAction };
+  }
+  function scheduleRecheck({ guildKey, userId, member, entry, postCard,
+    joinedAtMs, initial }) {
+    if (!recheckScheduler?.enabled) return false;
+    return recheckScheduler.schedule({
+      key: `${guildKey}:${userId}:${joinedAtMs}`,
+      guildId: guildKey, userId, member, entry, postCard,
+      joinedAtMs, initial, last: initial
+    });
+  }
+  // Honest insufficient-data label (written by Muse): appended to
+  // recheck cards in this wiring layer because bot/card.js renders
+  // the fixed outcome texts. A held warning must read as "we could
+  // not re-measure the original cohort", never as "turned benign".
+  function annotateInsufficientData(card, count = 1) {
+    const embed = card?.embeds?.[0];
+    if (!embed || !Array.isArray(embed.fields)) return card;
+    embed.fields.push({
+      name: t(lang, 'Recheck data insufficient — warning held',
+        '複評資料不足 — 警示維持'),
+      value: t(lang,
+        `${count} flagged warning(s) were NOT downgraded or withdrawn ` +
+        'at this recheck: the original join cohort had expired out of ' +
+        'the 30-minute cohort window (or the recheck assessment ' +
+        'failed), so a calmer score would only mean the batch aged ' +
+        'out of the input, not that it turned benign. The earlier ' +
+        'warning stands until a recheck with sufficient data or an ' +
+        'admin decision changes it.',
+        `${count} 個警示在這次複評沒有被降級或撤回：原本的加入群集` +
+        '已超出 30 分鐘群集窗口（或複評計算失敗），分數變平靜只代表' +
+        '這批人已老化出計算範圍，不代表他們變成真人。先前警示維持，' +
+        '直到有足夠資料的複評或管理員決定改變它。')
+    });
+    return card;
+  }
+  async function flushRecheckSummaries(postCardOverride = null) {
+    const results = [];
+    for (const [key, bucket] of [...recheckSummaries]) {
+      if (bucket.timer) {
+        clearTimeoutImpl(bucket.timer);
+        bucket.timer = null;
+      }
+      recheckSummaries.delete(key);
+      if (!bucket.outcomes.length) continue;
+      const counts = {
+        unchanged: 0, downgraded: 0, withdrawn: 0,
+        escalated: 0, clusterFormed: 0, insufficientData: 0
+      };
+      for (const o of bucket.outcomes) {
+        if (o.outcome === 'downgrade') counts.downgraded++;
+        else if (o.outcome === 'withdraw') counts.withdrawn++;
+        else if (o.outcome === 'escalated') counts.escalated++;
+        else if (o.outcome === 'cluster-formed') counts.clusterFormed++;
+        // Held for insufficient data is its own count, never folded
+        // into "unchanged" (written by Muse).
+        else if (o.outcome === 'insufficient-data') {
+          counts.insufficientData++;
+        } else counts.unchanged++;
+      }
+      const signature = `${key}:${bucket.outcomes
+        .map(o => `${o.userId}:${o.outcome}`).sort().join(',')}`;
+      if (!summaryDeduper.claim(signature, bucket.lastAtMs)) {
+        results.push({ ok: true, deduped: true, total: bucket.outcomes.length });
+        continue;
+      }
+      const postCard = postCardOverride ?? bucket.postCard;
+      if (typeof postCard !== 'function') continue;
+      try {
+        const summaryCard = buildRecheckSummaryCard({
+          stageLabel: recheckStageLabel(bucket.stageMs, lang),
+          total: bucket.outcomes.length, ...counts,
+          sampleIds: bucket.outcomes.map(o => o.userId)
+        }, bucket.lastAtMs, lang);
+        if (counts.insufficientData > 0) {
+          annotateInsufficientData(summaryCard, counts.insufficientData);
+        }
+        const result = await postCard(summaryCard);
+        const ok = !(result && typeof result === 'object'
+          && result.ok === false && !result.aggregated);
+        if (ok) stats.recheckCardsPosted++;
+        results.push({ ok, total: bucket.outcomes.length });
+      } catch {
+        results.push({ ok: false, total: bucket.outcomes.length });
+      }
+    }
+    return results;
+  }
+  function queueRecheckSummary(record, stageMs, outcome, now) {
+    const key = `${record.guildId}:${stageMs}`;
+    let bucket = recheckSummaries.get(key);
+    if (!bucket) {
+      bucket = {
+        stageMs, outcomes: [], postCard: record.postCard,
+        lastAtMs: now, timer: null
+      };
+      recheckSummaries.set(key, bucket);
+    }
+    // One outcome per account per stage: replays never double-count.
+    if (!bucket.outcomes.some(o => o.userId === record.userId)) {
+      bucket.outcomes.push({ userId: record.userId, outcome });
+    }
+    bucket.lastAtMs = now;
+    bucket.postCard = record.postCard;
+    if (bucket.outcomes.length >= 25) {
+      flushRecheckSummaries().catch(() => {});
+      return;
+    }
+    if (!bucket.timer && recheckSummaryDelayMs > 0) {
+      bucket.timer = setTimeoutImpl(() => {
+        bucket.timer = null;
+        flushRecheckSummaries().catch(() => {});
+      }, recheckSummaryDelayMs);
+      bucket.timer?.unref?.();
+    }
+  }
+  /**
+   * One delayed recheck: recompute with the cohort as it stands now,
+   * classify against what admins already saw, post a material update
+   * card or queue the deduped summary. Never observes into the
+   * baseline again and never consumes roster entries twice.
+   */
+  async function runRecheck(record, stageMs, now) {
+    stats.rechecksRun++;
+    const guildKey = record.guildId;
+    const joins = [...(guilds.get(guildKey) ?? [])];
+    if (!joins.some(j => j.id === record.userId)) {
+      joins.push(record.entry ?? {
+        id: record.userId, username: record.member?.user?.username ?? '',
+        joinedAtMs: record.joinedAtMs, member: record.member,
+        eventKey: null, cardState: 'posted'
+      });
+    }
+    const accountsWithMeta = membersToAccounts(joins, now);
+    // At the 24h stage the join is outside the 30-minute cohort
+    // window, so membersToAccounts may drop it; the rechecked
+    // account itself must always be assessed.
+    if (!accountsWithMeta.some(a => a.id === record.userId)) {
+      accountsWithMeta.push(memberToAccount(record.member, joins, now));
+    }
+    const accounts = accountsWithMeta.map(({ _meta, ...clean }) => clean);
+    let assessment;
+    let assessmentFailed = false;
+    try {
+      const batch = fullAssess(accounts);
+      assessment = batch.assessments.find(a => a.accountId === record.userId)
+        ?? null;
+      if (!assessment) assessmentFailed = true;
+    } catch {
+      assessmentFailed = true;
+    }
+    if (assessmentFailed) assessment = fallbackAssessment(record.userId);
+    const guards = joinGuards(record.member, joins, now, null, guildKey);
+    const context = batchCtx.assessOnly({
+      guildId: guildKey, member: record.member, joins, nowMs: now
+    });
+    const applied = applyContext(assessment, context, guards, null);
+    // Cohort expiry is not exoneration (written by Muse): past the
+    // 30-minute cohort window the original batch is no longer in
+    // the assessment input (the 1h/24h stages always are), so a
+    // calmer score only means the batch aged out. Such a recheck —
+    // or one whose assessment failed — has insufficient data to
+    // soften a warning; classifyRecheck then only maintains or
+    // escalates it.
+    const cohortExpired = now - record.joinedAtMs
+      > RECHECK_COHORT_WINDOW_MS;
+    const current = {
+      action: applied.assessment.recommendedAction,
+      coordinationRisk: applied.assessment.coordinationRisk,
+      cluster: clusterOf(applied.assessment, guards),
+      cohortExpired,
+      dataSufficient: !cohortExpired && !assessmentFailed
+    };
+    const verdict = classifyRecheck(record.last ?? record.initial, current);
+    // A held warning keeps its earlier baseline for the next stage;
+    // storing the collapsed score would silently withdraw it.
+    record.last = verdict.effectiveCurrent ?? current;
+    if (!verdict.material) {
+      queueRecheckSummary(record, stageMs, verdict.outcome, now);
+      return { ...verdict, posted: false, summarized: true };
+    }
+    const account = accountsWithMeta.find(a => a.id === record.userId);
+    const card = buildRecheckUpdateCard({
+      outcome: verdict.outcome,
+      stageLabel: recheckStageLabel(stageMs, lang),
+      accountId: record.userId,
+      displayName: account?.displayName
+        ?? record.member?.user?.global_name
+        ?? record.member?.user?.username ?? '',
+      actionFrom: verdict.actionFrom, actionTo: verdict.actionTo,
+      coordinationFrom: verdict.coordinationFrom,
+      coordinationTo: verdict.coordinationTo,
+      earlierIds: guards.batch?.earlierIds ?? [],
+      feedback: feedbackFor(guildKey, record.userId,
+        verdict.actionTo ?? current.action, applied.assessment)
+    }, now, lang);
+    // Escalation on insufficient data still posts, but the card
+    // must say the original cohort could not be re-measured.
+    if (!verdict.dataSufficient) annotateInsufficientData(card);
+    let posted = false;
+    try {
+      const result = await record.postCard(card);
+      posted = !(result && typeof result === 'object'
+        && result.ok === false && !result.aggregated);
+    } catch { posted = false; }
+    if (posted) stats.recheckCardsPosted++;
+    else queueRecheckSummary(record, stageMs, verdict.outcome, now);
+    return { ...verdict, posted, summarized: !posted };
+  }
+  recheckScheduler = createRecheckScheduler({
+    enabled: recheckEnabled !== false,
+    stagesMs: recheckStagesMs,
+    setTimeoutImpl, clearTimeoutImpl,
+    now: typeof nowImpl === 'function' ? nowImpl : Date.now,
+    onDue: runRecheck,
+    log: safeLog
+  });
+  /**
+   * Random audit of allowed accounts (feedback file opt-in): sampled
+   * allows get one audit card with label buttons. Record only; the
+   * account stays allowed whatever an admin clicks.
+   */
+  async function maybeAudit({ guildKey, userId, displayName, action,
+    assessment, postCard, now }) {
+    if (!feedback || action !== 'allow') return null;
+    let sampled;
+    try {
+      sampled = feedback.maybeSampleForAudit({
+        guildId: guildKey, accountId: userId,
+        recommendedAction: 'allow',
+        riskScore: feedbackFor(guildKey, userId, action, assessment)
+          ?.riskScore ?? null,
+        nowMs: now
+      });
+    } catch (err) {
+      safeLog(t(lang,
+        `[VERANTH] Random audit sampling failed: ${sanitize(err?.message ?? '', 160)}`,
+        `[VERANTH] 隨機抽查失敗：${sanitize(err?.message ?? '', 160)}`));
+      return null;
+    }
+    if (!sampled.sampled) return sampled;
+    try {
+      const result = await postCard(buildAuditCard({
+        accountId: userId, displayName,
+        feedback: feedbackFor(guildKey, userId, action, assessment)
+      }, now, lang));
+      if (!(result && typeof result === 'object'
+        && result.ok === false && !result.aggregated)) {
+        stats.auditCardsPosted++;
+      }
+    } catch { /* audit card failure never breaks the join */ }
+    return sampled;
+  }
   // Optional VERANTH Pass registry (off by default): only bot
   // accounts with a registered pass get a Pass section — a human
   // account never takes the pass path, even if its id is in the
@@ -634,13 +963,20 @@ export function createJoinTracker({
           for (const item of items) {
             const assessment = byId.get(item.entry.id)
               ?? fallbackAssessment(item.entry.id);
-            const action = item.guards
-              ? applyGuardFloors(
-                  mergePassAction(assessment, item.passResult), item.guards)
-              : mergePassAction(assessment, item.passResult);
+            // Same batch-factor rules as individual cards: factor
+            // multiplies the coordination component only.
+            const applied = item.guards
+              ? applyContext(assessment, item.batchContext,
+                  item.guards, item.passResult)
+              : applyBatchFactor(
+                  { ...assessment,
+                    recommendedAction: mergePassAction(
+                      assessment, item.passResult) },
+                  item.batchContext?.factor ?? 1);
+            const action = applied.assessment.recommendedAction;
             counts[Object.hasOwn(counts, action) ? action : 'unknown']++;
             maxCoordinationRisk = Math.max(maxCoordinationRisk,
-              assessment.coordinationRisk ?? 0);
+              applied.assessment.coordinationRisk ?? 0);
             passCoordinatedCount = Math.max(passCoordinatedCount,
               item.passResult?.coordinatedCount ?? 0);
             batchCoordinatedCount = Math.max(batchCoordinatedCount,
@@ -665,7 +1001,11 @@ export function createJoinTracker({
           maxCoordinationRisk,
           sampleNames: items.map(i => i.displayName),
           windowSeconds: Math.max(1, Math.round(
-            ((bucket.lastAtMs ?? now) - (bucket.firstAtMs ?? now)) / 1000))
+            ((bucket.lastAtMs ?? now) - (bucket.firstAtMs ?? now)) / 1000)),
+          ...(recheckScheduler.enabled
+            ? { recheck: { status: 'provisional' } } : {}),
+          batchContext: items.find(i => i.batchContext?.activity?.matched)
+            ?.batchContext ?? items[0]?.batchContext ?? null
         }, now, lang);
         // Aggregated into the post-queue overflow summary is NOT
         // posted yet (audit round 4): carry the pending proofs on
@@ -950,20 +1290,35 @@ export function createJoinTracker({
       } catch { queueDepth = 0; }
       const bursting = precheck.joinsInWindow >= burstThresholdJoins
         || queueDepth >= BURST_QUEUE_DEPTH;
+      // S-tier batch context: assess against this server's baseline
+      // BEFORE observing this join into it (a raid is never compared
+      // against itself); a replayed/retry join is assess-only so it
+      // is never counted twice.
+      const batchContext = entry.batchObserved
+        ? batchCtx.assessOnly({
+            guildId: guildKey, member, joins, nowMs: now })
+        : batchCtx.assessJoin({
+            guildId: guildKey, member, joins, nowMs: now });
+      entry.batchObserved = true;
       if (bursting) {
         const passResult = evaluatePass(member, userId, guildKey, now, joins);
         entry.passVerified = passResult?.proofVerified === true;
         const guards = joinGuards(member, joins, now, passResult, guildKey);
         recordBatchJoin(member, userId, guildKey, now, passResult);
-        const provisional = {
+        const provisionalBase = {
           accountId: userId,
-          recommendedAction: applyGuardFloors(mergePassAction({
-            recommendedAction: precheck.provisionalAction,
-            coordinationRisk: precheck.suspiciousTraits >= 3 ? 70 : 40
-          }, passResult), guards),
+          recommendedAction: precheck.provisionalAction,
           trustScore: 0, automationRisk: 0,
           coordinationRisk: precheck.suspiciousTraits >= 3 ? 70 : 40,
-          confidence: 30,
+          confidence: 30
+        };
+        const provisionalApplied = applyContext(
+          provisionalBase, batchContext, guards, passResult);
+        const provisional = {
+          ...provisionalApplied.assessment,
+          batchContext,
+          ...(recheckScheduler.enabled
+            ? { recheck: { status: 'provisional' } } : {}),
           reasons: [{
             code: 'burst-aggregated',
             text: t(lang, 'Join burst in progress; this person is combined into the burst summary card instead of an individual card.', '加入爆量中，這個人合併進爆量摘要卡，沒有逐張貼卡。')
@@ -1004,7 +1359,7 @@ export function createJoinTracker({
           bucket.items.push({
             entry, displayName: precheck.displayName,
             provisionalAction: provisional.recommendedAction,
-            passResult, guards, joinedAtMs: now
+            passResult, guards, joinedAtMs: now, batchContext
           });
         }
         entry.cardState = 'aggregated';
@@ -1013,6 +1368,15 @@ export function createJoinTracker({
         scheduleBurstTimer(guildKey, bucket);
         safeLog(`[VERANTH] ${sanitize(precheck.displayName)} → ` + t(lang, `burst-aggregated (${bucket.items.length} waiting for summary, advice only)`, `爆量聚合（${bucket.items.length} 人待摘要，只建議不執行）`) +
           guardLogSuffix(guards));
+        scheduleRecheck({
+          guildKey, userId, member: entry.member, entry, postCard,
+          joinedAtMs: now,
+          initial: {
+            action: provisional.recommendedAction,
+            coordinationRisk: provisional.coordinationRisk,
+            cluster: clusterOf(provisional, guards)
+          }
+        });
         while (bucket.items.length >= burstBatchSize) {
           const flushed = await flushBurstBucket(guildKey, postCard, now);
           if (!flushed?.ok) break; // failed summary retries on timer
@@ -1035,10 +1399,18 @@ export function createJoinTracker({
       const guards = joinGuards(member, joins, now, passResult, guildKey);
       recordBatchJoin(member, userId, guildKey, now, passResult);
       const extraReasons = guardReasons(guards);
+      const applied = applyContext(
+        assessment, batchContext, guards, passResult);
       let finalAssessment = {
-        ...assessment,
-        recommendedAction: applyGuardFloors(
-          mergePassAction(assessment, passResult), guards),
+        ...applied.assessment,
+        batchContext,
+        ...(recheckScheduler.enabled
+          ? { recheck: { status: 'provisional' } } : {}),
+        ...(feedbackFor(guildKey, userId,
+          applied.assessment.recommendedAction, applied.assessment)
+          ? { feedback: feedbackFor(guildKey, userId,
+              applied.assessment.recommendedAction,
+              applied.assessment) } : {}),
         ...(extraReasons.length
           ? { reasons: [...(assessment.reasons ?? []), ...extraReasons] }
           : {}),
@@ -1066,6 +1438,22 @@ export function createJoinTracker({
       // proof when it actually posts (attachProofCallbacks).
       if (posted) commitPassProof(passResult, now);
       else if (!aggregated) releasePassProof(passResult, now);
+      if (posted || aggregated) {
+        scheduleRecheck({
+          guildKey, userId, member: entry.member, entry, postCard,
+          joinedAtMs: now,
+          initial: {
+            action: finalAssessment.recommendedAction,
+            coordinationRisk: finalAssessment.coordinationRisk,
+            cluster: clusterOf(finalAssessment, guards)
+          }
+        });
+        await maybeAudit({
+          guildKey, userId, displayName: account.displayName,
+          action: finalAssessment.recommendedAction,
+          assessment: finalAssessment, postCard, now
+        });
+      }
       await postRetroAlert(passResult, postCard, now, guards, userId);
       scheduleMemorySave(now);
       safeLog(`[VERANTH] ${sanitize(account.displayName)} → ${sanitize(finalAssessment.recommendedAction, 32)}` +
@@ -1104,6 +1492,21 @@ export function createJoinTracker({
     },
     stats() { return { ...stats }; },
     memoryEnabled: Boolean(memory),
+    // S-tier surface (written by Muse): tests and bot stop drive
+    // rechecks/summaries explicitly; production uses the timer.
+    batchContext: batchCtx,
+    feedbackStore: feedback,
+    recheckEnabled: recheckScheduler.enabled,
+    runDueRechecks(nowMs) { return recheckScheduler.runDue(nowMs); },
+    flushRecheckSummaries,
+    recheckPendingCount() { return recheckScheduler.pendingCount(); },
+    stopRechecks() {
+      recheckScheduler.stop();
+      for (const bucket of recheckSummaries.values()) {
+        if (bucket.timer) clearTimeoutImpl(bucket.timer);
+      }
+      recheckSummaries.clear();
+    },
     reset() {
       if (memoryTimer) { clearTimeout(memoryTimer); memoryTimer = null; }
       for (const bucket of burstBuckets.values()) {
@@ -1111,6 +1514,13 @@ export function createJoinTracker({
       }
       burstBuckets.clear();
       guilds.clear();
+      recheckScheduler.reset();
+      for (const bucket of recheckSummaries.values()) {
+        if (bucket.timer) clearTimeoutImpl(bucket.timer);
+      }
+      recheckSummaries.clear();
+      summaryDeduper.reset();
+      batchCtx.resetMemory();
       lastNowMs = null;
       lastSweepAtMs = null;
       handlesSinceSweep = 0;
@@ -1118,6 +1528,9 @@ export function createJoinTracker({
       stats.aggregatedJoins = 0;
       stats.summariesPosted = 0;
       stats.repostedCards = 0;
+      stats.rechecksRun = 0;
+      stats.recheckCardsPosted = 0;
+      stats.auditCardsPosted = 0;
     },
     size(guildId = '') { return prunedJoins(guildId).length; },
     joins(guildId = '') { return [...prunedJoins(guildId)]; },
@@ -1131,7 +1544,21 @@ export function createJoinTracker({
      */
     deleteGuild(guildId) {
       const key = String(guildId ?? '');
-      let held = guilds.delete(key);
+      // Pending rechecks/summaries for this guild die with its join
+      // memory (disable/delete-data/GUILD_DELETE): no card may post
+      // for a guild that paused or deleted its setup. Baseline,
+      // activity and feedback records are deleted separately by
+      // createBot's onDeleteGuild (delete-data only, not disable).
+      let held = false;
+      if (recheckScheduler.cancelGuild(key) > 0) held = true;
+      for (const [summaryKey, bucket] of [...recheckSummaries]) {
+        if (summaryKey.startsWith(`${key}:`)) {
+          if (bucket.timer) clearTimeoutImpl(bucket.timer);
+          recheckSummaries.delete(summaryKey);
+          held = true;
+        }
+      }
+      held = guilds.delete(key) || held;
       const bucket = burstBuckets.get(key);
       if (bucket) {
         if (bucket.timer) clearTimeoutImpl(bucket.timer);
@@ -1567,6 +1994,40 @@ export function createBot(config, deps = {}) {
   // corrupt guild store throws out of createBot: fail closed at
   // startup instead of forgetting every guild's setup.
   const official = cfg.mode === 'official';
+  // S-tier shared state (written by Muse): ONE batch context and
+  // ONE feedback store per bot, shared by both locale trackers in
+  // official mode; per-guild isolation lives inside them. Storage
+  // files are opt-in env (default off = RAM only / feedback off).
+  // A corrupt opt-in file throws here: fail closed at startup.
+  const batchContext = deps.batchContext ?? createBatchContext({
+    baselineFile: cfg.baselineFile, activityFile: cfg.activityFile,
+    locale: cfg.locale, log, errorLog
+  });
+  const feedbackStore = deps.feedbackStore ?? (cfg.feedbackFile
+    ? createFeedbackStore({
+        filePath: cfg.feedbackFile,
+        auditRate: cfg.feedbackAuditRate ?? 0.05,
+        log, errorLog, locale: cfg.locale,
+        ...(typeof deps.feedbackRng === 'function'
+          ? { rng: deps.feedbackRng } : {})
+      })
+    : null);
+  const sTierTrackerDeps = {
+    batchContext, feedbackStore,
+    recheckEnabled: cfg.recheck !== false,
+    setTimeoutImpl, clearTimeoutImpl,
+    nowImpl: safeNow
+  };
+  // Deletion must not fake success (written by Muse): attempt
+  // every store, then rethrow the first failure so the caller can
+  // report the deletion as not completed. In-memory deletions
+  // stand; a retry re-attempts the failed writes.
+  const onDeleteGuild = guildId => {
+    let failure = null;
+    try { batchContext.deleteGuild(guildId); } catch (err) { failure ??= err; }
+    try { feedbackStore?.deleteGuild(guildId); } catch (err) { failure ??= err; }
+    if (failure) throw failure;
+  };
   let guildStore = null;
   let trackers = null;
   let commandRateLimiter = null;
@@ -1580,8 +2041,9 @@ export function createBot(config, deps = {}) {
       filePath: cfg.guildStoreFile, log, errorLog, locale: cfg.locale
     });
     trackers = deps.trackers ?? {
-      en: createJoinTracker({ log, locale: 'en' }),
-      'zh-TW': createJoinTracker({ log, locale: 'zh-TW' })
+      en: createJoinTracker({ log, locale: 'en', ...sTierTrackerDeps }),
+      'zh-TW': createJoinTracker(
+        { log, locale: 'zh-TW', ...sTierTrackerDeps })
     };
     for (const lang of ['en', 'zh-TW']) {
       if (typeof trackers[lang]?.handle !== 'function'
@@ -1593,13 +2055,18 @@ export function createBot(config, deps = {}) {
     }
     commandRateLimiter = deps.commandRateLimiter
       ?? createCommandRateLimiter();
+  } else {
+    // Self-hosted has no slash commands, but feedback buttons still
+    // need the same per guild+user rate limit.
+    commandRateLimiter = deps.commandRateLimiter
+      ?? createCommandRateLimiter();
   }
   // Always a per-bot tracker with THIS bot's logger (audit round 3):
   // the shared default tracker logs join names to console, which
   // bypassed a custom deps.log setting whenever neither the memory
   // file nor the Pass registry was enabled.
   const tracker = official ? null : (deps.tracker ?? createJoinTracker({
-      log, locale: cfg.locale,
+      log, locale: cfg.locale, ...sTierTrackerDeps,
       memoryStore: cfg.memoryFile ? createMemoryStore({
         filePath: cfg.memoryFile, guildId: cfg.guildId,
         retentionDays: cfg.memoryDays, maxEntries: cfg.memoryMaxEntries,
@@ -1911,12 +2378,68 @@ export function createBot(config, deps = {}) {
         errorLog(t(cfg.locale, '⚠️ This join event was not handled cleanly (members unaffected, bot keeps running, nothing for you to do; if it keeps happening, open a GitHub issue with this line — never paste your token).', '⚠️ 這次加入事件沒處理好（不影響成員，bot 繼續運作，你不用做事；一直出現就請到 GitHub 開 issue 回報這行（不要貼鑰匙））。'));
       }
     } else if (payload.op === 0 && payload.t === 'INTERACTION_CREATE') {
-      if (!official || !conn.authSent) return; // self-hosted: no commands
+      if (!conn.authSent) return;
       try {
-        await handleInteraction(payload.d, {
-          token: cfg.token, guildStore, trackers,
-          rateLimiter: commandRateLimiter, locale: cfg.locale, deps
-        });
+        if (payload.d?.type === 3) {
+          // Feedback buttons (both modes, record only). Official:
+          // guild comes from the button + interaction; self-hosted
+          // additionally binds the configured guild + admin channel.
+          const guildCfg = official
+            ? guildStore.getGuild(String(payload.d.guild_id ?? ''))
+            : null;
+          // Old-button guard (written by Muse): after delete-data
+          // (or disable) the guild has no enabled setup, and after
+          // a re-setup cards from before that setup are stale.
+          // Either way the button must not recreate labels, so it
+          // is handed no feedback store and records nothing. The
+          // card message snowflake carries its creation time; the
+          // current setup's createdAt is the epoch boundary.
+          let buttonFeedbackStore = feedbackStore;
+          if (official) {
+            const messageId = String(payload.d.message?.id ?? '');
+            const messageMs = /^[1-9]\d{16,19}$/.test(messageId)
+              ? Number(BigInt(messageId) >> 22n) + 1420070400000
+              : null;
+            const setupMs = Date.parse(guildCfg?.createdAt ?? '');
+            if (!guildCfg || !guildCfg.enabled
+              || (messageMs !== null && Number.isFinite(setupMs)
+                && messageMs < setupMs)) {
+              buttonFeedbackStore = null;
+            }
+          }
+          await handleComponentInteraction(payload.d, {
+            feedbackStore: buttonFeedbackStore,
+            rateLimiter: commandRateLimiter,
+            locale: cfg.locale,
+            guildLocale: guildCfg?.locale ?? cfg.locale,
+            ...(official ? {} : {
+              guildId: cfg.guildId, channelId: cfg.channelId
+            }),
+            deps
+          });
+        } else if (official) {
+          const interactionResult = await handleInteraction(payload.d, {
+            token: cfg.token, guildStore, trackers,
+            rateLimiter: commandRateLimiter, locale: cfg.locale, deps,
+            feedbackStore, batchContext, recheck: cfg.recheck,
+            onDeleteGuild
+          });
+          // Fresh setup re-enables feedback (written by Muse):
+          // clear the delete-data tombstone so new cards/commands
+          // can record labels again. Pre-deletion buttons stay
+          // blocked by the card-age guard above.
+          if (interactionResult?.reason === 'setup' && feedbackStore) {
+            try {
+              feedbackStore.clearGuildDeletion(
+                String(payload.d.guild_id ?? ''));
+            } catch {
+              errorLog(t(cfg.locale,
+                '⚠️ Setup saved, but the feedback deletion marker could not be cleared; feedback labels stay blocked for this server until setup is run again. The operator should check the feedback file path and permissions.',
+                '⚠️ 設定已儲存，但回饋刪除標記清不掉；這個伺服器的回饋標籤會先保持封鎖，直到再跑一次 setup。請營運者檢查回饋檔路徑與權限。'));
+            }
+          }
+        }
+        // Self-hosted slash commands are not registered/answered.
       } catch {
         errorLog(t(cfg.locale, '⚠️ A /veranth command was not handled cleanly (nothing was changed, bot keeps running).', '⚠️ 有一個 /veranth 指令沒處理好（沒有任何設定被改動，bot 繼續運作）。'));
       }
@@ -1927,14 +2450,26 @@ export function createBot(config, deps = {}) {
       // guild's settings and memory must survive it.
       if (d.unavailable === true) return;
       const guildId = String(d.id ?? '');
-      const deleted = guildStore.deleteGuild(guildId);
+      // Attempt every deletion, report failure as failure (written
+      // by Muse): a store whose write failed keeps its in-memory
+      // deletion and a retry/rejoin+delete re-attempts the write;
+      // the success log line only prints when all writes landed.
+      let deleted = false;
+      let deleteFailure = null;
+      try { deleted = guildStore.deleteGuild(guildId); }
+      catch (err) { deleteFailure ??= err; }
       for (const guildTracker of Object.values(trackers)) {
-        try { guildTracker.deleteGuild(guildId); } catch { /* best effort */ }
+        try { guildTracker.deleteGuild(guildId); } catch { /* RAM only */ }
       }
-      if (deleted) {
+      try { onDeleteGuild(guildId); } catch (err) { deleteFailure ??= err; }
+      if (deleteFailure) {
+        errorLog(t(cfg.locale,
+          `⚠️ Removed from guild ${guildId}, but deleting its stored data did NOT fully persist: ${sanitize(deleteFailure?.message ?? '', 200)}`,
+          `⚠️ 已離開伺服器 ${guildId}，但刪除其儲存資料沒有完全寫入：${sanitize(deleteFailure?.message ?? '', 200)}`));
+      } else if (deleted) {
         log(t(cfg.locale,
-          `[VERANTH] Removed from guild ${guildId}: its settings and join memory were deleted.`,
-          `[VERANTH] 已離開伺服器 ${guildId}：它的設定與加入記憶已刪除。`));
+          `[VERANTH] Removed from guild ${guildId}: its settings, join memory, baseline, activity windows and feedback labels were deleted.`,
+          `[VERANTH] 已離開伺服器 ${guildId}：它的設定、加入記憶、基準線、活動時間窗與回饋標籤已刪除。`));
       }
     }
   }
@@ -2137,6 +2672,11 @@ export function createBot(config, deps = {}) {
         } catch { /* summary retries via pending memory state */ }
         try { tracker.flushMemory?.(); } catch { /* memory never blocks stop */ }
       }
+      // S-tier: flush opt-in files, stop recheck timers/summaries.
+      try { batchContext.flush(safeNow()); } catch { /* best effort */ }
+      for (const tkr of official ? Object.values(trackers) : [tracker]) {
+        try { tkr?.stopRechecks?.(); } catch { /* best effort */ }
+      }
       started = false;
       stopped = true;
       clearHeartbeat();
@@ -2164,6 +2704,10 @@ export function createBot(config, deps = {}) {
         commandsRegistered: official ? commandsRegistered : null,
         memoryEnabled: Boolean(cfg.memoryFile),
         passRegistryEnabled: Boolean(cfg.passRegistryFile),
+        recheckEnabled: cfg.recheck !== false,
+        baselineFileEnabled: Boolean(cfg.baselineFile),
+        feedbackEnabled: Boolean(feedbackStore),
+        activityFileEnabled: Boolean(cfg.activityFile),
         channelPrivacy: lastPrivacyResult
           ? {
               ok: lastPrivacyResult.ok, reason: lastPrivacyResult.reason,

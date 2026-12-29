@@ -51,12 +51,19 @@ export const KNOWN_ENV_KEYS = Object.freeze([
   'VERANTH_MEMORY_FILE', 'VERANTH_MEMORY_DAYS',
   'VERANTH_MEMORY_MAX_ENTRIES', 'VERANTH_PASS_REGISTRY',
   'VERANTH_PASS_PRESET', 'VERANTH_LOCALE',
-  'VERANTH_MODE', 'VERANTH_GUILD_STORE_FILE'
+  'VERANTH_MODE', 'VERANTH_GUILD_STORE_FILE',
+  // S-tier (written by Muse): delayed recheck switch plus opt-in
+  // storage files. Every new file is OFF unless its path is set;
+  // baseline/activity/feedback otherwise live in RAM or stay off.
+  'VERANTH_RECHECK', 'VERANTH_BASELINE_FILE', 'VERANTH_FEEDBACK_FILE',
+  'VERANTH_FEEDBACK_AUDIT_RATE', 'VERANTH_ACTIVITY_FILE'
 ]);
 const KNOWN_SHAPED_KEYS = new Set([
   'token', 'channelId', 'guildId', 'memoryFile', 'memoryDays',
   'memoryMaxEntries', 'passRegistryFile', 'passPreset', 'locale',
-  'mode', 'guildStoreFile'
+  'mode', 'guildStoreFile',
+  'recheck', 'baselineFile', 'feedbackFile', 'feedbackAuditRate',
+  'activityFile'
 ]);
 
 /** Bot modes (official multi-guild mode, written by Muse):
@@ -311,6 +318,76 @@ function requireGuildStoreFile(mode, guildStoreFile) {
   }
 }
 
+// S-tier options (written by Muse). Recheck is RAM-only and on by
+// default (VERANTH_RECHECK=off disables provisional cards and the
+// 10m/1h/24h rechecks). Baseline/activity/feedback storage is
+// opt-in: no file path = nothing new is written to disk.
+export const DEFAULT_FEEDBACK_AUDIT_RATE = 0.05;
+function checkRecheck(raw) {
+  if (raw === true || raw === false) return raw;
+  const value = cleanValue(raw).toLowerCase();
+  if (!value) return true;
+  if (['on', 'true', 'yes', '1'].includes(value)) return true;
+  if (['off', 'false', 'no', '0'].includes(value)) return false;
+  throw new Error(`延遲複評設定不對：VERANTH_RECHECK 只能是 on（預設）或 off，或留空用 on。(EN: VERANTH_RECHECK must be on (the default) or off, or empty for on.)`);
+}
+function checkOptInFile(raw, name, example, baseDir) {
+  const value = cleanValue(raw);
+  if (!value) return null; // default: off, nothing is written to disk
+  checkNotToggleWord(value, name, example);
+  if (value.includes('貼上') || value.includes('在這裡')
+      || /^placeholder/i.test(value) || !checkPathValue(value)) {
+    throw new Error(`選配檔案路徑看起來不對：${name} 應該是一個檔案路徑（例如 ${example}，相對路徑以 bot 資料夾為準），不想用就整行刪掉或留空（預設關閉）。(EN: ${name} must be a file path like ${example} — relative paths are resolved from the bot folder — or empty/off.)`);
+  }
+  return resolvePassRegistryPath(value, baseDir);
+}
+function checkAuditRate(raw, feedbackFile) {
+  const value = cleanValue(raw);
+  // null = unset (createBot applies the default when the feedback
+  // file is on); an explicit rate without a file is refused below,
+  // and a validated config round-trips without tripping that rule.
+  if (!value) return null;
+  const n = Number(value);
+  if (!Number.isFinite(n) || n < 0 || n > 1) {
+    throw new Error(`隨機抽查率設定不對：VERANTH_FEEDBACK_AUDIT_RATE 應該是 0～1 的數字（預設 ${DEFAULT_FEEDBACK_AUDIT_RATE}，0＝關閉抽查），或留空用預設。(EN: VERANTH_FEEDBACK_AUDIT_RATE must be a number 0-1, default ${DEFAULT_FEEDBACK_AUDIT_RATE}, 0 disables the audit.)`);
+  }
+  if (!feedbackFile) {
+    // A rate with nowhere to record labels would silently do
+    // nothing; refuse loudly instead of pretending audit is on.
+    throw new Error(`VERANTH_FEEDBACK_AUDIT_RATE 需要同時設定 VERANTH_FEEDBACK_FILE（回饋標籤存那個檔案）；只設抽查率不會有任何抽查，所以 bot 拒絕啟動。請補上 VERANTH_FEEDBACK_FILE，或刪掉抽查率那行。(EN: VERANTH_FEEDBACK_AUDIT_RATE needs VERANTH_FEEDBACK_FILE too — a rate alone records nothing, so the bot refuses to start.)`);
+  }
+  return n;
+}
+function sTierOptions(values, keys, baseDir = BOT_DIR) {
+  const feedbackFile = checkOptInFile(
+    values[keys.feedbackFile], 'VERANTH_FEEDBACK_FILE',
+    './veranth-feedback.json', baseDir);
+  return {
+    recheck: checkRecheck(values[keys.recheck]),
+    baselineFile: checkOptInFile(
+      values[keys.baselineFile], 'VERANTH_BASELINE_FILE',
+      './veranth-baseline.json', baseDir),
+    feedbackFile,
+    feedbackAuditRate: checkAuditRate(
+      values[keys.feedbackAuditRate], feedbackFile),
+    activityFile: checkOptInFile(
+      values[keys.activityFile], 'VERANTH_ACTIVITY_FILE',
+      './veranth-activity.json', baseDir)
+  };
+}
+const S_TIER_ENV_KEYS = {
+  recheck: 'VERANTH_RECHECK', baselineFile: 'VERANTH_BASELINE_FILE',
+  feedbackFile: 'VERANTH_FEEDBACK_FILE',
+  feedbackAuditRate: 'VERANTH_FEEDBACK_AUDIT_RATE',
+  activityFile: 'VERANTH_ACTIVITY_FILE'
+};
+const S_TIER_SHAPED_KEYS = {
+  recheck: 'recheck', baselineFile: 'baselineFile',
+  feedbackFile: 'feedbackFile',
+  feedbackAuditRate: 'feedbackAuditRate', activityFile: 'activityFile'
+};
+
+
 function passOptions(values, keys, baseDir) {
   return {
     passRegistryFile: checkPassRegistryFile(values[keys.file], baseDir),
@@ -366,7 +443,10 @@ export function validateConfig(values = {}, { envDir = BOT_DIR } = {}) {
       // validated official config must round-trip through
       // validateBotConfig without tripping the rejection above.
       memoryFile: null, memoryDays: null, memoryMaxEntries: null,
-      passRegistryFile: null, passPreset: null, guildStoreFile
+      passRegistryFile: null, passPreset: null, guildStoreFile,
+      // S-tier storage is operator opt-in in both modes; records
+      // are keyed per guild, so official guilds stay isolated.
+      ...sTierOptions(safe, S_TIER_ENV_KEYS, envDir)
     };
   }
   const channelId = checkChannelId(cleanValue(safe.VERANTH_ADMIN_CHANNEL_ID));
@@ -380,7 +460,8 @@ export function validateConfig(values = {}, { envDir = BOT_DIR } = {}) {
   }, envDir);
   return {
     mode, token, channelId, guildId, guildStoreFile: null,
-    locale: checkLocale(safe.VERANTH_LOCALE), ...memory, ...pass
+    locale: checkLocale(safe.VERANTH_LOCALE), ...memory, ...pass,
+    ...sTierOptions(safe, S_TIER_ENV_KEYS, envDir)
   };
 }
 
@@ -423,7 +504,8 @@ export function validateBotConfig(config = {}) {
       // validated official config must round-trip through
       // validateBotConfig without tripping the rejection above.
       memoryFile: null, memoryDays: null, memoryMaxEntries: null,
-      passRegistryFile: null, passPreset: null, guildStoreFile
+      passRegistryFile: null, passPreset: null, guildStoreFile,
+      ...sTierOptions(safe, S_TIER_SHAPED_KEYS, BOT_DIR)
     };
   }
   const channelId = checkChannelId(cleanValue(safe.channelId));
@@ -439,7 +521,8 @@ export function validateBotConfig(config = {}) {
   }, BOT_DIR);
   return {
     mode, token, channelId, guildId, guildStoreFile: null,
-    locale: checkLocale(safe.locale), ...memory, ...pass
+    locale: checkLocale(safe.locale), ...memory, ...pass,
+    ...sTierOptions(safe, S_TIER_SHAPED_KEYS, BOT_DIR)
   };
 }
 
@@ -463,7 +546,7 @@ export function loadConfig(env = process.env, envPath = null) {
       size = 0;
     }
     if (size > MAX_ENV_FILE_BYTES) {
-      throw new Error('bot/.env 檔案太長了，不像設定檔：它應該只有三行必填設定（加選配記憶檔、Pass 登記檔、語言與官方模式設定，最多十一行設定）。檢查是不是貼錯檔案，照 bot/SETUP.md 第 6 步重填。(EN: bot/.env is too long to be a settings file — it should hold only the three required settings plus optional memory/Pass/locale/official-mode lines. Check you pasted the right file.)');
+      throw new Error('bot/.env 檔案太長了，不像設定檔：它應該只有三行必填設定（加選配記憶檔、Pass 登記檔、語言與官方模式設定，最多十六行設定）。檢查是不是貼錯檔案，照 bot/SETUP.md 第 6 步重填。(EN: bot/.env is too long to be a settings file — it should hold only the three required settings plus optional memory/Pass/locale/official-mode lines. Check you pasted the right file.)');
     }
     fileValues = parseEnvText(readFileSync(path, 'utf8'));
   }

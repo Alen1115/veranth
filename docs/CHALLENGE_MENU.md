@@ -9,7 +9,7 @@ the actual steps are carried out by the platform or community moderators.
 During trials it runs shadow-only: it records "which item would have been
 chosen if this were enforced" without actually enforcing anything.
 
-Why define this: in the synthetic benchmark, 125 of 360 accounts land in
+Why define this: in the synthetic benchmark, 131 of 360 accounts land in
 challenge — the single largest outcome (re-run after the 2026-12-27 weakness
 fixes). Without a definition, each platform would have to invent its own,
 friction would be uncontrollable, and trials would have nothing to measure.

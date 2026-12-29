@@ -4,7 +4,7 @@ English · [繁體中文](README.zh-TW.md)
 
 <img src="https://raw.githubusercontent.com/Alen1115/veranth/main/assets/logo.svg" alt="VERANTH — Account Trust Infrastructure (logo A: a person inside the network)" width="320">
 
-`Open source · Apache-2.0` `Recommend-only (shadow)` `Offline demo` `Free self-hosted (cloud may cost)` `524 tests passing` `Built with Muse`
+`Open source · Apache-2.0` `Recommend-only (shadow)` `Offline demo` `Free self-hosted (cloud may cost)` `592 tests passing` `Built with Muse`
 
 **For moderators of mid-sized Discord communities: when a raid or a
 fake-account farm floods in, you should not have to review accounts one by
@@ -298,7 +298,7 @@ Developers working from this repository (Node.js 20+, zero external dependencies
 ```powershell
 # Windows PowerShell: Shift+right-click in the project folder -> "Open terminal here", or cd in
 node --version
-npm test            # 524 tests (524/524 passing)
+npm test            # 592 tests (592/592 passing)
 npm run benchmark   # re-run the synthetic benchmark (see BENCHMARK.md)
 npm run examples    # web signup / Discord join (mock) / agent authorization / signal pipeline / VERANTH Pass
 ```
@@ -400,9 +400,9 @@ are flagged as soft challenges, so they are not silently allowed):
 Precision 98.3%,
 Recall 100.0%, F1 99.1%, FPR 1.9%, Hard FP 0.0%, zero negative-example blocks
 (TP 172 / FP 3 / TN 155 / FN 0); slow and human-operated farms flagged at 100%
-(mostly challenge). Per-account human review burden 22.2%; batch review needs
-46 units (12.8%, including per-account takeover-recovery reviews). Held-out (different seeds + parameter perturbation,
-1,080 accounts): Precision 97.1%, Recall 98.6%. After this weakness-fix round only 3 false positives remain, all soft challenges (dorm/shared-network and sparse-new-user friction dropped sharply); Hard FP is still 0.0%, at the cost of higher human review burden (takeover cases now go to per-account recovery review). Re-run with `npm run benchmark`. Method, slices, calibration, ablation, and error
+(mostly challenge). Per-account human review burden 20.6%; batch review needs
+45 units (12.5%, including per-account takeover-recovery reviews). Held-out (different seeds + parameter perturbation,
+1,080 accounts): Precision 97.5%, Recall 98.8%, F1 98.2%, FPR 2.7%. After this weakness-fix round only 3 false positives remain, all soft challenges (dorm/shared-network and sparse-new-user friction dropped sharply); Hard FP is still 0.0%, at the cost of higher human review burden (takeover cases now go to per-account recovery review). Re-run with `npm run benchmark`. Method, slices, calibration, ablation, and error
 analysis: [BENCHMARK.md](https://github.com/Alen1115/veranth/blob/main/BENCHMARK.md).
 A risk score is not a probability; it only ranks.
 Scope of these numbers: full-signal synthetic engine only — not the bot
@@ -439,6 +439,46 @@ a moderator procedure, not an auto-allow switch — it must never whitelist
 join traits, because a farm can time itself to your event. Anything with
 harm evidence (spam reports, scope abuse) leaves event handling
 immediately. See [docs/FAQ.md](https://github.com/Alen1115/veranth/blob/main/docs/FAQ.md).
+
+### Provisional cards, rechecks, baseline, feedback, activity windows
+
+Join cards are marked **(provisional)** and rechecked at 10 minutes, 1 hour,
+and 24 hours (RAM-only; `VERANTH_RECHECK=off` disables). If a cluster forms
+later, moderators get a cluster-update card; if a flagged crowd turns out to
+look like a legitimate collective while the cohort is still measurable
+(the 10-minute stage), a downgrade/withdraw card says to reconsider or
+lift restrictions. At 1h/24h the cohort has aged out of the calculation
+window, so rechecks can only maintain (marked insufficient-data) or
+escalate — a calm score then never silently withdraws a warning. Unchanged rechecks are batched into
+deduplicated summaries instead of spamming the channel. Rechecks only post
+cards — they never kick, ban, timeout, or change roles.
+
+Three opt-in stores (all **off by default**; set the env var to a file path to
+enable, see [bot/SETUP.md](https://github.com/Alen1115/veranth/blob/main/bot/SETUP.md)):
+
+- **Per-server baseline** (`VERANTH_BASELINE_FILE`): learns each server's
+  normal join rhythm. A join is assessed before it is observed; cold start
+  changes nothing, and the factor only scales the batch component — it can
+  raise allow to challenge/review but never creates a block, and never
+  lowers a flagged suggestion to allow.
+- **Moderator feedback** (`VERANTH_FEEDBACK_FILE`): cards get
+  confirmed-problem / confirmed-human / unsure buttons (Manage Server only,
+  record-only, no action taken), a random sample of allowed joins is posted
+  for audit (`VERANTH_FEEDBACK_AUDIT_RATE`, default 5%), and
+  `/veranth feedback-stats` shows per-server counts. Stats never change
+  thresholds automatically.
+- **Activity windows** (`VERANTH_ACTIVITY_FILE`): declare an expected event
+  with `/veranth activity` plus a roster (Discord join events do not say
+which invite was used, so invite matching is not offered; seat rosters
+match the seat number in the joining username/display name). Roster entries are
+  stored hashed only; a matched join gets a lower batch component but is
+  **never auto-allowed**, and reusing the same roster entry does not keep
+  lowering it.
+
+Official-bot mode keeps every server's baseline/feedback/activity data keyed
+per guild; `/veranth delete-data` (or removing the bot) deletes that server's
+records. Self-hosted mode supports the same opt-in files and feedback
+buttons; slash commands are official-mode only. Written by Muse.
 
 ## What's in this version
 

@@ -565,3 +565,68 @@ node bot/mock-test.js
 - 不收集私訊、IP、證件；只用公開的加入訊號（帳號年齡、加入節奏、名稱、頭像等，見「它怎麼判斷」）。
 - 預設加入群集只放記憶體（本機或雲端），程式關掉就沒了；Discord 裡的卡與印出的紀錄要你自己刪。選配記憶檔只在你自己機器存最小加入特徵、自動刪舊，刪掉檔案就全刪（見第 6 步）。
 - 一份 bot 只服務**一個伺服器**。第二個社群就跑第二份 bot（自己的鑰匙、管理員頻道、登記檔、記憶檔），不要一份登記檔指兩個伺服器。沒有健康檢查端點或指標儀表板；「還活著嗎」看 Discord 綠點加最近紀錄（見 ../docs/MAINTENANCE.zh-TW.md）。
+
+## 選配 S 級功能：複評、基準、回饋、活動窗
+
+由 Muse 撰寫。所有新儲存**預設關閉**（opt-in env）。這裡沒有任何功能會
+踢人、封鎖、禁言或改身分組——只貼卡、只記錄。
+
+### 延遲複評（預設開，只存記憶體）
+
+加入卡標示**（暫定）**。10 分鐘、1 小時、24 小時後用當時看得到的群體
+複評，只有實質變化才貼**（已複評）**更新卡：群集形成、風險升級，或被
+標記人群在 cohort 仍可量測的 10 分鐘階段看起來是正常集體（降級／
+撤回卡會提醒重新考慮或解除限制）。1 小時／24 小時 cohort 已老化出
+範圍，複評只能維持（資料不足）或升級，永不默默撤回警示。
+沒變化的複評合併成去重摘要。待複評只存記憶體——重啟 bot 就消失。
+`VERANTH_RECHECK=off` 可關。
+
+### 每伺服器基準（`VERANTH_BASELINE_FILE`）
+
+```ini
+VERANTH_BASELINE_FILE=./veranth-baseline.json
+```
+
+學每個伺服器平常的加入節奏（以 guild 分開、原子寫入、權限 0600）。
+先判斷、後觀察，raid 不能教基準接受自己。冷啟動不調整；暖機期只升
+不降。factor 只乘批次分量：可把放行升到挑戰／審核，永不產生阻擋，
+也永不把已標記建議降成放行。刪檔案（官方模式用 `/veranth delete-data`）
+即清除。
+
+### 管理員回饋＋抽查（`VERANTH_FEEDBACK_FILE`）
+
+```ini
+VERANTH_FEEDBACK_FILE=./veranth-feedback.json
+# VERANTH_FEEDBACK_AUDIT_RATE=0.05
+```
+
+卡片有「確認有問題／真人／不確定」按鈕。只有 Manage Server（或
+Administrator）能按，按鈕綁定同一 guild（自架模式另綁設定的管理員
+頻道），按下**只記錄標籤**——永不處置帳號。放行者隨機抽查（預設 5%，
+`VERANTH_FEEDBACK_AUDIT_RATE` 0–1，0 關閉）貼抽查卡，讓漏判看得見。
+只設抽查率沒設檔案會啟動報錯，不會假裝啟用。官方模式另有
+`/veranth feedback` 與 `/veranth feedback-stats`；統計永不自動改門檻。
+沒設檔案時按鈕／指令／抽查都不啟用。
+
+### 活動窗（`VERANTH_ACTIVITY_FILE`）
+
+```ini
+VERANTH_ACTIVITY_FILE=./veranth-activity.json
+```
+
+班級／迎新／粉絲活動前，管理員在官方模式宣告：
+`/veranth activity hours:6 roster:student01,student02`
+（roster-kind：roster/seat/account/name）。Discord 加入事件不會說用了
+哪個邀請碼，所以不提供邀請比對；座號名單比對加入者使用者名稱／顯示
+名稱中的座號。名單只存**雜湊**、以 guild 分開。比對到的加入只降批次分量，
+**永不自動放行**；沒比對到正常判斷；同一名單項目重複使用不會一直降。
+`/veranth activity-clear` 提前結束。自架模式沒有 slash 指令，活動宣告
+靠官方指令或預先寫好的 activity 檔案。沒有名單的純時間窗會被
+拒絕——時間本身永遠不能白名單化加入。
+
+### 官方 vs 自架、刪除
+
+官方模式基準／回饋／活動紀錄以 guild 分開，伺服器互看不到、互不影響。
+`/veranth delete-data` 或把 bot 移出伺服器，刪除該 guild 的基準／活動／
+回饋紀錄；`/veranth disable` 只停卡、保留歷史。自架模式刪 opt-in 檔案
+即清除資料。

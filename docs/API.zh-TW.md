@@ -110,9 +110,9 @@ const veranth = createVeranthClient({
 
 | 預設 | 取向 | 合成基準參考 |
 |---|---|---|
-| conservative | 少誤傷、人力有限 | Precision（被標記者真的有問題的比例）98.8%、Recall（真問題被抓到的比例）99.4%、Batch（批次審核單位比例）12.5% |
-| balanced | 預設，批次審核 + 高危害優先 | Precision 98.3%、Recall 100.0%、Batch 12.8% |
-| high-recall | 攻擊期間，多挑戰多審核 | Precision 97.2%、Recall 100.0%、Batch 13.9% |
+| conservative | 少誤傷、人力有限 | Precision（被標記者真的有問題的比例）98.8%、Recall（真問題被抓到的比例）98.8%、Batch（批次審核單位比例）12.2% |
+| balanced | 預設，批次審核 + 高危害優先 | Precision 98.3%、Recall 100.0%、Batch 12.5% |
+| high-recall | 攻擊期間，多挑戰多審核 | Precision 97.7%、Recall 100.0%、FPR 2.5%、Batch 13.9% |
 
 > ⚠️ **上面的 98.3% 要誠實讀**：它是**合成數字**，量測時問題帳號佔
 > **有標籤帳號**的 52%（共 360、有標籤 330、模稜 30 不進精確率／
@@ -152,7 +152,8 @@ const veranth = createVeranthClient({
 | `trustScore` / `riskScore` | 0–100 排序分數，不是機率 |
 | `automationRisk` / `coordinationRisk` / `identityAssurance` | 子分數 0–100 |
 | `takeoverRisk` / `scopeViolationRisk` / `cumulativeEvidence` / `clusterRisk` | v0.3 擴充子分數 |
-| `confidence` | 資料支持判斷的程度；低信心永不 block |
+| `confidence` | 資料支持判斷的程度，含證據獨立性（見下）；低信心永不 block |
+| `strongEvidence` | 分數 >= 0.55 的獨立證據家族數（不是理由行數）；block 門檻需 >= 3 |
 | `agentAuthorization` | none / declared / verified / expired / revoked / out-of-scope |
 | `recommendedAction` | allow / challenge / review / block |
 | `effectiveAction` | shadow mode 永遠 allow；enforce 等於建議 |
@@ -163,6 +164,18 @@ const veranth = createVeranthClient({
 安全不變量：低信心不 block、單一訊號不 block、共用網路本身不 block、
 授權範圍內 agent **不因自動化被重罰——這不是保證放行**：協同、濫用、越界或行為突變證據仍可把已驗證 agent 送 challenge/review/block（`agent-verified-but-abused`）；越界失去保護；模稜兩可進 challenge/review。
 未證明／過期／撤銷 agent 執行自動化動作時至少 challenge（SDK 政策守衛）。
+
+**證據家族（去重）**：相關訊號分家族——automation（節奏／熵）、timing
+（同步／長窗／生命週期）、content（相似／模板）、goal（協同／受益者）、
+network（群集／共用雜湊）、harm（檢舉／越界）、change（行為突變）；
+identity（帳齡／活躍天數／驗證）屬信任側。同一家族第二訊號只加剩餘
+headroom 的 30%、第三訊號 12%，堆疊相關加入特徵造不出強度。
+`strongEvidence` 數 >= 0.55 的獨立家族；`confidence` 再乘證據獨立性：
+量測家族太少或強家族只有 1–2 個時，信心封在 block 等級以下；只有
+強家族 >= 3 且量測家族 >= 7 才到得了。純加入證據仍封頂 review——
+去重讓上限更難靠堆疊突破，不會更容易。bot 側批次 factor／複評／
+回饋／活動行為見 `../bot/SETUP.zh-TW.md`；那是 bot 內部，不是 npm
+公開 export。由 Muse 撰寫。
 
 
 **join-only（只有加入特徵）語意**：若加入之後的證據軸一個都沒量到——

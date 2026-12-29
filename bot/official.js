@@ -1,11 +1,18 @@
 // VERANTH official bot — slash commands (written by Muse).
 //
 // Official multi-guild mode only; self-hosted mode never registers
-// or answers these. One command, four subcommands:
+// or answers these. One command, subcommands:
 //   /veranth setup channel:<#channel> [locale:en|zh-TW]
 //   /veranth status
 //   /veranth disable
 //   /veranth delete-data
+//   /veranth feedback user:<@user> label:<...>
+//   /veranth feedback-stats
+//   /veranth activity hours:<n> roster:<list> [roster-kind:<kind>]
+//   /veranth activity-clear
+// Feedback buttons on join/audit cards (component interactions) are
+// handled here too, for both modes: Manage Server/Administrator
+// only, record-only, never a moderation action (written by Muse).
 //
 // Safety rules:
 //  - Only members with Manage Server (ManageGuild) or Administrator
@@ -32,6 +39,7 @@ import { checkAdminChannelPrivacy } from './channel-privacy.js';
 import { resolveLogger } from './config.js';
 import { isSnowflake } from './guild-store.js';
 import { normalizeLocale, resolveLocale, t } from './i18n.js';
+import { feedbackLabel, FEEDBACK_LABELS } from './feedback-store.js';
 
 const API = 'https://discord.com/api/v10';
 export const MANAGE_GUILD = 1n << 5n;
@@ -99,6 +107,83 @@ export const VERANTH_COMMAND = Object.freeze({
       description: 'Delete this server\'s VERANTH settings and join memory',
       description_localizations: {
         'zh-TW': '刪除這個伺服器的 VERANTH 設定與加入記憶'
+      }
+    },
+    {
+      name: 'feedback', type: 1,
+      description: 'Record an admin label for calibration (no action taken)',
+      description_localizations: {
+        'zh-TW': '記錄管理員標籤供校準（不執行任何處置）'
+      },
+      options: [
+        {
+          name: 'user', type: 6, required: true,
+          description: 'The account to label',
+          description_localizations: { 'zh-TW': '要標籤的帳號' }
+        },
+        {
+          name: 'label', type: 3, required: true,
+          description: 'Your label (record only)',
+          description_localizations: { 'zh-TW': '你的標籤（只記錄）' },
+          choices: [
+            { name: 'Confirmed problem', value: 'confirmed-problem',
+              name_localizations: { 'zh-TW': '確認有問題' } },
+            { name: 'Confirmed human', value: 'confirmed-human',
+              name_localizations: { 'zh-TW': '真人' } },
+            { name: 'Unsure', value: 'unsure',
+              name_localizations: { 'zh-TW': '不確定' } }
+          ]
+        }
+      ]
+    },
+    {
+      name: 'feedback-stats', type: 1,
+      description: 'Show this server\'s feedback calibration counts',
+      description_localizations: {
+        'zh-TW': '顯示這個伺服器的回饋校準統計'
+      }
+    },
+    {
+      name: 'activity', type: 1,
+      description: 'Declare an activity window (roster match dampens batch only, never auto-allows)',
+      description_localizations: {
+        'zh-TW': '宣告活動時間窗（名單符合只降批次警戒，永不自動放行）'
+      },
+      options: [
+        {
+          name: 'hours', type: 10, required: true,
+          description: 'Window length in hours from now (max 744)',
+          description_localizations: { 'zh-TW': '從現在起幾小時（最多 744）' },
+          min_value: 0.1, max_value: 744
+        },
+        {
+          name: 'roster', type: 3, required: false,
+          description: 'Comma-separated roster entries (hashed, never stored as text)',
+          description_localizations: {
+            'zh-TW': '逗號分隔的名單項目（雜湊後保存，不存明文）'
+          }
+        },
+        {
+          name: 'roster-kind', type: 3, required: false,
+          description: 'Roster entry kind (default roster)',
+          description_localizations: { 'zh-TW': '名單項目種類（預設 roster）' },
+          choices: [
+            { name: 'Roster / name', value: 'roster' },
+            { name: 'Seat number', value: 'seat',
+              name_localizations: { 'zh-TW': '座號' } },
+            { name: 'Account id', value: 'account',
+              name_localizations: { 'zh-TW': '帳號 ID' } },
+            { name: 'Name', value: 'name',
+              name_localizations: { 'zh-TW': '名字' } }
+          ]
+        }
+      ]
+    },
+    {
+      name: 'activity-clear', type: 1,
+      description: 'Clear this server\'s declared activity windows',
+      description_localizations: {
+        'zh-TW': '清除這個伺服器已宣告的活動時間窗'
       }
     }
   ]
@@ -398,13 +483,22 @@ export async function handleInteraction(interaction, ctx = {}) {
           guildLocale);
         return { handled: true, reason: 'status-unconfigured' };
       }
+      const activityCount = ctx.batchContext?.listActivity?.(guildId, now)
+        ?.filter(w => w.active).length ?? 0;
+      const feedbackOn = Boolean(ctx.feedbackStore);
       await reply(t(guildLocale,
         `VERANTH is ${existing.enabled ? 'on' : 'paused (disabled)'} in this server. ` +
         `Cards go to <#${existing.channelId}> in ${existing.locale === 'zh-TW' ? 'Traditional Chinese' : 'English'}. ` +
-        `Last updated ${existing.updatedAt}. Shadow only: a human decides.`,
+        `Last updated ${existing.updatedAt}. Shadow only: a human decides. ` +
+        `Delayed recheck: ${ctx.recheck === false ? 'off' : 'on (10m/1h/24h)'}. ` +
+        `Admin feedback labels: ${feedbackOn ? 'on (record only)' : 'off (operator has not enabled the feedback file)'}. ` +
+        `Active activity windows: ${activityCount}.`,
         `這個伺服器的 VERANTH 目前${existing.enabled ? '開啟' : '暫停（已停用）'}。` +
         `建議卡貼到 <#${existing.channelId}>，語言${existing.locale === 'zh-TW' ? '繁體中文' : '英文'}。` +
-        `最後更新 ${existing.updatedAt}。只建議不執行：人做決定。`),
+        `最後更新 ${existing.updatedAt}。只建議不執行：人做決定。` +
+        `延遲複評：${ctx.recheck === false ? '關閉' : '開啟（10 分鐘／1 小時／24 小時）'}。` +
+        `管理員回饋標籤：${feedbackOn ? '開啟（只記錄）' : '關閉（營運者未啟用回饋檔）'}。` +
+        `進行中的活動時間窗：${activityCount} 個。`),
         guildLocale);
       return { handled: true, reason: 'status', existing };
     }
@@ -442,33 +536,158 @@ export async function handleInteraction(interaction, ctx = {}) {
     }
 
     if (name === 'delete-data') {
-      const deleted = guildStore.deleteGuild(guildId);
+      // Written by Muse: a persistence failure must never reply
+      // "Deleted" — collect failures and report them honestly.
+      let deleteFailure = null;
+      let deleted = false;
+      try { deleted = guildStore.deleteGuild(guildId); }
+      catch (err) { deleteFailure ??= err; }
       // Join memory for this guild goes too, in both locale trackers
       // (the guild may have switched language since joining).
       for (const tracker of Object.values(trackers ?? {})) {
         try { tracker?.deleteGuild?.(guildId); } catch { /* best effort */ }
       }
+      // S-tier per-guild data goes too: baseline aggregates, activity
+      // windows (hashes) and feedback labels for THIS guild only.
+      try { ctx.onDeleteGuild?.(guildId); } catch (err) { deleteFailure ??= err; }
       safeLog(t(operatorLocale,
         `[VERANTH] Guild ${guildId} data deleted by ${userId} (settings existed: ${deleted}).`,
         `[VERANTH] 伺服器 ${guildId} 的資料已由 ${userId} 刪除（原本有設定：${deleted}）。`));
       await reply(t(guildLocale,
-        deleted
-          ? '🗑️ Deleted: this server\'s VERANTH settings and its in-memory join records are gone. ' +
+        deleteFailure
+          ? '⚠️ Deletion is NOT complete: part of this server\'s data could not be removed from disk. ' +
+            'Run /veranth delete-data again; if it keeps failing, contact the bot operator. Nothing was claimed deleted.'
+          : deleted
+          ? '🗑️ Deleted: this server\'s VERANTH settings, in-memory join records, baseline aggregates, activity windows and feedback labels are gone. ' +
             'No suggestion cards will post until an admin runs /veranth setup again.'
           : 'There was no VERANTH setup for this server; its in-memory join records (if any) were cleared. ' +
             'Run /veranth setup to start.',
-        deleted
-          ? '🗑️ 已刪除：這個伺服器的 VERANTH 設定與記憶體中的加入紀錄都清掉了。' +
+        deleteFailure
+          ? '⚠️ 刪除尚未完成：這個伺服器的部分資料無法從磁碟移除。' +
+            '請再跑一次 /veranth delete-data；若持續失敗，聯絡 bot 營運者。沒有宣稱已刪除。'
+          : deleted
+          ? '🗑️ 已刪除：這個伺服器的 VERANTH 設定、記憶體加入紀錄、基準線彙總、活動時間窗與回饋標籤都清掉了。' +
             '管理員重新跑 /veranth setup 之前，不會再貼建議卡。'
           : '這個伺服器原本沒有 VERANTH 設定；記憶體中的加入紀錄（如果有）已清除。' +
             '跑 /veranth setup 開始使用。'),
         guildLocale);
-      return { handled: true, reason: 'delete-data', deleted };
+      return { handled: true, reason: deleteFailure ? 'error' : 'delete-data', deleted, deleteFailed: Boolean(deleteFailure) };
+    }
+
+    if (name === 'feedback') {
+      if (!ctx.feedbackStore) {
+        await reply(t(guildLocale,
+          'Admin feedback is off: the bot operator has not enabled the feedback file (VERANTH_FEEDBACK_FILE), so no label was recorded. Nothing was changed.',
+          '管理員回饋未開啟：bot 營運者尚未啟用回饋檔（VERANTH_FEEDBACK_FILE），所以沒有記錄任何標籤。沒有任何設定被改動。'),
+          guildLocale);
+        return { handled: true, reason: 'feedback-disabled' };
+      }
+      const accountId = String(optionValue(options, 'user') ?? '');
+      const label = String(optionValue(options, 'label') ?? '');
+      if (!isSnowflake(accountId) || !FEEDBACK_LABELS.includes(label)) {
+        await reply(t(guildLocale,
+          'Pick a user and a label from the list; nothing was recorded.',
+          '請從清單選使用者與標籤；沒有記錄任何標籤。'), guildLocale);
+        return { handled: true, reason: 'bad-feedback' };
+      }
+      const { record, duplicate } = ctx.feedbackStore.recordLabel({
+        guildId, accountId, label, reviewerId: userId,
+        decidedAtMs: now
+      });
+      await reply(t(guildLocale,
+        `Recorded label "${feedbackLabel(label, guildLocale)}" for user ${accountId}` +
+        `${duplicate ? ' (already recorded; unchanged)' : ''}. Record only: ` +
+        'no kick, ban, timeout, allow, or role change was taken — a human decides.',
+        `已記錄使用者 ${accountId} 的標籤「${feedbackLabel(label, guildLocale)}」` +
+        `${duplicate ? '（原本已記錄，未變更）' : ''}。只記錄：沒有踢人、封鎖、` +
+        '禁言、放行或改身分組——由人決定。'), guildLocale);
+      return { handled: true, reason: 'feedback', record };
+    }
+
+    if (name === 'feedback-stats') {
+      if (!ctx.feedbackStore) {
+        await reply(t(guildLocale,
+          'Admin feedback is off: the bot operator has not enabled the feedback file (VERANTH_FEEDBACK_FILE).',
+          '管理員回饋未開啟：bot 營運者尚未啟用回饋檔（VERANTH_FEEDBACK_FILE）。'),
+          guildLocale);
+        return { handled: true, reason: 'feedback-disabled' };
+      }
+      const stats = ctx.feedbackStore.stats({ guildId, nowMs: now });
+      const pct = v => (v == null ? '—' : `${Math.round(v * 1000) / 10}%`);
+      await reply(t(guildLocale,
+        `Feedback labels in this server: ${stats.labelled} labelled ` +
+        `(confirmed problem ${stats.byLabel['confirmed-problem']}, ` +
+        `confirmed human ${stats.byLabel['confirmed-human']}, ` +
+        `unsure ${stats.byLabel.unsure}); pending random audits ${stats.audit.pending}. ` +
+        `Flagged precision ${pct(stats.calibration.flaggedPrecision)}, ` +
+        `allowed problem rate ${pct(stats.calibration.allowedProblemRate)}` +
+        `${stats.calibration.insufficientData ? ' (too few decisive labels to read yet)' : ''}. ` +
+        'Stats never change thresholds automatically; a human reviews them.',
+        `這個伺服器的回饋標籤：已標籤 ${stats.labelled} 筆` +
+        `（確認有問題 ${stats.byLabel['confirmed-problem']}、` +
+        `真人 ${stats.byLabel['confirmed-human']}、` +
+        `不確定 ${stats.byLabel.unsure}）；待標籤隨機抽查 ${stats.audit.pending} 筆。` +
+        `被標記者精確率 ${pct(stats.calibration.flaggedPrecision)}、` +
+        `放行者有問題比例 ${pct(stats.calibration.allowedProblemRate)}` +
+        `${stats.calibration.insufficientData ? '（決定性標籤太少，還不能讀）' : ''}。` +
+        '統計不會自動改門檻；由人看過再決定。'), guildLocale);
+      return { handled: true, reason: 'feedback-stats', stats };
+    }
+
+    if (name === 'activity') {
+      if (!ctx.batchContext) {
+        await reply(t(guildLocale,
+          'Activity mode is unavailable in this bot process; nothing was declared.',
+          '這個 bot 程序沒有活動模式；沒有宣告任何活動。'), guildLocale);
+        return { handled: true, reason: 'activity-unavailable' };
+      }
+      const hours = Number(optionValue(options, 'hours'));
+      const rosterText = String(optionValue(options, 'roster') ?? '');
+      const rosterKind = String(optionValue(options, 'roster-kind')
+        ?? 'roster');
+      const roster = rosterText.split(/[,\n]/).map(v => v.trim())
+        .filter(Boolean).slice(0, 10000);
+      if (!Number.isFinite(hours) || hours <= 0 || hours > 744
+        || !roster.length) {
+        await reply(t(guildLocale,
+          'Declare hours (up to 744) plus a roster: a bare time window would dampen every join, so it is refused. Discord join events do not say which invite was used, so invite matching is not offered. Nothing was declared.',
+          '請填小時數（最多 744）加名單：只有時間窗會降低所有加入者的警戒，所以拒絕。Discord 加入事件不會說用了哪個邀請碼，所以不提供邀請比對。沒有宣告任何活動。'),
+          guildLocale);
+        return { handled: true, reason: 'bad-activity' };
+      }
+      const declared = ctx.batchContext.declareActivity(guildId, {
+        startsAtMs: now,
+        endsAtMs: now + Math.round(hours * 3600000),
+        roster, rosterKind,
+      });
+      await reply(t(guildLocale,
+        `✅ Activity window declared for ${hours} hour(s): ${declared.rosterCount} roster ` +
+        `entr${declared.rosterCount === 1 ? 'y' : 'ies'}. ` +
+        'Roster text was hashed and is not stored. Seat rosters match the seat number in the joining username/display name. Matching joins get dampened ' +
+        'batch suspicion only — never an automatic allow; unmatched joins are judged normally. ' +
+        'Use /veranth activity-clear to end it early.',
+        `✅ 已宣告 ${hours} 小時活動時間窗：名單 ${declared.rosterCount} 筆。` +
+        '名單文字已雜湊、不存明文。座號名單比對加入者使用者名稱／顯示名稱中的座號。' +
+        '符合的加入只降低批次警戒——永不自動放行；不符合的照常判斷。' +
+        '用 /veranth activity-clear 可提早結束。'), guildLocale);
+      return { handled: true, reason: 'activity', declared };
+    }
+
+    if (name === 'activity-clear') {
+      const removed = ctx.batchContext?.clearActivity?.(guildId) ?? 0;
+      await reply(t(guildLocale,
+        removed
+          ? `Cleared ${removed} activity window(s) for this server; joins are judged normally again.`
+          : 'No activity window was declared for this server.',
+        removed
+          ? `已清除這個伺服器的 ${removed} 個活動時間窗；加入恢復照常判斷。`
+          : '這個伺服器沒有宣告中的活動時間窗。'), guildLocale);
+      return { handled: true, reason: 'activity-clear', removed };
     }
 
     await reply(bilingual(
-      'Unknown /veranth subcommand. Use setup, status, disable, or delete-data.',
-      '不認識的 /veranth 子指令。請用 setup、status、disable 或 delete-data。'));
+      'Unknown /veranth subcommand. Use setup, status, disable, delete-data, feedback, feedback-stats, activity, or activity-clear.',
+      '不認識的 /veranth 子指令。請用 setup、status、disable、delete-data、feedback、feedback-stats、activity 或 activity-clear。'));
     return { handled: true, reason: 'unknown-subcommand' };
   } catch (err) {
     // Store write failures land here with a plain-language message;
@@ -478,6 +697,107 @@ export async function handleInteraction(interaction, ctx = {}) {
       : bilingual(
         'Something went wrong; nothing was changed. Try again later.',
         '發生錯誤，沒有任何設定被改動。請稍後再試。');
+    await reply(message, guildLocale);
+    return { handled: true, reason: 'error', error: err };
+  }
+}
+
+/**
+ * Parse a feedback button custom_id (bot/card.js feedbackCustomId).
+ * Strict shape only: anything else is not ours and is ignored.
+ * -> { label, guildId, accountId, action, riskScore } or null.
+ */
+export function parseFeedbackCustomId(customId) {
+  const match = /^veranth:fb:v1:(confirmed-problem|confirmed-human|unsure):([1-9]\d{16,19}):([1-9]\d{16,19}):(allow|challenge|review|block|unknown):(-1|\d{1,4})$/
+    .exec(String(customId ?? ''));
+  if (!match) return null;
+  const permille = Number(match[5]);
+  return {
+    label: match[1],
+    guildId: match[2],
+    accountId: match[3],
+    action: match[4] === 'unknown' ? null : match[4],
+    riskScore: permille < 0 ? null : Math.min(1, permille / 1000)
+  };
+}
+
+/**
+ * Handle one feedback-button component interaction (written by
+ * Muse). Both modes: official buttons carry their guild in the
+ * custom_id and must match the interaction's guild; self-hosted
+ * additionally binds guild + admin channel via ctx. Only Manage
+ * Server / Administrator members may label, replies are ephemeral,
+ * and recording a label takes NO moderation action.
+ * ctx: { feedbackStore, rateLimiter, locale, guildId?, channelId?,
+ *        deps } — guildId/channelId set = self-hosted binding.
+ */
+export async function handleComponentInteraction(interaction, ctx = {}) {
+  const deps = ctx.deps ?? {};
+  const operatorLocale = resolveLocale(ctx.locale);
+  const reply = (content, locale = operatorLocale) =>
+    replyEphemeral(interaction, content, { ...deps, locale });
+  if (!interaction || interaction.type !== 3) {
+    return { handled: false, reason: 'not-component' };
+  }
+  const parsed = parseFeedbackCustomId(interaction.data?.custom_id);
+  if (!parsed) return { handled: false, reason: 'not-feedback-button' };
+  const guildId = String(interaction.guild_id ?? '');
+  const userId = String(interaction.member?.user?.id ?? '');
+  const guildLocale = ctx.guildLocale
+    ? resolveLocale(ctx.guildLocale) : operatorLocale;
+  if (!isSnowflake(guildId) || parsed.guildId !== guildId
+    || (ctx.guildId && String(ctx.guildId) !== guildId)
+    || (ctx.channelId
+      && String(interaction.channel_id ?? '') !== String(ctx.channelId))) {
+    await reply(bilingual(
+      'This feedback button does not belong to this server/channel; nothing was recorded.',
+      '這個回饋按鈕不屬於這個伺服器／頻道；沒有記錄任何標籤。'));
+    return { handled: true, reason: 'guild-mismatch' };
+  }
+  const now = typeof deps.now === 'function' ? deps.now() : Date.now();
+  if (ctx.rateLimiter
+    && !ctx.rateLimiter.check(`${guildId}:${userId}`, now)) {
+    await reply(bilingual(
+      'Too many feedback clicks in a short time. Wait a minute and try again; nothing was recorded.',
+      '回饋按鈕點太密集了。等一分鐘再試；沒有記錄任何標籤。'));
+    return { handled: true, reason: 'rate-limited' };
+  }
+  if (!hasManagePermission(interaction.member)) {
+    await reply(bilingual(
+      'Only members with the Manage Server or Administrator permission can record feedback labels. Nothing was recorded, and no action was taken.',
+      '只有擁有「管理伺服器」或「管理員」權限的成員能記錄回饋標籤。沒有記錄任何標籤，也沒有執行任何處置。'));
+    return { handled: true, reason: 'no-permission' };
+  }
+  if (!isSnowflake(userId) || !ctx.feedbackStore) {
+    await reply(t(guildLocale,
+      'Admin feedback is off (the operator has not enabled the feedback file), so nothing was recorded. No action was taken.',
+      '管理員回饋未開啟（營運者未啟用回饋檔），所以沒有記錄任何標籤。沒有執行任何處置。'),
+      guildLocale);
+    return { handled: true, reason: 'feedback-disabled' };
+  }
+  try {
+    const { record, duplicate } = ctx.feedbackStore.recordLabel({
+      guildId,
+      accountId: parsed.accountId,
+      label: parsed.label,
+      reviewerId: userId,
+      recommendedAction: parsed.action,
+      riskScore: parsed.riskScore,
+      decidedAtMs: now
+    });
+    await reply(t(guildLocale,
+      `Recorded label "${feedbackLabel(parsed.label, guildLocale)}" for user ${parsed.accountId}` +
+      `${duplicate ? ' (already recorded; unchanged)' : ''}. Record only: ` +
+      'no kick, ban, timeout, allow, or role change was taken — a human decides.',
+      `已記錄使用者 ${parsed.accountId} 的標籤「${feedbackLabel(parsed.label, guildLocale)}」` +
+      `${duplicate ? '（原本已記錄，未變更）' : ''}。只記錄：沒有踢人、封鎖、` +
+      '禁言、放行或改身分組——由人決定。'), guildLocale);
+    return { handled: true, reason: 'feedback', record };
+  } catch (err) {
+    const message = typeof err?.message === 'string'
+      && err.message.length <= 500 ? err.message
+      : bilingual('Something went wrong; nothing was recorded.',
+        '發生錯誤，沒有記錄任何標籤。');
     await reply(message, guildLocale);
     return { handled: true, reason: 'error', error: err };
   }
