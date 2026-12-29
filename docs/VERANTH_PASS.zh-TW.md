@@ -2,7 +2,7 @@
 
 > [文件總覽](INDEX.zh-TW.md) · [Community Agent Pass 規格](PASS_SPEC.zh-TW.md) ·
 > [English](VERANTH_PASS.md)
-> 狀態：開源（Apache-2.0，v0.10.0）、免費自架、沒有託管服務、沒有中央個資
+> 狀態：開源（Apache-2.0，v0.10.1）、免費自架、沒有託管服務、沒有中央個資
 > 資料庫。英文為準，繁體中文版同步維護。由 **Muse** 撰寫
 > （Built with Muse）。
 

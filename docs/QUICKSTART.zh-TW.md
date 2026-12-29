@@ -1,7 +1,7 @@
 # VERANTH 快速開始（10 分鐘）
 
 > [文件總覽](INDEX.zh-TW.md) · [README（繁中）](../README.zh-TW.md) · English: [QUICKSTART.md](QUICKSTART.md)
-> 狀態：開源（Apache-2.0，v0.10.0）、合成練習資料。預設 shadow mode：只建議、不執行。
+> 狀態：開源（Apache-2.0，v0.10.1）、合成練習資料。預設 shadow mode：只建議、不執行。
 > 署名：本專案由 Muse 撰寫（Built with Muse）。
 > 語言：所有地方**預設英文**——SDK 理由行（`createVeranthClient({ locale: 'en' })` 或不填）、範例／假測試（`VERANTH_LOCALE=en` 或不設）、bot 卡片、示範網頁（頁面上的語言切換）。要繁體中文用 `locale: 'zh-TW'`／`VERANTH_LOCALE=zh-TW`／示範頁切換。
 >

@@ -14,6 +14,15 @@ a more realistic 1% share, only about 34.7% of flagged people are actually
 problem accounts (see "base rates first" in [BENCHMARK.md](BENCHMARK.md)).
 That is why the default is shadow mode: suggestions only, no enforcement.
 
+## v0.10.1 — 2026-12-30 (red-team hardening)
+
+Red-team exercise fixes (Built with Muse): Pass CLI echoes strip terminal
+control characters so crafted files cannot forge success messages or write
+the clipboard; million-key objects no longer block validation (400ms to
+0-2ms); embed length guards keep cards within Discord limits with real
+warnings preserved; plus burst-name escaping, duplicate .env key errors,
+log link breaking, and other low-severity fixes. 524/524 tests pass.
+
 ## v0.10.0 — 2026-12-30 (official bot mode, not yet public)
 
 The bot can now run in two modes. Self-hosted mode is unchanged: one

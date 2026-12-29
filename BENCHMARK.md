@@ -1,11 +1,11 @@
-# VERANTH Synthetic Adversarial Benchmark (v0.3 fixed benchmark, still current in v0.10.0)
+# VERANTH Synthetic Adversarial Benchmark (v0.3 fixed benchmark, still current in v0.10.1)
 
 > Written by Muse (Built with Muse).
 
 > [Documentation index](docs/INDEX.md) · [README (English)](README.md) · [Traditional Chinese](BENCHMARK.zh-TW.md)
 
 Benchmark created: 2026-12-27 (the v0.3 fixed benchmark). This document was
-last updated for v0.10.0: the fixed benchmark and its numbers below are
+last updated for v0.10.1: the fixed benchmark and its numbers below are
 unchanged since the 2026-12-27 weakness fixes — the title names the
 benchmark's origin, not the current release version.
 Status: synthetic benchmark for the open-source release (Apache-2.0).
@@ -259,9 +259,9 @@ so performance will necessarily drop. The floor of that drop is measured by `tes
 - Mitigation relies on platform-side signal richness and shadow-feedback calibration, not threshold secrecy.
   License: see `LICENSE` (Apache-2.0) and `NOTICE`.
 
-## Local performance measurements (v0.7.3 measured; not re-measured for v0.10.0)
+## Local performance measurements (v0.7.3 measured; not re-measured for v0.10.1)
 
-Measured locally on 2026-12-28 on v0.7.3; v0.7.4–v0.10.0 were not re-measured, so treat these as reference only. treat as a sanity check, not a
+Measured locally on 2026-12-28 on v0.7.3; v0.7.4–v0.10.1 were not re-measured, so treat these as reference only. treat as a sanity check, not a
 guarantee for other hardware or real traffic:
 
 - 300-account raid batch assessed in **842 ms**.

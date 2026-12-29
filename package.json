@@ -27,7 +27,7 @@
   },
   "type": "module",
   "types": "src/index.d.ts",
-  "version": "0.10.0",
+  "version": "0.10.1",
   "files": [
     "src",
     "!src/benchmark.js",
