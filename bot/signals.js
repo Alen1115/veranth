@@ -823,6 +823,7 @@ export function batchCoordinationFlag(member, recentJoins = [],
 
   let floorAction = null;
   const reasonsZh = [];
+  const reasonsEn = [];
   const raise = floor => {
     if (!floorAction || (floor === 'review' && floorAction !== 'review')) {
       floorAction = floor;
@@ -833,17 +834,27 @@ export function batchCoordinationFlag(member, recentJoins = [],
     reasonsZh.push(
       `十分鐘內已有 ${verified.length} 個帶著已驗證通行證的 bot 帳號一起加入` +
       '（不看主人是誰，換鑰匙或分給不同主人也一樣）');
+    reasonsEn.push(
+      `${verified.length} bot accounts with verified passes joined together ` +
+      'within ten minutes (owner-independent — rotating keys or splitting ' +
+      'across owners makes no difference)');
   }
   if (self.isBot && bots.length >= 3) {
     raise(bots.length >= 6 ? 'review' : 'challenge');
     reasonsZh.push(
       `十分鐘內已有 ${bots.length} 個 bot 帳號一起加入這個伺服器`);
+    reasonsEn.push(
+      `${bots.length} bot accounts joined this server together within ten minutes`);
   }
   if (records.length >= 4 && stats.suspicion >= 0.55 && resembles) {
     raise('review');
     reasonsZh.push(
       `十分鐘內 ${records.length} 人加入，且這批人的特徵群集偏可疑` +
       '（新帳號／沒頭像／名字同模板等疊在一起），這個人也符合這批特徵');
+    reasonsEn.push(
+      `${records.length} people joined within ten minutes and the traits of ` +
+      'this batch cluster suspiciously (new accounts / no avatars / same name ' +
+      'templates stacked together); this person matches the batch traits');
   }
   if (!floorAction) return null;
   const relevant = self.passVerified && verified.length >= 3 ? verified
@@ -863,6 +874,9 @@ export function batchCoordinationFlag(member, recentJoins = [],
     crossing: (self.passVerified && verified.length === 3)
       || (self.isBot && bots.length === 6),
     textZh: reasonsZh.join('；') +
-      '。請把這批人一起看，不要逐一放行；純加入特徵最高只到管理員親自看，不直接建議阻擋。'
+      '。請把這批人一起看，不要逐一放行；純加入特徵最高只到管理員親自看，不直接建議阻擋。',
+    textEn: reasonsEn.join('; ') +
+      '. Look at this batch together instead of allowing one by one; join ' +
+      'traits alone cap at admin review and never directly suggest blocking.'
   };
 }

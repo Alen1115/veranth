@@ -1,7 +1,7 @@
 # VERANTH 快速開始（10 分鐘）
 
 > 由 Muse 撰寫（Built with Muse）。
-> 狀態：開源（Apache-2.0，v0.7.9），合成練習資料。
+> 狀態：開源（Apache-2.0，v0.8.0），合成練習資料。
 > 預設只建議模式：只給建議，不執行處置。
 
 這份只是路標，讓舊連結繼續有效。繁中正本是
@@ -21,4 +21,4 @@
   `VERANTH_ADMIN_CHANNEL_ID`、`VERANTH_GUILD_ID`
   （見 [docs/CLOUD_DEPLOY.zh-TW.md](docs/CLOUD_DEPLOY.zh-TW.md)）。
 
-用 `npm test` 驗證 clone（447 個測試，447/447 通過）。
+用 `npm test` 驗證 clone（452 個測試，452/452 通過）。

@@ -34,7 +34,7 @@ const member = (username, daysAgo, opts = {}) => ({
 const raidMember = i => member(`freegift${1001 + i}`, 0.5,
   { avatar: null, global: null, pending: true, flags: 0 });
 async function runScenario(joins) {
-  const tracker = createJoinTracker({ log: () => {} });
+  const tracker = createJoinTracker({ locale: 'zh-TW', log: () => {} });
   const cards = [];
   const actions = [];
   let last = null;
@@ -184,8 +184,8 @@ test('card is shadow-only advice with scores and reasons, no pings', async () =>
   const a = await handleMemberAdd(member('@everyone', 900), async c => cards.push(c));
   assert.equal(cards.length, 1);
   const embed = cards[0].embeds[0];
-  assert.match(embed.title, /VERANTH 建議/);
-  assert.match(embed.description, /不會踢人/);
+  assert.match(embed.title, /VERANTH suggestion/); // default locale is English (v0.8.0)
+  assert.match(embed.description, /no kicks|never kicks|does not kick/i);
   assert.deepEqual(cards[0].allowed_mentions, { parse: [] });
   assert.ok(!embed.description.includes('@everyone'));
   assert.ok(['allow', 'challenge', 'review', 'block'].includes(a.recommendedAction));
@@ -208,7 +208,7 @@ test('raid card shows cohort context, plain reasons and honest limits', async ()
 });
 
 test('tracker dedupes duplicate joins, caps memory, isolates guilds', async () => {
-  const tracker = createJoinTracker({ log: () => {} });
+  const tracker = createJoinTracker({ locale: 'zh-TW', log: () => {} });
   const cards = [];
   const post = async c => { cards.push(c); };
   const m = member('xiaoming', 1200);
@@ -296,9 +296,9 @@ test('reliability: backoff grows with jitter and caps', () => {
 
 test('reliability: close codes fatal vs resume vs re-identify', () => {
   assert.equal(classifyCloseCode(4004).action, 'fatal');
-  assert.match(classifyCloseCode(4004).message, /鑰匙/);
+  assert.match(classifyCloseCode(4004, 'zh-TW').message, /鑰匙/);
   assert.equal(classifyCloseCode(4014).action, 'fatal');
-  assert.match(classifyCloseCode(4014).message, /SERVER MEMBERS INTENT/);
+  assert.match(classifyCloseCode(4014, 'zh-TW').message, /SERVER MEMBERS INTENT/);
   assert.deepEqual(
     (({ action, resume }) => ({ action, resume }))(classifyCloseCode(1006)),
     { action: 'reconnect', resume: true });
@@ -335,7 +335,7 @@ test('reliability: REST retry honors 429, retries 5xx/network, never 403', async
     forbiddenCalls++;
     return { ok: false, status: 403, headers: { get: () => null }, json: async () => ({}) };
   };
-  const no = await postJsonWithRetry({ fetchImpl: forbidden, url: 'x', token: 't', body: {}, sleep });
+  const no = await postJsonWithRetry({ fetchImpl: forbidden, url: 'x', token: 't', body: {}, sleep, locale: 'zh-TW' });
   assert.equal(no.ok, false);
   assert.equal(forbiddenCalls, 1);
   assert.match(no.message, /發訊息權限/);
@@ -404,14 +404,14 @@ function fakeGateway() {
     },
     log: () => {}, errorLog: () => {},
     exit: code => { deps.exitCode = code; },
-    tracker: createJoinTracker({ log: () => {} })
+    tracker: createJoinTracker({ locale: 'zh-TW', log: () => {} })
   };
   const runTimers = () => {
     for (const t of timers.splice(0)) if (!t.cleared) t.fn();
   };
   return { sockets, timers, intervals, deps, runTimers };
 }
-const botConfig = { token: 'x'.repeat(60), channelId: '123456789012345678', guildId: '223456789012345678' };
+const botConfig = { token: 'x'.repeat(60), channelId: '123456789012345678', guildId: '223456789012345678', locale: 'zh-TW' };
 const hello = { op: 10, d: { heartbeat_interval: 41250 } };
 const ready = {
   op: 0, t: 'READY', s: 1,

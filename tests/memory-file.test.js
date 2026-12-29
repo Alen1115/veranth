@@ -36,7 +36,7 @@ const member = (username, daysAgo, opts = {}) => ({
 const tmpFile = () => join(mkdtempSync(join(tmpdir(), 'veranth-mem-')), 'memory.json');
 const silent = { log: () => {}, errorLog: () => {} };
 const store = (filePath, extra = {}) =>
-  createMemoryStore({ filePath, guildId: GUILD, ...silent, ...extra });
+  createMemoryStore({ locale: 'zh-TW', filePath, guildId: GUILD, ...silent, ...extra });
 
 test('memory config: off by default, opt-in parses, bad values rejected', () => {
   const base = {
@@ -64,7 +64,7 @@ test('memory config: off by default, opt-in parses, bad values rejected', () => 
 
 test('default tracker writes nothing to disk', async () => {
   const file = tmpFile();
-  const tracker = createJoinTracker({ log: () => {} });
+  const tracker = createJoinTracker({ locale: 'zh-TW', log: () => {} });
   assert.equal(tracker.memoryEnabled, false);
   await tracker.handle(member('friend', 900), async () => {}, BASE);
   tracker.flushMemory(BASE);
@@ -73,7 +73,7 @@ test('default tracker writes nothing to disk', async () => {
 
 test('enabled: restart resumes joins, slow drip cohort is scored, no raw names on disk', async () => {
   const file = tmpFile();
-  const first = createJoinTracker({ log: () => {}, memoryStore: store(file) });
+  const first = createJoinTracker({ locale: 'zh-TW', log: () => {}, memoryStore: store(file) });
   assert.equal(first.memoryEnabled, true);
   // 10 template-name joins dripped over ~2 days (invisible to 30-min RAM).
   for (let i = 0; i < 10; i++) {
@@ -93,7 +93,7 @@ test('enabled: restart resumes joins, slow drip cohort is scored, no raw names o
     assert.equal(statSync(file).mode & 0o777, 0o600);
   }
   // "Restart": a fresh tracker over the same file resumes the cohort.
-  const second = createJoinTracker({ log: () => {}, memoryStore: store(file) });
+  const second = createJoinTracker({ locale: 'zh-TW', log: () => {}, memoryStore: store(file) });
   assert.equal(second.size(GUILD), 10);
   const newcomer = member('freegift2011', 0.5,
     { avatar: null, global: null, pending: true, flags: 0 });
@@ -124,18 +124,18 @@ test('expiry: entries older than retention are deleted on load and save', () => 
 
 test('guild mismatch: refused and never overwritten', async () => {
   const file = tmpFile();
-  const other = createMemoryStore({ filePath: file, guildId: OTHER_GUILD, ...silent });
+  const other = createMemoryStore({ locale: 'zh-TW', filePath: file, guildId: OTHER_GUILD, ...silent });
   const entry = { member: member('someone', 900, { guildId: OTHER_GUILD }), joinedAtMs: BASE };
   assert.equal(other.save([entry], BASE), true);
   const before = readFileSync(file, 'utf8');
   const warnings = [];
-  const mine = createMemoryStore({
+  const mine = createMemoryStore({ locale: 'zh-TW',
     filePath: file, guildId: GUILD, log: () => {},
     errorLog: m => warnings.push(m)
   });
   assert.deepEqual(mine.load(BASE), []);
   assert.ok(warnings.some(m => m.includes('另一個伺服器')));
-  const tracker = createJoinTracker({ log: () => {}, memoryStore: mine });
+  const tracker = createJoinTracker({ locale: 'zh-TW', log: () => {}, memoryStore: mine });
   await tracker.handle(member('friend', 900), async () => {}, BASE);
   tracker.flushMemory(BASE);
   assert.equal(readFileSync(file, 'utf8'), before, 'other guild file untouched');
@@ -145,13 +145,13 @@ test('corrupt file degrades to RAM and recovers on next save', async () => {
   const file = tmpFile();
   writeFileSync(file, 'not json {{{');
   const warnings = [];
-  const s = createMemoryStore({
+  const s = createMemoryStore({ locale: 'zh-TW',
     filePath: file, guildId: GUILD, log: () => {},
     errorLog: m => warnings.push(m)
   });
   assert.deepEqual(s.load(BASE), []);
   assert.ok(warnings.some(m => m.includes('損壞')));
-  const tracker = createJoinTracker({ log: () => {}, memoryStore: s });
+  const tracker = createJoinTracker({ locale: 'zh-TW', log: () => {}, memoryStore: s });
   const cards = [];
   await tracker.handle(member('friend', 900), async c => cards.push(c), BASE);
   assert.equal(cards.length, 1, 'bot keeps working');
@@ -162,13 +162,13 @@ test('corrupt file degrades to RAM and recovers on next save', async () => {
 test('write failure warns once and never breaks join handling', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'veranth-mem-'));
   const warnings = [];
-  const s = createMemoryStore({
+  const s = createMemoryStore({ locale: 'zh-TW',
     filePath: dir, guildId: GUILD, log: () => {},
     errorLog: m => warnings.push(m)
   });
   assert.equal(s.save([{ member: member('friend', 900), joinedAtMs: BASE }], BASE), false);
   assert.ok(warnings.some(m => m.includes('寫不進去')));
-  const tracker = createJoinTracker({ log: () => {}, memoryStore: s });
+  const tracker = createJoinTracker({ locale: 'zh-TW', log: () => {}, memoryStore: s });
   const cards = [];
   await tracker.handle(member('friend2', 900), async c => cards.push(c), BASE);
   assert.equal(cards.length, 1);

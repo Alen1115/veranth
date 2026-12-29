@@ -14,6 +14,18 @@ a more realistic 1% share, only about 34.7% of flagged people are actually
 problem accounts (see "base rates first" in [BENCHMARK.md](BENCHMARK.md)).
 That is why the default is shadow mode: suggestions only, no enforcement.
 
+## v0.8.0 — 2026-12-30 (bot cards in English by default)
+
+The Discord bot now speaks English first. Suggestion cards, alert and
+burst-summary cards, channel-privacy warnings, startup messages, and
+error messages are in English by default; set `VERANTH_LOCALE=zh-TW`
+in `bot/.env` (or cloud environment variables) for the original
+Traditional Chinese card, unchanged word for word. An unknown locale
+value is a loud startup error, never a silent fallback. The Pass
+section uses its existing English text in English mode. Setup guides
+(English and Traditional Chinese) teach the switch in Step 6.
+452/452 tests pass. Written by Muse.
+
 ## v0.7.9 — 2026-12-30 (Smart App Control guidance)
 
 Documentation-only release so the npm package carries the Smart App

@@ -183,6 +183,20 @@ VERANTH_GUILD_ID=paste-the-server-ID-from-step-5-required
    feature off.
 
 
+### Card language (English by default)
+
+Suggestion cards, warnings, and startup messages are in **English by
+default**. For Traditional Chinese, add one line to `bot/.env` (or your
+cloud platform's environment variables) and restart the bot:
+
+```
+VERANTH_LOCALE=zh-TW
+```
+
+`VERANTH_LOCALE=en` is English (same as leaving it unset). Any other
+value is a loud startup error naming the key, never a silent fallback.
+(Built with Muse.)
+
 ### Optional: memory file (off by default)
 
 By default the bot writes **nothing** to disk: recent joins live only in

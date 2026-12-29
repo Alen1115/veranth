@@ -30,6 +30,7 @@
 // fetch and now are injectable for tests. The token is only ever sent
 // to discord.com in the Authorization header and is never logged.
 import { validateBotConfig } from './config.js';
+import { resolveLocale, t } from './i18n.js';
 
 const API = 'https://discord.com/api/v10';
 export const VIEW_CHANNEL = 1n << 10n;
@@ -77,8 +78,12 @@ function failure(reason, message, extra = {}) {
   };
 }
 
-const FIX_HINT = '請到頻道設定 → 權限，把 @everyone 的「看頻道」設為拒絕（✕），'
-  + '只允許負責審核的身分組看；改好後下一張卡貼出前就會再檢查（最多約數秒），通過就會恢復貼卡。';
+const fixHint = locale => t(locale,
+  'Go to Channel Settings → Permissions and set "View Channel" for @everyone to Deny (✕), '
+  + 'allowing only the roles that review suggestions to view it. After you fix it, the bot '
+  + 're-checks before the next card (within a few seconds) and resumes posting once it passes.',
+  '請到頻道設定 → 權限，把 @everyone 的「看頻道」設為拒絕（✕），'
+  + '只允許負責審核的身分組看；改好後下一張卡貼出前就會再檢查（最多約數秒），通過就會恢復貼卡。');
 
 /**
  * Pure evaluation of fetched channel/guild/roles payloads.
@@ -87,6 +92,8 @@ const FIX_HINT = '請到頻道設定 → 權限，把 @everyone 的「看頻道�
  * Never throws; every doubt is a refusal with a plain-language reason.
  */
 export function evaluateChannelPrivacy({ channel, guild, roles } = {}, config = {}) {
+  const locale = resolveLocale(config?.locale);
+  const L = (en, zh) => t(locale, en, zh);
   const guildId = String(config.guildId ?? '');
   const channelId = String(config.channelId ?? '');
   const base = { guildId, channelId };
@@ -95,26 +102,38 @@ export function evaluateChannelPrivacy({ channel, guild, roles } = {}, config = 
   const named = { ...base, channelName, guildName };
 
   if (!isPlainObject(channel) || String(channel.id ?? '') !== channelId) {
-    return failure('malformed',
+    return failure('malformed', L(
+      '⚠️ Suggestion cards paused: the channel data the bot fetched is incomplete or does not '
+      + 'match the configured channel ID, so it cannot confirm the channel is private and refuses '
+      + 'to post. Check that VERANTH_ADMIN_CHANNEL_ID is correct.',
       '⚠️ 建議卡已暫停：bot 查到的頻道資料不完整或對不上設定的頻道 ID，'
-      + '無法確認它是不是私人頻道，所以拒絕貼卡。檢查 VERANTH_ADMIN_CHANNEL_ID 是否正確。', named);
+      + '無法確認它是不是私人頻道，所以拒絕貼卡。檢查 VERANTH_ADMIN_CHANNEL_ID 是否正確。'), named);
   }
   if (String(channel.guild_id ?? '') !== guildId) {
-    return failure('wrong-guild',
+    return failure('wrong-guild', L(
+      `⚠️ Suggestion cards paused: the configured admin channel${channelName ? ` "#${channelName}"` : ''} `
+      + 'does not belong to the bound server (VERANTH_GUILD_ID), or the bot cannot tell which '
+      + 'server it belongs to, so it refuses to post. Make sure the channel ID and server ID '
+      + 'are from the same server.',
       `⚠️ 建議卡已暫停：設定的管理員頻道${channelName ? `「#${channelName}」` : ''}`
       + '不屬於綁定的伺服器（VERANTH_GUILD_ID），或查不到它屬於哪個伺服器，'
-      + '所以拒絕貼卡。請確認頻道 ID 與伺服器 ID 是同一個伺服器的。', named);
+      + '所以拒絕貼卡。請確認頻道 ID 與伺服器 ID 是同一個伺服器的。'), named);
   }
   if (!channelName || (channel.type !== 0 && channel.type !== 5)) {
-    return failure('malformed',
+    return failure('malformed', L(
+      '⚠️ Suggestion cards paused: the admin channel data is in the wrong format (it is not a '
+      + 'regular text channel, or its name cannot be found), so the bot cannot confirm it is '
+      + 'private and refuses to post. Use a private text channel in the server instead.',
       '⚠️ 建議卡已暫停：管理員頻道的資料格式不對（不是一般文字頻道，或查不到頻道名稱），'
-      + '無法確認它是不是私人頻道，所以拒絕貼卡。請改用伺服器裡的私人文字頻道。', named);
+      + '無法確認它是不是私人頻道，所以拒絕貼卡。請改用伺服器裡的私人文字頻道。'), named);
   }
   if (!Array.isArray(channel.permission_overwrites)
     || channel.permission_overwrites.length > MAX_OVERWRITES) {
-    return failure('malformed',
+    return failure('malformed', L(
+      `⚠️ Suggestion cards paused: the bot cannot find the permission settings for channel "#${channelName}", `
+      + 'so it cannot confirm whether @everyone can see it and refuses to post.',
       `⚠️ 建議卡已暫停：查不到頻道「#${channelName}」的權限設定，`
-      + '無法確認 @everyone 看不看得到，所以拒絕貼卡。', named);
+      + '無法確認 @everyone 看不看得到，所以拒絕貼卡。'), named);
   }
 
   const seenOverwrites = new Set();
@@ -126,21 +145,27 @@ export function evaluateChannelPrivacy({ channel, guild, roles } = {}, config = 
       || !SNOWFLAKE_RE.test(String(overwrite.id ?? ''))
       || (overwrite.type !== 0 && overwrite.type !== 1)) {
       return failure('malformed',
-        `⚠️ 建議卡已暫停：頻道「#${channelName}」有一筆權限設定格式不對，`
-        + '無法確認誰看得到，所以拒絕貼卡。', named);
+        L(`⚠️ Suggestion cards paused: one permission setting on channel "#${channelName}" is in the wrong format, `
+          + 'so the bot cannot confirm who can see it and refuses to post.',
+          `⚠️ 建議卡已暫停：頻道「#${channelName}」有一筆權限設定格式不對，`
+          + '無法確認誰看得到，所以拒絕貼卡。'), named);
     }
     const allow = parseBits(overwrite.allow);
     const deny = parseBits(overwrite.deny);
     if (allow === null || deny === null) {
       return failure('malformed',
-        `⚠️ 建議卡已暫停：頻道「#${channelName}」有一筆權限設定格式不對，`
-        + '無法確認誰看得到，所以拒絕貼卡。', named);
+        L(`⚠️ Suggestion cards paused: one permission setting on channel "#${channelName}" is in the wrong format, `
+          + 'so the bot cannot confirm who can see it and refuses to post.',
+          `⚠️ 建議卡已暫停：頻道「#${channelName}」有一筆權限設定格式不對，`
+          + '無法確認誰看得到，所以拒絕貼卡。'), named);
     }
     const key = `${overwrite.type}:${overwrite.id}`;
     if (seenOverwrites.has(key)) {
-      return failure('malformed',
+      return failure('malformed', L(
+        `⚠️ Suggestion cards paused: the permission settings on channel "#${channelName}" contradict each other, `
+        + 'so the bot cannot confirm who can see it and refuses to post.',
         `⚠️ 建議卡已暫停：頻道「#${channelName}」的權限設定互相矛盾，`
-        + '無法確認誰看得到，所以拒絕貼卡。', named);
+        + '無法確認誰看得到，所以拒絕貼卡。'), named);
     }
     seenOverwrites.add(key);
     const canView = (allow & VIEW_CHANNEL) !== 0n;
@@ -159,22 +184,30 @@ export function evaluateChannelPrivacy({ channel, guild, roles } = {}, config = 
   if (!everyoneOverwrite
     || (everyoneOverwrite.deny & VIEW_CHANNEL) === 0n
     || (everyoneOverwrite.allow & VIEW_CHANNEL) !== 0n) {
-    return failure('public',
+    return failure('public', L(
+      `⚠️ Suggestion cards paused: the admin channel "#${channelName}" does not explicitly deny `
+      + '"View Channel" to @everyone, so every member might be able to see suggestion cards and '
+      + 'the bot refuses to post. ' + fixHint(locale),
       `⚠️ 建議卡已暫停：管理員頻道「#${channelName}」沒有對 @everyone 明確關閉「看頻道」，`
-      + '可能所有成員都看得到建議卡，所以 bot 拒絕貼卡。' + FIX_HINT,
+      + '可能所有成員都看得到建議卡，所以 bot 拒絕貼卡。' + fixHint(locale)),
       { ...named, allowedMemberIds });
   }
 
   if (!isPlainObject(guild) || String(guild.id ?? '') !== guildId || !guildName) {
-    return failure('unverified',
+    return failure('unverified', L(
+      '⚠️ Suggestion cards paused: the bot cannot find data for the bound server, so it cannot '
+      + 'confirm the admin channel is private and refuses to post. Check that VERANTH_GUILD_ID '
+      + 'is correct and that the bot is still in that server.',
       '⚠️ 建議卡已暫停：bot 查不到綁定伺服器的資料，無法確認管理員頻道'
       + '是不是私人頻道，所以拒絕貼卡。檢查 VERANTH_GUILD_ID 是否正確、'
-      + 'bot 是否還在那個伺服器裡。', named);
+      + 'bot 是否還在那個伺服器裡。'), named);
   }
   if (!Array.isArray(roles) || roles.length === 0 || roles.length > MAX_ROLES) {
-    return failure('unverified',
+    return failure('unverified', L(
+      `⚠️ Suggestion cards paused: the bot cannot find the role list for server "${guildName}", `
+      + 'so it cannot confirm who can see the admin channel and refuses to post.',
       `⚠️ 建議卡已暫停：bot 查不到伺服器「${guildName}」的身分組清單，`
-      + '無法確認誰看得到管理員頻道，所以拒絕貼卡。', named);
+      + '無法確認誰看得到管理員頻道，所以拒絕貼卡。'), named);
   }
   const roleById = new Map();
   for (const role of roles) {
@@ -182,32 +215,41 @@ export function evaluateChannelPrivacy({ channel, guild, roles } = {}, config = 
     const permissions = isPlainObject(role) ? parseBits(role.permissions) : null;
     if (!isPlainObject(role) || !SNOWFLAKE_RE.test(String(role.id ?? ''))
       || !name || permissions === null || roleById.has(String(role.id))) {
-      return failure('malformed',
+      return failure('malformed', L(
+        `⚠️ Suggestion cards paused: the role list for server "${guildName}" is in the wrong format, `
+        + 'so the bot cannot confirm who can see the admin channel and refuses to post.',
         `⚠️ 建議卡已暫停：伺服器「${guildName}」的身分組清單格式不對，`
-        + '無法確認誰看得到管理員頻道，所以拒絕貼卡。', named);
+        + '無法確認誰看得到管理員頻道，所以拒絕貼卡。'), named);
     }
     roleById.set(String(role.id), { id: String(role.id), name, permissions });
   }
   const everyoneRole = roleById.get(guildId);
   if (!everyoneRole) {
-    return failure('unverified',
+    return failure('unverified', L(
+      `⚠️ Suggestion cards paused: @everyone is missing from the role list of server "${guildName}", `
+      + 'so the bot cannot confirm the admin channel is private and refuses to post.',
       `⚠️ 建議卡已暫停：伺服器「${guildName}」的身分組清單裡找不到 @everyone，`
-      + '無法確認管理員頻道是不是私人頻道，所以拒絕貼卡。', named);
+      + '無法確認管理員頻道是不是私人頻道，所以拒絕貼卡。'), named);
   }
   if ((everyoneRole.permissions & ADMINISTRATOR) !== 0n) {
-    return failure('everyone-admin',
+    return failure('everyone-admin', L(
+      `⚠️ Suggestion cards paused: @everyone in server "${guildName}" has the Administrator `
+      + 'permission. Administrators can see every channel no matter how it is locked down, so '
+      + 'the bot refuses to post. Remove the Administrator permission from @everyone first.',
       `⚠️ 建議卡已暫停：伺服器「${guildName}」的 @everyone 擁有管理員權限（Administrator），`
       + '管理員看得到所有頻道，頻道再怎麼關都擋不住，所以 bot 拒絕貼卡。'
-      + '請先拿掉 @everyone 的管理員權限。', named);
+      + '請先拿掉 @everyone 的管理員權限。'), named);
   }
 
   const allowedRoles = [];
   for (const roleId of allowedRoleIds) {
     const role = roleById.get(roleId);
     if (!role) {
-      return failure('unverified',
+      return failure('unverified', L(
+        `⚠️ Suggestion cards paused: channel "#${channelName}" allows a role whose name cannot be found to view it, `
+        + 'so the bot cannot confirm it belongs to reviewers and refuses to post.',
         `⚠️ 建議卡已暫停：頻道「#${channelName}」允許一個查不到名稱的身分組看，`
-        + '無法確認它是不是審核人員，所以拒絕貼卡。', named);
+        + '無法確認它是不是審核人員，所以拒絕貼卡。'), named);
     }
     allowedRoles.push({ id: role.id, name: role.name });
   }
@@ -217,17 +259,24 @@ export function evaluateChannelPrivacy({ channel, guild, roles } = {}, config = 
     .filter(r => r.id !== guildId && (r.permissions & ADMINISTRATOR) !== 0n)
     .map(r => ({ id: r.id, name: r.name }));
 
-  const roleList = list => list.slice(0, 20).map(r => `「${r.name}」`).join('、')
-    + (list.length > 20 ? `…等共 ${list.length} 個` : '');
+  const roleList = list => L(
+    list.slice(0, 20).map(r => `"${r.name}"`).join(', ')
+      + (list.length > 20 ? `, … (${list.length} total)` : ''),
+    list.slice(0, 20).map(r => `「${r.name}」`).join('、')
+      + (list.length > 20 ? `…等共 ${list.length} 個` : ''));
   const allowedText = allowedRoles.length
-    ? `目前被允許看的身分組：${roleList(allowedRoles)}。`
-    : '沒有身分組被特別允許看。';
+    ? L(`Roles currently allowed to view it: ${roleList(allowedRoles)}. `,
+        `目前被允許看的身分組：${roleList(allowedRoles)}。`)
+    : L('No role is specifically allowed to view it. ', '沒有身分組被特別允許看。');
   const extraAdmins = adminRoles.filter(r => !allowedRoleIds.includes(r.id));
   const adminText = extraAdmins.length
-    ? `另外，管理員身分組${roleList(extraAdmins)}本來就能看所有頻道。`
+    ? L(`Administrator roles ${roleList(extraAdmins)} can also see every channel anyway. `,
+        `另外，管理員身分組${roleList(extraAdmins)}本來就能看所有頻道。`)
     : '';
   const memberText = allowedMemberIds.length
-    ? `另有 ${allowedMemberIds.length} 位個別成員被允許看（ID：${allowedMemberIds.slice(0, 10).join('、')}${allowedMemberIds.length > 10 ? '…' : ''}）。`
+    ? L(`${allowedMemberIds.length} individual member(s) are also allowed to view it `
+        + `(ID: ${allowedMemberIds.slice(0, 10).join(', ')}${allowedMemberIds.length > 10 ? ', …' : ''}). `,
+        `另有 ${allowedMemberIds.length} 位個別成員被允許看（ID：${allowedMemberIds.slice(0, 10).join('、')}${allowedMemberIds.length > 10 ? '…' : ''}）。`)
     : '';
   return {
     ok: true, reason: 'private',
@@ -235,10 +284,16 @@ export function evaluateChannelPrivacy({ channel, guild, roles } = {}, config = 
     // NOT that only reviewers can see the cards. The bot cannot see
     // who is inside each allowed role, and administrators / listed
     // members can see the channel regardless.
-    message: `🔒 管理員頻道初步檢查：伺服器「${guildName}」的頻道「#${channelName}」`
+    message: L(
+      `🔒 Admin channel preliminary check: channel "#${channelName}" in server "${guildName}" `
+      + `explicitly denies "View Channel" to @everyone. ${allowedText}${adminText}${memberText}`
+      + 'Note: the bot cannot prove only reviewers can see it — it cannot see who is actually '
+      + 'inside each role, and administrators and the members listed above can see it too. '
+      + 'Please confirm yourself that all of them are people who review suggestions.',
+      `🔒 管理員頻道初步檢查：伺服器「${guildName}」的頻道「#${channelName}」`
       + `已對 @everyone 明確關閉「看頻道」。${allowedText}${adminText}${memberText}`
       + '注意：bot 無法證明只有審核人員看得到——它看不到每個身分組裡實際有誰，'
-      + '管理員與上面列出的成員也看得到。請你親自確認這些都是負責審核的人。',
+      + '管理員與上面列出的成員也看得到。請你親自確認這些都是負責審核的人。'),
     guildId, channelId, guildName, channelName,
     allowedRoles, adminRoles, allowedMemberIds
   };
@@ -347,14 +402,23 @@ export async function checkAdminChannelPrivacy(config, deps = {}) {
   try {
     cfg = validateBotConfig(config);
   } catch (err) {
-    return failure('unverified',
+    return failure('unverified', t(config?.locale,
+      `⚠️ Suggestion cards paused: the configuration is incomplete (${err.message}), so the bot `
+      + 'cannot confirm the admin channel is private and refuses to post.',
       `⚠️ 建議卡已暫停：設定不完整（${err.message}），無法確認管理員頻道`
-      + '是不是私人頻道，所以拒絕貼卡。');
+      + '是不是私人頻道，所以拒絕貼卡。'));
   }
+  const locale = resolveLocale(cfg.locale);
+  const L = (en, zh) => t(locale, en, zh);
   const fetchImpl = deps.fetchImpl ?? globalThis.fetch;
   const ttlMs = clampMs(deps.privacyCacheTtlMs ?? deps.cacheTtlMs,
     0, 300000, PRIVACY_CACHE_TTL_MS);
-  const key = `${cfg.guildId}:${cfg.channelId}`;
+  // Cache/in-flight/sequence are keyed with the locale so switching
+  // language never serves a message written in the old one. The 429
+  // cooldown stays keyed by guild+channel only: rate limits do not
+  // reset just because the language changed.
+  const key = `${cfg.guildId}:${cfg.channelId}:${locale}`;
+  const cooldownKey = `${cfg.guildId}:${cfg.channelId}`;
   const nowMs = resolveNow(deps);
   if (!deps.forcePrivacyCheck && ttlMs > 0) {
     const hit = cache.get(key);
@@ -387,13 +451,17 @@ export async function checkAdminChannelPrivacy(config, deps = {}) {
       }
     }
   }
-  const cooldown = rateLimitCooldowns.get(key);
+  const cooldown = rateLimitCooldowns.get(cooldownKey);
   if (cooldown && cooldown.untilMs > nowMs) {
     return {
-      ...failure('rate-limited',
+      ...failure('rate-limited', L(
+        '⚠️ Suggestion cards paused: Discord just rate-limited the channel privacy check (429). '
+        + 'During the cooldown the bot will not query again, and will not post while it cannot '
+        + 'confirm the channel is private; the next card after the cooldown re-checks '
+        + 'automatically. You do not need to do anything.',
         '⚠️ 建議卡已暫停：Discord 剛剛限速了頻道隱私檢查（429），'
         + '冷卻期間 bot 不會重複查詢、也不會在無法確認私人頻道時貼卡；'
-        + '冷卻結束後下一張卡會自動再檢查，你不用做事。', cfg),
+        + '冷卻結束後下一張卡會自動再檢查，你不用做事。'), cfg),
       cached: false, checkedAtMs: nowMs,
       retryAfterMs: cooldown.untilMs - nowMs
     };
@@ -404,15 +472,17 @@ export async function checkAdminChannelPrivacy(config, deps = {}) {
   const run = (async () => {
     let result;
     if (typeof fetchImpl !== 'function') {
-      result = failure('unverified',
+      result = failure('unverified', L(
+        '⚠️ Suggestion cards paused: this environment has no network request capability, so the '
+        + 'bot cannot confirm the admin channel is private and refuses to post.',
         '⚠️ 建議卡已暫停：這個環境沒有網路請求功能，無法確認管理員頻道'
-        + '是不是私人頻道，所以拒絕貼卡。', cfg);
+        + '是不是私人頻道，所以拒絕貼卡。'), cfg);
     } else {
       const timeoutMs = clampMs(deps.timeoutMs, 50, 30000, 10000);
       const queries = [
-        ['頻道', `${API}/channels/${cfg.channelId}`],
-        ['伺服器', `${API}/guilds/${cfg.guildId}`],
-        ['身分組清單', `${API}/guilds/${cfg.guildId}/roles`]
+        [L('channel', '頻道'), `${API}/channels/${cfg.channelId}`],
+        [L('server', '伺服器'), `${API}/guilds/${cfg.guildId}`],
+        [L('role list', '身分組清單'), `${API}/guilds/${cfg.guildId}/roles`]
       ];
       const settled = await Promise.allSettled(
         queries.map(([, url]) => getJson(fetchImpl, url, cfg.token, timeoutMs)));
@@ -421,7 +491,7 @@ export async function checkAdminChannelPrivacy(config, deps = {}) {
       if (limited) {
         const waitMs = clampMs(limited.reason.retryAfterMs,
           1000, 60000, PRIVACY_429_DEFAULT_COOLDOWN_MS);
-        rateLimitCooldowns.set(key, {
+        rateLimitCooldowns.set(cooldownKey, {
           untilMs: resolveNow(deps) + waitMs
         });
       }
@@ -440,21 +510,33 @@ export async function checkAdminChannelPrivacy(config, deps = {}) {
           const failed = queries.flatMap(([label], i) => {
             if (settled[i].status !== 'rejected') return [];
             const err = settled[i].reason;
-            return [err?.status ? `${label}（Discord 回應 ${err.status}）` : label];
+            return [err?.status
+              ? L(`${label} (Discord responded ${err.status})`,
+                  `${label}（Discord 回應 ${err.status}）`)
+              : label];
           });
-          result = failure('unverified',
+          result = failure('unverified', L(
+            `⚠️ Suggestion cards paused: the bot could not fetch data for: ${failed.join(', ')}. `
+            + 'It cannot confirm the admin channel is private, so it refuses to post. '
+            + 'Check your network, the server ID and channel ID, and whether the bot is still '
+            + 'in that server.',
             `⚠️ 建議卡已暫停：bot 查不到${failed.join('、')}資料，`
             + '無法確認管理員頻道是不是私人頻道，所以拒絕貼卡。'
-            + '檢查網路、伺服器 ID 與頻道 ID，以及 bot 是否還在那個伺服器裡。',
+            + '檢查網路、伺服器 ID 與頻道 ID，以及 bot 是否還在那個伺服器裡。'),
             { ...cfg, channelName: partial.channelName });
         }
       } else {
         const err = channelQ.reason;
-        result = failure('unverified',
+        result = failure('unverified', L(
+          '⚠️ Suggestion cards paused: the bot could not fetch the admin channel permission data'
+          + `${err?.status ? ` (Discord responded ${err.status})` : ''}, `
+          + 'so it cannot confirm the channel is private and refuses to post. '
+          + 'Check your network and the channel ID, and whether the bot is still in that server '
+          + 'and can see that channel.',
           '⚠️ 建議卡已暫停：bot 查不到管理員頻道的權限資料'
           + `${err?.status ? `（Discord 回應 ${err.status}）` : ''}，`
           + '無法確認它是不是私人頻道，所以拒絕貼卡。'
-          + '檢查網路與頻道 ID，以及 bot 是否還在那個伺服器裡、看不看得到那個頻道。', cfg);
+          + '檢查網路與頻道 ID，以及 bot 是否還在那個伺服器裡、看不看得到那個頻道。'), cfg);
       }
     }
     const checkedAtMs = resolveNow(deps);
@@ -462,7 +544,7 @@ export async function checkAdminChannelPrivacy(config, deps = {}) {
       || latestSequence.get(key) !== sequence;
     // Fail closed: a superseded "private" verdict must not be acted
     // on by ANY caller — a newer check already knows better.
-    const cooldownNow = rateLimitCooldowns.get(key);
+    const cooldownNow = rateLimitCooldowns.get(cooldownKey);
     if (cooldownNow && cooldownNow.untilMs > checkedAtMs &&
         result.reason === 'unverified') {
       result = {
@@ -473,7 +555,10 @@ export async function checkAdminChannelPrivacy(config, deps = {}) {
     const finalResult = superseded && result.ok
       ? {
           ...result, ok: false, reason: 'superseded',
-          message: '⚠️ 建議卡已暫停：管理員頻道隱私檢查有更新的結果，這次較舊的檢查結果已作廢，所以拒絕貼卡。',
+          message: L(
+            '⚠️ Suggestion cards paused: a newer admin-channel privacy check exists, so this older '
+            + 'result is void and the bot refuses to post.',
+            '⚠️ 建議卡已暫停：管理員頻道隱私檢查有更新的結果，這次較舊的檢查結果已作廢，所以拒絕貼卡。'),
           cached: false, checkedAtMs, sequence, superseded: true
         }
       : {

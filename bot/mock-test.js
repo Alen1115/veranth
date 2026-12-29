@@ -52,7 +52,7 @@ const actionZh = a => `${ACTION_ZH[a] ?? a}（${a}）`;
 async function scenario(title, joins) {
   console.log(`\n--- ${title} ---`);
   const cards = [];
-  const tracker = createJoinTracker({ log: () => {} });
+  const tracker = createJoinTracker({ locale: 'zh-TW', log: () => {} });
   let last = null;
   for (const { m, atMs } of joins) {
     last = await tracker.handle(m, async card => { cards.push(card); }, BASE + atMs);
@@ -139,7 +139,7 @@ const passMember = (entry, username) => {
 async function passScenario(title, entries, joins) {
   console.log(`\n--- ${title} ---`);
   const cards = [];
-  const tracker = createJoinTracker({
+  const tracker = createJoinTracker({ locale: 'zh-TW',
     log: () => {},
     passRegistry: createBotPassRegistry({
       data: { version: 1, preset: 'general', entries },

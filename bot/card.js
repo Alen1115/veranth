@@ -1,6 +1,7 @@
 // VERANTH Discord bot — admin suggestion card (embed) builder.
 // Shadow only: the card is advice for a human admin. It contains no
-// buttons and triggers no action. Wording is plain-language zh-TW:
+// buttons and triggers no action. Wording is plain language in the
+// configured locale (en by default, or zh-TW; see bot/i18n.js):
 // every engine reason code is translated, cohort context is shown with
 // real numbers, and what we cannot measure is stated, not hidden.
 //
@@ -10,6 +11,7 @@
 // allowed_mentions: { parse: [] }, which stops pings but not links.
 
 import { isOfficialImpersonationName } from '../src/pass.js';
+import { resolveLocale, t } from './i18n.js';
 export { isOfficialImpersonationName };
 
 export const ACTION_ZH = {
@@ -17,6 +19,12 @@ export const ACTION_ZH = {
   challenge: '🟡 建議先多驗證（不封鎖）',
   review: '🟠 建議管理員親自看一下',
   block: '🔴 阻擋建議（證據很強，仍由你決定）'
+};
+export const ACTION_EN = {
+  allow: '✅ Suggest allow',
+  challenge: '🟡 Suggest extra verification first (do not block)',
+  review: '🟠 Suggest an admin look personally',
+  block: '🔴 Block suggestion (strong evidence; still your call)'
 };
 const ACTION_COLOR = { allow: 0x2ecc71, challenge: 0xf1c40f, review: 0xe67e22, block: 0xe74c3c };
 
@@ -34,6 +42,31 @@ const NEXT_STEP_ZH = {
     '若你決定阻擋，記下理由類別並給他申訴的方法，誤判時可以改判；不要整群連坐。'
 };
 const NEXT_STEP_UNKNOWN = '資料不足、無法判斷。先人工看一下，不要憑這張卡處置他。';
+const NEXT_STEP_EN = {
+  allow: 'No action needed; welcome them normally. Do not mark them because of this card; ' +
+    'only look again if their later behavior is actually abnormal.',
+  challenge: 'Do not block yet. You can delay permissions (for example, no links or DMs to ' +
+    'strangers for now) or watch for a few more days, with an expiry that lifts automatically. ' +
+    'If you do restrict them, tell them what is restricted, for how long, and how to appeal.',
+  review: 'Please look at “This join wave” and the reasons above yourself before deciding. ' +
+    'Real people may be mixed into the group — check one by one, do not punish the whole ' +
+    'group; do not publicly call them a fake account before deciding. If you act on them, ' +
+    'record the reason and give them a way to appeal.',
+  block: 'The evidence is strong, but this is still only a suggestion. First check: is this ' +
+    'a community event, a shared network (dorm/company), or old friends arriving together? ' +
+    'If you decide to block, record the reason category and give them a way to appeal so a ' +
+    'mistake can be reversed; do not punish the whole group.'
+};
+const NEXT_STEP_UNKNOWN_EN =
+  'Not enough data to judge. Please look manually first; do not act on this card alone.';
+
+/** Pick a bilingual field: English prefers the *En text and falls back
+ *  to the *Zh text when the English one is missing; zh-TW always uses
+ *  the *Zh text, byte for byte as before. */
+const pickText = (locale, enText, zhText) =>
+  (resolveLocale(locale) === 'en'
+    ? (typeof enText === 'string' && enText ? enText : zhText)
+    : zhText);
 
 /** Code-point-safe slice: never leaves a lone surrogate for Discord to reject. */
 function sliceCodePoints(text, max) {
@@ -42,7 +75,7 @@ function sliceCodePoints(text, max) {
   return points.length > max ? points.slice(0, max).join('') : bounded;
 }
 
-const WARNING_LINE_RE = /注意|警告|過期|協同警示|降級|expired|warning/i;
+const WARNING_LINE_RE = /注意|警告|過期|協同警示|降級|expired|warning|caution|note/i;
 /** Truncate joined lines to max code points WITHOUT dropping warning
  *  lines: warnings are kept whole (in order) and ordinary lines are
  *  cut first. A card whose warning was truncated away is a card that
@@ -103,59 +136,163 @@ const count = value => clampNum(value, 0, 100000, null);
 // Engine reason code -> plain words. Numbers come from _meta where we
 // have the real measured value; otherwise we say it qualitatively
 // instead of dressing a proxy score up as a fact.
-function plainReason(reason, meta) {
+function plainReason(reason, meta, locale = 'en') {
+  const en = resolveLocale(locale) === 'en';
   const cohort = meta.cohort ?? {};
   switch (reason?.code) {
-    case 'cadence-regular': return '加入的時間太密集又太整齊，不像真人陸續加入';
-    case 'low-entropy': return '個人檔案很空（沒頭像、沒顯示名稱之類），看起來像剛批量建的帳號';
-    case 'content-similar': return '名字跟這波其他加入者太像，像同一個模板生的';
-    case 'template-family': return '名字屬於同一種模板（例如 freegift 後面接數字）';
-    case 'sync-activity': return `跟其他人幾乎同時加入（10 分鐘內共 ${count(meta.joins10m ?? meta.burst) ?? '?'} 人）`;
-    case 'network-cluster': return '這波加入的人高度聚集，像約好一起來的';
-    case 'goal-coordination': return '這波人像朝同一個目標一起行動（同時湧入這個伺服器）';
+    case 'cadence-regular': return en
+      ? 'Joins are too dense and too regular in timing, unlike real people arriving one by one'
+      : '加入的時間太密集又太整齊，不像真人陸續加入';
+    case 'low-entropy': return en
+      ? 'The profile is very empty (no avatar, no display name, and so on), like an account just created in bulk'
+      : '個人檔案很空（沒頭像、沒顯示名稱之類），看起來像剛批量建的帳號';
+    case 'content-similar': return en
+      ? 'The name is too similar to others in this join wave, as if made from the same template'
+      : '名字跟這波其他加入者太像，像同一個模板生的';
+    case 'template-family': return en
+      ? 'The name belongs to the same template family (for example freegift followed by digits)'
+      : '名字屬於同一種模板（例如 freegift 後面接數字）';
+    case 'sync-activity': return en
+      ? `Joined almost simultaneously with others (${count(meta.joins10m ?? meta.burst) ?? '?'} joins within 10 minutes)`
+      : `跟其他人幾乎同時加入（10 分鐘內共 ${count(meta.joins10m ?? meta.burst) ?? '?'} 人）`;
+    case 'network-cluster': return en
+      ? 'This join wave is highly clustered, as if arranged to arrive together'
+      : '這波加入的人高度聚集，像約好一起來的';
+    case 'goal-coordination': return en
+      ? 'This wave looks like it is acting toward the same goal (flooding into this server at the same time)'
+      : '這波人像朝同一個目標一起行動（同時湧入這個伺服器）';
     case 'cumulative-weak-evidence':
-    case 'cumulative-evidence-v03': return '好幾個弱訊號疊在一起互相印證（新帳號、同模板、同時加入…）';
+    case 'cumulative-evidence-v03': return en
+      ? 'Several weak signals stack up and corroborate each other (new account, same template, joining at the same time…)'
+      : '好幾個弱訊號疊在一起互相印證（新帳號、同模板、同時加入…）';
     case 'beneficiary-concentration':
       // Honest: we do NOT measure who profits. The engine derives this
       // from the shared join target/window, so say exactly that.
-      return '多個帳號集中在同一個時間窗口湧入本伺服器（誰受益我們量不到，這是從「同時湧入」推的）';
-    case 'cluster-member': return '屬於一群一起加入的帳號（群裡可能混著真人，不要全員連坐）';
-    case 'new-account': return `帳號很新（${count(meta.accountAgeDays) ?? '?'} 天），歷史很少；新不等於有罪`;
-    case 'long-history': return `帳號年齡 ${count(meta.accountAgeDays) ?? '?'} 天，有長期歷史`;
-    case 'strong-verification': return '有 Discord 帳號本身（這不代表身分已驗證）';
+      return en
+        ? 'Many accounts flooded into this server in the same time window (we cannot measure who benefits; this is inferred from the simultaneous influx)'
+        : '多個帳號集中在同一個時間窗口湧入本伺服器（誰受益我們量不到，這是從「同時湧入」推的）';
+    case 'cluster-member': return en
+      ? 'Belongs to a group of accounts that joined together (real people may be mixed in; do not punish everyone)'
+      : '屬於一群一起加入的帳號（群裡可能混著真人，不要全員連坐）';
+    case 'new-account': return en
+      ? `The account is very new (${count(meta.accountAgeDays) ?? '?'} days) with little history; new does not mean guilty`
+      : `帳號很新（${count(meta.accountAgeDays) ?? '?'} 天），歷史很少；新不等於有罪`;
+    case 'long-history': return en
+      ? `Account age is ${count(meta.accountAgeDays) ?? '?'} days, with a long history`
+      : `帳號年齡 ${count(meta.accountAgeDays) ?? '?'} 天，有長期歷史`;
+    case 'strong-verification': return en
+      ? 'Has a Discord account itself (this does not mean identity is verified)'
+      : '有 Discord 帳號本身（這不代表身分已驗證）';
     case 'low-data':
-    case 'insufficient-data': return '只能看到加入時的公開資料，把握有限，所以不直接下重手建議';
-    case 'signal-conflict': return '訊號互相矛盾（例如老帳號卻跟可疑的一群一起加入），先人工看比較安全';
+    case 'insufficient-data': return en
+      ? 'Only public join-time data is visible and confidence is limited, so no heavy-handed suggestion is made directly'
+      : '只能看到加入時的公開資料，把握有限，所以不直接下重手建議';
+    case 'signal-conflict': return en
+      ? 'Signals conflict (for example an old account joining with a suspicious group); a manual look first is safer'
+      : '訊號互相矛盾（例如老帳號卻跟可疑的一群一起加入），先人工看比較安全';
     case 'shared-network-protected':
-    case 'shared-network-autoclear': return '像共用網路的正常型態（宿舍／公司），不當成農場證據';
-    case 'sparse-benign': return '資料不多，但沒有一起行動或濫用的證據，傾向放行並持續觀察';
-    case 'ai-assisted-context': return '自動化訊號偏高，但身分穩定、沒有協同證據，可能是真人用 AI 輔助';
-    case 'batch-coordination': return sanitize(reason?.text ?? '', 160) ||
-      '同批加入的速率與特徵像一起行動（不看主人是誰也成立），先一起看，不要逐一放行';
-    case 'official-name-unproven': return '名字像官方，但授權沒有被證明，不要當官方帳號';
-    case 'no-anomaly': return '沒發現明顯異常';
-    default: return sanitize(reason?.text ?? '', 160) || null;
+    case 'shared-network-autoclear': return en
+      ? 'Looks like a normal shared-network pattern (dorm/company); not treated as farm evidence'
+      : '像共用網路的正常型態（宿舍／公司），不當成農場證據';
+    case 'sparse-benign': return en
+      ? 'Little data, but no evidence of coordinated action or abuse; leaning allow and keep watching'
+      : '資料不多，但沒有一起行動或濫用的證據，傾向放行並持續觀察';
+    case 'ai-assisted-context': return en
+      ? 'Automation signals are high, but identity is stable with no coordination evidence; may be a real person using AI assistance'
+      : '自動化訊號偏高，但身分穩定、沒有協同證據，可能是真人用 AI 輔助';
+    case 'batch-coordination': return en
+      ? (sanitize(reason?.textEn ?? '', 160) ||
+        (reason?.text && !/[\u3400-\u9fff]/.test(reason.text)
+          ? sanitize(reason.text, 160) : '') ||
+        'The rate and traits of this batch of joins look coordinated ' +
+        '(this holds whoever the owner is); look at them together first ' +
+        'instead of allowing one by one')
+      : sanitize(reason?.text ?? '', 160) ||
+        '同批加入的速率與特徵像一起行動（不看主人是誰也成立），先一起看，不要逐一放行';
+    case 'official-name-unproven': return en
+      ? 'The name looks official, but authorization is not proven; do not treat it as an official account'
+      : '名字像官方，但授權沒有被證明，不要當官方帳號';
+    case 'no-anomaly': return en ? 'No obvious anomaly found' : '沒發現明顯異常';
+    case 'shared-hash': return en ? 'Shares the same device/network exit as several other accounts (compared by hash; no raw value stored)'
+      : (sanitize(reason?.text ?? '', 160) || null);
+    case 'shared-network-resident': return en ? 'A long-standing account on a shared network: stable identity, varied behavior, no fake-account-group evidence; do not extra-verify just for sharing a network'
+      : (sanitize(reason?.text ?? '', 160) || null);
+    case 'sparse-clean-allow': return en ? 'Little data, but no evidence of coordinated action, abuse, sudden change, or scope violation; allow and keep watching instead of burdening a new user for having little data'
+      : (sanitize(reason?.text ?? '', 160) || null);
+    case 'sparse-large-cluster': return en ? 'Little data and no risk evidence on its own, but part of a large cluster/shared exit; a batch of sparse new accounts is a farm pattern — extra-verify first, neither allow nor block outright'
+      : (sanitize(reason?.text ?? '', 160) || null);
+    case 'joint-coordination-evidence': return en ? 'Part of a group acting together: shared goal, long-window sync, and name-template signs appear at the same time; weak alone, together they are coordination evidence — extra-verify first'
+      : (sanitize(reason?.text ?? '', 160) || null);
+    case 'join-only-evidence-cap': return en ? 'Warning: only public join-time traits are visible so far (account age, name template, avatar, join speed), with no measured harm evidence yet (upheld reports, scope violation, behavior change, who benefits, and device/network hashes cannot be measured). A class, orientation, or fan event joining in a batch looks like this too, so this caps at admin review and never directly suggests blocking; reassess if harm evidence appears later'
+      : (sanitize(reason?.text ?? '', 160) || null);
+    case 'reports-upheld': return en ? 'Has a record of upheld reports'
+      : (sanitize(reason?.text ?? '', 160) || null);
+    case 'behavior-change': return en ? 'Behavior pattern changed suddenly; rule out a stolen or handed-over account'
+      : (sanitize(reason?.text ?? '', 160) || null);
+    case 'takeover-recovery-review': return en ? 'An established old account changed behavior suddenly, possibly stolen or handed over; use account recovery/re-verification (manual review), not a soft challenge instead'
+      : (sanitize(reason?.text ?? '', 160) || null);
+    case 'agent-verified': return en ? 'AI agent authorization is proven and the action is in scope; automated work inside the authorized scope is not punished extra'
+      : (sanitize(reason?.text ?? '', 160) || null);
+    case 'agent-verified-but-abused': return en ? 'The AI agent authorization itself is proven, but behavior looks out of scope; authorization protection is weakened and an admin should check scope and owner accountability'
+      : (sanitize(reason?.text ?? '', 160) || null);
+    case 'agent-out-of-scope': return en ? 'This action is outside the authorized scope; out-of-scope actions get no authorization protection and must not be allowed directly'
+      : (sanitize(reason?.text ?? '', 160) || null);
+    case 'agent-credential-shared': return en ? 'The same verified AI agent credential is shared by several different accounts in this batch; authorization protection goes to only one account and this one is treated as unproven. Re-verify per account; do not cache verification across accounts'
+      : (sanitize(reason?.text ?? '', 160) || null);
+    case 'agent-verification-stale': return en ? 'Warning: the AI agent authorization verification is past the five-minute freshness limit (expired), so protection no longer applies; re-verify the credential instead of caching the old result'
+      : (sanitize(reason?.text ?? '', 160) || null);
+    case 'agent-scope-mismatch': return en ? 'The scope of this action does not match the single scope bound at credential verification, so protection no longer applies; re-verify for this action scope'
+      : (sanitize(reason?.text ?? '', 160) || null);
+    case 'agent-claim-untrusted': return en ? 'A self-declared “verified/signed” claim in the input was not checked by internal credential verification and is not trusted; authorization is treated as unproven'
+      : (sanitize(reason?.text ?? '', 160) || null);
+    case 'agent-declared-only': return en ? 'Only claims to be authorized, with no proof presented; no authorization protection'
+      : (sanitize(reason?.text ?? '', 160) || null);
+    case 'agent-expired': return en ? 'Warning: the AI agent authorization has expired and lost authorization protection'
+      : (sanitize(reason?.text ?? '', 160) || null);
+    case 'agent-revoked': return en ? 'Warning: the AI agent authorization has been revoked and lost authorization protection'
+      : (sanitize(reason?.text ?? '', 160) || null);
+    case 'agent-scope-anomaly': return en ? 'AI agent authorization is proven, but out-of-scope signs are high and behavior is abnormal; extra-verify the scope first, neither allow nor block outright'
+      : (sanitize(reason?.text ?? '', 160) || null);
+    case 'scope-violation': return en ? 'Behavior is outside the authorized/expected scope; valid authorization does not protect out-of-scope abuse'
+      : (sanitize(reason?.text ?? '', 160) || null);
+    case 'stale-signals': return en ? 'Signals are delayed or stale, so the judgment should be more conservative'
+      : (sanitize(reason?.text ?? '', 160) || null);
+    case 'burst-aggregated': return en ? 'Joins are bursting; this person is merged into the burst summary card instead of an individual card'
+      : (sanitize(reason?.text ?? '', 160) || null);
+    case 'agent-none': return en ? 'No agent authorization credential presented'
+      : (sanitize(reason?.text ?? '', 160) || null);
+    default: return en
+      ? (sanitize(reason?.textEn ?? '', 160) ||
+        (reason?.text && !/[\u3400-\u9fff]/.test(reason.text)
+          ? sanitize(reason.text, 160) : '') ||
+        (reason?.textZh || reason?.text
+          ? 'Another signal was recorded for this account; check the scores above and look manually before acting'
+          : null))
+      : sanitize(reason?.text ?? '', 160) || null;
   }
 }
 
-function cohortContext(meta) {
+function cohortContext(meta, locale = 'en') {
+  const en = resolveLocale(locale) === 'en';
   const cohort = (meta.cohort && typeof meta.cohort === 'object') ? meta.cohort : {};
   const joins10m = count(meta.joins10m ?? meta.burst) ?? 1;
-  const lines = [
-    `1 分鐘 ${count(meta.joins1m) ?? 1} 人 · 10 分鐘 ${joins10m} 人 · 30 分鐘 ${count(meta.joins30m) ?? 1} 人`
-  ];
+  const lines = [en
+    ? `1 min: ${count(meta.joins1m) ?? 1} joins · 10 min: ${joins10m} joins · 30 min: ${count(meta.joins30m) ?? 1} joins`
+    : `1 分鐘 ${count(meta.joins1m) ?? 1} 人 · 10 分鐘 ${joins10m} 人 · 30 分鐘 ${count(meta.joins30m) ?? 1} 人`];
   if (joins10m >= 3) {
     const parts = [];
-    if (pct(cohort.new7dShare)) parts.push(`7 天內新帳號 ${pct(cohort.new7dShare)}`);
-    if (pct(cohort.new1dShare)) parts.push(`1 天內新帳號 ${pct(cohort.new1dShare)}`);
-    if (pct(cohort.noAvatarShare)) parts.push(`沒頭像 ${pct(cohort.noAvatarShare)}`);
-    if (pct(cohort.templateShare)) parts.push(`名字同模板 ${pct(cohort.templateShare)}`);
-    if (pct(cohort.sameDayCreatedShare)) parts.push(`同一天建帳號 ${pct(cohort.sameDayCreatedShare)}`);
+    if (pct(cohort.new7dShare)) parts.push(en ? `accounts under 7 days old ${pct(cohort.new7dShare)}` : `7 天內新帳號 ${pct(cohort.new7dShare)}`);
+    if (pct(cohort.new1dShare)) parts.push(en ? `accounts under 1 day old ${pct(cohort.new1dShare)}` : `1 天內新帳號 ${pct(cohort.new1dShare)}`);
+    if (pct(cohort.noAvatarShare)) parts.push(en ? `no avatar ${pct(cohort.noAvatarShare)}` : `沒頭像 ${pct(cohort.noAvatarShare)}`);
+    if (pct(cohort.templateShare)) parts.push(en ? `same name template ${pct(cohort.templateShare)}` : `名字同模板 ${pct(cohort.templateShare)}`);
+    if (pct(cohort.sameDayCreatedShare)) parts.push(en ? `created the same day ${pct(cohort.sameDayCreatedShare)}` : `同一天建帳號 ${pct(cohort.sameDayCreatedShare)}`);
     const pending = clampNum(cohort.pendingShare, 0, 1);
     if (pending != null && pending > 0) {
-      parts.push(`還沒完成入群篩選 ${pct(pending)}`);
+      parts.push(en ? `membership screening unfinished ${pct(pending)}` : `還沒完成入群篩選 ${pct(pending)}`);
     }
-    if (parts.length) lines.push(`這波 10 分鐘加入者：${parts.join('、')}`);
+    if (parts.length) lines.push(en
+      ? `Joins in the last 10 minutes: ${parts.join(', ')}`
+      : `這波 10 分鐘加入者：${parts.join('、')}`);
   }
   return lines.join('\n');
 }
@@ -188,7 +325,8 @@ const PASS_REC_EN = {
  * sentences like "這張卡不能放行" are left untouched. Written by Muse.
  */
 export function alignPassCardText(text, recommendation, locale = 'zh-TW') {
-  const en = locale === 'en';
+  const en = locale == null ? false : resolveLocale(locale) === 'en';
+  void en; // recommendation lines are rewritten in whichever language they are in
   const rec = Object.hasOwn(PASS_REC_ZH, recommendation)
     ? recommendation : 'review';
   return String(text ?? '').split('\n').map(line => {
@@ -219,7 +357,7 @@ export function alignPassCardText(text, recommendation, locale = 'zh-TW') {
  * passField applies it again defensively.
  */
 export function honestPassCardText(text, locale = 'zh-TW') {
-  const en = locale === 'en';
+  const en = locale == null ? false : resolveLocale(locale) === 'en';
   return String(text ?? '').split('\n').map(line => {
     if (/^\s*(按鈕|Buttons)\s*[:：]/.test(line)) {
       return en
@@ -235,7 +373,9 @@ export function honestPassCardText(text, locale = 'zh-TW') {
 // what it was before Pass). Text comes from src/pass.js plain-language
 // formatters; every line is sanitized because pass display names are
 // owner-controlled text landing in an admin channel.
-function passField(passResult) {
+function passField(passResult, locale = 'en') {
+  const loc = resolveLocale(locale);
+  const en = loc === 'en';
   if (!passResult || typeof passResult !== 'object') return null;
   // Bot-layer defense (audit round 3): a degraded or unverified pass
   // never renders as allow and never carries the authorized label,
@@ -247,8 +387,9 @@ function passField(passResult) {
     || passResult.recommendation !== 'allow'
     ? passResult.recommendation : 'review';
   let lines = alignPassCardText(
-    honestPassCardText(passResult.cardTextZh ?? '', 'zh-TW'),
-    effectiveRec, 'zh-TW')
+    honestPassCardText(
+      pickText(loc, passResult.cardTextEn, passResult.cardTextZh) ?? '', loc),
+    effectiveRec, loc)
     .split('\n').map(line => sanitize(line, 300)).filter(Boolean);
   if ((passResult.degraded || passResult.officialNameWarning) &&
       lines.length && /是授權 AI|is an authorized AI/.test(lines[0])) {
@@ -256,45 +397,79 @@ function passField(passResult) {
     // calling the account authorized and then contradict
     // themselves below (audit round 4, written by Muse).
     lines[0] = passResult.degraded
-      ? '⚠️ Pass 登記檔降級中：這張證的授權暫時不能當已證明，先讓管理員審核，不要套用「授權 AI」標籤。'
-      : '⚠️ 這個帳號的名字像官方，但授權沒有被證明，不要當官方帳號，也不要套用「授權 AI」標籤。';
+      ? t(loc,
+        '⚠️ Warning: pass registry degraded — authorization from this pass cannot be treated as proven right now; have an admin review first and do not apply the “authorized AI” label.',
+        '⚠️ Pass 登記檔降級中：這張證的授權暫時不能當已證明，先讓管理員審核，不要套用「授權 AI」標籤。')
+      : t(loc,
+        '⚠️ Warning: the name of this account looks official, but authorization is not proven; do not treat it as an official account and do not apply the “authorized AI” label.',
+        '⚠️ 這個帳號的名字像官方，但授權沒有被證明，不要當官方帳號，也不要套用「授權 AI」標籤。');
   }
   if (passResult.officialNameWarning) {
-    lines.push('警告：這個帳號的名字像官方，但授權沒有被證明（或身分未經第三方證明）。' +
-      '不要把它當官方帳號，不要套用「授權 AI」標籤，先讓管理員親自確認。');
+    lines.push(en
+      ? 'Warning: the name of this account looks official, but authorization is not proven ' +
+        '(or identity is not third-party proven). Do not treat it as an official account, ' +
+        'do not apply the “authorized AI” label, and have an admin confirm personally first.'
+      : '警告：這個帳號的名字像官方，但授權沒有被證明（或身分未經第三方證明）。' +
+        '不要把它當官方帳號，不要套用「授權 AI」標籤，先讓管理員親自確認。');
   }
-  if (passResult.memberLabelZh && proven
+  const memberLabel = pickText(
+    loc, passResult.memberLabelEn, passResult.memberLabelZh);
+  const labelPrefix = t(loc,
+    'Suggested label (admin applies it manually; the bot does not change nicknames/roles): ',
+    '建議標籤（管理員自行套用，bot 不會改暱稱/身分組）：');
+  if (memberLabel && proven
       && !passResult.officialNameWarning) {
     // A suggestion for the admin to apply by hand — the bot does not
     // rename members or change roles, and the label must not read
     // as if it were already shown to members.
-    lines.push('建議標籤（管理員自行套用，bot 不會改暱稱/身分組）：' +
-      sanitize(passResult.memberLabelZh, 200));
-  } else if (passResult.memberLabelZh || passResult.officialNameWarning) {
-    lines.push('建議標籤（管理員自行套用，bot 不會改暱稱/身分組）：' +
+    lines.push(labelPrefix + sanitize(memberLabel, 200));
+  } else if (memberLabel || passResult.officialNameWarning) {
+    lines.push(labelPrefix +
       (passResult.officialNameWarning
-        ? 'AI（授權未證明）⚠️ 名字像官方，不要當官方帳號'
-        : 'AI（授權未證明）'));
+        ? t(loc,
+          'AI (authorization not proven) ⚠️ official-looking name — do not treat as official',
+          'AI（授權未證明）⚠️ 名字像官方，不要當官方帳號')
+        : t(loc, 'AI (authorization not proven)', 'AI（授權未證明）')));
   }
   if (passResult.retroactiveAlert) {
-    lines.push('注意：同主人的帶證帳號一起加入已達警示門檻，bot 已另外貼一張協同警示卡，' +
-      '列出先前加入、可能已被放行的帳號，請回頭一起看。');
+    lines.push(en
+      ? 'Note: same-owner pass accounts joining together have hit the alert threshold; ' +
+        'the bot posted a separate coordination alert listing earlier joins that may ' +
+        'already have been allowed — please look back at them together.'
+      : '注意：同主人的帶證帳號一起加入已達警示門檻，bot 已另外貼一張協同警示卡，' +
+        '列出先前加入、可能已被放行的帳號，請回頭一起看。');
   }
   if (passResult.degraded) {
-    lines.push('注意：Pass 登記檔目前讀不到或內容有問題，判斷已降級為管理員審核；' +
-      '請修好登記檔再確認，不要只憑這張卡放行。');
+    lines.push(en
+      ? 'Warning: the pass registry cannot be read right now or its contents have a ' +
+        'problem, so this judgment is degraded to admin review; fix the registry file ' +
+        'and re-check — do not allow based on this card alone.'
+      : '注意：Pass 登記檔目前讀不到或內容有問題，判斷已降級為管理員審核；' +
+        '請修好登記檔再確認，不要只憑這張卡放行。');
   } else if (passResult.reloadError) {
-    lines.push('注意：登記檔剛剛重新讀取失敗，上面的判斷可能用到舊資料，請修好登記檔再確認。');
+    lines.push(en
+      ? 'Warning: the registry file just failed to reload, so the judgment above may ' +
+        'use old data; fix the registry file and re-check.'
+      : '注意：登記檔剛剛重新讀取失敗，上面的判斷可能用到舊資料，請修好登記檔再確認。');
   }
-  const rec = PASS_REC_ZH[effectiveRec] ?? '管理員審核';
+  const rec = en
+    ? (PASS_REC_EN[effectiveRec] ?? 'Admin review')
+    : (PASS_REC_ZH[effectiveRec] ?? '管理員審核');
   return {
-    name: `VERANTH Pass 通行證（建議：${rec}；證證明授權，不證明行為）`,
+    name: en
+      ? `VERANTH Pass (suggestion: ${rec}; a pass proves authorization, not behavior)`
+      : `VERANTH Pass 通行證（建議：${rec}；證證明授權，不證明行為）`,
     value: truncatePreservingWarnings(lines, 1000) ||
-      '通行證狀態不明，先讓管理員看過，不要直接放行。'
+      t(loc,
+        'Pass status is unclear; have an admin look first and do not allow directly.',
+        '通行證狀態不明，先讓管理員看過，不要直接放行。')
   };
 }
 
-export function buildCard(member, account, assessment, nowMs = Date.now(), passResult = null) {
+export function buildCard(member, account, assessment, nowMs = Date.now(),
+    passResult = null, locale = 'en') {
+  const loc = resolveLocale(locale);
+  const en = loc === 'en';
   const user = asObject(asObject(member).user);
   const safeAccount = asObject(account);
   const safeAssessment = asObject(assessment);
@@ -306,12 +481,16 @@ export function buildCard(member, account, assessment, nowMs = Date.now(), passR
   const reasonsIn = Array.isArray(safeAssessment.reasons)
     ? safeAssessment.reasons.slice(0, 50) : [];
   for (const reason of reasonsIn) {
-    const line = plainReason(asObject(reason), meta);
+    const line = plainReason(asObject(reason), meta, loc);
     if (line && !seen.has(line)) { seen.add(line); reasonLines.push(`• ${line}`); }
     if (reasonLines.length >= 6) break;
   }
-  if (meta.isBot) reasonLines.push('• 這是 bot 帳號（Discord 標記）；bot 標記不等於經過授權');
-  if (meta.pending === true) reasonLines.push('• 還沒完成伺服器的入群篩選（pending）');
+  if (meta.isBot) reasonLines.push(t(loc,
+    '• This is a bot account (Discord flag); a bot flag is not authorization',
+    '• 這是 bot 帳號（Discord 標記）；bot 標記不等於經過授權'));
+  if (meta.pending === true) reasonLines.push(t(loc,
+    '• Has not finished the server membership screening (pending)',
+    '• 還沒完成伺服器的入群篩選（pending）'));
   // Bot-layer guards (audit round 3), enforced again at render time
   // so a caller that forgot them still cannot produce an "allow"
   // card for an unproven official-looking name or a degraded pass.
@@ -324,10 +503,14 @@ export function buildCard(member, account, assessment, nowMs = Date.now(), passR
     && pass?.officialNameWarning !== true;
   const officialUnproven = officialName && !passProven;
   if (officialUnproven) {
-    reasonLines.push('• 警告：名字像官方，但授權沒有被證明，不要當官方帳號，也不要套用「授權 AI」標籤');
+    reasonLines.push(t(loc,
+      '• Warning: the name looks official, but authorization is not proven; do not treat it as an official account and do not apply the “authorized AI” label',
+      '• 警告：名字像官方，但授權沒有被證明，不要當官方帳號，也不要套用「授權 AI」標籤'));
   }
   const reasons = truncatePreservingWarnings(reasonLines.slice(0, 8), 1000)
-    || '• 沒有足夠的理由資料：先人工看，不要只憑分數處置他。';
+    || t(loc,
+      '• Not enough reason data: look manually first; do not act on the score alone.',
+      '• 沒有足夠的理由資料：先人工看，不要只憑分數處置他。');
   // hasOwn: '__proto__' / 'constructor' are not actions.
   const rawActionKey = typeof safeAssessment.recommendedAction === 'string'
     && Object.hasOwn(ACTION_ZH, safeAssessment.recommendedAction)
@@ -347,31 +530,45 @@ export function buildCard(member, account, assessment, nowMs = Date.now(), passR
   if (batch.flagged === true) {
     floorAction(batch.floorAction === 'review' ? 'review' : 'challenge');
   }
-  const action = actionKey ? ACTION_ZH[actionKey] : '⚪ 無法判斷，請人工看';
+  const action = actionKey
+    ? (en ? ACTION_EN[actionKey] : ACTION_ZH[actionKey])
+    : t(loc, '⚪ Cannot tell — please check manually', '⚪ 無法判斷，請人工看');
   const passNotice = asObject(safeAssessment.passNotice);
-  const noticeField = typeof passNotice.textZh === 'string'
-    && passNotice.textZh
+  const noticeText = pickText(loc, passNotice.textEn, passNotice.textZh);
+  const noticeLabel = pickText(
+    loc, passNotice.memberLabelEn, passNotice.memberLabelZh);
+  const noticeField = typeof noticeText === 'string'
+    && noticeText
     ? {
-        name: '帳號類型提醒',
+        name: t(loc, 'Account-type note', '帳號類型提醒'),
         value: truncatePreservingWarnings([
-          sanitize(passNotice.textZh, 400),
-          ...(passNotice.memberLabelZh
-            ? ['建議標籤（管理員自行套用，bot 不會改暱稱/身分組）：' +
-              sanitize(passNotice.memberLabelZh, 200)] : [])
+          sanitize(noticeText, 400),
+          ...(noticeLabel
+            ? [t(loc,
+                'Suggested label (admin applies it manually; the bot does not change nicknames/roles): ',
+                '建議標籤（管理員自行套用，bot 不會改暱稱/身分組）：') +
+              sanitize(noticeLabel, 200)] : [])
         ], 1000)
       } : null;
   const batchField = batch.flagged === true ? {
-    name: '同批加入警示（不看主人是誰）',
+    name: t(loc, 'Batch-join alert (owner-independent)', '同批加入警示（不看主人是誰）'),
     value: truncatePreservingWarnings([
-      sanitize(batch.textZh ?? '', 400) ||
-        '短時間內同批加入的速率與特徵像一起行動，請把這批人一起看，不要逐一放行。',
-      '注意：這是加入當下的模式警示，最高只到管理員親自看，不會直接建議阻擋；' +
-        '群裡可能混著正常帳號（例如管理員一次加好幾個 bot），逐個確認、不要整群連坐。'
+      sanitize(pickText(loc, batch.textEn, batch.textZh) ?? '', 400) ||
+        t(loc,
+          'The rate and traits of this batch of joins look coordinated; look at this batch together instead of allowing one by one.',
+          '短時間內同批加入的速率與特徵像一起行動，請把這批人一起看，不要逐一放行。'),
+      en
+        ? 'Warning: this is a pattern alert at join time and caps at admin review — it ' +
+          'never directly suggests blocking; normal accounts may be mixed in (for ' +
+          'example, an admin adding several bots at once), so confirm one by one and ' +
+          'do not punish the whole group.'
+        : '注意：這是加入當下的模式警示，最高只到管理員親自看，不會直接建議阻擋；' +
+          '群裡可能混著正常帳號（例如管理員一次加好幾個 bot），逐個確認、不要整群連坐。'
     ], 1000)
   } : null;
   const num = v => {
     const n = clampNum(v, 0, 100);
-    return n == null ? '？' : String(Math.round(n));
+    return n == null ? t(loc, '?', '？') : String(Math.round(n));
   };
   const ageDays = clampNum(meta.accountAgeDays, 0, 36500);
   // A drifting clock must not crash the card: fall back to real now.
@@ -380,36 +577,50 @@ export function buildCard(member, account, assessment, nowMs = Date.now(), passR
   try { timestamp = new Date(when).toISOString(); } catch { timestamp = new Date().toISOString(); }
   return {
     embeds: [{
-      title: sliceCodePoints(`VERANTH 建議：${action}`, 256),
-      description:
-        `新成員 **${sanitize(safeAccount.displayName)}**（\`${sanitize(user.username)}\`）剛加入。\n` +
-        `這是只建議模式（shadow only）：bot 不會踢人、不會封鎖、不會改身分組，最後由管理員決定。` +
-        `分數是風險建議，不是「他是假帳號」的宣判。`,
+      title: sliceCodePoints(en
+        ? `VERANTH suggestion: ${action}` : `VERANTH 建議：${action}`, 256),
+      description: en
+        ? `New member **${sanitize(safeAccount.displayName)}** (\`${sanitize(user.username)}\`) just joined.\n` +
+          'This is shadow-only mode: the bot does not kick, block, or change roles; ' +
+          'an admin makes the final call. The scores are a risk suggestion, not a ' +
+          'verdict that “this is a fake account”.'
+        : `新成員 **${sanitize(safeAccount.displayName)}**（\`${sanitize(user.username)}\`）剛加入。\n` +
+          `這是只建議模式（shadow only）：bot 不會踢人、不會封鎖、不會改身分組，最後由管理員決定。` +
+          `分數是風險建議，不是「他是假帳號」的宣判。`,
       color: actionKey ? ACTION_COLOR[actionKey] : 0x95a5a6,
       fields: [
-        { name: '信任分數（0–100，越高越好）', value: num(safeAssessment.trustScore), inline: true },
-        { name: '像機器人程度（0–100，越高越危險）', value: num(safeAssessment.automationRisk), inline: true },
-        { name: '一起行動風險（0–100，越高越危險）', value: num(safeAssessment.coordinationRisk), inline: true },
-        { name: '判斷把握（越高越有把握；資料有限，上限不高）', value: num(safeAssessment.confidence), inline: true },
-        { name: '帳號年齡', value: `${ageDays == null ? '?' : Math.round(ageDays)} 天`, inline: true },
-        { name: '頭像／顯示名稱', value: `${meta.hasAvatar ? '有頭像' : '沒頭像'}／${meta.hasGlobalName ? '有' : '沒'}顯示名稱`, inline: true },
-        { name: '這波加入', value: sliceCodePoints(cohortContext(meta), 1000) },
-        { name: '理由（白話）', value: reasons },
+        { name: t(loc, 'Trust score (0–100, higher is better)', '信任分數（0–100，越高越好）'), value: num(safeAssessment.trustScore), inline: true },
+        { name: t(loc, 'How bot-like (0–100, higher is riskier)', '像機器人程度（0–100，越高越危險）'), value: num(safeAssessment.automationRisk), inline: true },
+        { name: t(loc, 'Coordination risk (0–100, higher is riskier)', '一起行動風險（0–100，越高越危險）'), value: num(safeAssessment.coordinationRisk), inline: true },
+        { name: t(loc, 'Confidence (higher = more sure; data is limited, so the ceiling is low)', '判斷把握（越高越有把握；資料有限，上限不高）'), value: num(safeAssessment.confidence), inline: true },
+        { name: t(loc, 'Account age', '帳號年齡'), value: en ? `${ageDays == null ? '?' : Math.round(ageDays)} days` : `${ageDays == null ? '?' : Math.round(ageDays)} 天`, inline: true },
+        { name: t(loc, 'Avatar / display name', '頭像／顯示名稱'), value: en ? `${meta.hasAvatar ? 'has avatar' : 'no avatar'} / ${meta.hasGlobalName ? 'has' : 'no'} display name` : `${meta.hasAvatar ? '有頭像' : '沒頭像'}／${meta.hasGlobalName ? '有' : '沒'}顯示名稱`, inline: true },
+        { name: t(loc, 'This join wave', '這波加入'), value: sliceCodePoints(cohortContext(meta, loc), 1000) },
+        { name: t(loc, 'Reasons (plain language)', '理由（白話）'), value: reasons },
         ...(noticeField ? [noticeField] : []),
         ...(batchField ? [batchField] : []),
-        ...(passField(pass) ? [passField(pass)] : []),
+        ...(passField(pass, loc) ? [passField(pass, loc)] : []),
         {
-          name: '管理員下一步（含申訴提醒）',
-          value: actionKey ? NEXT_STEP_ZH[actionKey] : NEXT_STEP_UNKNOWN
+          name: t(loc, 'Admin next step (including appeal reminder)', '管理員下一步（含申訴提醒）'),
+          value: actionKey
+            ? (en ? NEXT_STEP_EN[actionKey] : NEXT_STEP_ZH[actionKey])
+            : t(loc, NEXT_STEP_UNKNOWN_EN, NEXT_STEP_UNKNOWN)
         },
         {
-          name: '誠實限制',
-          value: '只用加入時的公開資料（帳號年齡、加入節奏、名字、頭像等）。' +
-            '看不到訊息內容、IP／裝置，也量不到誰受益——量不到的就不假裝，所以把握有上限。' +
-            '合成校準不代表真實準確率。'
+          name: t(loc, 'Honest limits', '誠實限制'),
+          value: en
+            ? 'Only public join-time data is used (account age, join rhythm, name, avatar, ' +
+              'and so on). Message content and IP/device are not visible, and who benefits ' +
+              'cannot be measured — what cannot be measured is not faked, so confidence ' +
+              'has a ceiling. Synthetic calibration is not real-world accuracy.'
+            : '只用加入時的公開資料（帳號年齡、加入節奏、名字、頭像等）。' +
+              '看不到訊息內容、IP／裝置，也量不到誰受益——量不到的就不假裝，所以把握有上限。' +
+              '合成校準不代表真實準確率。'
         }
       ],
-      footer: { text: 'VERANTH 私人測試 · 只建議不執行 · 資料只用公開加入訊號' },
+      footer: { text: t(loc,
+        'VERANTH private test · suggestion only, no action taken · public join signals only',
+        'VERANTH 私人測試 · 只建議不執行 · 資料只用公開加入訊號') },
       timestamp
     }],
     allowed_mentions: { parse: [] }
@@ -424,7 +635,10 @@ export function buildCard(member, account, assessment, nowMs = Date.now(), passR
  * like every card: the bot takes no action itself.
  * alert: { coordinatedCount, earlierAgentIds, currentAgentId }
  */
-export function buildPassCoordinationAlertCard(alert, nowMs = Date.now()) {
+export function buildPassCoordinationAlertCard(alert, nowMs = Date.now(),
+    locale = 'en') {
+  const loc = resolveLocale(locale);
+  const en = loc === 'en';
   const safe = asObject(alert);
   const earlier = (Array.isArray(safe.earlierAgentIds)
     ? safe.earlierAgentIds : []).slice(0, 50)
@@ -436,31 +650,50 @@ export function buildPassCoordinationAlertCard(alert, nowMs = Date.now()) {
   try { timestamp = new Date(when).toISOString(); } catch { timestamp = new Date().toISOString(); }
   return {
     embeds: [{
-      title: 'VERANTH Pass 協同警示：同主人的帶證帳號一起加入',
-      description:
-        `十分鐘內已有 ${total} 個同主人的帶證帳號加入。每一張證可能都是真的，` +
-        '有問題的是這個一起行動的模式。先前加入的帳號可能已逐一被放行，' +
-        '請管理員回頭把這幾隻一起看、先限制，等確認後再決定。' +
-        '這是只建議模式：bot 不會踢人、不會封鎖、不會改身分組。',
+      title: t(loc,
+        'VERANTH Pass coordination alert: same-owner pass accounts joined together',
+        'VERANTH Pass 協同警示：同主人的帶證帳號一起加入'),
+      description: en
+        ? ((sanitize(pickText(loc, safe.textEn, safe.textZh) ?? '', 300) ||
+            `${total} same-owner pass accounts joined within ten minutes.`) + ' ' +
+          'Each pass may be genuine; the problem is this coordinated pattern. ' +
+          'Earlier joins may already have been allowed one by one — please look back ' +
+          'at these accounts together, restrict first, and decide after confirming. ' +
+          'This is shadow-only mode: the bot does not kick, block, or change roles.')
+        : `十分鐘內已有 ${total} 個同主人的帶證帳號加入。每一張證可能都是真的，` +
+          '有問題的是這個一起行動的模式。先前加入的帳號可能已逐一被放行，' +
+          '請管理員回頭把這幾隻一起看、先限制，等確認後再決定。' +
+          '這是只建議模式：bot 不會踢人、不會封鎖、不會改身分組。',
       color: 0xe67e22,
       fields: [
         {
-          name: '先前加入（可能已被放行，請回頭看）',
+          name: t(loc,
+            'Joined earlier (may already be allowed — please look back)',
+            '先前加入（可能已被放行，請回頭看）'),
           value: sliceCodePoints(
-            earlier.length ? earlier.map(id => `使用者 ID ${id}`).join('\n')
-              : '（沒有紀錄到先前帳號）', 1000)
+            earlier.length
+              ? earlier.map(id => en ? `User ID ${id}` : `使用者 ID ${id}`).join('\n')
+              : t(loc, '(no earlier accounts recorded)', '（沒有紀錄到先前帳號）'), 1000)
         },
         ...(current ? [{
-          name: '這次觸發警示的帳號',
-          value: `使用者 ID ${current}`
+          name: t(loc, 'Account that triggered this alert', '這次觸發警示的帳號'),
+          value: en ? `User ID ${current}` : `使用者 ID ${current}`
         }] : []),
         {
-          name: '建議動作（文字，管理員在 Discord 自行操作）',
-          value: '把上面幾隻一起先限制並逐一確認；群裡可能混著正常帳號，不要整群連坐，' +
-            '處置時記下理由並給申訴方法。'
+          name: t(loc,
+            'Suggested action (text only; an admin acts manually in Discord)',
+            '建議動作（文字，管理員在 Discord 自行操作）'),
+          value: en
+            ? 'Restrict the accounts above together first and confirm one by one; ' +
+              'normal accounts may be mixed in, so do not punish the whole group; ' +
+              'record the reason and give an appeal route when you act.'
+            : '把上面幾隻一起先限制並逐一確認；群裡可能混著正常帳號，不要整群連坐，' +
+              '處置時記下理由並給申訴方法。'
         }
       ],
-      footer: { text: 'VERANTH 私人測試 · 只建議不執行 · Pass 協同警示' },
+      footer: { text: t(loc,
+        'VERANTH private test · suggestion only, no action taken · Pass coordination alert',
+        'VERANTH 私人測試 · 只建議不執行 · Pass 協同警示') },
       timestamp
     }],
     allowed_mentions: { parse: [] }
@@ -476,7 +709,10 @@ export function buildPassCoordinationAlertCard(alert, nowMs = Date.now()) {
  * cap at admin review — this card never recommends block.
  * alert: { coordinatedCount, earlierAgentIds, currentAgentId, textZh }
  */
-export function buildBatchCoordinationAlertCard(alert, nowMs = Date.now()) {
+export function buildBatchCoordinationAlertCard(alert, nowMs = Date.now(),
+    locale = 'en') {
+  const loc = resolveLocale(locale);
+  const en = loc === 'en';
   const safe = asObject(alert);
   const earlier = (Array.isArray(safe.earlierAgentIds)
     ? safe.earlierAgentIds : []).slice(0, 50)
@@ -488,34 +724,56 @@ export function buildBatchCoordinationAlertCard(alert, nowMs = Date.now()) {
   try { timestamp = new Date(when).toISOString(); } catch { timestamp = new Date().toISOString(); }
   return {
     embeds: [{
-      title: 'VERANTH 同批加入警示：速率與特徵像一起行動（不看主人是誰）',
-      description:
-        (sanitize(safe.textZh ?? '', 300) ||
-          `十分鐘內已有 ${total} 個帳號以同批模式加入。`) +
-        '換鑰匙或分給不同主人也擋不住這個判斷，因為它看的是加入速率與共同特徵，' +
-        '不是主人身分。先前加入的帳號可能已逐一被放行，請管理員回頭把這批一起看。' +
-        '純加入特徵最高只到管理員親自看，不直接建議阻擋；' +
-        '這是只建議模式：bot 不會踢人、不會封鎖、不會改身分組。',
+      title: t(loc,
+        'VERANTH batch-join alert: rate and traits look coordinated (owner-independent)',
+        'VERANTH 同批加入警示：速率與特徵像一起行動（不看主人是誰）'),
+      description: en
+        ? (sanitize(pickText(loc, safe.textEn, safe.textZh) ?? '', 300) ||
+            `${total} accounts joined in a batch pattern within ten minutes.`) +
+          ' Rotating keys or splitting accounts across owners does not defeat this ' +
+          'check, because it looks at join rate and shared traits, not owner identity. ' +
+          'Earlier joins may already have been allowed one by one — please look back ' +
+          'at this batch together. Join traits alone cap at admin review and never ' +
+          'directly suggest blocking; this is shadow-only mode: the bot does not ' +
+          'kick, block, or change roles.'
+        : (sanitize(safe.textZh ?? '', 300) ||
+            `十分鐘內已有 ${total} 個帳號以同批模式加入。`) +
+          '換鑰匙或分給不同主人也擋不住這個判斷，因為它看的是加入速率與共同特徵，' +
+          '不是主人身分。先前加入的帳號可能已逐一被放行，請管理員回頭把這批一起看。' +
+          '純加入特徵最高只到管理員親自看，不直接建議阻擋；' +
+          '這是只建議模式：bot 不會踢人、不會封鎖、不會改身分組。',
       color: 0xe67e22,
       fields: [
         {
-          name: '先前加入（可能已被放行，請回頭看）',
+          name: t(loc,
+            'Joined earlier (may already be allowed — please look back)',
+            '先前加入（可能已被放行，請回頭看）'),
           value: sliceCodePoints(
-            earlier.length ? earlier.map(id => `使用者 ID ${id}`).join('\n')
-              : '（沒有紀錄到先前帳號）', 1000)
+            earlier.length
+              ? earlier.map(id => en ? `User ID ${id}` : `使用者 ID ${id}`).join('\n')
+              : t(loc, '(no earlier accounts recorded)', '（沒有紀錄到先前帳號）'), 1000)
         },
         ...(current ? [{
-          name: '這次觸發警示的帳號',
-          value: `使用者 ID ${current}`
+          name: t(loc, 'Account that triggered this alert', '這次觸發警示的帳號'),
+          value: en ? `User ID ${current}` : `使用者 ID ${current}`
         }] : []),
         {
-          name: '建議動作（文字，管理員在 Discord 自行操作）',
-          value: '把上面這批一起先限制並逐一確認；群裡可能混著正常帳號' +
-            '（例如管理員一次加好幾個 bot、社群活動整批加入），不要整群連坐，' +
-            '處置時記下理由並給申訴方法。'
+          name: t(loc,
+            'Suggested action (text only; an admin acts manually in Discord)',
+            '建議動作（文字，管理員在 Discord 自行操作）'),
+          value: en
+            ? 'Restrict this batch together first and confirm one by one; normal ' +
+              'accounts may be mixed in (for example, an admin adding several bots ' +
+              'at once, or a community event joining in a batch), so do not punish ' +
+              'the whole group; record the reason and give an appeal route when you act.'
+            : '把上面這批一起先限制並逐一確認；群裡可能混著正常帳號' +
+              '（例如管理員一次加好幾個 bot、社群活動整批加入），不要整群連坐，' +
+              '處置時記下理由並給申訴方法。'
         }
       ],
-      footer: { text: 'VERANTH 私人測試 · 只建議不執行 · 同批加入警示' },
+      footer: { text: t(loc,
+        'VERANTH private test · suggestion only, no action taken · Batch-join alert',
+        'VERANTH 私人測試 · 只建議不執行 · 同批加入警示') },
       timestamp
     }],
     allowed_mentions: { parse: [] }
@@ -533,7 +791,10 @@ export function buildBatchCoordinationAlertCard(alert, nowMs = Date.now()) {
  *   coordinated, coordinatedCount, maxCoordinationRisk,
  *   sampleNames, windowSeconds, overflow, passCoordinatedCount }
  */
-export function buildBurstSummaryCard(summary, nowMs = Date.now()) {
+export function buildBurstSummaryCard(summary, nowMs = Date.now(),
+    locale = 'en') {
+  const loc = resolveLocale(locale);
+  const en = loc === 'en';
   const safe = asObject(summary);
   const countsIn = asObject(safe.counts);
   const counts = {
@@ -563,62 +824,109 @@ export function buildBurstSummaryCard(summary, nowMs = Date.now()) {
     || batchCoordinatedCount >= 3
     || (clampNum(safe.maxCoordinationRisk, 0, 100) ?? 0) >= 70;
   const windowSeconds = count(safe.windowSeconds);
-  const countLines = [
+  const countLines = en ? [
+    `✅ Suggest allow: ${counts.allow}`,
+    `🟡 Suggest extra verification first: ${counts.challenge}`,
+    `🟠 Suggest an admin look personally: ${counts.review}`,
+    `🔴 Block suggestion: ${counts.block}`,
+    ...(counts.unknown > 0 ? [`⚪ Cannot tell: ${counts.unknown}`] : [])
+  ] : [
     `✅ 建議放行 ${counts.allow} 人`,
     `🟡 建議先多驗證 ${counts.challenge} 人`,
     `🟠 建議管理員親自看 ${counts.review} 人`,
     `🔴 阻擋建議 ${counts.block} 人`,
     ...(counts.unknown > 0 ? [`⚪ 無法判斷 ${counts.unknown} 人`] : [])
   ];
-  const warning = '注意：這是一群人的一張摘要，群裡可能混著真人（例如社群活動、宿舍／公司共用網路），' +
-    '請逐個看、不要整群連坐；處置時記下理由並給申訴方法。';
+  const warning = en
+    ? 'Warning: this is one summary for a group; real people may be mixed in (for ' +
+      'example a community event or a shared dorm/company network) — check one by ' +
+      'one, do not punish the whole group; record the reason and give an appeal ' +
+      'route when you act.'
+    : '注意：這是一群人的一張摘要，群裡可能混著真人（例如社群活動、宿舍／公司共用網路），' +
+      '請逐個看、不要整群連坐；處置時記下理由並給申訴方法。';
   return {
     embeds: [{
-      title: sliceCodePoints(safe.overflow
-        ? `VERANTH 摘要：貼卡排隊溢出，${total} 張建議卡合併成這一張`
-        : `VERANTH 加入爆量摘要：${total} 人合併成一張卡`, 256),
-      description:
-        (safe.overflow
-          ? '加入太密集、貼卡排隊已滿，原本要逐張貼的建議卡合併成這張摘要，沒有被默默丟掉。\n'
-          : `短時間內加入的人太多${windowSeconds ? `（約 ${windowSeconds} 秒內）` : ''}，` +
-            '這批人合併成一張摘要，避免洗版；爆量開始前的人已有個別卡，不在這張重複。\n') +
-        '這是只建議模式（shadow only）：bot 不會踢人、不會封鎖、不會改身分組，最後由管理員決定。',
+      title: sliceCodePoints(en
+        ? (safe.overflow
+          ? `VERANTH summary: card queue overflow — ${total} suggestion cards merged into this one`
+          : `VERANTH join burst summary: ${total} joins merged into one card`)
+        : (safe.overflow
+          ? `VERANTH 摘要：貼卡排隊溢出，${total} 張建議卡合併成這一張`
+          : `VERANTH 加入爆量摘要：${total} 人合併成一張卡`), 256),
+      description: en
+        ? (safe.overflow
+          ? 'Joins came too fast and the card queue filled up, so the individual ' +
+            'suggestion cards were merged into this summary instead of being ' +
+            'silently dropped.\n'
+          : `Too many people joined in a short time${windowSeconds ? ` (within about ${windowSeconds} seconds)` : ''}, ` +
+            'so this batch is merged into one summary to avoid flooding; people ' +
+            'from before the burst already have individual cards and are not ' +
+            'repeated here.\n') +
+          'This is shadow-only mode: the bot does not kick, block, or change ' +
+          'roles; an admin makes the final call.'
+        : (safe.overflow
+            ? '加入太密集、貼卡排隊已滿，原本要逐張貼的建議卡合併成這張摘要，沒有被默默丟掉。\n'
+            : `短時間內加入的人太多${windowSeconds ? `（約 ${windowSeconds} 秒內）` : ''}，` +
+              '這批人合併成一張摘要，避免洗版；爆量開始前的人已有個別卡，不在這張重複。\n') +
+          '這是只建議模式（shadow only）：bot 不會踢人、不會封鎖、不會改身分組，最後由管理員決定。',
       color: ACTION_COLOR[worst],
       fields: [
         {
-          name: `這批共 ${total} 人，依建議分類`,
+          name: en
+            ? `This batch: ${total} joins, by suggestion`
+            : `這批共 ${total} 人，依建議分類`,
           value: truncatePreservingWarnings(countLines, 1000)
         },
         {
-          name: '疑似一起行動的群組',
-          value: coordinated
-            ? `有：${passCoordinatedCount >= 3
-              ? `同主人的帶證帳號已加入 ${passCoordinatedCount} 個；` : ''}` +
-              `${batchCoordinatedCount >= 3
-                ? `同批加入警示已觸發（十分鐘內至少 ${batchCoordinatedCount} 個同批模式帳號，換鑰匙或分給不同主人也一樣）；` : ''}` +
-              `${coordinatedCount >= 3 ? `一起加入的群組至少 ${coordinatedCount} 人；` : ''}` +
-              '這批人的加入模式像約好一起來的，請優先一起看。'
-            : '這批資料還看不出明確的協同群組（人多本身不算證據），仍請管理員抽看。'
+          name: t(loc, 'Suspected coordinated group', '疑似一起行動的群組'),
+          value: en
+            ? (coordinated
+              ? `Yes: ${passCoordinatedCount >= 3
+                ? `${passCoordinatedCount} same-owner pass accounts have joined; ` : ''}` +
+                `${batchCoordinatedCount >= 3
+                  ? `batch-join alert triggered (at least ${batchCoordinatedCount} batch-pattern accounts in ten minutes, even across rotated keys or different owners); ` : ''}` +
+                `${coordinatedCount >= 3 ? `coordinated join group of at least ${coordinatedCount}; ` : ''}` +
+                'the join pattern of this batch looks coordinated — please look at them together first.'
+              : 'No clear coordinated group is visible in this batch yet (a crowd alone is not evidence); an admin should still spot-check.')
+            : (coordinated
+              ? `有：${passCoordinatedCount >= 3
+                ? `同主人的帶證帳號已加入 ${passCoordinatedCount} 個；` : ''}` +
+                `${batchCoordinatedCount >= 3
+                  ? `同批加入警示已觸發（十分鐘內至少 ${batchCoordinatedCount} 個同批模式帳號，換鑰匙或分給不同主人也一樣）；` : ''}` +
+                `${coordinatedCount >= 3 ? `一起加入的群組至少 ${coordinatedCount} 人；` : ''}` +
+                '這批人的加入模式像約好一起來的，請優先一起看。'
+              : '這批資料還看不出明確的協同群組（人多本身不算證據），仍請管理員抽看。')
         },
         {
-          name: `名字範例（最多列 10 個，共 ${total} 人）`,
+          name: en
+            ? `Sample names (up to 10 of ${total} joins)`
+            : `名字範例（最多列 10 個，共 ${total} 人）`,
           value: truncatePreservingWarnings(
-            sampleNames.length ? sampleNames : ['（沒有可列的名字）'], 1000)
+            sampleNames.length ? sampleNames
+              : [t(loc, '(no names to list)', '（沒有可列的名字）')], 1000)
         },
         {
-          name: '管理員下一步（含申訴提醒）',
+          name: t(loc, 'Admin next step (including appeal reminder)', '管理員下一步（含申訴提醒）'),
           value: truncatePreservingWarnings([
-            '先看「建議管理員親自看」那批，逐個確認是不是活動／共用網路／老朋友一起來。',
+            en
+              ? 'Start with the “admin review” group and confirm one by one whether this is an event, a shared network, or old friends arriving together.'
+              : '先看「建議管理員親自看」那批，逐個確認是不是活動／共用網路／老朋友一起來。',
             warning
           ], 1000)
         },
         {
-          name: '誠實限制',
-          value: '摘要是爆量時的彙總，個別理由被合併了；只用加入時的公開資料，' +
-            '看不到訊息內容、IP／裝置，也量不到誰受益。合成校準不代表真實準確率。'
+          name: t(loc, 'Honest limits', '誠實限制'),
+          value: en
+            ? 'This summary aggregates a burst, so individual reasons are merged; it ' +
+              'uses only public join-time data and cannot see message content, ' +
+              'IP/device, or who benefits. Synthetic calibration is not real-world accuracy.'
+            : '摘要是爆量時的彙總，個別理由被合併了；只用加入時的公開資料，' +
+              '看不到訊息內容、IP／裝置，也量不到誰受益。合成校準不代表真實準確率。'
         }
       ],
-      footer: { text: 'VERANTH 私人測試 · 只建議不執行 · 爆量摘要' },
+      footer: { text: t(loc,
+        'VERANTH private test · suggestion only, no action taken · Burst summary',
+        'VERANTH 私人測試 · 只建議不執行 · 爆量摘要') },
       timestamp
     }],
     allowed_mentions: { parse: [] }

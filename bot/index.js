@@ -41,6 +41,7 @@
 //    authorized label
 import { createVeranthClient } from '../src/index.js';
 import { loadConfig, validateBotConfig, resolveLogger } from './config.js';
+import { resolveLocale, t } from './i18n.js';
 import { createHash } from 'node:crypto';
 import {
   memberToAccount, membersToAccounts, cheapJoinPrecheck,
@@ -176,13 +177,14 @@ export const BURST_QUEUE_DEPTH = 40;
 export const BURST_BUCKET_MAX_ITEMS = 300;
 
 export function createJoinTracker({
-  log, memoryStore = null, memorySaveIntervalMs = 2000,
+  log, locale = 'en', memoryStore = null, memorySaveIntervalMs = 2000,
   passRegistry = null, assessBatch = null, getQueueDepth = null,
   burstThresholdJoins = BURST_THRESHOLD_JOINS,
   burstBatchSize = BURST_BATCH_SIZE, burstFlushMs = BURST_FLUSH_MS,
   setTimeoutImpl = setTimeout, clearTimeoutImpl = clearTimeout
 } = {}) {
   const safeLog = resolveLogger(log, console.log);
+  const lang = resolveLocale(locale);
   const guilds = new Map(); // guildId -> [{id, username, joinedAtMs, member, eventKey, cardState}]
   const burstBuckets = new Map(); // guildId -> {items, firstAtMs, lastAtMs, postCard, timer, flushing}
   const stats = {
@@ -347,8 +349,13 @@ export function createJoinTracker({
         textZh: '這是一般帳號（不是 Discord bot 帳號）。VERANTH Pass 只給 ' +
           'bot 帳號的 AI 代理，所以這張卡沒有 Pass 判斷；沒有 Pass 欄位' +
           '不代表他是授權 AI，也不代表他有問題。',
+        textEn: 'This is a regular account (not a Discord bot account). ' +
+          'VERANTH Pass is only for AI agents on bot accounts, so this card ' +
+          'has no Pass judgment; having no Pass section does not mean they ' +
+          'are an authorized AI, and does not mean anything is wrong.',
         ...(officialNameWarning ? {
-          memberLabelZh: '⚠️ 名字像官方，授權未證明，不要當官方帳號'
+          memberLabelZh: '⚠️ 名字像官方，授權未證明，不要當官方帳號',
+          memberLabelEn: '⚠️ Official-looking name, authorization not proven — do not treat as official'
         } : {})
       };
     } else if (passRegistry && isBot && !passResult) {
@@ -356,8 +363,12 @@ export function createJoinTracker({
         code: 'bot-unregistered',
         textZh: '這是 bot 帳號，但登記檔裡查不到它的 Pass，所以沒有 Pass ' +
           '放行依據；bot 標記本身不等於經過授權。',
+        textEn: 'This is a bot account, but no Pass for it is in the ' +
+          'registry, so there is no Pass basis to allow it; the bot flag ' +
+          'itself does not mean it is authorized.',
         ...(officialNameWarning ? {
-          memberLabelZh: 'AI（授權未證明）⚠️ 名字像官方，不要當官方帳號'
+          memberLabelZh: 'AI（授權未證明）⚠️ 名字像官方，不要當官方帳號',
+          memberLabelEn: 'AI (authorization not proven) ⚠️ Official-looking name — do not treat as official'
         } : {})
       };
     }
@@ -391,22 +402,31 @@ export function createJoinTracker({
   }
   const guardLogSuffix = guards =>
     (guards.passNotice?.code === 'human-no-pass'
-      ? '（一般帳號不走 Pass，沒有 Pass 判斷）' : '') +
-    (guards.officialNameWarning ? '（警告：名字像官方，授權未證明）' : '') +
-    (guards.batch ? '（同批加入警示）' : '');
+      ? t(lang, ' (regular account: no Pass judgment)',
+        '（一般帳號不走 Pass，沒有 Pass 判斷）') : '') +
+    (guards.officialNameWarning
+      ? t(lang, ' (warning: official-looking name, authorization not proven)',
+        '（警告：名字像官方，授權未證明）') : '') +
+    (guards.batch ? t(lang, ' (batch-join alert)', '（同批加入警示）') : '');
   function guardReasons(guards) {
     const reasons = [];
     if (guards.officialNameWarning) {
       reasons.push({
         code: 'official-name-unproven', direction: 'risk', strength: 0.8,
-        text: '警告：名字像官方，但授權沒有被證明（假證明或沒有證明），' +
-          '不要當官方帳號，不要套用「授權 AI」標籤，先讓管理員親自確認。'
+        text: t(lang,
+          'Warning: the name looks official, but authorization is not proven ' +
+          '(fake proof or no proof). Do not treat it as an official account, ' +
+          'do not apply the "authorized AI" label, and let an admin check first.',
+          '警告：名字像官方，但授權沒有被證明（假證明或沒有證明），' +
+          '不要當官方帳號，不要套用「授權 AI」標籤，先讓管理員親自確認。')
       });
     }
     if (guards.batch) {
       reasons.push({
         code: 'batch-coordination', direction: 'risk', strength: 0.7,
-        text: guards.batch.textZh
+        text: lang === 'zh-TW' ? guards.batch.textZh
+          : (guards.batch.textEn ?? guards.batch.textZh),
+        textEn: guards.batch.textEn
       });
     }
     return reasons;
@@ -469,10 +489,10 @@ export function createJoinTracker({
     try {
       const committed = passRegistry.commitProof(passResult, now);
       if (!committed.ok) {
-        safeLog(`[VERANTH] Pass 證明沒有燒掉：${sanitize(committed.message, 200)}`);
+        safeLog(t(lang, `[VERANTH] Pass proof was not burned: ${sanitize(committed.message, 200)}`, `[VERANTH] Pass 證明沒有燒掉：${sanitize(committed.message, 200)}`));
       }
     } catch {
-      safeLog('[VERANTH] Pass 證明沒有燒掉：狀態檔寫入失敗，請檢查權限。');
+      safeLog(t(lang, '[VERANTH] Pass proof was not burned: state file write failed, check permissions.', '[VERANTH] Pass 證明沒有燒掉：狀態檔寫入失敗，請檢查權限。'));
     }
   }
   /** Release the evaluate-time proof reservation when its card
@@ -512,8 +532,10 @@ export function createJoinTracker({
     if (passResult?.retroactiveAlert) {
       jobs.push({
         card: buildPassCoordinationAlertCard(
-          passResult.retroactiveAlert, now),
-        failLog: '[VERANTH] Pass 協同警示卡沒有貼成功，請管理員留意同主人帳號一起加入。'
+          passResult.retroactiveAlert, now, lang),
+        failLog: t(lang,
+          '[VERANTH] The Pass coordination alert card did not post; admins, watch for same-owner accounts joining together.',
+          '[VERANTH] Pass 協同警示卡沒有貼成功，請管理員留意同主人帳號一起加入。')
       });
     } else if (guards?.batch?.crossing) {
       jobs.push({
@@ -521,9 +543,12 @@ export function createJoinTracker({
           coordinatedCount: guards.batch.coordinatedCount,
           earlierAgentIds: guards.batch.earlierIds,
           currentAgentId: currentId,
-          textZh: guards.batch.textZh
-        }, now),
-        failLog: '[VERANTH] 同批加入警示卡沒有貼成功，請管理員留意同批加入的帳號。'
+          textZh: guards.batch.textZh,
+          textEn: guards.batch.textEn
+        }, now, lang),
+        failLog: t(lang,
+          '[VERANTH] The batch-join alert card did not post; admins, watch for accounts joining as a batch.',
+          '[VERANTH] 同批加入警示卡沒有貼成功，請管理員留意同批加入的帳號。')
       });
     }
     for (const job of jobs) {
@@ -624,7 +649,7 @@ export function createJoinTracker({
           sampleNames: items.map(i => i.displayName),
           windowSeconds: Math.max(1, Math.round(
             ((bucket.lastAtMs ?? now) - (bucket.firstAtMs ?? now)) / 1000))
-        }, now);
+        }, now, lang);
         // Aggregated into the post-queue overflow summary is NOT
         // posted yet (audit round 4): carry the pending proofs on
         // the summary card so they commit only when that summary
@@ -650,7 +675,7 @@ export function createJoinTracker({
             await postRetroAlert(
               item.passResult, postCard, now, item.guards, item.entry.id);
           }
-          safeLog(`[VERANTH] 加入爆量摘要已貼：${items.length + overflowCount} 人合併一張卡（只建議不執行）`);
+          safeLog(t(lang, `[VERANTH] Burst summary posted: ${items.length + overflowCount} joins combined into one card (advice only)`, `[VERANTH] 加入爆量摘要已貼：${items.length + overflowCount} 人合併一張卡（只建議不執行）`));
           scheduleMemorySave(now);
           return { ok: true, total: items.length + overflowCount, counts, aggregated: postAggregated(result) };
         }
@@ -662,7 +687,7 @@ export function createJoinTracker({
           ...overflowPassResults, ...(bucket.overflowPassResults ?? [])];
         scheduleMemorySave(now);
         scheduleBurstTimer(guildKey, bucket);
-        safeLog('[VERANTH] 加入爆量摘要沒有貼成功，已保留這批人稍後重貼，不會默默丟掉。');
+        safeLog(t(lang, '[VERANTH] The burst summary did not post; this batch is kept for a later retry, not silently dropped.', '[VERANTH] 加入爆量摘要沒有貼成功，已保留這批人稍後重貼，不會默默丟掉。'));
         return { ok: false, total: items.length + overflowCount, counts };
       } catch {
         for (const item of items) item.entry.cardState = 'failed';
@@ -750,8 +775,8 @@ export function createJoinTracker({
             const result = await postCard(buildBurstSummaryCard({
               total: entries.length, counts,
               coordinatedCount: entries.length, maxCoordinationRisk,
-              sampleNames: entries.map(e => `使用者 ID ${e.id}`)
-            }, now));
+              sampleNames: entries.map(e => t(lang, `User ID ${e.id}`, `使用者 ID ${e.id}`))
+            }, now, lang));
             if (postSucceeded(result) || postAggregated(result)) {
               for (const entry of entries) {
                 entry.cardState = postAggregated(result)
@@ -772,12 +797,12 @@ export function createJoinTracker({
               user: {
                 ...entry.member.user,
                 username: entry.member.user.username
-                  || `使用者 ID ${entry.id}`
+                  || t(lang, `User ID ${entry.id}`, `使用者 ID ${entry.id}`)
               }
             };
             const cardAccount = {
               ...(account ?? memberToAccount(member, joins, now)),
-              displayName: `（重啟後補貼，原始名字未保存）使用者 ID ${entry.id}`
+              displayName: t(lang, `(reposted after restart; original name not stored) User ID ${entry.id}`, `（重啟後補貼，原始名字未保存）使用者 ID ${entry.id}`)
             };
             // Same guards as a live join (audit round 3): a restored
             // batch must not repost as allow just because the bot
@@ -791,7 +816,7 @@ export function createJoinTracker({
               ...(guards.batch ? { batchCoordination: guards.batch } : {})
             };
             const result = await postCard(
-              buildCard(member, cardAccount, finalAssessment, now));
+              buildCard(member, cardAccount, finalAssessment, now, null, lang));
             if (postSucceeded(result) || postAggregated(result)) {
               entry.cardState = postAggregated(result)
                 ? 'aggregated' : 'posted';
@@ -924,7 +949,7 @@ export function createJoinTracker({
           confidence: 30,
           reasons: [{
             code: 'burst-aggregated',
-            text: '加入爆量中，這個人合併進爆量摘要卡，沒有逐張貼卡。'
+            text: t(lang, 'Join burst in progress; this person is combined into the burst summary card instead of an individual card.', '加入爆量中，這個人合併進爆量摘要卡，沒有逐張貼卡。')
           }, ...guardReasons(guards)],
           burstAggregated: true,
           ...(guards.passNotice ? { passNotice: guards.passNotice } : {}),
@@ -969,7 +994,7 @@ export function createJoinTracker({
         stats.aggregatedJoins++;
         scheduleMemorySave(now);
         scheduleBurstTimer(guildKey, bucket);
-        safeLog(`[VERANTH] ${sanitize(precheck.displayName)} → 爆量聚合（${bucket.items.length} 人待摘要，只建議不執行）` +
+        safeLog(`[VERANTH] ${sanitize(precheck.displayName)} → ` + t(lang, `burst-aggregated (${bucket.items.length} waiting for summary, advice only)`, `爆量聚合（${bucket.items.length} 人待摘要，只建議不執行）`) +
           guardLogSuffix(guards));
         while (bucket.items.length >= burstBatchSize) {
           const flushed = await flushBurstBucket(guildKey, postCard, now);
@@ -1009,7 +1034,7 @@ export function createJoinTracker({
         } : {})
       };
       const card = attachProofCallbacks(
-        buildCard(member, account, finalAssessment, now), passResult, now);
+        buildCard(member, account, finalAssessment, now, null, lang), passResult, now);
       let result;
       try {
         result = await postCard(card);
@@ -1027,7 +1052,7 @@ export function createJoinTracker({
       await postRetroAlert(passResult, postCard, now, guards, userId);
       scheduleMemorySave(now);
       safeLog(`[VERANTH] ${sanitize(account.displayName)} → ${sanitize(finalAssessment.recommendedAction, 32)}` +
-        `（信任 ${Math.round(finalAssessment.trustScore ?? 0)}，只建議不執行）` +
+        t(lang, ` (trust ${Math.round(finalAssessment.trustScore ?? 0)}, advice only)`, `（信任 ${Math.round(finalAssessment.trustScore ?? 0)}，只建議不執行）`) +
         guardLogSuffix(guards));
       return finalAssessment;
     } catch (err) {
@@ -1151,8 +1176,8 @@ function overflowSample(card) {
     const title = typeof embed.title === 'string' ? embed.title : '';
     const description = typeof embed.description === 'string'
       ? embed.description.split('\n')[0] : '';
-    return sanitize(`${title} ${description}`.trim(), 80) || '建議卡';
-  } catch { return '建議卡'; }
+    return sanitize(`${title} ${description}`.trim(), 80) || 'suggestion card';
+  } catch { return 'suggestion card'; }
 }
 
 /** Enqueue the overflow summary for a channel once the queue has
@@ -1179,7 +1204,7 @@ function maybePostOverflowSummary(channelId, { force = false } = {}) {
     total, overflow: true, windowSeconds,
     counts: { unknown: total },
     sampleNames: samples
-  });
+  }, Date.now(), cfg.locale);
   enqueueCardPost(cfg, card, deps, { isOverflowSummary: true })
     .then(result => {
       if (result.ok) {
@@ -1192,7 +1217,7 @@ function maybePostOverflowSummary(channelId, { force = false } = {}) {
       }
       if (!result.ok) {
         const errorLog = resolveLogger(deps.errorLog, console.error);
-        errorLog(`⚠️ 貼卡排隊溢出的摘要卡（${total} 張合併）沒有貼成功：${result.message ?? ''}請管理員留意這段時間的加入。`);
+        errorLog(t(cfg.locale, `⚠️ The queue-overflow summary card (${total} cards combined) did not post: ${result.message ?? ''} Admins, watch joins from this period.`, `⚠️ 貼卡排隊溢出的摘要卡（${total} 張合併）沒有貼成功：${result.message ?? ''}請管理員留意這段時間的加入。`));
         // Re-bucket so a later drain retries instead of dropping.
         const retry = overflowBuckets.get(channelId) ?? {
           count: 0, samples: [], cfg, deps,
@@ -1210,7 +1235,7 @@ function maybePostOverflowSummary(channelId, { force = false } = {}) {
             () => maybePostOverflowSummary(channelId), 61000);
           timer.unref?.();
         } else {
-          errorLog(`⚠️ 貼卡排隊溢出的摘要卡（${total} 張合併）重試多次仍貼不出去，請管理員檢查管理員頻道權限與隱私設定。`);
+          errorLog(t(cfg.locale, `⚠️ The queue-overflow summary card (${total} cards combined) still cannot post after retries; admins, check the admin channel permissions and privacy settings.`, `⚠️ 貼卡排隊溢出的摘要卡（${total} 張合併）重試多次仍貼不出去，請管理員檢查管理員頻道權限與隱私設定。`));
           // Summary will never post: release the aggregated
           // proofs so a rejoin can present them again.
           for (const cb of callbacks) {
@@ -1241,7 +1266,7 @@ export async function postToAdminChannel(config, card, deps = {}) {
   try {
     cfg = validateBotConfig(config);
   } catch (err) {
-    errorLog(`⚠️ 貼卡片失敗：${err.message}`);
+    errorLog(t(config?.locale, `⚠️ Card post failed: ${err.message}`, `⚠️ 貼卡片失敗：${err.message}`));
     return { ok: false, status: null, attempts: 0, message: err.message };
   }
   let cardValid = false;
@@ -1250,8 +1275,8 @@ export async function postToAdminChannel(config, card, deps = {}) {
       && Array.isArray(card.embeds);
   } catch { cardValid = false; }
   if (!cardValid) {
-    const message = '卡片格式不對，這是程式問題，請到 GitHub 開 issue 回報這行（不要貼鑰匙）。';
-    errorLog(`⚠️ 貼卡片失敗：${message}`);
+    const message = t(cfg.locale, 'The card format is wrong; this is a program bug. Please open a GitHub issue with this line (never paste your token).', '卡片格式不對，這是程式問題，請到 GitHub 開 issue 回報這行（不要貼鑰匙）。');
+    errorLog(t(cfg.locale, `⚠️ Card post failed: ${message}`, `⚠️ 貼卡片失敗：${message}`));
     return { ok: false, status: null, attempts: 0, message };
   }
   return enqueueCardPost(cfg, card, deps, {});
@@ -1271,7 +1296,7 @@ function enqueueCardPost(cfg, card, deps, { isOverflowSummary = false } = {}) {
     if (!breaker || breaker.untilMs <= safeNow()) return null;
     return {
       ok: false, status: breaker.status, attempts: 0, suppressed: true,
-      message: `${breaker.message}（冷卻中，暫停貼卡，避免洗版）`
+      message: breaker.message + t(cfg.locale, ' (cooling down; card posting paused to avoid spam)', '（冷卻中，暫停貼卡，避免洗版）')
     };
   };
   const suppressed = breakerResult();
@@ -1294,7 +1319,7 @@ function enqueueCardPost(cfg, card, deps, { isOverflowSummary = false } = {}) {
         firstAtMs: now, lastAtMs: now, scheduled: false
       };
       overflowBuckets.set(cfg.channelId, bucket);
-      errorLog('⚠️ 貼卡排隊已滿（加入太密集）：溢出的建議卡會合併成一張摘要卡，排隊消化後自動貼出，不會被丟掉。');
+      errorLog(t(cfg.locale, '⚠️ Card queue is full (joins too dense): overflow cards will be combined into one summary card and posted automatically once the queue drains; nothing is dropped.', '⚠️ 貼卡排隊已滿（加入太密集）：溢出的建議卡會合併成一張摘要卡，排隊消化後自動貼出，不會被丟掉。'));
     }
     bucket.count++;
     bucket.lastAtMs = now;
@@ -1325,7 +1350,7 @@ function enqueueCardPost(cfg, card, deps, { isOverflowSummary = false } = {}) {
       ok: false, status: null, attempts: 0,
       dropped: false, aggregated: true, overflow: true,
       summaryScheduled: true,
-      message: '貼卡排隊已滿，這張卡已合併進溢出摘要卡，稍後自動貼出。'
+      message: t(cfg.locale, 'Card queue is full; this card was combined into the overflow summary and will post shortly.', '貼卡排隊已滿，這張卡已合併進溢出摘要卡，稍後自動貼出。')
     });
   }
 
@@ -1410,7 +1435,8 @@ function enqueueCardPost(cfg, card, deps, { isOverflowSummary = false } = {}) {
         sleep: deps.sleep,
         random: deps.random,
         timeoutMs: deps.timeoutMs,
-        maxRetries: deps.maxRetries
+        maxRetries: deps.maxRetries,
+        locale: cfg.locale
       });
       if (retryPrivacyBlock) {
         logPrivacyBlock(retryPrivacyBlock);
@@ -1439,10 +1465,10 @@ function enqueueCardPost(cfg, card, deps, { isOverflowSummary = false } = {}) {
           });
         }
       }
-      if (!result.ok) errorLog(`⚠️ 貼卡片失敗：${result.message}`);
+      if (!result.ok) errorLog(t(cfg.locale, `⚠️ Card post failed: ${result.message}`, `⚠️ 貼卡片失敗：${result.message}`));
       return result;
     } catch (err) {
-      const message = `貼卡片失敗（${String(err?.message ?? 'unknown').slice(0, 120)}）。`;
+      const message = t(cfg.locale, `Card post failed (${String(err?.message ?? 'unknown').slice(0, 120)}).`, `貼卡片失敗（${String(err?.message ?? 'unknown').slice(0, 120)}）。`);
       errorLog(`⚠️ ${message}`);
       return { ok: false, status: null, attempts: 0, message };
     } finally {
@@ -1465,7 +1491,7 @@ export function createBot(config, deps = {}) {
   const cfg = validateBotConfig(config);
   const WebSocketImpl = deps.WebSocketImpl ?? globalThis.WebSocket;
   if (typeof WebSocketImpl !== 'function') {
-    throw new Error('這個 Node 版本沒有內建 WebSocket，請用 Node 22 以上版本執行 bot。');
+    throw new Error(t(cfg.locale, 'This Node version has no built-in WebSocket; run the bot with Node 22 or newer.', '這個 Node 版本沒有內建 WebSocket，請用 Node 22 以上版本執行 bot。'));
   }
   const setTimeoutImpl = typeof deps.setTimeoutImpl === 'function' ? deps.setTimeoutImpl : setTimeout;
   const clearTimeoutImpl = typeof deps.clearTimeoutImpl === 'function' ? deps.clearTimeoutImpl : clearTimeout;
@@ -1487,11 +1513,11 @@ export function createBot(config, deps = {}) {
   // bypassed a custom deps.log setting whenever neither the memory
   // file nor the Pass registry was enabled.
   const tracker = deps.tracker ?? createJoinTracker({
-      log,
+      log, locale: cfg.locale,
       memoryStore: cfg.memoryFile ? createMemoryStore({
         filePath: cfg.memoryFile, guildId: cfg.guildId,
         retentionDays: cfg.memoryDays, maxEntries: cfg.memoryMaxEntries,
-        log, errorLog
+        log, errorLog, locale: cfg.locale
       }) : null,
       // Pass registry is off unless VERANTH_PASS_REGISTRY is set.
       // cfg.passPreset null means the registry file's own preset
@@ -1508,7 +1534,7 @@ export function createBot(config, deps = {}) {
         : null
     });
   if (!tracker || typeof tracker.handle !== 'function') {
-    throw new Error('createBot 需要一個有 handle() 的 join tracker。');
+    throw new Error(t(cfg.locale, 'createBot needs a join tracker with handle().', 'createBot 需要一個有 handle() 的 join tracker。'));
   }
 
   let currentConn = null;
@@ -1584,7 +1610,7 @@ export function createBot(config, deps = {}) {
       && safeNow() - conn.authSentAtMs > AUTH_DEADLINE_MS) {
       // Identified/resumed but never READY/RESUMED: silently offline
       // is the worst state. Recycle with a fresh identify.
-      errorLog('⚠️ 連線登入後一直沒有完成，重新連線中…');
+      errorLog(t(cfg.locale, '⚠️ Login never completed after connecting; reconnecting…', '⚠️ 連線登入後一直沒有完成，重新連線中…'));
       clearSession();
       pendingReconnect = {
         resume: false, delayMs: reconnectDelayMs(attempt++, { random })
@@ -1596,7 +1622,7 @@ export function createBot(config, deps = {}) {
       // Zombie connection: a full interval passed with no ACK for an
       // interval beat. (A beat the server just requested via op 1
       // does not count: its ACK may legitimately still be in flight.)
-      errorLog('⚠️ 連線看似卡住（心跳沒得到回應），重新連線中…');
+      errorLog(t(cfg.locale, '⚠️ Connection looks stuck (no heartbeat ACK); reconnecting…', '⚠️ 連線看似卡住（心跳沒得到回應），重新連線中…'));
       pendingReconnect = { resume: true };
       closeSocket(conn, 4000);
       return;
@@ -1681,7 +1707,7 @@ export function createBot(config, deps = {}) {
       conn.authSent = true;
       conn.authSentAtMs = safeNow();
       if (!sent) {
-        errorLog('⚠️ 連線送出登入失敗，重新連線中…');
+        errorLog(t(cfg.locale, '⚠️ Failed to send login on the connection; reconnecting…', '⚠️ 連線送出登入失敗，重新連線中…'));
         clearSession();
         pendingReconnect = {
           resume: false, delayMs: reconnectDelayMs(attempt++, { random })
@@ -1728,14 +1754,14 @@ export function createBot(config, deps = {}) {
       resumeUrl = sessionId ? validResumeUrl(d.resume_gateway_url) : null;
       selfId = /^\d{1,20}$/.test(String(d.user?.id ?? '')) ? String(d.user.id) : null;
       maybeResetAttempt();
-      log(`✅ VERANTH bot 上線：${sanitize(d.user?.username ?? '')}（只建議模式 shadow only，不踢人、不封鎖）`);
-      log('成功了：有人加入伺服器時，建議卡會貼到管理員頻道，你看卡再決定。');
-      log('它只看加入時的公開資料，不看訊息內容。這個視窗不要關（可以最小化）；按 Ctrl+C 關閉。');
+      log(t(cfg.locale, `✅ VERANTH bot online: ${sanitize(d.user?.username ?? '')} (shadow only: no kicks, no bans)`, `✅ VERANTH bot 上線：${sanitize(d.user?.username ?? '')}（只建議模式 shadow only，不踢人、不封鎖）`));
+      log(t(cfg.locale, 'It works: when someone joins, a suggestion card is posted to the admin channel and you decide.', '成功了：有人加入伺服器時，建議卡會貼到管理員頻道，你看卡再決定。'));
+      log(t(cfg.locale, 'It only looks at public join-time data, never message content. Keep this window open (minimizing is fine); Ctrl+C stops it.', '它只看加入時的公開資料，不看訊息內容。這個視窗不要關（可以最小化）；按 Ctrl+C 關閉。'));
     } else if (payload.op === 0 && payload.t === 'RESUMED') {
       if (!conn.authSent || conn.readySeen) return;
       conn.readySeen = true;
       maybeResetAttempt();
-      log('✅ VERANTH bot 已重新連上（接續之前的連線）。');
+      log(t(cfg.locale, '✅ VERANTH bot reconnected (session resumed).', '✅ VERANTH bot 已重新連上（接續之前的連線）。'));
     } else if (payload.op === 0 && payload.t === 'GUILD_MEMBER_ADD') {
       if (!conn.authSent) return; // joins before identify are not ours to judge
       const member = payload.d;
@@ -1744,7 +1770,7 @@ export function createBot(config, deps = {}) {
       try {
         await tracker.handle(member, card => postToAdminChannel(cfg, card, deps));
       } catch (err) {
-        errorLog('⚠️ 這次加入事件沒處理好（不影響成員，bot 繼續運作，你不用做事；一直出現就請到 GitHub 開 issue 回報這行（不要貼鑰匙））。');
+        errorLog(t(cfg.locale, '⚠️ This join event was not handled cleanly (members unaffected, bot keeps running, nothing for you to do; if it keeps happening, open a GitHub issue with this line — never paste your token).', '⚠️ 這次加入事件沒處理好（不影響成員，bot 繼續運作，你不用做事；一直出現就請到 GitHub 開 issue 回報這行（不要貼鑰匙））。'));
       }
     }
   }
@@ -1756,7 +1782,7 @@ export function createBot(config, deps = {}) {
     clearHelloTimer();
     if (conn.errorTimer) clearTimeoutImpl(conn.errorTimer);
     if (stopped || !started) return;
-    const verdict = classifyCloseCode(event?.code);
+    const verdict = classifyCloseCode(event?.code, cfg.locale);
     if (verdict.action === 'fatal') {
       started = false;
       stopped = true;
@@ -1773,7 +1799,7 @@ export function createBot(config, deps = {}) {
     if (!resumeNext) clearSession();
     const delayMs = pending?.delayMs
       ?? Math.max(verdict.minDelayMs ?? 0, reconnectDelayMs(attempt++, { random }));
-    log(`${verdict.message}（約 ${Math.max(1, Math.round(delayMs / 1000))} 秒後）`);
+    log(verdict.message + t(cfg.locale, ` (in about ${Math.max(1, Math.round(delayMs / 1000))}s)`, `（約 ${Math.max(1, Math.round(delayMs / 1000))} 秒後）`));
     scheduleReconnect(resumeNext, delayMs);
   }
 
@@ -1833,7 +1859,7 @@ export function createBot(config, deps = {}) {
     } catch (err) {
       // e.g. a malformed resume URL: fall back to a fresh identify
       // after backoff instead of crashing the process.
-      errorLog('⚠️ 連線建立失敗，稍等一下自動重新連線，你不用做事。');
+      errorLog(t(cfg.locale, '⚠️ Could not open the connection; it will reconnect automatically, nothing for you to do.', '⚠️ 連線建立失敗，稍等一下自動重新連線，你不用做事。'));
       clearSession();
       scheduleReconnect(false, reconnectDelayMs(attempt++, { random }));
       return;
@@ -1851,7 +1877,7 @@ export function createBot(config, deps = {}) {
     helloTimer = setTimeoutImpl(() => {
       helloTimer = null;
       if (!isCurrent(conn) || conn.helloSeen) return;
-      errorLog('⚠️ 連線一直沒有回應，重新連線中…');
+      errorLog(t(cfg.locale, '⚠️ Connection never responded; reconnecting…', '⚠️ 連線一直沒有回應，重新連線中…'));
       if (conn.resumeWanted) clearSession();
       pendingReconnect = {
         resume: false, delayMs: reconnectDelayMs(attempt++, { random })
@@ -1878,7 +1904,7 @@ export function createBot(config, deps = {}) {
       try { payload = JSON.parse(text); } catch { return; }
       if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return;
       if (!Number.isInteger(payload.op)) return;
-      onPayload(conn, payload).catch(() => errorLog('⚠️ 有一則連線訊息沒處理好（不影響成員，bot 繼續運作）。'));
+      onPayload(conn, payload).catch(() => errorLog(t(cfg.locale, '⚠️ A connection message was not handled cleanly (members unaffected, bot keeps running).', '⚠️ 有一則連線訊息沒處理好（不影響成員，bot 繼續運作）。')));
     });
     socket.addEventListener('close', event => handleClose(conn, event));
     socket.addEventListener('error', () => {
@@ -1951,7 +1977,7 @@ export function createBot(config, deps = {}) {
       return {
         attempt, seq, selfId, awaitingAck,
         hasSession: Boolean(sessionId), stopped, started,
-        guildId: cfg.guildId, channelId: cfg.channelId,
+        guildId: cfg.guildId, channelId: cfg.channelId, locale: cfg.locale,
         memoryEnabled: Boolean(cfg.memoryFile),
         passRegistryEnabled: Boolean(cfg.passRegistryFile),
         channelPrivacy: lastPrivacyResult
@@ -1979,8 +2005,9 @@ if (isMain) {
     }
     bot.start();
   } catch (err) {
-    console.error('❌ bot 沒有啟動（不會影響任何成員）：', err.message);
-    console.error('照上面那行修好再重跑；看不懂就查 bot/SETUP.md「常見問題」。');
+    const lang = resolveLocale(process.env.VERANTH_LOCALE);
+    console.error(t(lang, '❌ The bot did not start (no member is affected):', '❌ bot 沒有啟動（不會影響任何成員）：'), err.message);
+    console.error(t(lang, 'Fix the line above and run it again; see bot/SETUP.md FAQ if it is unclear.', '照上面那行修好再重跑；看不懂就查 bot/SETUP.md「常見問題」。'));
     process.exit(1);
   }
 }

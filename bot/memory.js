@@ -37,6 +37,7 @@ import {
 import { dirname } from 'node:path';
 import { toJoinRecord } from './signals.js';
 import { BOT_DIR, resolveMemoryFilePath, resolveLogger } from './config.js';
+import { resolveLocale, t } from './i18n.js';
 
 export const MEMORY_FILE_VERSION = 1;
 export const DEFAULT_MEMORY_DAYS = 7;
@@ -171,8 +172,10 @@ function storedRecordToEntry(raw, guildId, nowMs, retentionMs) {
 export function createMemoryStore({
   filePath = null, guildId = '', retentionDays = DEFAULT_MEMORY_DAYS,
   maxEntries = DEFAULT_MEMORY_MAX_ENTRIES, log, errorLog,
-  baseDir = BOT_DIR
+  baseDir = BOT_DIR, locale = 'en'
 } = {}) {
+  const loc = resolveLocale(locale);
+  const L = (en, zh) => t(loc, en, zh);
   // Shared logger rule (bot/config.js resolveLogger): a custom
   // setting is never bypassed by the default console logger.
   const safeLog = resolveLogger(log, console.log);
@@ -202,6 +205,7 @@ export function createMemoryStore({
 
   return {
     enabled,
+    locale: loc,
     guildId: String(guildId ?? ''),
     filePath: path,
     retentionDays: days,
@@ -215,35 +219,50 @@ export function createMemoryStore({
       let text;
       try {
         if (!existsSync(path)) {
-          safeLog(`[VERANTH] 選配記憶檔已開啟（${path}），目前還沒有紀錄，從現在開始記。` +
-            ` (EN: optional memory file on, no records yet.)`);
+          safeLog(L(
+            `[VERANTH] Optional memory file is on (${path}); no records yet, recording starts now.`,
+            `[VERANTH] 選配記憶檔已開啟（${path}），目前還沒有紀錄，從現在開始記。` +
+            ` (EN: optional memory file on, no records yet.)`));
           return [];
         }
         const stat = statSync(path);
         if (!stat.isFile() || stat.size > MAX_FILE_BYTES) {
-          safeError('⚠️ 選配記憶檔不像正常紀錄檔，已忽略、從零開始記（bot 照常運作）。' +
-            ' (EN: memory file looks wrong; ignored, bot continues from RAM.)');
+          safeError(L(
+            '⚠️ The optional memory file does not look like a normal records file; it was '
+            + 'ignored and recording starts from zero (the bot keeps running).',
+            '⚠️ 選配記憶檔不像正常紀錄檔，已忽略、從零開始記（bot 照常運作）。' +
+            ' (EN: memory file looks wrong; ignored, bot continues from RAM.)'));
           return [];
         }
         text = readFileSync(path, 'utf8');
       } catch {
-        safeError('⚠️ 選配記憶檔讀不到，已忽略、從零開始記（bot 照常運作）。' +
-          ' (EN: memory file unreadable; ignored, bot continues from RAM.)');
+        safeError(L(
+          '⚠️ The optional memory file could not be read; it was ignored and recording '
+          + 'starts from zero (the bot keeps running).',
+          '⚠️ 選配記憶檔讀不到，已忽略、從零開始記（bot 照常運作）。' +
+          ' (EN: memory file unreadable; ignored, bot continues from RAM.)'));
         return [];
       }
       let parsed;
       try { parsed = JSON.parse(text); } catch { parsed = null; }
       if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)
         || parsed.version !== MEMORY_FILE_VERSION || !Array.isArray(parsed.joins)) {
-        safeError('⚠️ 選配記憶檔內容損壞，已忽略、從零開始記（bot 照常運作；下次存檔會覆寫它）。' +
-          ' (EN: memory file is corrupted; ignored, bot continues from RAM.)');
+        safeError(L(
+          '⚠️ The optional memory file is corrupted; it was ignored and recording starts '
+          + 'from zero (the bot keeps running; the next save will overwrite it).',
+          '⚠️ 選配記憶檔內容損壞，已忽略、從零開始記（bot 照常運作；下次存檔會覆寫它）。' +
+          ' (EN: memory file is corrupted; ignored, bot continues from RAM.)'));
         return [];
       }
       if (String(parsed.guildId ?? '') !== String(guildId ?? '')) {
         saveDisabled = true;
-        safeError('⚠️ 選配記憶檔是另一個伺服器的紀錄，已拒絕使用、也不會覆寫它（bot 照常運作）。' +
+        safeError(L(
+          '⚠️ The optional memory file holds records for a different server; it was refused '
+          + 'and will not be overwritten (the bot keeps running). To switch communities, use '
+          + 'a different memory file path or delete the old file.',
+          '⚠️ 選配記憶檔是另一個伺服器的紀錄，已拒絕使用、也不會覆寫它（bot 照常運作）。' +
           '換社群請換一個記憶檔路徑，或刪掉舊檔。' +
-          ' (EN: memory file belongs to another guild; refused and left untouched.)');
+          ' (EN: memory file belongs to another guild; refused and left untouched.)'));
         return [];
       }
       const entries = [];
@@ -256,8 +275,11 @@ export function createMemoryStore({
       }
       entries.sort((a, b) => a.joinedAtMs - b.joinedAtMs);
       const kept = entries.slice(-cap);
-      safeLog(`[VERANTH] 選配記憶檔已接回 ${kept.length} 筆最近 ${days} 天的加入紀錄，繼續算群集。` +
-        ` (EN: restored ${kept.length} join records from the optional memory file.)`);
+      safeLog(L(
+        `[VERANTH] Restored ${kept.length} join records from the last ${days} days from the `
+        + 'optional memory file; cohort scoring continues.',
+        `[VERANTH] 選配記憶檔已接回 ${kept.length} 筆最近 ${days} 天的加入紀錄，繼續算群集。` +
+        ` (EN: restored ${kept.length} join records from the optional memory file.)`));
       return kept;
     },
 
@@ -292,9 +314,12 @@ export function createMemoryStore({
         try { unlinkSync(tmp); } catch { /* already gone */ }
         if (!warnedSaveFailure) {
           warnedSaveFailure = true;
-          safeError(`⚠️ 選配記憶檔寫不進去（${path}），bot 繼續用記憶體運作，` +
+          safeError(L(
+            `⚠️ The optional memory file is not writable (${path}); the bot continues from `
+            + 'RAM and will forget recent joins on restart. Check the path and permissions.',
+            `⚠️ 選配記憶檔寫不進去（${path}），bot 繼續用記憶體運作，` +
             '重開會忘記最近加入紀錄。檢查路徑與權限。' +
-            ' (EN: memory file is not writable; bot continues from RAM.)');
+            ' (EN: memory file is not writable; bot continues from RAM.)'));
         }
         return false;
       }

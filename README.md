@@ -4,7 +4,7 @@ English · [繁體中文](README.zh-TW.md)
 
 <img src="https://raw.githubusercontent.com/Alen1115/veranth/main/assets/logo.svg" alt="VERANTH — Account Trust Infrastructure (logo A: a person inside the network)" width="320">
 
-`Open source · Apache-2.0` `Recommend-only (shadow)` `Offline demo` `Free self-hosted (cloud may cost)` `447 tests passing` `Built with Muse`
+`Open source · Apache-2.0` `Recommend-only (shadow)` `Offline demo` `Free self-hosted (cloud may cost)` `452 tests passing` `Built with Muse`
 
 **For moderators of mid-sized Discord communities: when a raid or a
 fake-account farm floods in, you should not have to review accounts one by
@@ -37,8 +37,9 @@ the base-rate warning below). Brand assets and logo rules:
 
 *This is an **English rendering of a real card from a live Discord
 server** — same account, same scores (trust 81, bot-like 14, coordinated
-risk 5), translated word for word; the bot currently posts its cards in
-Traditional Chinese, and the original screenshot is in the
+risk 5), translated word for word; since v0.8.0 the bot posts cards in
+English by default (`VERANTH_LOCALE=zh-TW` for Traditional Chinese), and
+the original screenshot is in the
 [Traditional Chinese README](README.zh-TW.md). A new account joined and
 the bot posted the card in the private admin channel. **Only moderators
 can see it**: cards go to a private, moderators-only channel, so the
@@ -82,7 +83,7 @@ English `EN:` sentence) (expected output:
 
 ## Status and honest limits
 
-> Status: **open source (Apache-2.0), free to self-host** (v0.7.9; running
+> Status: **open source (Apache-2.0), free to self-host** (v0.8.0; running
 > the bot on a cloud platform may cost money — see [docs/CLOUD_DEPLOY.md](https://github.com/Alen1115/veranth/blob/main/docs/CLOUD_DEPLOY.md)).
 > Practice data is synthetic, the demo pages run offline, there is no hosted
 > service, no payment, and no contracts. See [LICENSE](LICENSE) and [NOTICE](NOTICE). 繁體中文版：[README.zh-TW.md](README.zh-TW.md)
@@ -241,7 +242,7 @@ Developers working from this repository (Node.js 20+, zero external dependencies
 ```powershell
 # Windows PowerShell: Shift+right-click in the project folder -> "Open terminal here", or cd in
 node --version
-npm test            # 447 tests (447/447 passing as of 2026-12-30, v0.7.9)
+npm test            # 452 tests (452/452 passing as of 2026-12-30, v0.8.0)
 npm run benchmark   # re-run the synthetic benchmark (see BENCHMARK.md)
 npm run examples    # web signup / Discord join (mock) / agent authorization / signal pipeline / VERANTH Pass
 ```

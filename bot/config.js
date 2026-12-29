@@ -4,6 +4,7 @@
 import { readFileSync, existsSync, statSync } from 'node:fs';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { normalizeLocale, DEFAULT_LOCALE } from './i18n.js';
 
 /** Directory containing bot/.env and the bot code. Relative Pass
  *  registry paths are resolved against this directory (or the actual
@@ -49,11 +50,11 @@ export const KNOWN_ENV_KEYS = Object.freeze([
   'DISCORD_BOT_TOKEN', 'VERANTH_ADMIN_CHANNEL_ID', 'VERANTH_GUILD_ID',
   'VERANTH_MEMORY_FILE', 'VERANTH_MEMORY_DAYS',
   'VERANTH_MEMORY_MAX_ENTRIES', 'VERANTH_PASS_REGISTRY',
-  'VERANTH_PASS_PRESET'
+  'VERANTH_PASS_PRESET', 'VERANTH_LOCALE'
 ]);
 const KNOWN_SHAPED_KEYS = new Set([
   'token', 'channelId', 'guildId', 'memoryFile', 'memoryDays',
-  'memoryMaxEntries', 'passRegistryFile', 'passPreset'
+  'memoryMaxEntries', 'passRegistryFile', 'passPreset', 'locale'
 ]);
 // Words people write meaning "off"/"on". For a file-path setting they
 // are NOT paths and NOT a disable spelling: empty is the only off, a
@@ -224,6 +225,16 @@ function checkPassPreset(raw) {
   return value;
 }
 
+function checkLocale(raw) {
+  const value = cleanValue(raw);
+  if (!value) return DEFAULT_LOCALE; // English first (v0.8.0)
+  const locale = normalizeLocale(value);
+  if (!locale) {
+    throw new Error(`語言設定不對：VERANTH_LOCALE 只能是 en（英文，預設）或 zh-TW（繁體中文），或留空用英文。(EN: VERANTH_LOCALE must be en (English, the default) or zh-TW (Traditional Chinese), or empty for English.)`);
+  }
+  return locale;
+}
+
 function passOptions(values, keys, baseDir) {
   return {
     passRegistryFile: checkPassRegistryFile(values[keys.file], baseDir),
@@ -263,7 +274,7 @@ export function validateConfig(values = {}, { envDir = BOT_DIR } = {}) {
   const pass = passOptions(safe, {
     file: 'VERANTH_PASS_REGISTRY', preset: 'VERANTH_PASS_PRESET'
   }, envDir);
-  return { token, channelId, guildId, ...memory, ...pass };
+  return { token, channelId, guildId, locale: checkLocale(safe.VERANTH_LOCALE), ...memory, ...pass };
 }
 
 /**
@@ -296,7 +307,10 @@ export function validateBotConfig(config = {}) {
   const pass = passOptions(safe, {
     file: 'passRegistryFile', preset: 'passPreset'
   }, BOT_DIR);
-  return { token, channelId, guildId, ...memory, ...pass };
+  return {
+    token, channelId, guildId, locale: checkLocale(safe.locale),
+    ...memory, ...pass
+  };
 }
 
 /**
@@ -311,7 +325,7 @@ export function loadConfig(env = process.env, envPath = null) {
     try {
       const stat = statSync(path);
       if (!stat.isFile()) {
-        throw new Error('bot/.env 不是一個檔案：照 bot/SETUP.md 第 6 步建立 bot/.env 檔案再填三行必填設定。');
+        throw new Error('bot/.env 不是一個檔案：照 bot/SETUP.md 第 6 步建立 bot/.env 檔案再填三行必填設定。(EN: bot/.env is not a file — create it as a file and fill in the three required settings, SETUP.md step 6.)');
       }
       size = stat.size;
     } catch (err) {
@@ -319,7 +333,7 @@ export function loadConfig(env = process.env, envPath = null) {
       size = 0;
     }
     if (size > MAX_ENV_FILE_BYTES) {
-      throw new Error('bot/.env 檔案太長了，不像設定檔：它應該只有三行必填設定（加選配記憶檔與 Pass 登記檔，最多八行設定）。檢查是不是貼錯檔案，照 bot/SETUP.md 第 6 步重填。');
+      throw new Error('bot/.env 檔案太長了，不像設定檔：它應該只有三行必填設定（加選配記憶檔、Pass 登記檔與語言，最多九行設定）。檢查是不是貼錯檔案，照 bot/SETUP.md 第 6 步重填。(EN: bot/.env is too long to be a settings file — it should hold only the three required settings plus optional memory/Pass/locale lines. Check you pasted the right file.)');
     }
     fileValues = parseEnvText(readFileSync(path, 'utf8'));
   }

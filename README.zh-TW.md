@@ -4,7 +4,7 @@
 
 <img src="https://raw.githubusercontent.com/Alen1115/veranth/main/assets/logo.svg" alt="VERANTH — Account Trust Infrastructure（logo A：人，在網絡裡）" width="320">
 
-`開源 · Apache-2.0` `只建議模式（shadow）` `離線示範` `免費自架（雲端可能付費）` `447 個測試全過` `Built with Muse`
+`開源 · Apache-2.0` `只建議模式（shadow）` `離線示範` `免費自架（雲端可能付費）` `452 個測試全過` `Built with Muse`
 
 **給中型 Discord 社群的管理員：raid／假帳號農場灌進來時，不用再一個
 一個看帳號。** VERANTH 把一批新帳號先分群，**14 個帳號變成只要看
@@ -34,7 +34,9 @@
 這張卡貼進私人管理員頻道。**只有管理員看得到**：
 卡貼在只有管理員能進的私人頻道，加入的人看不到自己的卡。卡上白話
 寫清楚：信任 81、像機器人 14、一起行動風險 5，還有為什麼——而且它
-只給建議，最後由人決定。（Built with Muse／由 Muse 撰寫。）*
+只給建議，最後由人決定。卡片語言預設英文，設
+`VERANTH_LOCALE=zh-TW` 就是這張繁體中文卡（見 bot/SETUP.zh-TW.md
+「卡片語言」）。（Built with Muse／由 Muse 撰寫。）*
 
 ## 30 秒看懂：一個範例
 
@@ -59,7 +61,7 @@
 
 ## 狀態與誠實限制
 
-> 狀態：**開源（Apache-2.0）、免費自架**（v0.7.9；bot 放雲端平台可能
+> 狀態：**開源（Apache-2.0）、免費自架**（v0.8.0；bot 放雲端平台可能
 > 要付費，見 [docs/CLOUD_DEPLOY.zh-TW.md](https://github.com/Alen1115/veranth/blob/main/docs/CLOUD_DEPLOY.zh-TW.md)）。
 > 練習資料為合成資料、示範頁離線可用、不託管、不收款、不簽約。授權見 [LICENSE](LICENSE) 與 [NOTICE](NOTICE)。英文版：[README.md](README.md)
 > 署名：本專案由 **Muse** 撰寫（Built with Muse）。
@@ -182,7 +184,7 @@ Agent 憑證見 [docs/DEVELOPER.zh-TW.md](https://github.com/Alen1115/veranth/bl
 ```powershell
 # Windows PowerShell：在專案資料夾空白處 Shift+右鍵「在終端機中開啟」，或 cd 進來
 node --version
-npm test            # 447 個測試（2026-12-30、v0.7.9 實跑 447/447 全過）
+npm test            # 452 個測試（2026-12-30、v0.8.0 實跑 452/452 全過）
 npm run benchmark   # 重跑合成基準（數字見 BENCHMARK.md）
 npm run examples    # 網站註冊 / Discord 加入（mock）/ Agent 授權 / 訊號管線 / VERANTH Pass
 ```

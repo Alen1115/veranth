@@ -256,9 +256,9 @@ so performance will necessarily drop. The floor of that drop is measured by `tes
 - Mitigation relies on platform-side signal richness and shadow-feedback calibration, not threshold secrecy.
   License: see `LICENSE` (Apache-2.0) and `NOTICE`.
 
-## Local performance measurements (v0.7.3 measured; not re-measured for v0.7.9)
+## Local performance measurements (v0.7.3 measured; not re-measured for v0.8.0)
 
-Measured locally on 2026-12-28 on v0.7.3; v0.7.4–v0.7.9 were not re-measured, so treat these as reference only. treat as a sanity check, not a
+Measured locally on 2026-12-28 on v0.7.3; v0.7.4–v0.8.0 were not re-measured, so treat these as reference only. treat as a sanity check, not a
 guarantee for other hardware or real traffic:
 
 - 300-account raid batch assessed in **842 ms**.

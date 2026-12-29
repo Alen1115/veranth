@@ -112,7 +112,7 @@ const seededState = (entries, daysAgo = 10) => ({
 
 async function joinWith(registryData, member, atMs = NOW, { seed = true } = {}) {
   const cards = [];
-  const tracker = createJoinTracker({
+  const tracker = createJoinTracker({ locale: 'zh-TW',
     log: () => {},
     passRegistry: registryData
       ? createBotPassRegistry({
@@ -210,7 +210,7 @@ test('20 same-owner tier-1 passes joining together restrict', async () => {
   const owner = createPassOwner();
   const made = Array.from({ length: 20 }, () =>
     makeEntry({ owner, tier: 1 }));
-  const tracker = createJoinTracker({
+  const tracker = createJoinTracker({ locale: 'zh-TW',
     log: () => {},
     passRegistry: createBotPassRegistry({
       data: { version: 1, preset: 'open', entries: made.map(m => m.entry) },
@@ -467,7 +467,7 @@ test('proof burns only after the card posts (failed post keeps it usable)', asyn
   });
   const cards = [];
   let failFirst = true;
-  const tracker = createJoinTracker({ log: () => {}, passRegistry: registry });
+  const tracker = createJoinTracker({ locale: 'zh-TW', log: () => {}, passRegistry: registry });
   const member = memberFor(entry.agentId);
   const first = await tracker.handle(member, async card => {
     cards.push(card);

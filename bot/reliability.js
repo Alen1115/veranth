@@ -8,6 +8,7 @@
 // fires immediately (reconnect storm); an Infinity retry count never
 // stops; a hanging fetch piles card posts up forever. None of those
 // may happen no matter what a malformed payload or caller passes in.
+import { t } from './i18n.js';
 
 const finiteOr = (value, fallback) => (Number.isFinite(value) ? value : fallback);
 const clampInt = (value, min, max, fallback) => {
@@ -42,46 +43,66 @@ const FATAL_CLOSE_CODES = new Set([4004, 4010, 4011, 4012, 4013, 4014]);
 
 /**
  * Classify a gateway close code.
- * -> { action: 'fatal'|'reconnect', resume: boolean, message: zh plain,
- *      minDelayMs?: number }
+ * -> { action: 'fatal'|'reconnect', resume: boolean, message: plain
+ *      language in the given locale, minDelayMs?: number }
  * resume=false means the session is invalid: identify fresh next time.
  * The code is normalized first: a string '4004' is still fatal, and a
  * garbage code can never inject text into the log line.
  */
-export function classifyCloseCode(rawCode) {
+export function classifyCloseCode(rawCode, locale = 'en') {
   const code = (typeof rawCode === 'number' || typeof rawCode === 'string')
     && String(rawCode).trim() !== '' && Number.isInteger(Number(rawCode))
     ? Number(rawCode) : null;
   if (code === 4004) {
     return { action: 'fatal', resume: false,
-      message: '鑰匙錯誤，bot 已停下（不會影響任何成員）：bot token 不對或已被重置。回 SETUP.md 第 2 步重新複製鑰匙，整串貼上、不要多空格，再重啟。' };
+      message: t(locale,
+        'Wrong token — the bot has stopped (no member is affected): the bot token is incorrect '
+        + 'or was reset. Go back to SETUP.md step 2, copy the token again, paste the whole '
+        + 'string with no extra spaces, then restart.',
+        '鑰匙錯誤，bot 已停下（不會影響任何成員）：bot token 不對或已被重置。回 SETUP.md 第 2 步重新複製鑰匙，整串貼上、不要多空格，再重啟。') };
   }
   if (code === 4014) {
     return { action: 'fatal', resume: false,
-      message: '沒開「看成員加入」開關，bot 已停下（不會影響任何成員）：回 SETUP.md 第 3 步打開 SERVER MEMBERS INTENT 並存檔，再重啟 bot。' };
+      message: t(locale,
+        'The "see members joining" switch is off — the bot has stopped (no member is '
+        + 'affected): go back to SETUP.md step 3, turn on SERVER MEMBERS INTENT, save, then '
+        + 'restart the bot.',
+        '沒開「看成員加入」開關，bot 已停下（不會影響任何成員）：回 SETUP.md 第 3 步打開 SERVER MEMBERS INTENT 並存檔，再重啟 bot。') };
   }
   if (code === 4013) {
     return { action: 'fatal', resume: false,
-      message: 'bot 要求的權限開關不合法（4013）。這是程式問題，不是你的設定；請到 GitHub 開 issue 回報這行（不要貼鑰匙）。' };
+      message: t(locale,
+        'The permission switches the bot requested are not valid (4013). This is a program '
+        + 'bug, not your settings; please open a GitHub issue reporting this line (do not '
+        + 'paste your token).',
+        'bot 要求的權限開關不合法（4013）。這是程式問題，不是你的設定；請到 GitHub 開 issue 回報這行（不要貼鑰匙）。') };
   }
   if (FATAL_CLOSE_CODES.has(code)) {
     return { action: 'fatal', resume: false,
-      message: `Discord 拒絕連線（代碼 ${code}），重連也不會成功。請到 GitHub 開 issue 回報這行（不要貼鑰匙）。` };
+      message: t(locale,
+        `Discord refused the connection (code ${code}); reconnecting will not succeed either. `
+        + 'Please open a GitHub issue reporting this line (do not paste your token).',
+        `Discord 拒絕連線（代碼 ${code}），重連也不會成功。請到 GitHub 開 issue 回報這行（不要貼鑰匙）。`) };
   }
   if (code === 4007) { // invalid sequence: session cannot resume
     return { action: 'reconnect', resume: false,
-      message: '連線序號失效，重新登入連線…' };
+      message: t(locale, 'Connection sequence expired; logging in again…',
+        '連線序號失效，重新登入連線…') };
   }
   if (code === 4009) { // session timed out: the session is gone, resume loops forever
     return { action: 'reconnect', resume: false,
-      message: '連線階段已過期，重新登入連線…' };
+      message: t(locale, 'Session expired; logging in again…',
+        '連線階段已過期，重新登入連線…') };
   }
   if (code === 4008) { // rate limited: reconnecting at normal backoff re-trips the limit
     return { action: 'reconnect', resume: true, minDelayMs: 5000,
-      message: '連太快被 Discord 限速，退避後重連…' };
+      message: t(locale, 'Connected too fast and was rate-limited by Discord; backing off, then reconnecting…',
+        '連太快被 Discord 限速，退避後重連…') };
   }
   return { action: 'reconnect', resume: true,
-    message: `連線中斷（代碼 ${code ?? '不明'}），自動重連中…` };
+    message: t(locale,
+      `Connection dropped (code ${code ?? 'unknown'}); reconnecting automatically…`,
+      `連線中斷（代碼 ${code ?? '不明'}），自動重連中…`) };
 }
 
 /** HTTP statuses worth retrying for posting a card: 429 + 5xx. */
@@ -116,16 +137,39 @@ export function retryAfterMs({ status, bodyRetryAfterSec, headerRetryAfter, atte
 }
 
 /** Plain-language explanation for a failed card post. */
-export function httpErrorZh(status) {
+export function httpErrorZh(status, locale = 'en') {
   const n = Number(status);
-  if (n === 400) return '卡片格式被 Discord 拒絕（400）：這是程式問題，請到 GitHub 開 issue 回報這行（不要貼鑰匙）。';
-  if (n === 401) return '鑰匙錯誤（401）：回 SETUP.md 第 2 步重新複製 bot token。';
-  if (n === 403) return 'bot 在管理員頻道沒有完整的發訊息權限（403）：它需要「看頻道＋發訊息＋嵌入連結（Embed Links）」三個，私人頻道最容易漏掉嵌入連結。補好後下一張卡就會貼出來，不用重啟。';
-  if (n === 404) return '找不到管理員頻道（404）：頻道 ID 可能填錯，或頻道已被刪除。回 SETUP.md 第 5 步重新複製頻道 ID。';
-  if (n === 429) return '貼太快被 Discord 限速（429），已自動等一下重試，你不用做事。';
-  if (n >= 500) return `Discord 伺服器暫時出錯（${n}），已自動重試；這不是你的設定問題，你不用做事。`;
-  return `貼卡片失敗（HTTP ${Number.isFinite(n) ? n : '不明'}）。`;
+  if (n === 400) return t(locale,
+    'Discord rejected the card format (400): this is a program bug; please open a GitHub '
+    + 'issue reporting this line (do not paste your token).',
+    '卡片格式被 Discord 拒絕（400）：這是程式問題，請到 GitHub 開 issue 回報這行（不要貼鑰匙）。');
+  if (n === 401) return t(locale,
+    'Wrong token (401): go back to SETUP.md step 2 and copy the bot token again.',
+    '鑰匙錯誤（401）：回 SETUP.md 第 2 步重新複製 bot token。');
+  if (n === 403) return t(locale,
+    'The bot does not have full posting permission in the admin channel (403): it needs '
+    + '"View Channel + Send Messages + Embed Links" — Embed Links is the one most often '
+    + 'missing on private channels. Fix it and the next card will post; no restart needed.',
+    'bot 在管理員頻道沒有完整的發訊息權限（403）：它需要「看頻道＋發訊息＋嵌入連結（Embed Links）」三個，私人頻道最容易漏掉嵌入連結。補好後下一張卡就會貼出來，不用重啟。');
+  if (n === 404) return t(locale,
+    'Admin channel not found (404): the channel ID may be wrong, or the channel was '
+    + 'deleted. Go back to SETUP.md step 5 and copy the channel ID again.',
+    '找不到管理員頻道（404）：頻道 ID 可能填錯，或頻道已被刪除。回 SETUP.md 第 5 步重新複製頻道 ID。');
+  if (n === 429) return t(locale,
+    'Posted too fast and was rate-limited by Discord (429); it waited and retried '
+    + 'automatically. You do not need to do anything.',
+    '貼太快被 Discord 限速（429），已自動等一下重試，你不用做事。');
+  if (n >= 500) return t(locale,
+    `Discord's servers had a temporary error (${n}); it retried automatically. This is not `
+    + 'your settings; you do not need to do anything.',
+    `Discord 伺服器暫時出錯（${n}），已自動重試；這不是你的設定問題，你不用做事。`);
+  return t(locale,
+    `Failed to post the card (HTTP ${Number.isFinite(n) ? n : 'unknown'}).`,
+    `貼卡片失敗（HTTP ${Number.isFinite(n) ? n : '不明'}）。`);
 }
+
+/** Locale-neutral name for httpErrorZh (same function). */
+export const httpError = httpErrorZh;
 
 const defaultSleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -152,22 +196,31 @@ function withDeadline(promise, ms, onTimeout) {
  */
 export async function postJsonWithRetry({
   fetchImpl = globalThis.fetch, url, token, body,
-  maxRetries = 3, sleep = defaultSleep, random = Math.random, timeoutMs = 10000
+  maxRetries = 3, sleep = defaultSleep, random = Math.random, timeoutMs = 10000,
+  locale = 'en'
 } = {}) {
   const retries = clampInt(maxRetries, 0, 5, 3);
   const timeout = clampInt(timeoutMs, 50, 30000, 10000);
   const sleepImpl = typeof sleep === 'function' ? sleep : defaultSleep;
   if (typeof fetchImpl !== 'function' || typeof url !== 'string' || !url) {
-    return { ok: false, status: null, attempts: 0, message: '貼卡片失敗：連線設定不完整。' };
+    return { ok: false, status: null, attempts: 0, message: t(locale,
+      'Failed to post the card: the connection settings are incomplete.',
+      '貼卡片失敗：連線設定不完整。') };
   }
   if (typeof token !== 'string' || !token || /[\s\u0000-\u001f\u007f]/.test(token)) {
-    return { ok: false, status: null, attempts: 0, message: '鑰匙格式不對：回 bot/.env（本機）或雲端平台的環境變數檢查 DISCORD_BOT_TOKEN。(EN: token format is wrong — check DISCORD_BOT_TOKEN in bot/.env locally, or in your cloud platform environment variables.)' };
+    return { ok: false, status: null, attempts: 0, message: t(locale,
+      'Token format is wrong — check DISCORD_BOT_TOKEN in bot/.env locally, or in your '
+      + 'cloud platform environment variables.',
+      '鑰匙格式不對：回 bot/.env（本機）或雲端平台的環境變數檢查 DISCORD_BOT_TOKEN。(EN: token format is wrong — check DISCORD_BOT_TOKEN in bot/.env locally, or in your cloud platform environment variables.)') };
   }
   let serialized;
   try {
     serialized = JSON.stringify(body);
   } catch {
-    return { ok: false, status: null, attempts: 0, message: '卡片內容無法序列化，這是程式問題，請到 GitHub 開 issue 回報這行（不要貼鑰匙）。' };
+    return { ok: false, status: null, attempts: 0, message: t(locale,
+      'The card content could not be serialized; this is a program bug. Please open a '
+      + 'GitHub issue reporting this line (do not paste your token).',
+      '卡片內容無法序列化，這是程式問題，請到 GitHub 開 issue 回報這行（不要貼鑰匙）。') };
   }
   let lastStatus = null;
   let lastRetryAfterMs = null;
@@ -219,7 +272,7 @@ export async function postJsonWithRetry({
         }
         return {
           ok: false, status: lastStatus, attempts: attempt + 1,
-          message: httpErrorZh(status),
+          message: httpErrorZh(status, locale),
           ...(retryAfterMs !== null ? { retryAfterMs } : {})
         };
       }
@@ -234,14 +287,17 @@ export async function postJsonWithRetry({
       try { headerRetryAfter = res.headers?.get?.('retry-after'); } catch { /* ignore */ }
       const waitMs = retryAfterMs({ status, bodyRetryAfterSec, headerRetryAfter, attempt, random });
       if (!(await sleepSafely(sleepImpl, waitMs))) {
-        return { ok: false, status: lastStatus, attempts: attempt + 1, message: httpErrorZh(status) };
+        return { ok: false, status: lastStatus, attempts: attempt + 1, message: httpErrorZh(status, locale) };
       }
     } catch (err) {
       // Network-level failure (DNS, reset, offline, timeout): retry with backoff.
       // Plain words only: raw fetch errors are English internals that
       // scare admins and can echo URLs. The card is advice, so a lost
       // card never harms a member; the next join posts again.
-      failureMessage = '網路連不上 Discord，這張建議卡沒貼出來（不影響任何成員）。檢查網路；下次有人加入時 bot 會再貼卡。';
+      failureMessage = t(locale,
+        'Cannot reach Discord over the network, so this suggestion card was not posted (no '
+        + 'member is affected). Check your network; the bot will post again on the next join.',
+        '網路連不上 Discord，這張建議卡沒貼出來（不影響任何成員）。檢查網路；下次有人加入時 bot 會再貼卡。');
       if (attempt === retries) {
         return { ok: false, status: lastStatus, attempts: attempt + 1, message: failureMessage };
       }
@@ -251,7 +307,7 @@ export async function postJsonWithRetry({
       }
     }
   }
-  return { ok: false, status: lastStatus, attempts: retries + 1, message: httpErrorZh(lastStatus ?? 0) };
+  return { ok: false, status: lastStatus, attempts: retries + 1, message: httpErrorZh(lastStatus ?? 0, locale) };
 }
 
 /** Sleep that reports failure instead of throwing into the retry loop. */

@@ -131,12 +131,12 @@ test('user-facing docs explain jargon and do not claim the bot does not exist', 
   // count does not change when guards are added)
   for (const doc of ['CONTRIBUTING.md', 'CONTRIBUTING.zh-TW.md',
     '.github/PULL_REQUEST_TEMPLATE.md']) {
-    assert.match(read(doc), /425/, `${doc}: current test count`);
+    assert.match(read(doc), /452/, `${doc}: current test count`);
     assert.doesNotMatch(read(doc), /\b209\b|\b243\b/, `${doc}: stale test count`);
   }
   for (const doc of ['SECURITY.md', 'SECURITY.zh-TW.md']) {
-    assert.match(read(doc), /0\.7\.x/, `${doc}: supported version`);
-    assert.doesNotMatch(read(doc), /0\.5\.x|0\.6\.x/, `${doc}: stale supported version`);
+    assert.match(read(doc), /0\.8\.x/, `${doc}: supported version`);
+    assert.doesNotMatch(read(doc), /0\.5\.x|0\.6\.x|0\.7\.x/, `${doc}: stale supported version`);
   }
   // Optional memory file: documented as off by default, both languages,
   // and commented out in .env.example so nobody enables it by accident.

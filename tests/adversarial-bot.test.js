@@ -280,7 +280,7 @@ test('adv: oversized .env file is rejected instead of loaded into memory', () =>
 
 // ---------- tracker: dedupe, rejoin, failed cards, memory, clock ----------
 test('adv: tracker ignores malformed members without posting', async () => {
-  const tracker = createJoinTracker({ log: () => {} });
+  const tracker = createJoinTracker({ locale: 'zh-TW', log: () => {} });
   let cards = 0;
   const post = async () => { cards++; };
   assert.equal(await tracker.handle(null, post, BASE), null);
@@ -290,7 +290,7 @@ test('adv: tracker ignores malformed members without posting', async () => {
 });
 
 test('adv: replayed join (same joined_at) never duplicates, real rejoin does post', async () => {
-  const tracker = createJoinTracker({ log: () => {} });
+  const tracker = createJoinTracker({ locale: 'zh-TW', log: () => {} });
   let cards = 0;
   const post = async () => { cards++; };
   const m = member('friend', 900, { joinedAt: new Date(BASE).toISOString() });
@@ -299,7 +299,7 @@ test('adv: replayed join (same joined_at) never duplicates, real rejoin does pos
   await tracker.handle(m, post, BASE + 10 * 60000);
   assert.equal(cards, 1);
   const rejoined = { ...m, joined_at: new Date(BASE + 30000).toISOString() };
-  const tracker2 = createJoinTracker({ log: () => {} });
+  const tracker2 = createJoinTracker({ locale: 'zh-TW', log: () => {} });
   cards = 0;
   await tracker2.handle(m, post, BASE);
   await tracker2.handle(rejoined, post, BASE + 30000); // left + rejoined within 60s
@@ -307,7 +307,7 @@ test('adv: replayed join (same joined_at) never duplicates, real rejoin does pos
 });
 
 test('adv: failed card post can be retried by a duplicate event', async () => {
-  const tracker = createJoinTracker({ log: () => {} });
+  const tracker = createJoinTracker({ locale: 'zh-TW', log: () => {} });
   const m = member('friend', 900, { joinedAt: new Date(BASE).toISOString() });
   let attempts = 0;
   await assert.rejects(tracker.handle(m, async () => { attempts++; throw new Error('rest down'); }, BASE));
@@ -315,7 +315,7 @@ test('adv: failed card post can be retried by a duplicate event', async () => {
   assert.ok(ok);
   assert.equal(attempts, 2);
   // { ok:false } result (real postToAdminChannel shape) also marks failure
-  const tracker2 = createJoinTracker({ log: () => {} });
+  const tracker2 = createJoinTracker({ locale: 'zh-TW', log: () => {} });
   attempts = 0;
   await tracker2.handle(m, async () => { attempts++; return { ok: false, status: 403 }; }, BASE);
   await tracker2.handle(m, async () => { attempts++; return { ok: true, status: 200 }; }, BASE + 5000);
@@ -326,14 +326,14 @@ test('adv: failed card post can be retried by a duplicate event', async () => {
 });
 
 test('adv: guild memory is swept after the window and capped across guilds', async () => {
-  const tracker = createJoinTracker({ log: () => {} });
+  const tracker = createJoinTracker({ locale: 'zh-TW', log: () => {} });
   const post = async () => {};
   for (let i = 0; i < 50; i++) {
     await tracker.handle(member(`u${i}`, 900, { guildId: String(1000 + i) }), post, BASE);
   }
   await tracker.handle(member('later', 900, { guildId: '1000' }), post, BASE + 3600000);
   assert.equal(tracker.size('1049'), 0); // stale guild evicted, not retained forever
-  const capped = createJoinTracker({ log: () => {} });
+  const capped = createJoinTracker({ locale: 'zh-TW', log: () => {} });
   for (let i = 0; i < 205; i++) {
     await capped.handle(member(`g${i}`, 900, { guildId: String(2000 + i) }), post, BASE + i);
   }
@@ -342,7 +342,7 @@ test('adv: guild memory is swept after the window and capped across guilds', asy
 });
 
 test('adv: tracker stores a trimmed member copy, not the raw payload', async () => {
-  const tracker = createJoinTracker({ log: () => {} });
+  const tracker = createJoinTracker({ locale: 'zh-TW', log: () => {} });
   const m = member('x'.repeat(5000), 900, { roles: Array.from({ length: 10000 }, (_, i) => String(i)) });
   m.user.global_name = 'y'.repeat(5000);
   await tracker.handle(m, async () => {}, BASE);
@@ -352,7 +352,7 @@ test('adv: tracker stores a trimmed member copy, not the raw payload', async () 
 });
 
 test('adv: clock drift backwards does not break dedupe or prune the cohort', async () => {
-  const tracker = createJoinTracker({ log: () => {} });
+  const tracker = createJoinTracker({ locale: 'zh-TW', log: () => {} });
   let cards = 0;
   const post = async () => { cards++; };
   const a = member('alpha', 900, { joinedAt: new Date(BASE).toISOString() });
@@ -362,17 +362,17 @@ test('adv: clock drift backwards does not break dedupe or prune the cohort', asy
   assert.equal(tracker.size(GUILD_ID), 2);
   assert.ok(tracker.joins(GUILD_ID)[1].joinedAtMs >= tracker.joins(GUILD_ID)[0].joinedAtMs);
   assert.equal(await tracker.handle(a, post, BASE - 30000), null); // still deduped
-  const tracker2 = createJoinTracker({ log: () => {} });
+  const tracker2 = createJoinTracker({ locale: 'zh-TW', log: () => {} });
   await tracker2.handle(a, post, BASE);
   await tracker2.handle(b, post, BASE - 3600000); // big step backwards: cohort rebased, kept
   assert.equal(tracker2.size(GUILD_ID), 2);
-  const nanTracker = createJoinTracker({ log: () => {} });
+  const nanTracker = createJoinTracker({ locale: 'zh-TW', log: () => {} });
   const assessed = await nanTracker.handle(member('charlie', 900), post, NaN);
   assert.ok(assessed);
 });
 
 test('adv: raid of 200 joins stays fast enough to keep heartbeating', async () => {
-  const tracker = createJoinTracker({ log: () => {} });
+  const tracker = createJoinTracker({ locale: 'zh-TW', log: () => {} });
   const cards = [];
   const started = performance.now();
   let last = null;
@@ -517,7 +517,7 @@ function fakeGateway() {
     now: () => now,
     log: () => {}, errorLog: () => {},
     exit: code => { deps.exitCode = code; },
-    tracker: createJoinTracker({ log: () => {} }),
+    tracker: createJoinTracker({ locale: 'zh-TW', log: () => {} }),
     fetchImpl: privateFetch(async () => ({ ok: true, status: 200, headers: { get: () => null } }))
   };
   const runTimers = () => { for (const t of timers.splice(0)) if (!t.cleared) t.fn(); };
