@@ -14,6 +14,24 @@ a more realistic 1% share, only about 34.7% of flagged people are actually
 problem accounts (see "base rates first" in [BENCHMARK.md](BENCHMARK.md)).
 That is why the default is shadow mode: suggestions only, no enforcement.
 
+## v0.7.7 — 2026-12-29 (download-warning guidance)
+
+Documentation-only release so the npm package carries the new
+download-warning guidance. No code behavior changes. Written by Muse.
+
+- **What is normal**: the online demo, `git clone`, and
+  `npm install veranth` show no "unknown publisher" warning (no
+  `.exe`/`.msi`, no install scripts, zero dependencies).
+- **ZIP + `bot/start.bat` on Windows**: SmartScreen may say "Windows
+  protected your PC / unknown publisher" because the `.bat` is
+  unsigned (no paid code-signing certificate; the project is free and
+  open source). That does not mean a virus was found. README, bot
+  setup, FAQ, and cloud-deploy docs (English and Traditional Chinese)
+  now explain, next to the download steps, how to continue safely
+  (More info → Run anyway, official source only), how to avoid the
+  warning entirely (`node bot/index.js`), and when to stop and delete
+  the file instead.
+
 ## v0.7.6 — 2026-12-29 (audit hardening: registry, names, packaging)
 
 A read-only audit round (security probes, architecture review, docs
