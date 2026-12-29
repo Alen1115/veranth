@@ -152,7 +152,7 @@ footer a{color:var(--muted)}
 </div>
 </div>
 <figure class="card-fig">
-<img id="real-card" src="assets/real-card-example.en.svg" alt="A real VERANTH suggestion card from a live Discord server: recommend allow, trust 81, bot-like 14, coordinated risk 5" width="400" height="717">
+<img id="real-card" src="assets/real-card-en.svg" alt="A real VERANTH suggestion card from a live Discord server: recommend allow, trust 81, bot-like 14, coordinated risk 5" width="400" height="717">
 <figcaption data-zh="真實伺服器的真實建議卡。只有管理員看得到，加入的人看不到自己的卡。">A real card from a real server. Only admins see it — the person who joined never sees their own card.</figcaption>
 </figure>
 </div></div>
@@ -339,7 +339,7 @@ function applyLang(){
     el.textContent = lang === "zh" ? el.getAttribute("data-zh") : el.getAttribute("data-en");
   });
   document.getElementById("lang-btn").textContent = lang === "zh" ? "EN" : "中文";
-  document.getElementById("real-card").src = lang === "zh" ? "assets/real-card-example.svg" : "assets/real-card-example.en.svg";
+  document.getElementById("real-card").src = lang === "zh" ? "assets/real-card-zh-TW.svg" : "assets/real-card-en.svg";
   render(current, false);
 }
 document.getElementById("lang-btn").addEventListener("click", function(){

@@ -57,7 +57,7 @@
 
 ## 真實的卡長這樣
 
-<img src="https://raw.githubusercontent.com/Alen1115/veranth/main/assets/real-card-example.svg" alt="真實 Discord 伺服器跑出來的 VERANTH 建議卡：建議放行、信任 81、像機器人 14、一起行動風險 5，附白話理由" width="420">
+<img src="https://raw.githubusercontent.com/Alen1115/veranth/main/assets/real-card-zh-TW.svg" alt="真實 Discord 伺服器跑出來的 VERANTH 建議卡：建議放行、信任 81、像機器人 14、一起行動風險 5，附白話理由" width="420">
 
 *這是**真實伺服器跑出來的卡**，不是示意圖——一個新帳號加入，bot 就把
 這張卡貼進私人管理員頻道，設計上只給管理員／審核人員看，

@@ -67,7 +67,7 @@ the base-rate warning below). Brand assets and logo rules:
 
 ## What a real card looks like
 
-<img src="https://raw.githubusercontent.com/Alen1115/veranth/main/assets/real-card-example.en.svg" alt="English rendering of a real VERANTH suggestion card from a live Discord server: recommend allow, trust 81, bot-like 14, coordinated risk 5, with plain-language reasons" width="420">
+<img src="https://raw.githubusercontent.com/Alen1115/veranth/main/assets/real-card-en.svg" alt="English rendering of a real VERANTH suggestion card from a live Discord server: recommend allow, trust 81, bot-like 14, coordinated risk 5, with plain-language reasons" width="420">
 
 *This is an **English rendering of a real card from a live Discord
 server** — same account, same scores (trust 81, bot-like 14, coordinated

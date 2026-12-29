@@ -278,7 +278,7 @@ test('layout does not jump and copy stays plain-language', () => {
   assert.match(home, /<html lang="en">/, 'home: English-native source, Chinese is the toggle');
   assert.match(home, /discord\.gg\/54aWSUnhWD/, 'home: community link on the landing page');
   assert.match(home, /bot\/SETUP\.md/, 'home: install entry for moderators');
-  assert.match(home, /real-card-example\.en\.svg/, 'home: real card on the first screen');
+  assert.match(home, /real-card-en\.svg/, 'home: real card on the first screen');
   assert.match(home, /v0\.11\.0/, 'home: current version stated');
   assert.match(home, /class="skip" href="#main"/, 'home: skip link for keyboard users');
   assert.match(home, /<main id="main">/, 'home: skip link target exists');
