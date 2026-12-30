@@ -22,9 +22,14 @@
 // proofs answering unrecorded (self-minted/pre-signed) challenges
 // are refused. History (cleanRecord / ownerMemberId /
 // communityApprovedOfficial / firstSeen) is preserved only when
-// owner key, agent key, community, pack, and names are unchanged —
-// an identity change resets approval/clean/contact/observation
-// loudly (violations are kept), and renewal keeps observation.
+// owner key, agent key, community, pack, names, purpose, tier,
+// appeal route, issuer type, and identity-verified claim are
+// unchanged AND the previous pass was not revoked — an identity
+// change, an appeal-route swap, or reissuing under a new passId
+// after revocation resets approval/clean/contact/observation
+// loudly (violations are kept), and a legitimate renewal
+// (predecessor not revoked) keeps observation. (Written by
+// Muse.)
 // present refuses a mismatched agent key and expired, foreign,
 // or prohibited challenges; issue defaults to tier 2, 30 days, and
 // the public-qa pack, and a tier-3 pass is NOT attested unless a
@@ -55,7 +60,9 @@
 import {
   readFileSync, writeFileSync, existsSync, lstatSync, chmodSync
 } from 'node:fs';
-import { generateKeyPairSync, createPrivateKey, createPublicKey } from 'node:crypto';
+import {
+  generateKeyPairSync, createPrivateKey, createPublicKey, createHash
+} from 'node:crypto';
 import { resolve, dirname, basename } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
@@ -160,9 +167,12 @@ const HELP = `VERANTH Pass helper / VERANTH Pass 小工具 (written by Muse)
       as are proofs answering unrecorded challenges (unless
       --force, loudly; the bot still restricts them at join).
       History is preserved only when owner/agent key, community,
-      pack, and names are unchanged; an identity change resets
-      approval/clean-record/contact/observation loudly (violations
-      kept). Renewal keeps the observation window.
+      pack, names, purpose, tier, appeal route, issuer type, and
+      identity-verified claim are unchanged AND the previous pass
+      was not revoked; an identity change, an appeal-route swap,
+      or a new passId after revocation resets approval/clean-
+      record/contact/observation loudly (violations kept).
+      Renewal of a non-revoked pass keeps the observation window.
       The agent account must be a Discord BOT account. Registering a
       pass issued EARLIER than the existing entry is refused (it
       would undo a renewal) unless --force, which warns loudly.
@@ -173,8 +183,10 @@ const HELP = `VERANTH Pass helper / VERANTH Pass 小工具 (written by Muse)
       symlinked registry file is refused.
       管理員把一筆登記存進登記檔（只有公開資料）。被撤銷、到期、
       未來日期或偽造的證會被拒絕；回答未登記挑戰的證明也會被拒絕。
-      換主人／鑰匙／社群／權限包／名字時，舊核准、乾淨紀錄、聯絡人
-      與觀察紀錄重置（違規保留）並大聲警告；續期保留觀察期。
+      換主人／鑰匙／社群／權限包／名字／用途／等級／申訴方式／
+      發證者類型／身分宣稱，或舊證被撤銷後換新 passId 時，舊核准、
+      乾淨紀錄、聯絡人與觀察紀錄重置（違規保留）並大聲警告；
+      未被撤銷的續期保留觀察期。
       AI 帳號必須是 Discord bot 帳號。
 
   renew --registry veranth-passes.json --agent-id <discordUserId>
@@ -734,6 +746,58 @@ function migrateFirstSeen(state, {
     permissionPack, agentDisplayName, displayName
   });
   return earliest;
+}
+
+/** Pin the new identity + observation-reset tombstone in state on
+ *  an identity-changing register (red-team route 3, written by
+ *  Muse). Deleting state.firstSeen alone was not enough:
+ *  savePassStateFile merges with the disk copy and resurrects the
+ *  deleted record, and lookupFirstSeen would count the old
+ *  sighting for the new pass (same owner/community/key/pack/name),
+ *  silently inheriting observation after revocation/appeal-route
+ *  swap. The binding tombstone (firstSeenResetAtMs) makes every
+ *  pre-change sighting uncountable, and pinning the new identity
+ *  hashes stops the bot from re-stripping trust the admin
+ *  deliberately re-granted in this same register. Hash shape
+ *  mirrors bot/pass-registry.js identityOf. */
+function pinIdentityBindingAfterChange(state, {
+  agentId, ownerFingerprint, payload, communityId, now
+}) {
+  const hashOrUndef = v => v === undefined || v === null
+    ? undefined
+    : createHash('sha256').update(String(v).normalize('NFC')).digest('hex');
+  const identity = {
+    agentKeyHash: hashOrUndef(payload.agentPublicKey),
+    communityHash: hashOrUndef(communityId),
+    packHash: hashOrUndef(payload.permissionPack),
+    tier: Number.isInteger(payload.accountability?.tier)
+      ? payload.accountability.tier : undefined,
+    purposeHash: hashOrUndef(payload.purpose),
+    nameHash: hashOrUndef(payload.agentDisplayName),
+    displayNameHash: hashOrUndef(payload.accountability?.displayName),
+    appealRouteHash: hashOrUndef(payload.appealRoute),
+    issuerTypeHash: hashOrUndef(payload.accountability?.issuerType),
+    identityVerifiedHash: hashOrUndef(
+      payload.accountability?.identityVerified === undefined
+        ? undefined
+        : String(payload.accountability.identityVerified)),
+    lastPassIdHash: hashOrUndef(payload.passId === undefined
+      ? undefined : normalizePassId(String(payload.passId)))
+  };
+  state.identityBindings ??= [];
+  let binding = state.identityBindings.find(b => b.agentId === agentId);
+  if (!binding) {
+    binding = { agentId };
+    state.identityBindings.push(binding);
+  }
+  binding.ownerFingerprint = ownerFingerprint;
+  for (const [key, value] of Object.entries(identity)) {
+    if (value === undefined) delete binding[key];
+    else binding[key] = value;
+  }
+  delete binding.strippedTrustHash;
+  binding.firstSeenResetAtMs = now;
+  binding.updatedAtMs = now;
 }
 
 export function runPassCli(argv, {
@@ -1305,12 +1369,67 @@ export function runPassCli(argv, {
           if (oldPayload.purpose !== payload.purpose) {
             identityChanges.push(['用途', 'purpose']);
           }
+          // Appeal route is part of the trusted identity (red-team
+          // route 3, written by Muse): swapping in a phishing
+          // https:// appeal link must not silently inherit the old
+          // entry's clean record, official approval, or observation.
+          // Same for issuer type and the tier-3 identity-verified
+          // claim flipping.
+          if (oldPayload.appealRoute !== payload.appealRoute) {
+            identityChanges.push(['申訴方式（appealRoute）', 'appeal route']);
+          }
+          if (oldPayload.accountability?.issuerType !==
+              payload.accountability?.issuerType) {
+            identityChanges.push(['發證者類型', 'issuer type']);
+          }
+          if (oldPayload.accountability?.identityVerified !==
+              payload.accountability?.identityVerified) {
+            identityChanges.push(['身分證明宣稱', 'identity-verified claim']);
+          }
+        }
+        // Revoked predecessor (red-team route 3, written by Muse):
+        // revocation names a passId, so the same owner/agent keys
+        // with a fresh passId used to inherit clean record,
+        // official approval, owner contact, and observation with
+        // no warning — revocation evasion by reissue. When the
+        // EXISTING entry's pass is on the revocation list (matched
+        // by passId, and by the existing owner's fingerprint when
+        // the record carries one) and the new pass is a different
+        // passId, trust resets exactly like an identity change and
+        // the warning says why. A legitimate renewal (predecessor
+        // not revoked) still preserves history. Violations are
+        // kept either way; explicit admin flags in this same
+        // register can deliberately re-grant trust after the
+        // warning.
+        const parsedExisting = parsePassRegistry(data);
+        let previousPassRevoked = false;
+        if (existing && oldPayload.passId !== undefined &&
+            normalizePassId(oldPayload.passId) !==
+              normalizePassId(payload.passId)) {
+          let existingFingerprint = null;
+          try {
+            existingFingerprint =
+              ownerKeyFingerprint(existing.ownerPublicKey);
+          } catch { existingFingerprint = null; }
+          previousPassRevoked = parsedExisting.revocations.some(r => {
+            const record = typeof r === 'string' ? { passId: r } : r;
+            return normalizePassId(record.passId) ===
+                normalizePassId(oldPayload.passId) &&
+              (!record.ownerFingerprint ||
+                record.ownerFingerprint === existingFingerprint ||
+                record.ownerFingerprint === ownerFingerprint);
+          });
+          if (previousPassRevoked) {
+            identityChanges.push([
+              '舊證已被撤銷、換了新證（passId 不同）',
+              'previous pass was revoked and this is a new passId'
+            ]);
+          }
         }
         const identityChanged = identityChanges.length > 0;
         // Registering a revoked or expired pass is refused outright
         // (written by Muse; docs claim made true), proof or not,
         // --force or not. Renew/reissue deliberately instead.
-        const parsedExisting = parsePassRegistry(data);
         const isRevoked = parsedExisting.revocations.some(r => {
           const record = typeof r === 'string' ? { passId: r } : r;
           return normalizePassId(record.passId) ===
@@ -1535,6 +1654,14 @@ export function runPassCli(argv, {
         if (identityChanged) {
           state.firstSeen = (state.firstSeen ?? [])
             .filter(f => f.agentId !== agentId);
+          // Tombstone, not just deletion (red-team route 3,
+          // written by Muse): the state merge would otherwise
+          // resurrect the deleted sighting and observation would
+          // be inherited by the new pass.
+          pinIdentityBindingAfterChange(state, {
+            agentId, ownerFingerprint, payload,
+            communityId: communities[0], now
+          });
         } else if (existing) {
           const earliest = migrateFirstSeen(state, {
             agentId, oldPassId: oldPayload.passId,

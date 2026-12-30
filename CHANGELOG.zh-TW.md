@@ -11,6 +11,18 @@ VERANTH 以 **Apache-2.0** 開源（見 [LICENSE](LICENSE)、[NOTICE](NOTICE)）
 被標記的人裡真的有問題的只剩約 34.7%（見 [BENCHMARK.zh-TW.md](BENCHMARK.zh-TW.md)
 「先講比例」）。這也是為什麼預設是只建議模式：只給建議、不執行。
 
+## Unreleased（紅隊路 3：Pass 撤銷＋接縫）
+
+由 Muse 撰寫。舊證被撤銷後同鑰匙換新 passId，不再繼承乾淨紀錄、
+官方核准、主人聯絡人與觀察期——同名字同權限包也一樣——不管走
+`pass-cli register` 還是離線手改登記檔；換 `appealRoute`（例如換成
+釣魚 https 連結）、發證者類型或身分證明宣稱也一樣重置信任並大聲
+警告（違規保留；未被撤銷的正常續期仍保留歷史）。Agent 憑證：發證與
+驗證的鑰匙本身必須是 Ed25519（RSA-512 冒充 Ed25519 被拒，
+`agent-issuer-key-invalid`），verify 時 `revocations` 必填（省略是
+`agent-revocations-missing`，breaking——沒撤銷就傳 `[]`）。官方冒充
+名字新增 Discord Security／Trust and Safety／Security Team 與其翻譯。
+
 ## v0.11.0 — 2026-12-30（準確率：證據家族、延遲複評、基準線）
 
 準確率 S 級五項（由 Muse 撰寫）：證據家族去重＋信心重算（同一件事

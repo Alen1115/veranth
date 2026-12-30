@@ -105,6 +105,7 @@ export const AGENT_REASON_CODES = Object.freeze([
   'agent-none', 'agent-declared-only', 'agent-verified', 'agent-expired',
   'agent-revoked', 'agent-out-of-scope', 'agent-credential-malformed',
   'agent-signature-invalid', 'agent-issuer-key-missing',
+  'agent-issuer-key-invalid', 'agent-revocations-missing',
   'agent-not-yet-valid', 'agent-scope-required', 'agent-now-invalid',
   'agent-options-malformed', 'agent-revocations-malformed',
   'agent-expected-id-required', 'agent-id-mismatch'
@@ -1044,7 +1045,8 @@ function verifyAgentAuthorizationWithLocale(credential, options, fallbackLocale)
   let snap = null;
   try {
     snap = snapshotObject(options, 16,
-      ['scope', 'expectedAgentId', 'now', 'revocations', 'publicKey', 'locale']);
+      ['scope', 'expectedAgentId', 'now', 'revocations',
+       'allowMissingRevocationsUnsafe', 'publicKey', 'locale']);
   } catch { snap = null; }
   return verifyAgentAuthorizationCore(credential,
     snap ? { ...snap, locale: fallbackLocale } : options);

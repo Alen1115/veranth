@@ -344,11 +344,22 @@ const IMPERSONATION_TERMS_RAW = [
   '客服', '版主', '版務', '版务', '管理團隊', '管理团队', '管理組',
   '管理组', '運營團隊', '运营团队', '運營', '运营', '技術支援',
   '技术支援', '支援中心', '支援團隊',
+  // Trust & safety / security-team impersonation (red-team route
+  // 3, written by Muse): "Discord Security", "Trust and Safety"
+  // and their translations claim platform authority without using
+  // the words official/admin/staff. Bare 安全/安全 alone does not
+  // flag (an ordinary topic word); the team/center/account
+  // compounds do.
+  '信任與安全', '信任与安全', '信任和安全', '安全團隊', '安全团队',
+  '資安團隊', '资安团队', '資訊安全團隊', '信息安全团队', '安全中心',
+  '帳號安全', '账号安全', '帳戶安全', '账户安全', '平台安全',
+  '社群安全團隊', '社区安全团队',
   // Japanese / Korean
   'システム', '公式', '運営', 'サポートチーム', 'カスタマーサポート',
-  'オフィシャル',
+  'オフィシャル', '安全チーム', 'セキュリティチーム',
+  'トラストアンドセーフティ', '信頼と安全',
   '공식', '운영팀', '운영진', '운영자', '관리자', '시스템', '고객센터',
-  '스태프', '모더레이터', '오피셜',
+  '스태프', '모더레이터', '오피셜', '보안팀', '신뢰와안전', '안전팀',
   // English role words. Bare "support" does NOT flag ("Example
   // Support" is an ordinary organization name); support only
   // flags in role compounds (Customer Support, Support Team).
@@ -359,6 +370,25 @@ const IMPERSONATION_TERMS_RAW = [
   'supportdesk', 'discordsupport',
   'verified', 'discordteam', 'discordmod', 'modteam', 'modbot',
   'modhelper', 'modonly',
+  // Platform-authority compounds (red-team route 3, written by
+  // Muse): Discord Security / Trust and Safety / Security Team
+  // impersonate the platform without saying official or staff.
+  // Bare "security", "safety", or "trust" does NOT flag (ordinary
+  // topic words: "Security Helper", "Safety Tips"); the authority
+  // compounds do, including Trust & Safety (normalized to
+  // trustsafety) and T&S-style spacing variants.
+  'discordsecurity', 'discordsafety', 'discordadmin',
+  'discordtrustandsafety', 'discordtrustsafety',
+  'trustandsafety', 'trustsafety', 'trustandsafetyteam',
+  'securityteam', 'safetyteam', 'platformsecurity',
+  'platformsafety', 'accountsecurity', 'communitysafetyteam',
+  'moderationteam', 'discordmoderation', 'appealsteam',
+  'sicherheits team', 'vertrauenundsicherheit',
+  'confianceetsecurite', 'confianzayseguridad', 'fiduciaesicurezza',
+  'segurancaeconfianca', 'veiligheidsteam', 'bezpieczenstwozespol',
+  'довериеибезопасность', 'службабезопасности',
+  'güvenlikekibi', 'ekipkeamanan', 'timkeamanan', 'độibảomật',
+  'ทีมความปลอดภัย', 'सुरक्षाटीम', 'فريقالأمان', 'فريقالثقةوالأمان',
   // "official / administrator / moderator / customer-service" in
   // other languages (stems where the ending inflects)
   'oficial', 'administrador', 'moderador', 'sistema',

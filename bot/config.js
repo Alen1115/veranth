@@ -320,8 +320,11 @@ function requireGuildStoreFile(mode, guildStoreFile) {
 
 // S-tier options (written by Muse). Recheck is RAM-only and on by
 // default (VERANTH_RECHECK=off disables provisional cards and the
-// 10m/1h/24h rechecks). Baseline/activity/feedback storage is
-// opt-in: no file path = nothing new is written to disk.
+// 10m/1h/24h rechecks). Baseline/activity/feedback *persistence*
+// is opt-in: no file path = nothing new is written to disk, but
+// the baseline still runs in RAM and declared activity windows
+// still live in RAM (written by Muse); feedback stays fully off
+// without its file.
 export const DEFAULT_FEEDBACK_AUDIT_RATE = 0.05;
 function checkRecheck(raw) {
   if (raw === true || raw === false) return raw;

@@ -27,25 +27,37 @@ Only public join-time signals and the settings needed to run in your server
 (a Discord server is called a "guild" in Discord's API):
 
 - **Guild settings**: the guild ID, the private admin channel you pick during
-  setup, and the card language you choose (English or Traditional Chinese).
+  setup, the card language you choose (English or Traditional Chinese),
+  whether cards are enabled, the Discord user ID of the admin who last
+  configured it (`configuredBy`), and when it was created/last updated.
 - **Join signals for people who join after setup**: Discord user ID,
-  username / display name, whether the account has an avatar (and the avatar
-  reference Discord provides), account age (derived from the account creation
-  date Discord exposes), and the time they joined your guild.
+  username / display name (and server nickname if one is set — all presented
+  names are checked for scam-lure words and name templates), whether the
+  account has an avatar (and the avatar reference Discord provides; identical
+  avatar references across a join wave are compared, in RAM only), account
+  age (derived from the account creation date Discord exposes), and the time
+  they joined your guild.
 - **Derived results**: the recommendation card the bot posts in your private
   admin channel (scores and plain-language reasons), short-lived join
   memory used to notice a wave of accounts joining together, and
   provisional-card recheck records held in memory for up to 24 hours.
-- **Optional per-guild stores, only if the operator enables them**:
+- **Per-guild baseline and activity data — always processed in RAM**:
   baseline aggregates (hourly counters of join volume and trait shares;
-  no user ids or names stored), admin feedback labels (guild/account/
-  reviewer ids, label, recommendation, risk score, timestamps; no
-  usernames or free text), and declared activity windows (time window
-  plus HMAC-hashed roster entries; roster plaintext is not stored,
+  no user ids or names) are computed for every guild whether or not the
+  operator enables a file, and activity windows an admin declares (time
+  window plus HMAC-hashed roster entries; roster plaintext is not stored,
   though short seat numbers are low-entropy and could be guessed by
-  someone holding the state file).
-- **Operational logs**: minimal records needed to keep the bot running and
-  debug failures (for example, that a card was posted or an error occurred).
+  someone holding the state file) live in RAM when declared. The
+  operator's file settings only control whether these survive a restart.
+  Admin feedback labels (guild/account/reviewer ids, label,
+  recommendation, risk score, timestamps; no usernames or free text) are
+  the exception: they exist only if the operator enables the feedback file.
+- **Operational logs**: records needed to keep the bot running and debug
+  failures. These logs **do contain names**: each join logs the joining
+  member's display name and the recommendation, and channel-privacy
+  checks log guild, channel, and role names plus who can see the admin
+  channel; setup/disable/delete-data log guild, channel, and admin user
+  IDs. Treat console logs as member data, not as anonymous telemetry.
 
 Existing members are not scanned. Only joins that happen after setup produce
 cards.
@@ -83,10 +95,17 @@ another guild.
   the last 30 minutes and lives in RAM; provisional-card recheck
   records also live in RAM for up to 24 hours. A restart forgets both.
   They are not a permanent history of your members.
-- **Optional stores** (only if the operator enables them): baseline
-  hourly aggregates are retained for 28 days by default; declared
-  activity windows last at most 31 days; pending random-audit samples
-  expire after 30 days, while admin feedback labels are kept until
+- **Baseline / activity / feedback**: baseline hourly aggregates are
+  retained for 28 days by default (in RAM, and across restarts only if
+  the operator enabled the baseline file; a restart without the file
+  forgets them). Declared activity windows last at most 31 days; when a
+  window ends, its roster hashes and used-entry hashes are deleted the
+  next time the bot processes a join, declaration, status/list, flush,
+  or restart — if the bot is off or idle past the end, the hashes remain
+  in the activity file until it next runs. Feedback labels exist only
+  with the feedback file: pending random-audit samples stop counting as
+  pending after 30 days (the record remains until re-sampled, labelled,
+  or deleted), while admin feedback labels are kept until
   `/veranth delete-data` or bot removal deletes them. Deleting feedback
   leaves a hashed deletion marker (no plaintext guild id, no label
   data) so old feedback buttons cannot resurrect labels; a fresh
@@ -96,8 +115,9 @@ another guild.
   — removing the bot does **not** delete cards already posted. If that
   channel is ever made public, its whole history becomes visible, so clear
   it before changing its permissions.
-- **Operational logs**: the free host keeps console logs for operating
-  and debugging the bot. No separate long-term log archive is kept by
+- **Operational logs**: the free host keeps console logs (which contain
+  display names and recommendations, as above) for operating and
+  debugging the bot. No separate long-term log archive is kept by
   VERANTH; the host's own retention is governed by Bot-Hosting.net.
 
 ## How to delete your data

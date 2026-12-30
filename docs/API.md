@@ -464,11 +464,21 @@ Statuses: `verified`, `declared` (declaration only), `expired`, `revoked`,
 The engine judges out-of-scope itself from `requestedScope` vs the credential
 scopes — you no longer need to raise `scopeViolationScore` by hand for that
 (it still measures observed out-of-scope *behavior*).
-Revocation: pass a fresh `revocations` list on every verify. Once a verify in
-this process discovers a credential is revoked, every earlier verification
-result/agent object for that `credentialId` stops protecting immediately, and
-later verifies stay `revoked` even without the list. Across processes, the
-5-minute TTL bounds how long a cached result can outlive a revocation.
+Revocation: **`revocations` is required on every verify** (written by
+Muse) — pass the current list, an empty array when nothing is revoked.
+Omitting it is `invalid` (`agent-revocations-missing`), never a silent
+"nothing revoked"; only an explicit `allowMissingRevocationsUnsafe: true`
+accepts that risk. Once a verify in this process discovers a credential is
+revoked, every earlier verification result/agent object for that
+`credentialId` stops protecting immediately, and later verifies with an
+empty list still report `revoked`. Across processes, the 5-minute TTL
+bounds how long a cached result can outlive a revocation.
+**Algorithm binding:** the signing/verification key itself must be
+Ed25519. `issueAgentCredential` refuses RSA/ECDSA/Ed448 private keys, and
+verify refuses a non-Ed25519 (or small-order Ed25519) issuer public key
+(`agent-issuer-key-invalid`) however the credential's `alg` label reads —
+an RSA-512 signature is 64 bytes and used to verify under an "Ed25519"
+label, and RSA-512 is factorable.
 
 
 **The agent object is a bearer object — bind it to the account.**

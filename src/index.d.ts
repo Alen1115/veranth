@@ -442,7 +442,16 @@ export interface VerifyAgentOptions {
    */
   expectedAgentId: string;
   now?: string | number | Date;
-  revocations?: Array<string | { credentialId?: string; id?: string }>;
+  /**
+   * Required (written by Muse): the current revocation list, an
+   * empty array when nothing is revoked. Omitting it is invalid
+   * (agent-revocations-missing) — a revoked credential must never
+   * silently verify. The issuer public key must be Ed25519; any
+   * other algorithm is invalid (agent-issuer-key-invalid).
+   */
+  revocations: Array<string | { credentialId?: string; id?: string }>;
+  /** Explicitly accept verifying without a revocation list. */
+  allowMissingRevocationsUnsafe?: boolean;
   publicKey?: KeyObject;
   /** Reason-text language; 'en' by default. An unsupported locale
    *  fails closed as invalid (agent-options-malformed). */

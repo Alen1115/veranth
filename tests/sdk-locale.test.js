@@ -196,7 +196,7 @@ test('invalid locale is a loud error, never a silent fallback', () => {
     /options\.locale: must be 'en' or 'zh-TW'/);
   // verifyAgentAuthorization fails closed instead of throwing.
   const bad = verifyAgentAuthorization(null,
-    { scope: 'reply', expectedAgentId: 'a1', locale: 'fr' });
+    { revocations: [], scope: 'reply', expectedAgentId: 'a1', locale: 'fr' });
   assert.equal(bad.status, 'invalid');
   assert.equal(bad.reasons[0].code, 'agent-options-malformed');
   assert.match(bad.reasons[0].text, /locale must be 'en' or 'zh-TW'/);
@@ -244,7 +244,7 @@ test('appeal, summary and agent-verify text follow locale', () => {
     .some(n => n.includes('不會自動改門檻')));
 
   const declared = { proofLevel: 'self-declared' };
-  const opts = { scope: 'reply', expectedAgentId: 'a1' };
+  const opts = { revocations: [], scope: 'reply', expectedAgentId: 'a1' };
   const enVerify = verifyAgentAuthorization(declared, opts);
   assert.equal(enVerify.status, 'declared');
   assert.ok(!CJK.test(enVerify.reasons[0].text));

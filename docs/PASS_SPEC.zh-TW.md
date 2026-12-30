@@ -53,7 +53,9 @@ Community Agent Pass 是中立、不綁平台的開放規格；VERANTH Pass 是�
   那些字母的普通字（`badminton`）和明講不是官方的
   （`unofficial`、`非官方`）不算自稱官方。範圍老實講：參考實作
   比對的是一份已知詞表——英文（official／admin／administrator／
-  moderator／system）、繁體與簡體中文（官方／管理員／管理员／
+  moderator／system，外加 Discord Security、Trust and Safety／
+  Trust & Safety、Security Team 等平台權威複合詞，Muse 撰寫；
+  單獨的 security／safety／trust 不算）、繁體與簡體中文（官方／管理員／管理员／
   管理者／管理人／系統／系统）、部分日文詞（公式サポート、
   公式アカウント、公式支援、公式運営、運営チーム、システム）
   ——比對前先做 NFKC 折疊與混淆字／leet／符號正規化。其他語言、

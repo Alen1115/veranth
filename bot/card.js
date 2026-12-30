@@ -483,6 +483,9 @@ function plainReason(reason, meta, locale = 'en') {
     case 'official-name-unproven': return en
       ? 'The name looks official, but authorization is not proven; do not treat it as an official account'
       : '名字像官方，但授權沒有被證明，不要當官方帳號';
+    case 'scam-name-pattern': return en
+      ? 'The presented name looks like a scam lure (freegift / Free Nitro style words plus digits); a name alone proves nothing, so extra verification only — watch what they post'
+      : '呈現的名字像詐騙誘餌（freegift／Free Nitro 這類字眼加數字）；名字單獨不能證明什麼，所以只先多驗證，留意他之後的發言';
     case 'no-anomaly': return en ? 'No obvious anomaly found' : '沒發現明顯異常';
     case 'shared-hash': return en ? 'Shares the same device/network exit as several other accounts (compared by hash; no raw value stored)'
       : (sanitize(reason?.text ?? '', 160) || null);
@@ -556,6 +559,9 @@ function cohortContext(meta, locale = 'en') {
     if (pct(cohort.new1dShare)) parts.push(en ? `accounts under 1 day old ${pct(cohort.new1dShare)}` : `1 天內新帳號 ${pct(cohort.new1dShare)}`);
     if (pct(cohort.noAvatarShare)) parts.push(en ? `no avatar ${pct(cohort.noAvatarShare)}` : `沒頭像 ${pct(cohort.noAvatarShare)}`);
     if (pct(cohort.templateShare)) parts.push(en ? `same name template ${pct(cohort.templateShare)}` : `名字同模板 ${pct(cohort.templateShare)}`);
+    if (pct(cohort.sameAvatarShare)) parts.push(en ? `same avatar image ${pct(cohort.sameAvatarShare)}` : `同一個頭像 ${pct(cohort.sameAvatarShare)}`);
+    if (pct(cohort.sameGlobalNameShare)) parts.push(en ? `same display name ${pct(cohort.sameGlobalNameShare)}` : `同一個顯示名稱 ${pct(cohort.sameGlobalNameShare)}`);
+    if (pct(cohort.keywordShare)) parts.push(en ? `scam-lure words in presented names ${pct(cohort.keywordShare)}` : `呈現名字帶詐騙字眼 ${pct(cohort.keywordShare)}`);
     if (pct(cohort.sameDayCreatedShare)) parts.push(en ? `created the same day ${pct(cohort.sameDayCreatedShare)}` : `同一天建帳號 ${pct(cohort.sameDayCreatedShare)}`);
     const pending = clampNum(cohort.pendingShare, 0, 1);
     if (pending != null && pending > 0) {

@@ -102,6 +102,10 @@ helper verifying on a web forum (one pass per community).
      It is **not** a guarantee against every impersonation: other
      languages, unusual spellings, or novel phrasing may not match the
      list, so admins should still eyeball names before approving.
+     Platform-authority compounds are on the list too (written by
+     Muse): `Discord Security`, `Trust and Safety` / `Trust &
+     Safety`, `Security Team`, 信任與安全， 安全團隊 and translations —
+     bare "security"/"safety"/安全 alone does not flag.
 4. **Confirm one sentence**: "If this AI causes trouble, I am
    accountable. I can revoke its pass at any time." The pass defaults
    to 30 days and names **exactly one community** — a second
@@ -351,8 +355,12 @@ watching will simply expire.
    (`register`); the file holds public material only and stays on the
    admin's machine. Registering a revoked, expired, future-dated,
    or forged pass is refused outright. ⚠️ If the owner key, agent
-   key, community, permission pack, display name, tier, or
-   purpose changed since the last registration, the old official approval, clean record,
+   key, community, permission pack, display name, tier, purpose,
+   appeal route, issuer type, or identity-verified claim changed
+   since the last registration — **or the previous pass was revoked
+   and this is a new passId with the same keys** (revocation names a
+   passId, so reissuing must not launder trust; written by Muse) —
+   the old official approval, clean record,
    owner contact, and observation record are **reset and do not
    carry over** (violations are kept, so a bad record cannot be
    laundered by changing owners); the CLI warns loudly, and the
@@ -434,8 +442,11 @@ to the top-level `"revocations"` list (string or object form
 above, watching the commas); (5) save. It takes effect on the
 next join or presentation, no restart. Observation is bound to
 agent + owner + **guild** + agent key: sightings never cross guilds, renewal (new passId,
-same continuity) keeps the window, and a new owner, agent key,
-or guild starts over. Written
+same continuity, previous pass **not** revoked) keeps the window, and a new owner, agent key,
+guild, appeal route, or a new passId after revocation starts over
+— clean record, official approval, and owner contact reset with it
+(violations kept), whether the swap happens through `register` or
+by editing the registry file offline. Written
 by Muse.
 
 

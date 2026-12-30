@@ -66,23 +66,23 @@ function demo() {
     expiresAt: new Date(Date.now() + 180 * 86400000).toISOString()
   });
   const cases = [
-    [L(locale, 'In-scope action: reply', '範圍內動作：回覆（reply）'), issuer.verify(credential, {
+    [L(locale, 'In-scope action: reply', '範圍內動作：回覆（reply）'), issuer.verify(credential, { revocations: [],
       scope: 'reply', expectedAgentId }), 0.05],
     // 越界分數故意不拉高（0.05）：引擎自己看 requestedScope 判越界。
-    [L(locale, 'Out-of-scope action: transfer-funds (not authorized)', '越界動作：轉帳（transfer-funds，不在授權範圍）'), issuer.verify(credential, {
+    [L(locale, 'Out-of-scope action: transfer-funds (not authorized)', '越界動作：轉帳（transfer-funds，不在授權範圍）'), issuer.verify(credential, { revocations: [],
       scope: 'transfer-funds', expectedAgentId }), 0.05],
-    [L(locale, 'Authorization expired', '授權已過期'), issuer.verify(credential, {
+    [L(locale, 'Authorization expired', '授權已過期'), issuer.verify(credential, { revocations: [],
       scope: 'reply', expectedAgentId, now: Date.now() + 365 * 86400000 }), 0.05],
     [L(locale, 'Claim only, no signature', '只宣稱、無簽章'), issuer.verify(
       { proofLevel: 'self-declared', payload: credential.payload },
-      { scope: 'reply', expectedAgentId }), 0.05],
+      { revocations: [], scope: 'reply', expectedAgentId }), 0.05],
     [L(locale, 'Tampered credential payload', '竄改憑證內容（payload）'), issuer.verify(
       { ...credential, payload: { ...credential.payload, scopes: ['reply', 'transfer-funds'] } },
-      { scope: 'transfer-funds', expectedAgentId }), 0.05],
+      { revocations: [], scope: 'transfer-funds', expectedAgentId }), 0.05],
     [L(locale, 'Impersonation with another agent credential (expected agent-other, credential belongs to agent-helper-1)', '拿別人的憑證冒用（預期 agent-other，憑證是 agent-helper-1 的）'),
-      issuer.verify(credential, { scope: 'reply', expectedAgentId: 'agent-other' }), 0.05],
+      issuer.verify(credential, { revocations: [], scope: 'reply', expectedAgentId: 'agent-other' }), 0.05],
     [L(locale, 'Verification cached too long (verified 6 minutes ago, past the 5-minute freshness limit)', '驗證結果快取太久（6 分鐘前驗的，超過 5 分鐘新鮮度）'), issuer.verify(
-      oldCredential, { scope: 'reply', expectedAgentId, now: Date.now() - 6 * 60000 }), 0.05]
+      oldCredential, { revocations: [], scope: 'reply', expectedAgentId, now: Date.now() - 6 * 60000 }), 0.05]
   ];
 
   for (const [label, verification, scopeViolationScore] of cases) {
@@ -115,7 +115,7 @@ function demo() {
 
   // 撤銷後快取失效：先驗證並留著同一個 agent 物件，再發現撤銷，
   // 之後拿舊物件評估也不能再受保護。
-  const cachedVerification = issuer.verify(credential, {
+  const cachedVerification = issuer.verify(credential, { revocations: [],
     scope: 'reply', expectedAgentId });
   const cachedAgent = agentFromVerification(cachedVerification);
   const before = assessWith(cachedVerification, 0.05, cachedAgent);

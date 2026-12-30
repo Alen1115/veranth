@@ -4,7 +4,7 @@ English · [繁體中文](README.zh-TW.md)
 
 <img src="https://raw.githubusercontent.com/Alen1115/veranth/main/assets/logo.svg" alt="VERANTH — Account Trust Infrastructure (logo A: a person inside the network)" width="320">
 
-`Open source · Apache-2.0` `Recommend-only (shadow)` `Offline demo` `Free self-hosted (cloud may cost)` `593 tests passing` `Built with Muse`
+`Open source · Apache-2.0` `Recommend-only (shadow)` `Offline demo` `Free self-hosted (cloud may cost)` `634 tests passing` `Built with Muse`
 
 **For moderators of mid-sized Discord communities: when a raid or a
 fake-account farm floods in, you should not have to review accounts one by
@@ -295,7 +295,7 @@ Developers working from this repository (Node.js 20+, zero external dependencies
 ```powershell
 # Windows PowerShell: Shift+right-click in the project folder -> "Open terminal here", or cd in
 node --version
-npm test            # 593 tests (593/593 passing)
+npm test            # 634 tests (634/634 passing)
 npm run benchmark   # re-run the synthetic benchmark (see BENCHMARK.md)
 npm run examples    # web signup / Discord join (mock) / agent authorization / signal pipeline / VERANTH Pass
 ```
@@ -453,10 +453,13 @@ escalate — a calm score then never silently withdraws a warning. Unchanged rec
 deduplicated summaries instead of spamming the channel. Rechecks only post
 cards — they never kick, ban, timeout, or change roles.
 
-Three opt-in stores (all **off by default**; set the env var to a file path to
-enable, see [bot/SETUP.md](https://github.com/Alen1115/veranth/blob/main/bot/SETUP.md)):
+Persistence for these is opt-in (set the env var to a file path to survive
+restarts, see [bot/SETUP.md](https://github.com/Alen1115/veranth/blob/main/bot/SETUP.md)),
+but processing is not: the baseline always runs in RAM and declared activity
+windows always live in RAM; only feedback is fully off without its file:
 
-- **Per-server baseline** (`VERANTH_BASELINE_FILE`): learns each server's
+- **Per-server baseline** (always in RAM; `VERANTH_BASELINE_FILE` persists
+  it): learns each server's
   normal join rhythm. A join is assessed before it is observed; cold start
   changes nothing, and the factor only scales the batch component — it can
   raise allow to challenge/review but never creates a block, and never
@@ -467,7 +470,8 @@ enable, see [bot/SETUP.md](https://github.com/Alen1115/veranth/blob/main/bot/SET
   for audit (`VERANTH_FEEDBACK_AUDIT_RATE`, default 5%), and
   `/veranth feedback-stats` shows per-server counts. Stats never change
   thresholds automatically.
-- **Activity windows** (`VERANTH_ACTIVITY_FILE`): declare an expected event
+- **Activity windows** (declared windows live in RAM;
+  `VERANTH_ACTIVITY_FILE` persists them): declare an expected event
   with `/veranth activity` plus a roster (Discord join events do not say
 which invite was used, so invite matching is not offered; seat rosters
 match the seat number in the joining username/display name). Roster entries are
@@ -509,10 +513,14 @@ within 60 seconds, joins aggregate; one summary per 25 aggregated
 joins, flushed within 10 seconds; queue overflow merges into a
 summary instead of dropping cards). The bot is **not a
 single-account scam detector**: one account named e.g. `freegift1234`
-joining alone, with no coordinated wave around it, will usually look
-like an ordinary new member on join traits — catching lone scammers
-needs message/report signals the bot deliberately does not read.
-Moderators still act on reports and message content themselves.
+joining alone now gets a soft challenge for the scam-lure name itself
+(never a block or direct review — a name alone proves nothing), but
+catching lone scammers still needs message/report signals the bot
+deliberately does not read. Moderators still act on reports and
+message content themselves. Presented names are all checked
+(username, display name, nickname), and a wave sharing one avatar
+image and one display name is treated as a cohort, not as
+independent old friends.
 
 Suggested test order: open the adversarial v0.3 scenario and its evaluation area →
 inspect slow/human-operated farms → inspect a flagged shared-network real user →

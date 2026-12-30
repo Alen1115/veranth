@@ -72,7 +72,10 @@ Rules:
   Ordinary words that merely contain those letters (`badminton`)
   and explicit disclaimers (`unofficial`, `非官方`) are not claims.
   Scope, honestly: the reference check matches a known word list —
-  English (official / admin / administrator / moderator / system),
+  English (official / admin / administrator / moderator / system,
+  plus platform-authority compounds such as Discord Security,
+  Trust and Safety / Trust & Safety, Security Team — written by
+  Muse; bare security/safety/trust alone does not match),
   Traditional and Simplified Chinese （官方 / 管理員 / 管理员 /
   管理者 / 管理人 / 系統 / 系统）, and some Japanese terms
   （公式サポート, 公式アカウント, 公式支援, 公式運営, 運営チーム,

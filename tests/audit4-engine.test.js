@@ -35,7 +35,7 @@ function verifiedAgent(agentId = 'agent-1') {
     expiresAt: new Date(Date.now() + 30 * 86400000).toISOString()
   });
   return agentFromVerification(
-    issuer.verify(credential, { scope: 'reply', expectedAgentId: agentId }));
+    issuer.verify(credential, { revocations: [], scope: 'reply', expectedAgentId: agentId }));
 }
 
 test('audit4-1: one verified credential protects only one account per batch', () => {
@@ -406,7 +406,7 @@ test('audit4-13: duplicate scopes rejected in account and signed credential', ()
     proofLevel: 'cryptographically-signed', payload,
     signature: { alg: 'Ed25519', value: signature }
   };
-  const result = verifyAgentAuthorization(credential, {
+  const result = verifyAgentAuthorization(credential, { revocations: [],
     scope: 'reply', expectedAgentId: 'agent-1', publicKey
   });
   assert.equal(result.status, 'invalid');

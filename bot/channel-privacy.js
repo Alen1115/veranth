@@ -17,6 +17,13 @@
 // Anything unverifiable — network error, non-2xx, malformed JSON or
 // permission data, wrong guild — refuses the card. A lost suggestion
 // card never harms a member; a card in a public channel could.
+// Honest limit (written by Muse): this guard proves @everyone is
+// denied, NOT that only reviewers can see the channel — a broad
+// allowed role, administrator roles, and individually allowed
+// members can still see it, and the bot cannot see who is inside a
+// role. The ok message therefore lists exactly who can see it, and
+// /veranth setup repeats that list to the admin as a reminder
+// (bot/official.js); startup/periodic checks log it the same way.
 //
 // Results are cached for a short TTL (default 60s for startup /
 // periodic checks) so a raid does not turn into one permission lookup

@@ -19,7 +19,7 @@ real trial, review again against the target market's laws and platform terms.
 - **A score is not a verdict**: a high score only means "worth an admin taking a second look"; it does not mean the person
   is a fake account. Most flagged people may be normal (see the base-rate warning in the README),
   so the default is recommend-only, and any action must be appealable and reversible.
-- **Where data lives**: by default the bot's join cohort lives only in RAM and a restart forgets it — but suggestion cards stay in your Discord admin channel until you delete them, logs keep what was printed, and the optional memory file, baseline/feedback/activity stores, and Pass registry + state file persist on the admin's machine (all off by default). In official mode (live, free) the same per-guild data lives on the operator's free host (Bot-Hosting.net); see [PRIVACY.md](PRIVACY.md). ⚠️ If that admin channel is ever made public, its full history — every old card with names and scores — becomes visible; clear the channel before making it public.
+- **Where data lives**: by default the bot's join cohort lives only in RAM and a restart forgets it — but suggestion cards stay in your Discord admin channel until you delete them, and console logs contain joining members' display names and recommendations (plus guild/channel/role names in privacy checks), so logs are member data. The baseline always runs in RAM and declared activity windows always live in RAM; only their persistence to a file is opt-in, as are the optional memory file, feedback store, and Pass registry + state file on the admin's machine. In official mode (live, free) the same per-guild data lives on the operator's free host (Bot-Hosting.net); see [PRIVACY.md](PRIVACY.md). ⚠️ If that admin channel is ever made public, its full history — every old card with names and scores — becomes visible; clear the channel before making it public.
   With the SDK version, the integrating platform decides retention; before a trial, tell members clearly the purpose,
   retention period, and deletion method (see "Retention and deletion").
 - **If you are misjudged**: see the concrete steps under "False positives, appeals, and human override" below;
@@ -141,8 +141,10 @@ Current-state reminder (v0.11.0): "memory only" needs correcting —
 by default the join cohort lives in RAM and is forgotten on restart,
 but suggestion cards stay in your Discord admin channel until you
 delete them, logs keep what was printed, and the optional memory
-file, baseline/feedback/activity stores, and Pass registry + state
-file (all off by default) persist on the admin's machine.
+file, baseline/activity/feedback persistence, and Pass registry +
+state file (file persistence off by default; baseline/activity
+processing itself always runs in RAM) persist on the admin's machine.
+Console logs contain display names and recommendations.
 Appeal/override are dashboard practice plus SDK feedback, not
 Discord-bot built-ins; the community runs its own appeal channel.
 Written by Muse.

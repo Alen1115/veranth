@@ -46,6 +46,15 @@
 //    feedback buttons/commands + random audit of allowed accounts
 //    record calibration labels only (bot/feedback-store.js, opt-in
 //    file, Manage Server/Administrator only, no disposition)
+//  - delete/disable/remove races (written by Muse): each official
+//    guild has a generation/epoch (bot/official.js). Joins capture
+//    it; card posting re-checks it when a card leaves the queue
+//    (and on every POST retry), overflow summaries are bucketed
+//    per generation and dropped when stale, recheck scheduling /
+//    running / summaries re-check it, and setup re-checks it
+//    before saving. disable/delete-data/GUILD_DELETE/setup bump
+//    it, so work captured before an admin turned a guild off can
+//    never resurrect it afterwards
 //  - bot-layer guards (audit round 3, written by Muse): a human
 //    account never takes the Pass path and the card/log say so; an
 //    official-looking name without proven authorization warns and
@@ -59,7 +68,7 @@ import { resolveLocale, t, localizeBilingualMessage } from './i18n.js';
 import { createHash } from 'node:crypto';
 import {
   memberToAccount, membersToAccounts, cheapJoinPrecheck,
-  batchCoordinationFlag, toJoinRecord
+  batchCoordinationFlag, scamNameFlag, toJoinRecord
 } from './signals.js';
 import {
   buildCard, buildPassCoordinationAlertCard,
@@ -73,7 +82,11 @@ import {
   recheckStageLabel, RECHECK_STAGES_MS, RECHECK_COHORT_WINDOW_MS
 } from './recheck.js';
 import { createFeedbackStore } from './feedback-store.js';
-export { createBatchContext, applyBatchFactor } from './batch-context.js';
+export {
+  createBatchContext, applyBatchFactor,
+  ACTIVITY_MAX_WINDOWS_TOTAL, ACTIVITY_MAX_HASHES_TOTAL,
+  ACTIVITY_MAX_HASHES_PER_GUILD
+} from './batch-context.js';
 export { createFeedbackStore } from './feedback-store.js';
 export {
   createRecheckScheduler, classifyRecheck, RECHECK_STAGES_MS
@@ -85,13 +98,15 @@ import { createMemoryStore } from './memory.js';
 import { createGuildStore } from './guild-store.js';
 import {
   createCommandRateLimiter, handleInteraction,
-  handleComponentInteraction, registerSlashCommands
+  handleComponentInteraction, registerSlashCommands,
+  defaultGuildEpochs
 } from './official.js';
 export { createGuildStore } from './guild-store.js';
 export {
   VERANTH_COMMAND, createCommandRateLimiter, handleInteraction,
   handleComponentInteraction, parseFeedbackCustomId,
-  registerSlashCommands, hasManagePermission
+  registerSlashCommands, hasManagePermission,
+  createGuildEpochs, defaultGuildEpochs
 } from './official.js';
 import { createBotPassRegistry } from './pass-registry.js';
 export { createBotPassRegistry } from './pass-registry.js';
@@ -215,6 +230,17 @@ export const BURST_BATCH_SIZE = 25;
 export const BURST_FLUSH_MS = 10000;
 export const BURST_QUEUE_DEPTH = 40;
 export const BURST_BUCKET_MAX_ITEMS = 300;
+// Fair-share / retry caps (written by Muse, red-team route 1).
+// One guild must not be able to starve the rest of a 256 MB
+// official bot, and a summary that cannot post must not retry
+// forever (each burst retry re-runs a full batch assessment).
+export const BURST_SUMMARY_MAX_RETRIES = 5;
+export const RECHECK_MAX_PER_GUILD = 500;
+export const RECHECK_MAX_PENDING_TOTAL = 5000;
+const RECHECK_SUMMARY_MAX_BUCKETS = 2000;
+export const MAX_QUEUED_CARDS_PER_CHANNEL = 10;
+export const MAX_OVERFLOW_BUCKETS = 1000;
+const MAX_POST_BREAKERS = 1000;
 
 export function createJoinTracker({
   log, locale = 'en', memoryStore = null, memorySaveIntervalMs = 2000,
@@ -229,8 +255,32 @@ export function createJoinTracker({
   // clock for tests; handle() timestamps remain authoritative.
   batchContext = null, feedbackStore = null, recheckEnabled = true,
   recheckStagesMs = RECHECK_STAGES_MS, recheckSummaryDelayMs = 60000,
-  nowImpl = null
+  nowImpl = null,
+  // Per-guild generation guard (written by Muse, official mode):
+  // joins capture the guild epoch and every later visible effect
+  // (burst summary, recheck schedule/run/summary) re-checks it, so
+  // disable/delete-data/removal cannot be undone by work that was
+  // already in flight. Null (self-hosted) = no guard, old behavior.
+  guildEpochs = null
 } = {}) {
+  const epochs = (guildEpochs
+    && typeof guildEpochs.capture === 'function'
+    && typeof guildEpochs.bump === 'function'
+    && typeof guildEpochs.isCurrent === 'function')
+    ? guildEpochs : null;
+  const captureEpoch = guildKey => {
+    if (!epochs || !guildKey) return null;
+    // -1 is never a current epoch (values start at 1): a capture
+    // failure fails closed instead of silently dropping the guard.
+    try { return epochs.capture(guildKey) ?? -1; } catch { return -1; }
+  };
+  // A null epoch means "no guard" (self-hosted); a captured epoch
+  // that is no longer current fails closed.
+  const epochCurrent = (guildKey, epoch) => {
+    if (!epochs || epoch == null) return true;
+    try { return epochs.isCurrent(guildKey, epoch) === true; }
+    catch { return false; }
+  };
   const safeLog = resolveLogger(log, console.log);
   const lang = resolveLocale(locale);
   const guilds = new Map(); // guildId -> [{id, username, joinedAtMs, member, eventKey, cardState}]
@@ -244,6 +294,12 @@ export function createJoinTracker({
   const feedback = feedbackStore ?? null;
   const recheckSummaries = new Map(); // guild:stage -> bucket
   const summaryDeduper = createSummaryDeduper();
+  // Per-guild pending-recheck accounting (route 1): the scheduler
+  // cap is global (5,000) and evicts oldest-first, so one raided
+  // guild scheduling 5,000 rechecks evicted every other guild's.
+  // Track expiry times per guild here and refuse past the
+  // per-guild fair share instead of evicting strangers.
+  const recheckExpiryByGuild = new Map(); // guildId -> [expiryMs asc]
   let recheckScheduler = null; // wired below, after helpers exist
   let lastNowMs = null;
   let lastSweepAtMs = null;
@@ -442,7 +498,13 @@ export function createJoinTracker({
     const batch = batchCoordinationFlag(member, batchJoins, now, {
       selfPassVerified: passResult?.proofVerified === true
     });
-    return { isBot, officialName, officialNameWarning, passNotice, batch };
+    // Lone scam-name floor (written by Muse): challenge only, so a
+    // single freegift9999 no longer reads as a plain allow, and a
+    // name alone never blocks or directly reviews anyone.
+    const scamName = scamNameFlag(member, now);
+    return {
+      isBot, officialName, officialNameWarning, passNotice, batch, scamName
+    };
   }
   /** Apply guard floors to a merged action; returns the final action. */
   function applyGuardFloors(action, guards) {
@@ -452,6 +514,7 @@ export function createJoinTracker({
     };
     if (guards.officialNameWarning) raise('review');
     if (guards.batch) raise(guards.batch.floorAction);
+    if (guards.scamName) raise(guards.scamName.floorAction);
     return final;
   }
   const guardLogSuffix = guards =>
@@ -461,7 +524,10 @@ export function createJoinTracker({
     (guards.officialNameWarning
       ? t(lang, ' (warning: official-looking name, authorization not proven)',
         '（警告：名字像官方，授權未證明）') : '') +
-    (guards.batch ? t(lang, ' (batch-join alert)', '（同批加入警示）') : '');
+    (guards.batch ? t(lang, ' (batch-join alert)', '（同批加入警示）') : '') +
+    (guards.scamName
+      ? t(lang, ' (scam-lure name: extra verification only)',
+        '（名字像詐騙誘餌：只先多驗證）') : '');
   function guardReasons(guards) {
     const reasons = [];
     if (guards.officialNameWarning) {
@@ -481,6 +547,14 @@ export function createJoinTracker({
         text: lang === 'zh-TW' ? guards.batch.textZh
           : (guards.batch.textEn ?? guards.batch.textZh),
         textEn: guards.batch.textEn
+      });
+    }
+    if (guards.scamName) {
+      reasons.push({
+        code: 'scam-name-pattern', direction: 'risk', strength: 0.6,
+        text: lang === 'zh-TW' ? guards.scamName.textZh
+          : guards.scamName.textEn,
+        textEn: guards.scamName.textEn
       });
     }
     return reasons;
@@ -509,7 +583,7 @@ export function createJoinTracker({
     const preAction = applyGuardFloors(
       mergePassAction(assessment, passResult), guards);
     let floorAction = null;
-    if (guards?.officialNameWarning || guards?.batch) {
+    if (guards?.officialNameWarning || guards?.batch || guards?.scamName) {
       floorAction = preAction;
     }
     if (passResult && ['review', 'block', 'restrict']
@@ -527,13 +601,57 @@ export function createJoinTracker({
     return { ...applied, preAction };
   }
   function scheduleRecheck({ guildKey, userId, member, entry, postCard,
-    joinedAtMs, initial }) {
+    joinedAtMs, initial, epoch = null }) {
     if (!recheckScheduler?.enabled) return false;
-    return recheckScheduler.schedule({
+    // Fair share (route 1): at most RECHECK_MAX_PER_GUILD pending
+    // rechecks per guild, and a guild already holding a fair
+    // share cannot push the global cap into evicting other
+    // guilds' records. A small guild may still schedule when the
+    // global cap is full (the scheduler then evicts the oldest
+    // record, which belongs to a guild holding far more).
+    const stages = recheckScheduler.stagesMs ?? RECHECK_STAGES_MS;
+    const expiryMs = joinedAtMs + Math.max(...stages) + 3600000;
+    let expiries = recheckExpiryByGuild.get(guildKey);
+    if (expiries) {
+      const cutoff = joinedAtMs;
+      let drop = 0;
+      while (drop < expiries.length && expiries[drop] <= cutoff) drop++;
+      if (drop) expiries.splice(0, drop);
+      if (!expiries.length) {
+        recheckExpiryByGuild.delete(guildKey);
+        expiries = null;
+      }
+    }
+    const guildPending = expiries?.length ?? 0;
+    if (guildPending >= RECHECK_MAX_PER_GUILD) return false;
+    if (recheckScheduler.pendingCount() >= RECHECK_MAX_PENDING_TOTAL
+      && guildPending >= 50) return false;
+    // Re-check the generation before scheduling (written by
+    // Muse): the join card post may have been in flight while an
+    // admin disabled/deleted the guild (deleteGuild already
+    // cancelled pending rechecks); scheduling now would resurrect
+    // a recheck for a guild that is off.
+    if (!epochCurrent(guildKey, epoch)) return false;
+    const scheduled = recheckScheduler.schedule({
       key: `${guildKey}:${userId}:${joinedAtMs}`,
       guildId: guildKey, userId, member, entry, postCard,
-      joinedAtMs, initial, last: initial
+      joinedAtMs, initial, last: initial, epoch
     });
+    if (scheduled) {
+      const list = recheckExpiryByGuild.get(guildKey) ?? [];
+      list.push(expiryMs);
+      recheckExpiryByGuild.delete(guildKey); // LRU refresh
+      recheckExpiryByGuild.set(guildKey, list);
+      // The accounting map itself is capped (route 1): guild
+      // churn must not grow it forever. Evicting an idle guild's
+      // accounting only forgets its count; the scheduler's global
+      // cap still bounds total records.
+      while (recheckExpiryByGuild.size > 2000) {
+        recheckExpiryByGuild.delete(
+          recheckExpiryByGuild.keys().next().value);
+      }
+    }
+    return scheduled;
   }
   // Honest insufficient-data label (written by Muse): appended to
   // recheck cards in this wiring layer because bot/card.js renders
@@ -569,6 +687,16 @@ export function createJoinTracker({
       }
       recheckSummaries.delete(key);
       if (!bucket.outcomes.length) continue;
+      // Generation re-check before posting (written by Muse): a
+      // summary queued before disable/delete-data/removal (or a
+      // re-setup) must not post afterwards.
+      if (!epochCurrent(bucket.guildId, bucket.epoch ?? null)) {
+        results.push({
+          ok: false, dropped: true, reason: 'guild-epoch-stale',
+          total: bucket.outcomes.length
+        });
+        continue;
+      }
       const counts = {
         unchanged: 0, downgraded: 0, withdrawn: 0,
         escalated: 0, clusterFormed: 0, insufficientData: 0
@@ -613,12 +741,32 @@ export function createJoinTracker({
     return results;
   }
   function queueRecheckSummary(record, stageMs, outcome, now) {
+    // Never queue a summary for a stale generation (written by
+    // Muse): the recheck card post may have raced a disable or
+    // deletion, and queueing would resurrect it as a summary.
+    if (!epochCurrent(record.guildId, record.epoch ?? null)) return false;
     const key = `${record.guildId}:${stageMs}`;
     let bucket = recheckSummaries.get(key);
+    if (bucket && (bucket.epoch ?? null) !== (record.epoch ?? null)) {
+      // Leftover bucket from a previous generation: its outcomes
+      // belong to the old setup and must not merge into (or post
+      // under) the new one.
+      if (bucket.timer) clearTimeoutImpl(bucket.timer);
+      recheckSummaries.delete(key);
+      bucket = null;
+    }
     if (!bucket) {
+      // Bucket cap (route 1): guild churn must not grow this map
+      // without bound. Summaries are non-material by definition
+      // (material rechecks post their own card), so past the cap
+      // the summary is skipped, never the warning itself.
+      if (recheckSummaries.size >= RECHECK_SUMMARY_MAX_BUCKETS) {
+        return false;
+      }
       bucket = {
         stageMs, outcomes: [], postCard: record.postCard,
-        lastAtMs: now, timer: null
+        lastAtMs: now, timer: null,
+        guildId: record.guildId, epoch: record.epoch ?? null
       };
       recheckSummaries.set(key, bucket);
     }
@@ -630,7 +778,7 @@ export function createJoinTracker({
     bucket.postCard = record.postCard;
     if (bucket.outcomes.length >= 25) {
       flushRecheckSummaries().catch(() => {});
-      return;
+      return true;
     }
     if (!bucket.timer && recheckSummaryDelayMs > 0) {
       bucket.timer = setTimeoutImpl(() => {
@@ -639,6 +787,7 @@ export function createJoinTracker({
       }, recheckSummaryDelayMs);
       bucket.timer?.unref?.();
     }
+    return true;
   }
   /**
    * One delayed recheck: recompute with the cohort as it stands now,
@@ -647,8 +796,20 @@ export function createJoinTracker({
    * baseline again and never consumes roster entries twice.
    */
   async function runRecheck(record, stageMs, now) {
-    stats.rechecksRun++;
     const guildKey = record.guildId;
+    // Generation re-check before running (written by Muse):
+    // deleteGuild cancels pending rechecks, but a re-setup bumps
+    // the epoch without cancelling — a recheck captured under the
+    // old setup must not post (or queue a summary) under the new
+    // one, and must not resurrect join memory after deletion.
+    if (!epochCurrent(guildKey, record.epoch ?? null)) {
+      return {
+        outcome: 'dropped-stale-epoch', material: false,
+        posted: false, summarized: false, dropped: true,
+        reason: 'guild-epoch-stale'
+      };
+    }
+    stats.rechecksRun++;
     const joins = [...(guilds.get(guildKey) ?? [])];
     if (!joins.some(j => j.id === record.userId)) {
       joins.push(record.entry ?? {
@@ -702,8 +863,9 @@ export function createJoinTracker({
     // storing the collapsed score would silently withdraw it.
     record.last = verdict.effectiveCurrent ?? current;
     if (!verdict.material) {
-      queueRecheckSummary(record, stageMs, verdict.outcome, now);
-      return { ...verdict, posted: false, summarized: true };
+      const summarized = queueRecheckSummary(
+        record, stageMs, verdict.outcome, now);
+      return { ...verdict, posted: false, summarized };
     }
     const account = accountsWithMeta.find(a => a.id === record.userId);
     const card = buildRecheckUpdateCard({
@@ -729,9 +891,13 @@ export function createJoinTracker({
       posted = !(result && typeof result === 'object'
         && result.ok === false && !result.aggregated);
     } catch { posted = false; }
+    let summarized = false;
     if (posted) stats.recheckCardsPosted++;
-    else queueRecheckSummary(record, stageMs, verdict.outcome, now);
-    return { ...verdict, posted, summarized: !posted };
+    else {
+      summarized = queueRecheckSummary(
+        record, stageMs, verdict.outcome, now);
+    }
+    return { ...verdict, posted, summarized };
   }
   recheckScheduler = createRecheckScheduler({
     enabled: recheckEnabled !== false,
@@ -914,14 +1080,56 @@ export function createJoinTracker({
   const postAggregated = result =>
     Boolean(result && typeof result === 'object' && result.aggregated);
 
-  function scheduleBurstTimer(guildKey, bucket) {
+  function scheduleBurstTimer(guildKey, bucket, delayMs = burstFlushMs) {
     if (bucket.timer || !(burstFlushMs > 0)) return;
     bucket.timer = setTimeoutImpl(() => {
       bucket.timer = null;
       flushBurstBucket(guildKey, null, effectiveNow(Date.now()))
         .catch(() => {});
-    }, burstFlushMs);
+    }, delayMs);
     bucket.timer?.unref?.();
+  }
+
+  /**
+   * A burst summary failed to post (written by Muse, route 1).
+   * Retries are capped with backoff: the old code requeued and
+   * re-timered forever, re-running a full batch assessment every
+   * burstFlushMs for a channel that might never accept cards
+   * (deleted channel, revoked permission) — one guild's broken
+   * channel became a permanent CPU/queue tax on every guild.
+   * Past BURST_SUMMARY_MAX_RETRIES the batch is dropped loudly,
+   * entries marked failed, proofs released; joins that arrived
+   * while flushing are a new batch and keep their own retries.
+   * Returns true when the batch was dropped.
+   */
+  function burstSummaryFailed(guildKey, bucket, items,
+    overflowCount, overflowPassResults, now) {
+    bucket.retries = (bucket.retries ?? 0) + 1;
+    for (const item of items) item.entry.cardState = 'failed';
+    if (bucket.retries > BURST_SUMMARY_MAX_RETRIES) {
+      for (const item of items) releasePassProof(item.passResult, now);
+      for (const r of overflowPassResults) releasePassProof(r, now);
+      safeLog(t(lang,
+        `⚠️ The burst summary for ${items.length + overflowCount} joins still cannot post after ${BURST_SUMMARY_MAX_RETRIES} retries; this batch is dropped instead of retrying forever. Admins, check the admin channel permissions and privacy settings and watch joins from this period.`,
+        `⚠️ ${items.length + overflowCount} 人的加入爆量摘要重試 ${BURST_SUMMARY_MAX_RETRIES} 次仍貼不出去；這批摘要已捨棄，不再無限重試。請管理員檢查管理員頻道權限與隱私設定，並留意這段時間的加入。`));
+      scheduleMemorySave(now);
+      if (bucket.items.length) {
+        bucket.retries = 0;
+        scheduleBurstTimer(guildKey, bucket);
+      }
+      return true;
+    }
+    bucket.items.unshift(...items);
+    bucket.overflowCount = (bucket.overflowCount ?? 0) + overflowCount;
+    bucket.overflowPassResults = [
+      ...overflowPassResults, ...(bucket.overflowPassResults ?? [])];
+    scheduleMemorySave(now);
+    // Exponential backoff, capped at 5 minutes.
+    scheduleBurstTimer(guildKey, bucket, Math.min(
+      burstFlushMs * 2 ** bucket.retries,
+      Math.max(burstFlushMs, 300000)));
+    safeLog(t(lang, '[VERANTH] The burst summary did not post; this batch is kept for a later retry, not silently dropped.', '[VERANTH] 加入爆量摘要沒有貼成功，已保留這批人稍後重貼，不會默默丟掉。'));
+    return false;
   }
 
   /**
@@ -934,9 +1142,32 @@ export function createJoinTracker({
    */
   function flushBurstBucket(guildKey, postCardOverride, nowMs) {
     const bucket = burstBuckets.get(guildKey);
-    if (!bucket || !bucket.items.length) {
-      return Promise.resolve(null);
+    if (!bucket) return Promise.resolve(null);
+    // Generation re-check before flushing (written by Muse): a
+    // burst bucket captured before disable/delete-data/removal or
+    // a re-setup is dropped, never summarized afterwards. Pending
+    // proofs are released so a rejoin can present them again.
+    if (!bucket.flushing
+        && !epochCurrent(guildKey, bucket.epoch ?? null)) {
+      if (bucket.timer) { clearTimeoutImpl(bucket.timer); bucket.timer = null; }
+      burstBuckets.delete(guildKey);
+      const droppedAt = effectiveNow(nowMs ?? bucket.lastAtMs ?? Date.now());
+      for (const item of bucket.items) {
+        item.entry.cardState = 'failed';
+        releasePassProof(item.passResult, droppedAt);
+      }
+      for (const r of bucket.overflowPassResults ?? []) {
+        releasePassProof(r, droppedAt);
+      }
+      const total = bucket.items.length + (bucket.overflowCount ?? 0);
+      bucket.items = [];
+      bucket.overflowCount = 0;
+      bucket.overflowPassResults = [];
+      return Promise.resolve({
+        ok: false, dropped: true, reason: 'guild-epoch-stale', total
+      });
     }
+    if (!bucket.items.length) return Promise.resolve(null);
     if (bucket.flushing) return bucket.flushing;
     const postCard = postCardOverride ?? bucket.postCard;
     if (typeof postCard !== 'function') return Promise.resolve(null);
@@ -1015,6 +1246,7 @@ export function createJoinTracker({
           [...items.map(i => i.passResult), ...overflowPassResults], now);
         const result = await postCard(card);
         if (postSucceeded(result) || postAggregated(result)) {
+          bucket.retries = 0;
           stats.summariesPosted++;
           for (const item of items) {
             item.entry.cardState = postAggregated(result)
@@ -1029,6 +1261,7 @@ export function createJoinTracker({
             }
           }
           for (const item of items) {
+            if (!epochCurrent(guildKey, bucket.epoch ?? null)) break;
             await postRetroAlert(
               item.passResult, postCard, now, item.guards, item.entry.id);
           }
@@ -1036,28 +1269,65 @@ export function createJoinTracker({
           scheduleMemorySave(now);
           return { ok: true, total: items.length + overflowCount, counts, aggregated: postAggregated(result) };
         }
-        // Summary failed: keep every item for the next flush.
-        for (const item of items) item.entry.cardState = 'failed';
-        bucket.items.unshift(...items);
-        bucket.overflowCount = (bucket.overflowCount ?? 0) + overflowCount;
-        bucket.overflowPassResults = [
-          ...overflowPassResults, ...(bucket.overflowPassResults ?? [])];
-        scheduleMemorySave(now);
-        scheduleBurstTimer(guildKey, bucket);
-        safeLog(t(lang, '[VERANTH] The burst summary did not post; this batch is kept for a later retry, not silently dropped.', '[VERANTH] 加入爆量摘要沒有貼成功，已保留這批人稍後重貼，不會默默丟掉。'));
-        return { ok: false, total: items.length + overflowCount, counts };
+        // A stale-generation refusal is final (written by Muse):
+        // the guild was disabled/deleted/re-set-up while the
+        // summary was queued, so the batch is dropped and its
+        // proofs released instead of being kept for a retry that
+        // would resurrect it after the admin turned VERANTH off.
+        const staleDrop = result?.reason === 'guild-epoch-stale'
+          || result?.reason === 'guild-disabled'
+          || !epochCurrent(guildKey, bucket.epoch ?? null);
+        if (staleDrop) {
+          for (const item of items) {
+            item.entry.cardState = 'failed';
+            releasePassProof(item.passResult, now);
+          }
+          for (const r of overflowPassResults) {
+            releasePassProof(r, now);
+          }
+          scheduleMemorySave(now);
+          return {
+            ok: false, dropped: true, reason: 'guild-epoch-stale',
+            total: items.length + overflowCount, counts
+          };
+        }
+        // Summary failed: bounded retry with backoff (route 1).
+        const dropped = burstSummaryFailed(guildKey, bucket, items,
+          overflowCount, overflowPassResults, now);
+        return {
+          ok: false, dropped,
+          ...(dropped ? { reason: 'burst-summary-retries-exhausted' } : {}),
+          total: items.length + overflowCount, counts
+        };
       } catch {
         for (const item of items) item.entry.cardState = 'failed';
-        bucket.items.unshift(...items);
-        bucket.overflowCount = (bucket.overflowCount ?? 0) + overflowCount;
-        bucket.overflowPassResults = [
-          ...overflowPassResults, ...(bucket.overflowPassResults ?? [])];
-        scheduleMemorySave(now);
-        scheduleBurstTimer(guildKey, bucket);
-        return { ok: false, total: items.length };
+        if (!epochCurrent(guildKey, bucket.epoch ?? null)) {
+          for (const item of items) releasePassProof(item.passResult, now);
+          for (const r of overflowPassResults) {
+            releasePassProof(r, now);
+          }
+          scheduleMemorySave(now);
+          return {
+            ok: false, dropped: true, reason: 'guild-epoch-stale',
+            total: items.length + overflowCount
+          };
+        }
+        const dropped = burstSummaryFailed(guildKey, bucket, items,
+          overflowCount, overflowPassResults, now);
+        return {
+          ok: false, dropped,
+          ...(dropped ? { reason: 'burst-summary-retries-exhausted' } : {}),
+          total: items.length + overflowCount
+        };
       } finally {
         bucket.flushing = null;
-        if (!bucket.items.length) burstBuckets.delete(guildKey);
+        // Identity check (written by Muse): a newer generation's
+        // bucket may have replaced this one in the map while the
+        // flush was in flight; deleting by key would drop it.
+        if (!bucket.items.length
+            && burstBuckets.get(guildKey) === bucket) {
+          burstBuckets.delete(guildKey);
+        }
       }
     })();
     return bucket.flushing;
@@ -1208,16 +1478,24 @@ export function createJoinTracker({
 
     const guildKey = String(member.guild_id ?? '').slice(0, 32);
     const userId = String(member.user.id);
+    // Capture the guild generation before any await (written by
+    // Muse). Every later effect of this join — tracker memory,
+    // burst bucket, card, recheck, audit, retro alert — re-checks
+    // it, so a disable/delete/removal/re-setup that lands while
+    // this join is in flight cannot be undone by it.
+    const epoch = captureEpoch(guildKey);
     // Cards that failed before a restart are reposted as soon as a
     // postCard exists (first join after restart, or bot start).
     if (pendingRestoredEntries(userId).length) {
       await repostPending(postCard, now, { exceptId: userId });
+      if (!epochCurrent(guildKey, epoch)) return null;
     }
     // A stale burst bucket flushes before this join is judged alone.
     const staleBucket = burstBuckets.get(guildKey);
     if (staleBucket?.items.length
         && now - (staleBucket.lastAtMs ?? now) > BURST_WINDOW_MS) {
       await flushBurstBucket(guildKey, postCard, now);
+      if (!epochCurrent(guildKey, epoch)) return null;
     }
     let joins;
     if (guilds.has(guildKey)) {
@@ -1228,7 +1506,21 @@ export function createJoinTracker({
       if (guilds.size >= MAX_TRACKED_GUILDS) {
         sweep(now);
         while (guilds.size >= MAX_TRACKED_GUILDS) {
-          guilds.delete(guilds.keys().next().value); // evict least recently used guild
+          // Fair eviction (route 1): evict the guild holding the
+          // FEWEST tracked joins (ties: least recently used), not
+          // simply the LRU guild. Churning many one-join guilds
+          // used to evict a victim guild's whole 300-join cohort
+          // memory; now the churn guilds evict each other first.
+          let victimKey = null;
+          let victimSize = Infinity;
+          for (const [key, list] of guilds) {
+            if (list.length < victimSize) {
+              victimKey = key;
+              victimSize = list.length;
+              if (victimSize <= 1) break;
+            }
+          }
+          guilds.delete(victimKey);
         }
       }
       joins = [];
@@ -1333,10 +1625,33 @@ export function createJoinTracker({
           } : {})
         };
         let bucket = burstBuckets.get(guildKey);
+        if (bucket && (bucket.epoch ?? null) !== epoch) {
+          // Leftover bucket from a previous generation (written by
+          // Muse): its joins belong to the old setup and must
+          // never post under the new one. Drop them (proofs
+          // released) instead of merging generations. A bucket
+          // still flushing keeps its own object; its flush result
+          // is dropped by the stale-generation path.
+          if (bucket.timer) {
+            clearTimeoutImpl(bucket.timer);
+            bucket.timer = null;
+          }
+          if (!bucket.flushing) {
+            for (const item of bucket.items) {
+              item.entry.cardState = 'failed';
+              releasePassProof(item.passResult, now);
+            }
+            for (const r of bucket.overflowPassResults ?? []) {
+              releasePassProof(r, now);
+            }
+          }
+          burstBuckets.delete(guildKey);
+          bucket = null;
+        }
         if (!bucket) {
           bucket = {
             items: [], firstAtMs: now, lastAtMs: now,
-            postCard, timer: null, flushing: null
+            postCard, timer: null, flushing: null, epoch
           };
           burstBuckets.set(guildKey, bucket);
         }
@@ -1370,7 +1685,7 @@ export function createJoinTracker({
           guardLogSuffix(guards));
         scheduleRecheck({
           guildKey, userId, member: entry.member, entry, postCard,
-          joinedAtMs: now,
+          joinedAtMs: now, epoch,
           initial: {
             action: provisional.recommendedAction,
             coordinationRisk: provisional.coordinationRisk,
@@ -1441,20 +1756,28 @@ export function createJoinTracker({
       if (posted || aggregated) {
         scheduleRecheck({
           guildKey, userId, member: entry.member, entry, postCard,
-          joinedAtMs: now,
+          joinedAtMs: now, epoch,
           initial: {
             action: finalAssessment.recommendedAction,
             coordinationRisk: finalAssessment.coordinationRisk,
             cluster: clusterOf(finalAssessment, guards)
           }
         });
-        await maybeAudit({
-          guildKey, userId, displayName: account.displayName,
-          action: finalAssessment.recommendedAction,
-          assessment: finalAssessment, postCard, now
-        });
+        // Audit sampling records feedback state: skip it when the
+        // generation moved during the card post (written by
+        // Muse), so a disable/delete is not followed by new
+        // per-guild records from this older join.
+        if (epochCurrent(guildKey, epoch)) {
+          await maybeAudit({
+            guildKey, userId, displayName: account.displayName,
+            action: finalAssessment.recommendedAction,
+            assessment: finalAssessment, postCard, now
+          });
+        }
       }
-      await postRetroAlert(passResult, postCard, now, guards, userId);
+      if (epochCurrent(guildKey, epoch)) {
+        await postRetroAlert(passResult, postCard, now, guards, userId);
+      }
       scheduleMemorySave(now);
       safeLog(`[VERANTH] ${sanitize(account.displayName)} → ${sanitize(finalAssessment.recommendedAction, 32)}` +
         t(lang, ` (trust ${Math.round(finalAssessment.trustScore ?? 0)}, advice only)`, `（信任 ${Math.round(finalAssessment.trustScore ?? 0)}，只建議不執行）`) +
@@ -1519,6 +1842,7 @@ export function createJoinTracker({
         if (bucket.timer) clearTimeoutImpl(bucket.timer);
       }
       recheckSummaries.clear();
+      recheckExpiryByGuild.clear();
       summaryDeduper.reset();
       batchCtx.resetMemory();
       lastNowMs = null;
@@ -1544,6 +1868,12 @@ export function createJoinTracker({
      */
     deleteGuild(guildId) {
       const key = String(guildId ?? '');
+      // Invalidate the generation first (written by Muse): work
+      // captured before this deletion that is still in flight (a
+      // join handle awaiting its card, a burst flush, a recheck
+      // about to schedule) re-checks the epoch and drops itself
+      // instead of resurrecting memory or cards afterwards.
+      try { epochs?.bump(key); } catch { /* guard is best-effort here; cancellation below still runs */ }
       // Pending rechecks/summaries for this guild die with its join
       // memory (disable/delete-data/GUILD_DELETE): no card may post
       // for a guild that paused or deleted its setup. Baseline,
@@ -1558,6 +1888,7 @@ export function createJoinTracker({
           held = true;
         }
       }
+      recheckExpiryByGuild.delete(key);
       held = guilds.delete(key) || held;
       const bucket = burstBuckets.get(key);
       if (bucket) {
@@ -1579,12 +1910,52 @@ export function resetRecentJoins() { defaultTracker.reset(); }
 // --- card posting: bounded serial queue + circuit breaker + nonce ---
 let postQueueTail = Promise.resolve();
 let postQueueDepth = 0;
+// Per-channel queued-card counts (route 1): the global queue cap
+// alone let one guild fill all 50 slots while every other guild's
+// cards aggregated into summaries. A channel may hold at most
+// MAX_QUEUED_CARDS_PER_CHANNEL queued cards; its excess aggregates
+// into its own overflow summary, leaving room for other guilds.
+const queuedByChannel = new Map(); // channelId -> queued count
 const postBreakers = new Map(); // channelId -> {untilMs, status, message}
 let nonceCounter = 0;
 const lastPrivacyLog = new Map(); // channelId -> {atMs, message}
 // Queue overflow is aggregated per channel into ONE summary card
 // posted as soon as the queue drains — never silently dropped.
-const overflowBuckets = new Map(); // channelId -> {count, samples, cfg, deps, firstAtMs, lastAtMs, scheduled}
+// Buckets are keyed per channel AND per guild generation (written
+// by Muse): cards aggregated before a disable/delete/re-setup
+// must not merge into, or post as, the next generation's summary.
+const overflowBuckets = new Map(); // bucketKey -> {channelId, guard, count, samples, cfg, deps, firstAtMs, lastAtMs, scheduled}
+
+/**
+ * Generation guard carried in deps.postGuard (written by Muse):
+ * { key, isCurrent() }. Official mode captures the guild epoch at
+ * join time; the queue re-checks it at dequeue and on every POST
+ * attempt, so checking `enabled` at enqueue time is no longer the
+ * only line of defense. Absent guard (self-hosted) = old behavior.
+ */
+function postGuardOf(deps) {
+  const guard = deps?.postGuard;
+  if (!guard || typeof guard.isCurrent !== 'function') return null;
+  return {
+    key: String(guard.key ?? '').slice(0, 96),
+    isCurrent: guard.isCurrent
+  };
+}
+function postGuardCurrent(guard) {
+  if (!guard) return true;
+  try { return guard.isCurrent() === true; } catch { return false; }
+}
+function staleEpochResult(locale) {
+  return {
+    ok: false, status: null, attempts: 0, blocked: true,
+    dropped: true, reason: 'guild-epoch-stale',
+    message: t(locale,
+      'This guild disabled, deleted, or re-ran its VERANTH setup after this card was queued; the card was dropped instead of posting.',
+      '這張卡排隊後，這個伺服器已停用、刪除或重新設定 VERANTH；這張卡已捨棄，沒有貼出。')
+  };
+}
+const overflowBucketKey = (channelId, guard) =>
+  `${channelId}|${guard?.key ?? ''}`;
 
 /** Current card-post queue depth (burst backpressure signal). */
 export function cardPostQueueDepth() { return postQueueDepth; }
@@ -1610,8 +1981,19 @@ export function cardOverflowCallbackCount() {
 export function resetCardPostState() {
   postBreakers.clear();
   lastPrivacyLog.clear();
+  for (const bucket of overflowBuckets.values()) {
+    if (bucket.timer) clearTimeout(bucket.timer);
+  }
   overflowBuckets.clear();
   resetChannelPrivacyCache();
+}
+
+/** LRU-capped set (route 1): per-channel breaker/privacy-log maps
+ *  must not grow one entry per guild channel forever. */
+function setCapped(map, key, value, cap = MAX_POST_BREAKERS) {
+  map.delete(key);
+  map.set(key, value);
+  while (map.size > cap) map.delete(map.keys().next().value);
 }
 
 function makeNonce(deps) {
@@ -1642,18 +2024,48 @@ function overflowSample(card) {
   } catch { return 'suggestion card'; }
 }
 
-/** Enqueue the overflow summary for a channel once the queue has
+/** Enqueue the overflow summary for a bucket once the queue has
  *  room. The summary itself bypasses the overflow check (it IS the
  *  overflow), still passes the privacy guard, and a failed summary
- *  is re-bucketed with a loud log instead of vanishing. */
-function maybePostOverflowSummary(channelId, { force = false } = {}) {
-  const bucket = overflowBuckets.get(channelId);
+ *  is re-bucketed with a loud log instead of vanishing. A bucket
+ *  whose guild generation went stale (disable/delete/re-setup) is
+ *  dropped instead, proofs released (written by Muse). */
+function maybePostOverflowSummary(bucketKey, { force = false } = {}) {
+  const bucket = overflowBuckets.get(bucketKey);
   if (!bucket || !bucket.count || bucket.scheduled) return;
+  if (!postGuardCurrent(bucket.guard)) {
+    overflowBuckets.delete(bucketKey);
+    if (bucket.timer) { clearTimeout(bucket.timer); bucket.timer = null; }
+    for (const cb of bucket.callbacks ?? []) {
+      try { cb.onFailed?.(); } catch { /* release is best-effort */ }
+    }
+    if (typeof bucket.deps?.log === 'function') {
+      try {
+        bucket.deps.log(t(bucket.cfg.locale,
+          `[VERANTH] Dropped a queue-overflow summary (${bucket.count} cards): the guild disabled, deleted, or re-ran its VERANTH setup.`,
+          `[VERANTH] 已捨棄一張貼卡排隊溢出摘要（${bucket.count} 張）：伺服器已停用、刪除或重新設定 VERANTH。`));
+      } catch { /* logging never breaks posting */ }
+    }
+    return;
+  }
   const maxQueue = clampOption(bucket.deps.maxQueue, 1, 500, 50);
   // force: the callback cap was reached — one summary card in the
   // queue is cheaper than unbounded retained callbacks, and the
   // aggregated safety cards are summarized, never dropped.
   if (!force && postQueueDepth >= maxQueue) return; // retried on drain
+  if (force && postQueueDepth >= 500) {
+    // Hard ceiling (route 1): forced summaries from many channels
+    // must not grow the serial queue without bound either. Keep
+    // the bucket and retry shortly; callbacks stay retained.
+    if (!bucket.timer) {
+      bucket.timer = setTimeout(() => {
+        bucket.timer = null;
+        maybePostOverflowSummary(bucketKey, { force: true });
+      }, 61000);
+      bucket.timer.unref?.();
+    }
+    return;
+  }
   bucket.scheduled = true;
   const { cfg, deps } = bucket;
   const total = bucket.count;
@@ -1661,7 +2073,7 @@ function maybePostOverflowSummary(channelId, { force = false } = {}) {
   const windowSeconds = Math.max(1, Math.round(
     ((bucket.lastAtMs ?? Date.now()) - (bucket.firstAtMs ?? Date.now())) / 1000));
   const callbacks = bucket.callbacks ?? [];
-  overflowBuckets.delete(channelId);
+  overflowBuckets.delete(bucketKey);
   const card = buildBurstSummaryCard({
     total, overflow: true, windowSeconds,
     counts: { unknown: total },
@@ -1678,10 +2090,21 @@ function maybePostOverflowSummary(channelId, { force = false } = {}) {
         return;
       }
       if (!result.ok) {
+        if (result.reason === 'guild-epoch-stale'
+            || !postGuardCurrent(bucket.guard)) {
+          // Stale generation (written by Muse): final, no retry —
+          // retrying would resurrect the summary after the admin
+          // disabled/deleted the guild. Release the proofs.
+          for (const cb of callbacks) {
+            try { cb.onFailed?.(); } catch { /* release is best-effort */ }
+          }
+          return;
+        }
         const errorLog = resolveLogger(deps.errorLog, console.error);
         errorLog(t(cfg.locale, `⚠️ The queue-overflow summary card (${total} cards combined) did not post: ${result.message ?? ''} Admins, watch joins from this period.`, `⚠️ 貼卡排隊溢出的摘要卡（${total} 張合併）沒有貼成功：${result.message ?? ''}請管理員留意這段時間的加入。`));
         // Re-bucket so a later drain retries instead of dropping.
-        const retry = overflowBuckets.get(channelId) ?? {
+        const retry = overflowBuckets.get(bucketKey) ?? {
+          channelId: bucket.channelId, guard: bucket.guard,
           count: 0, samples: [], cfg, deps,
           firstAtMs: bucket.firstAtMs, lastAtMs: bucket.lastAtMs,
           scheduled: false
@@ -1692,9 +2115,9 @@ function maybePostOverflowSummary(channelId, { force = false } = {}) {
         retry.scheduled = false;
         retry.retries = (bucket.retries ?? 0) + 1;
         if (retry.retries <= 5) {
-          overflowBuckets.set(channelId, retry);
+          overflowBuckets.set(bucketKey, retry);
           const timer = setTimeout(
-            () => maybePostOverflowSummary(channelId), 61000);
+            () => maybePostOverflowSummary(bucketKey), 61000);
           timer.unref?.();
         } else {
           errorLog(t(cfg.locale, `⚠️ The queue-overflow summary card (${total} cards combined) still cannot post after retries; admins, check the admin channel permissions and privacy settings.`, `⚠️ 貼卡排隊溢出的摘要卡（${total} 張合併）重試多次仍貼不出去，請管理員檢查管理員頻道權限與隱私設定。`));
@@ -1778,6 +2201,14 @@ function enqueueCardPost(cfg, card, deps, { isOverflowSummary = false } = {}) {
       message: breaker.message + t(cfg.locale, ' (cooling down; card posting paused to avoid spam)', '（冷卻中，暫停貼卡，避免洗版）')
     };
   };
+  // Generation guard (written by Muse): a card captured under a
+  // stale guild epoch is dropped at enqueue, at dequeue, and on
+  // every POST attempt — never aggregated into an overflow summary
+  // that would post after the guild was disabled or deleted.
+  const guard = postGuardOf(deps);
+  if (!postGuardCurrent(guard)) {
+    return Promise.resolve(staleEpochResult(cfg.locale));
+  }
   const suppressed = breakerResult();
   // A 429 cooldown aggregates into the overflow summary instead of
   // losing the card: rate limiting is transient, unlike 401/403/404
@@ -1788,22 +2219,49 @@ function enqueueCardPost(cfg, card, deps, { isOverflowSummary = false } = {}) {
   }
 
   const maxQueue = clampOption(deps.maxQueue, 1, 500, 50);
-  if (!isOverflowSummary && (rateLimited || postQueueDepth >= maxQueue)) {
+  const maxPerChannel = clampOption(
+    deps.maxQueuePerChannel, 1, 500, MAX_QUEUED_CARDS_PER_CHANNEL);
+  const channelQueued = queuedByChannel.get(cfg.channelId) ?? 0;
+  if (!isOverflowSummary && (rateLimited || postQueueDepth >= maxQueue
+    || channelQueued >= maxPerChannel)) {
     // Overflow: aggregate into a summary card, never silently drop.
+    // Bucketed per channel + generation (written by Muse) so a
+    // stale generation's cards cannot ride the next one's summary.
     const now = safeNow();
-    let bucket = overflowBuckets.get(cfg.channelId);
+    const bucketKey = overflowBucketKey(cfg.channelId, guard);
+    let bucket = overflowBuckets.get(bucketKey);
+    if (!bucket && overflowBuckets.size >= MAX_OVERFLOW_BUCKETS) {
+      // Bucket cap (route 1): one bucket per channel+generation
+      // across 10,000 guilds is itself unbounded state. Flush the
+      // oldest bucket's summary to free a slot; if the queue
+      // ceiling prevents even that, refuse loudly instead of
+      // retaining state forever (proofs released, never silent).
+      const oldestKey = overflowBuckets.keys().next().value;
+      maybePostOverflowSummary(oldestKey, { force: true });
+      if (overflowBuckets.size >= MAX_OVERFLOW_BUCKETS) {
+        errorLog(t(cfg.locale, '⚠️ Card queue overflow capacity is full across all servers; this card could not be aggregated and was not posted. Admins, watch joins from this period.', '⚠️ 所有伺服器的貼卡溢出容量已滿；這張卡無法合併摘要，也沒有貼出。請管理員留意這段時間的加入。'));
+        try { card.__veranthOnFailed?.(); } catch { /* best effort */ }
+        return Promise.resolve({
+          ok: false, status: null, attempts: 0, dropped: true,
+          aggregated: false, reason: 'overflow-capacity-full',
+          message: t(cfg.locale, 'Card queue overflow capacity is full; card not posted.', '貼卡溢出容量已滿，建議卡沒有貼出。')
+        });
+      }
+    }
     if (!bucket) {
       bucket = {
+        channelId: cfg.channelId, guard,
         count: 0, samples: [], cfg, deps,
         firstAtMs: now, lastAtMs: now, scheduled: false
       };
-      overflowBuckets.set(cfg.channelId, bucket);
+      overflowBuckets.set(bucketKey, bucket);
       errorLog(t(cfg.locale, '⚠️ Card queue is full (joins too dense): overflow cards will be combined into one summary card and posted automatically once the queue drains; nothing is dropped.', '⚠️ 貼卡排隊已滿（加入太密集）：溢出的建議卡會合併成一張摘要卡，排隊消化後自動貼出，不會被丟掉。'));
     }
     bucket.count++;
     bucket.lastAtMs = now;
     bucket.cfg = cfg;
     bucket.deps = deps;
+    bucket.guard = guard;
     if (typeof card.__veranthOnPosted === 'function' ||
         typeof card.__veranthOnFailed === 'function') {
       (bucket.callbacks ??= []).push({
@@ -1818,12 +2276,12 @@ function enqueueCardPost(cfg, card, deps, { isOverflowSummary = false } = {}) {
         (breaker?.untilMs ?? now) - now + 250);
       bucket.timer = setTimeout(() => {
         bucket.timer = null;
-        maybePostOverflowSummary(cfg.channelId, { force: true });
+        maybePostOverflowSummary(bucketKey, { force: true });
       }, Math.min(waitMs, 61000));
       bucket.timer.unref?.();
     }
     if ((bucket.callbacks?.length ?? 0) >= MAX_OVERFLOW_CALLBACKS) {
-      maybePostOverflowSummary(cfg.channelId, { force: true });
+      maybePostOverflowSummary(bucketKey, { force: true });
     }
     return Promise.resolve({
       ok: false, status: null, attempts: 0,
@@ -1834,8 +2292,14 @@ function enqueueCardPost(cfg, card, deps, { isOverflowSummary = false } = {}) {
   }
 
   postQueueDepth++;
+  queuedByChannel.set(cfg.channelId,
+    (queuedByChannel.get(cfg.channelId) ?? 0) + 1);
   const run = async () => {
     try {
+      // Dequeue generation re-check (written by Muse): the card
+      // may have waited in the queue while an admin disabled or
+      // deleted the guild; enqueue-time checks cannot see that.
+      if (!postGuardCurrent(guard)) return staleEpochResult(cfg.locale);
       const stillSuppressed = breakerResult();
       if (stillSuppressed) return stillSuppressed;
       // Re-verify privacy immediately before posting: a FORCED
@@ -1852,7 +2316,7 @@ function enqueueCardPost(cfg, card, deps, { isOverflowSummary = false } = {}) {
         const last = lastPrivacyLog.get(cfg.channelId);
         if (!last || last.message !== privacy.message
           || nowMs - last.atMs >= 60000 || nowMs < last.atMs) {
-          lastPrivacyLog.set(cfg.channelId,
+          setCapped(lastPrivacyLog, cfg.channelId,
             { atMs: nowMs, message: privacy.message });
           errorLog(privacy.message);
         }
@@ -1860,9 +2324,12 @@ function enqueueCardPost(cfg, card, deps, { isOverflowSummary = false } = {}) {
       const privacy = await checkAdminChannelPrivacy(cfg, {
         ...deps, forcePrivacyCheck: true, privacyCacheTtlMs: 0
       });
+      // The privacy GET is an await too: re-check the generation
+      // before any POST is attempted (written by Muse).
+      if (!postGuardCurrent(guard)) return staleEpochResult(cfg.locale);
       if (!privacy.ok) {
         if (privacy.reason === 'rate-limited') {
-          postBreakers.set(cfg.channelId, {
+          setCapped(postBreakers, cfg.channelId, {
             untilMs: safeNow() + clampOption(
               privacy.retryAfterMs, 1000, 60000, 5000),
             status: 429, message: privacy.message
@@ -1883,10 +2350,24 @@ function enqueueCardPost(cfg, card, deps, { isOverflowSummary = false } = {}) {
       const rawFetch = deps.fetchImpl ?? globalThis.fetch;
       let postAttempts = 0;
       let retryPrivacyBlock = null;
+      let epochBlock = false;
       const guardedFetch = typeof rawFetch !== 'function' ? rawFetch
         : async (url, opts = {}) => {
           if ((opts?.method ?? 'GET') === 'POST') {
             postAttempts++;
+            // Every POST attempt (first and retries) re-checks the
+            // guild generation (written by Muse): retry backoff
+            // can span a disable/delete, and the retry must not
+            // post into a guild that was just turned off.
+            if (!postGuardCurrent(guard)) {
+              epochBlock = true;
+              return {
+                ok: false, status: 403,
+                headers: { get: () => null },
+                json: async () => ({}),
+                clone() { return { json: async () => ({}) }; }
+              };
+            }
             if (postAttempts > 1) {
               const recheck = await checkAdminChannelPrivacy(cfg, {
                 ...deps, fetchImpl: rawFetch, forcePrivacyCheck: true
@@ -1917,6 +2398,12 @@ function enqueueCardPost(cfg, card, deps, { isOverflowSummary = false } = {}) {
         maxRetries: deps.maxRetries,
         locale: cfg.locale
       });
+      if (epochBlock) {
+        return {
+          ...staleEpochResult(cfg.locale),
+          attempts: Math.max(0, result.attempts - 1)
+        };
+      }
       if (retryPrivacyBlock) {
         logPrivacyBlock(retryPrivacyBlock);
         return {
@@ -1929,7 +2416,7 @@ function enqueueCardPost(cfg, card, deps, { isOverflowSummary = false } = {}) {
       if (result.ok) {
         postBreakers.delete(cfg.channelId);
       } else if (result.status === 429) {
-        postBreakers.set(cfg.channelId, {
+        setCapped(postBreakers, cfg.channelId, {
           untilMs: safeNow() + clampOption(
             result.retryAfterMs, 1000, 60000, 5000),
           status: 429, message: result.message
@@ -1937,7 +2424,7 @@ function enqueueCardPost(cfg, card, deps, { isOverflowSummary = false } = {}) {
       } else if ([401, 403, 404].includes(result.status)) {
         const cooldownMs = clampOption(deps.breakerCooldownMs, 0, 600000, 60000);
         if (cooldownMs > 0) {
-          postBreakers.set(cfg.channelId, {
+          setCapped(postBreakers, cfg.channelId, {
             untilMs: safeNow() + cooldownMs,
             status: result.status,
             message: result.message
@@ -1952,8 +2439,19 @@ function enqueueCardPost(cfg, card, deps, { isOverflowSummary = false } = {}) {
       return { ok: false, status: null, attempts: 0, message };
     } finally {
       postQueueDepth--;
-      // Queue drained a slot: an overflow summary may now post.
-      maybePostOverflowSummary(cfg.channelId);
+      const remaining = (queuedByChannel.get(cfg.channelId) ?? 1) - 1;
+      if (remaining > 0) queuedByChannel.set(cfg.channelId, remaining);
+      else queuedByChannel.delete(cfg.channelId);
+      // Queue drained a slot: overflow summaries may now post
+      // (route 1: every channel's bucket, not only this card's —
+      // a bucket whose guild never joins again used to sit
+      // forever while other guilds' posts drained the queue.
+      // Stale-generation buckets are dropped inside
+      // maybePostOverflowSummary; stop once the queue refills).
+      for (const bucketKey of [...overflowBuckets.keys()]) {
+        if (postQueueDepth >= 50) break;
+        maybePostOverflowSummary(bucketKey);
+      }
     }
   };
   const queued = postQueueTail.then(run, run);
@@ -1997,7 +2495,8 @@ export function createBot(config, deps = {}) {
   // S-tier shared state (written by Muse): ONE batch context and
   // ONE feedback store per bot, shared by both locale trackers in
   // official mode; per-guild isolation lives inside them. Storage
-  // files are opt-in env (default off = RAM only / feedback off).
+  // files are opt-in env (default: baseline/activity RAM-only,
+  // feedback off; processing itself is always on, written by Muse).
   // A corrupt opt-in file throws here: fail closed at startup.
   const batchContext = deps.batchContext ?? createBatchContext({
     baselineFile: cfg.baselineFile, activityFile: cfg.activityFile,
@@ -2018,6 +2517,16 @@ export function createBot(config, deps = {}) {
     setTimeoutImpl, clearTimeoutImpl,
     nowImpl: safeNow
   };
+  // Per-guild generation registry (written by Muse): ONE instance
+  // shared by the trackers, /veranth commands, card posting and
+  // GUILD_DELETE, so disable/delete/removal invalidates every
+  // piece of work captured before it. Official mode only;
+  // self-hosted behavior is unchanged.
+  const guildEpochs = (deps.guildEpochs
+    && typeof deps.guildEpochs.capture === 'function'
+    && typeof deps.guildEpochs.bump === 'function'
+    && typeof deps.guildEpochs.isCurrent === 'function')
+    ? deps.guildEpochs : defaultGuildEpochs;
   // Deletion must not fake success (written by Muse): attempt
   // every store, then rethrow the first failure so the caller can
   // report the deletion as not completed. In-memory deletions
@@ -2041,9 +2550,10 @@ export function createBot(config, deps = {}) {
       filePath: cfg.guildStoreFile, log, errorLog, locale: cfg.locale
     });
     trackers = deps.trackers ?? {
-      en: createJoinTracker({ log, locale: 'en', ...sTierTrackerDeps }),
+      en: createJoinTracker(
+        { log, locale: 'en', ...sTierTrackerDeps, guildEpochs }),
       'zh-TW': createJoinTracker(
-        { log, locale: 'zh-TW', ...sTierTrackerDeps })
+        { log, locale: 'zh-TW', ...sTierTrackerDeps, guildEpochs })
     };
     for (const lang of ['en', 'zh-TW']) {
       if (typeof trackers[lang]?.handle !== 'function'
@@ -2351,22 +2861,38 @@ export function createBot(config, deps = {}) {
           // honored, and the privacy guard inside postToAdminChannel
           // still runs forced-fresh before every card. Burst joins
           // aggregate in the tracker exactly as self-hosted.
+          // Generation guard (written by Muse): capture the epoch
+          // at join time and carry it into the card queue, which
+          // re-checks it at dequeue and on every POST attempt.
+          // Re-reading `enabled` here only covers enqueue time; a
+          // card that waits in the queue (or an overflow summary,
+          // or a recheck card reusing this closure days later)
+          // must not post after disable/delete/re-setup — even if
+          // the guild was re-enabled in between.
+          const joinEpoch = guildEpochs.capture(guildId);
           const postCard = card => {
             const current = guildStore.getGuild(guildId);
-            if (!current || !current.enabled) {
+            if (!current || !current.enabled
+                || !guildEpochs.isCurrent(guildId, joinEpoch)) {
               return Promise.resolve({
                 ok: false, status: null, attempts: 0, blocked: true,
-                reason: 'guild-disabled',
+                dropped: true, reason: 'guild-epoch-stale',
                 message: t(guildCfg.locale,
-                  'This guild disabled or deleted its VERANTH setup; card not posted.',
-                  '這個伺服器已停用或刪除 VERANTH 設定；建議卡沒有貼出。')
+                  'This guild disabled, deleted, or re-ran its VERANTH setup after this join; card not posted.',
+                  '這次加入之後，這個伺服器已停用、刪除或重新設定 VERANTH；建議卡沒有貼出。')
               });
             }
             return postToAdminChannel({
               mode: 'self-hosted', token: cfg.token,
               channelId: current.channelId, guildId,
               locale: current.locale
-            }, card, deps);
+            }, card, {
+              ...deps,
+              postGuard: {
+                key: `${guildId}:${joinEpoch}`,
+                isCurrent: () => guildEpochs.isCurrent(guildId, joinEpoch)
+              }
+            });
           };
           await guildTracker.handle(member, postCard);
           return;
@@ -2409,6 +2935,9 @@ export function createBot(config, deps = {}) {
           }
           await handleComponentInteraction(payload.d, {
             feedbackStore: buttonFeedbackStore,
+            // Defense in depth (route 1): the component handler
+            // itself refuses when the guild is not setup/enabled.
+            ...(official ? { guildStore } : {}),
             rateLimiter: commandRateLimiter,
             locale: cfg.locale,
             guildLocale: guildCfg?.locale ?? cfg.locale,
@@ -2422,13 +2951,19 @@ export function createBot(config, deps = {}) {
             token: cfg.token, guildStore, trackers,
             rateLimiter: commandRateLimiter, locale: cfg.locale, deps,
             feedbackStore, batchContext, recheck: cfg.recheck,
-            onDeleteGuild
+            onDeleteGuild, guildEpochs
           });
           // Fresh setup re-enables feedback (written by Muse):
           // clear the delete-data tombstone so new cards/commands
           // can record labels again. Pre-deletion buttons stay
-          // blocked by the card-age guard above.
-          if (interactionResult?.reason === 'setup' && feedbackStore) {
+          // blocked by the card-age guard above. Generation
+          // re-check first: a delete-data that landed while the
+          // setup reply was in flight keeps its tombstone.
+          if (interactionResult?.reason === 'setup' && feedbackStore
+              && (interactionResult.epoch == null
+                || guildEpochs.isCurrent(
+                  String(payload.d.guild_id ?? ''),
+                  interactionResult.epoch))) {
             try {
               feedbackStore.clearGuildDeletion(
                 String(payload.d.guild_id ?? ''));
@@ -2450,6 +2985,11 @@ export function createBot(config, deps = {}) {
       // guild's settings and memory must survive it.
       if (d.unavailable === true) return;
       const guildId = String(d.id ?? '');
+      // Invalidate the generation first (written by Muse): an
+      // in-flight setup, queued card, overflow summary or pending
+      // recheck from before the removal must not resurrect this
+      // guild's settings or cards afterwards.
+      guildEpochs.bump(guildId);
       // Attempt every deletion, report failure as failure (written
       // by Muse): a store whose write failed keeps its in-memory
       // deletion and a retry/rejoin+delete re-attempts the write;

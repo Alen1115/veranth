@@ -233,8 +233,29 @@ function validateState(raw) {
   };
 }
 
+// Validation/Set caches (written by Muse, red-team route 1):
+// matchActivityJoin runs per join per declared window, and
+// validateState copies + sorts every roster hash — with a
+// 10,000-entry roster that was an O(n log n) sort on EVERY join.
+// States are immutable by convention (every function here returns
+// a new state), so cache the validated snapshot by object identity
+// in a WeakMap: repeat matches are O(1) to validate and O(1) per
+// hash via a Set. Mutating a state object after first use does
+// not change the snapshot already taken (fail-safe: the cached
+// copy, not the mutated original, is what matching sees).
+const validatedCache = new WeakMap(); // state object -> valid copy
+const hashSetCache = new WeakMap(); // valid copy -> {roster, source}
+
 function assertState(state, locale = 'en') {
+  if (state && typeof state === 'object') {
+    const cached = validatedCache.get(state);
+    if (cached) return cached;
+  }
   const valid = validateState(state);
+  if (valid && state && typeof state === 'object') {
+    validatedCache.set(state, valid);
+    validatedCache.set(valid, valid);
+  }
   if (!valid) {
     throw new Error(t(resolveLocale(locale),
       'Invalid activity window state; refusing to use it.',
@@ -367,7 +388,14 @@ export function addRosterEntries(state, entries, {
 
 /** JSON-safe deep copy of an activity window (hashes only). */
 export function serializeActivityWindow(state) {
-  return assertState(state);
+  const valid = assertState(state);
+  // Deep copy: assertState may return the cached snapshot, and a
+  // caller mutating the serialized form must not corrupt it.
+  return {
+    ...valid,
+    rosterHashes: [...valid.rosterHashes],
+    sourceHashes: [...valid.sourceHashes]
+  };
 }
 
 /** Parse a serialized activity window; throws on anything malformed. */
@@ -385,20 +413,16 @@ export function parseActivityWindow(raw, locale = 'en') {
   return valid;
 }
 
-function hashInSet(hash, sortedHashes) {
-  if (!hash) return false;
-  // Binary search over the sorted hash list. The hashes themselves
-  // are not secret (the plaintext behind them is what stays hidden),
-  // so membership timing reveals nothing worth an O(n) scan.
-  let lo = 0;
-  let hi = sortedHashes.length - 1;
-  while (lo <= hi) {
-    const mid = (lo + hi) >> 1;
-    if (sortedHashes[mid] === hash) return true;
-    if (sortedHashes[mid] < hash) lo = mid + 1;
-    else hi = mid - 1;
+function hashSetsOf(valid) {
+  let sets = hashSetCache.get(valid);
+  if (!sets) {
+    sets = {
+      roster: new Set(valid.rosterHashes),
+      source: new Set(valid.sourceHashes)
+    };
+    hashSetCache.set(valid, sets);
   }
-  return false;
+  return sets;
 }
 
 /**
@@ -441,7 +465,14 @@ export function seatCandidatesFromName(name) {
  * 'normal-judgement' — this module never allows anyone.
  */
 export function matchActivityJoin(state, join, {
-  nowMs = Date.now(), rosterKey = null, locale = 'en'
+  nowMs = Date.now(), rosterKey = null, locale = 'en',
+  // Optional roster entry kinds actually present in this window
+  // (written by Muse): when the caller knows the declaration used
+  // a single kind, candidates of other kinds are never hashed —
+  // a seat-only roster otherwise paid ~30 HMACs per presented
+  // name per join for name/roster/account candidates that cannot
+  // match. Null/omitted = every kind (loaded state, mixed roster).
+  candidateKinds = null
 } = {}) {
   const valid = assertState(state, locale);
   const loc = resolveLocale(locale);
@@ -500,10 +531,13 @@ export function matchActivityJoin(state, join, {
         ['invite', j.source],
         ['roster', j.source]
       ];
-      base.sourceMatched = candidates.some(([kind, value]) =>
-        value != null && hashInSet(
-          hashActivityEntry(kind, value, { salt: valid.salt, rosterKey }),
-          valid.sourceHashes));
+      const sourceSet = hashSetsOf(valid).source;
+      base.sourceMatched = candidates.some(([kind, value]) => {
+        if (value == null) return false;
+        const hash = hashActivityEntry(
+          kind, value, { salt: valid.salt, rosterKey });
+        return hash !== null && sourceSet.has(hash);
+      });
       addReason(base.sourceMatched ? 'source-matched' : 'source-not-matched');
       if (base.sourceMatched) base.matchedBy.push('source');
     }
@@ -519,25 +553,38 @@ export function matchActivityJoin(state, join, {
       ...(Array.isArray(j.names) ? j.names.slice(0, 8) : [])
     ].filter(v => typeof v === 'string' && v.trim().length > 0);
     const uniqueNames = [...new Set(presentedNames)].slice(0, 8);
-    const candidates = [
-      ['seat', j.seat, false],
-      ['invite', j.inviteCode ?? j.invite, false],
-      ['account', j.accountId ?? j.id ?? j.user?.id, false],
-      [j.rosterKind ?? valid.rosterKind, j.rosterValue, false]
-    ];
+    const kinds = candidateKinds == null ? null
+      : new Set(candidateKinds);
+    const kindWanted = kind => kinds === null || kinds.has(kind);
+    const candidates = [];
+    const seenCandidate = new Set();
+    const addCandidate = (kind, value, viaName) => {
+      if (value == null || !kindWanted(kind)) return;
+      const key = `${kind}\u0000${String(value)}`;
+      if (seenCandidate.has(key)) return;
+      seenCandidate.add(key);
+      candidates.push([kind, value, viaName]);
+    };
+    addCandidate('seat', j.seat, false);
+    addCandidate('invite', j.inviteCode ?? j.invite, false);
+    addCandidate('account', j.accountId ?? j.id ?? j.user?.id, false);
+    addCandidate(j.rosterKind ?? valid.rosterKind, j.rosterValue, false);
     for (const name of uniqueNames) {
-      candidates.push(['name', name, false], ['roster', name, false]);
+      addCandidate('name', name, false);
+      addCandidate('roster', name, false);
       // Seat roster via presented name: the only seat path a real
       // Discord join can take (see header).
-      for (const seat of seatCandidatesFromName(name)) {
-        candidates.push(['seat', seat, true]);
+      if (kindWanted('seat')) {
+        for (const seat of seatCandidatesFromName(name)) {
+          addCandidate('seat', seat, true);
+        }
       }
     }
+    const rosterSet = hashSetsOf(valid).roster;
     for (const [kind, value, viaName] of candidates) {
-      if (value == null) continue;
       const hash = hashActivityEntry(
         kind, value, { salt: valid.salt, rosterKey });
-      if (hash && hashInSet(hash, valid.rosterHashes)) {
+      if (hash && rosterSet.has(hash)) {
         base.rosterMatched = true;
         base.matchedRosterHash = hash;
         base.matchedBy.push(`roster:${kind}`);

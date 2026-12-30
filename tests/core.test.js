@@ -82,7 +82,7 @@ test('authorized in-scope agent is allowed despite automation', () => {
   });
   const a = enforce.assessAccount({
     id: 'agent-1', declaredType: 'agent',
-    agent: agentFromVerification(issuer.verify(credential, { scope: 'reply', expectedAgentId: 'agent-1' })),
+    agent: agentFromVerification(issuer.verify(credential, { revocations: [], scope: 'reply', expectedAgentId: 'agent-1' })),
     signals: agentSignals
   });
   assert.equal(a.agentAuthorization, 'verified');
@@ -97,7 +97,7 @@ test('out-of-scope agent behavior is flagged', () => {
   });
   const a = shadow.assessAccount({
     id: 'agent-2', declaredType: 'agent',
-    agent: agentFromVerification(issuer.verify(credential, { scope: 'transfer-funds', expectedAgentId: 'agent-2' })),
+    agent: agentFromVerification(issuer.verify(credential, { revocations: [], scope: 'transfer-funds', expectedAgentId: 'agent-2' })),
     signals: { ...agentSignals, scopeViolationScore: 0.9 }
   });
   assert.equal(a.agentAuthorization, 'out-of-scope');
@@ -169,7 +169,7 @@ test('verified agent with low scope violation plus behavior anomaly is challenge
     agent: agentFromVerification(issuer.verify(issuer.issue({
       principalId: 'p1', agentId: id, scopes: ['reply'],
       expiresAt: new Date(Date.now() + 90 * 86400000).toISOString()
-    }), { scope: 'reply', expectedAgentId: id })),
+    }), { revocations: [], scope: 'reply', expectedAgentId: id })),
     signals
   });
   const anomalous = mk('agent-anom', { ...agentSignals, scopeViolationScore: 0.35,

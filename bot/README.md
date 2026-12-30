@@ -75,8 +75,9 @@ During a join burst the bot also posts one summary card for the
 wave (counts by recommendation, who to look at first); it never
 batch-bans or batch-allows, and join traits alone still cap at
 review. It is not a single-account scam detector: a lone
-`freegift1234`-style account usually looks like an ordinary new
-member on join traits. A misspelled `VERANTH_*` config key is a
+`freegift1234`-style account now gets a soft challenge for the
+scam-lure name itself (never a block or direct review), but a name
+alone proves nothing and lone scammers still need reports. A misspelled `VERANTH_*` config key is a
 loud startup error naming the key, not silently ignored.
 
 ## Honest limitations (know these before installing)

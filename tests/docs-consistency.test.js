@@ -130,12 +130,12 @@ test('user-facing docs explain jargon and do not claim the bot does not exist', 
   // (assertions live inside this existing test so the headline test
   // count does not change when guards are added)
   for (const doc of ['CONTRIBUTING.md', 'CONTRIBUTING.zh-TW.md']) {
-    assert.match(read(doc), /593/, `${doc}: current test count`);
+    assert.match(read(doc), /614/, `${doc}: current test count`);
     assert.doesNotMatch(read(doc), /\b209\b|\b243\b/, `${doc}: stale test count`);
   }
   // The PR template must not hardcode a test count that goes stale
   // (written by Muse); contributors report their own run's count.
-  assert.doesNotMatch(read('.github/PULL_REQUEST_TEMPLATE.md'), /\b593\b/,
+  assert.doesNotMatch(read('.github/PULL_REQUEST_TEMPLATE.md'), /\b614\b/,
     'PR template: hardcoded test count');
   for (const doc of ['SECURITY.md', 'SECURITY.zh-TW.md']) {
     assert.match(read(doc), /0.11.x/, `${doc}: supported version`);

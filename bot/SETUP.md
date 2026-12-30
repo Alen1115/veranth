@@ -38,8 +38,9 @@ code. The final decision is always yours. This is called shadow only
 > + mock test only) — try it in your own private server first.
 >
 > The bot is also **not a single-account scam detector**: a lone
-> account (say `freegift1234`) joining by itself usually looks like
-> an ordinary new member on join traits. It makes *waves* of joins
+> account (say `freegift1234`) joining by itself now gets a soft
+> challenge for the scam-lure name itself (never a block or direct
+> review — a name alone proves nothing). It makes *waves* of joins
 > reviewable — per-join cards with "this wave" context, plus one
 > burst summary card for a large wave (from the 12th join in
 > 60 seconds; one summary per 25 aggregated joins, within
@@ -860,7 +861,9 @@ Only **public data at join time** is used; message content is never read:
 
 ## Optional S-tier features: rechecks, baseline, feedback, activity windows
 
-Written by Muse. All new storage is **off by default** (opt-in env vars).
+Written by Muse. Persistence is opt-in (env vars set to file paths), but
+processing is not: the baseline always runs in RAM and declared activity
+windows always live in RAM; only feedback is fully off without its file.
 Nothing here kicks, bans, timeouts, or changes roles — cards and records only.
 
 ### Delayed rechecks (on by default, RAM only)
@@ -876,14 +879,16 @@ escalate; they never silently withdraw a warning. Unchanged rechecks are
 batched into deduplicated summaries. Pending rechecks live in RAM only —
 restarting the bot drops them. Disable with `VERANTH_RECHECK=off`.
 
-### Per-server baseline (`VERANTH_BASELINE_FILE`)
+### Per-server baseline (always in RAM; `VERANTH_BASELINE_FILE` persists it)
 
 ```ini
 VERANTH_BASELINE_FILE=./veranth-baseline.json
 ```
 
-Learns each server's normal join rhythm (per-guild keyed, atomic writes,
-mode 0600). A join is assessed **before** it is observed, so a raid cannot
+Learns each server's normal join rhythm in RAM for every guild (hourly
+aggregates, no user ids or names; 28-day retention). Without the file a
+restart forgets it; with the file it persists (per-guild keyed, atomic
+writes, mode 0600). A join is assessed **before** it is observed, so a raid cannot
 teach the baseline to accept itself. Cold start changes nothing; while
 warming up it can only raise, never lower. The factor only scales the batch
 component: it can raise allow to challenge/review, never creates a block,
@@ -907,7 +912,7 @@ without the file is a loud startup error, not a silent no-op. Official mode
 adds `/veranth feedback` and `/veranth feedback-stats`; stats never change
 thresholds automatically. Without the file, buttons/commands/audit are off.
 
-### Activity windows (`VERANTH_ACTIVITY_FILE`)
+### Activity windows (declared windows live in RAM; `VERANTH_ACTIVITY_FILE` persists them)
 
 ```ini
 VERANTH_ACTIVITY_FILE=./veranth-activity.json
@@ -921,10 +926,27 @@ match the seat number in the joining username/display name. Roster values
 are stored **hashed only**, per guild. A matched join gets a
 lower batch component but is **never auto-allowed**; unmatched joins are
 judged normally; reusing the same roster entry does not keep lowering.
-`/veranth activity-clear` ends windows early. Self-hosted mode has no slash
+`/veranth activity-clear` ends windows early. When a window ends, its
+roster hashes and used-entry hashes are deleted the next time the bot
+processes a join, declaration, status/list, flush, or restart (if the
+bot is off or idle past the end, they remain in the file until it runs). Self-hosted mode has no slash
 commands, so activity declarations there come from the official command or
 a pre-written activity file. A bare time window with no roster is
 rejected — time alone must never whitelist joins.
+
+Capacity and fairness caps (written by Muse), sized so one server
+cannot starve or exhaust the shared official bot: at most 20 activity
+windows and 5,000 roster entries per server, and at most 2,000 windows
+and 250,000 roster entries across all servers; a declaration past a cap
+is refused whole and never evicts another server's window. In official
+mode `/veranth feedback`, `feedback-stats`, `activity` and
+`activity-clear` only work in a server that has run `/veranth setup`
+and is not disabled — before setup, while paused, or after
+`delete-data` they store and read nothing. Delayed rechecks are capped
+at 500 pending per server, each admin channel may hold at most 10
+queued cards (its excess merges into its own overflow summary), and a
+burst summary that cannot post retries at most 5 times with backoff
+before it is dropped with a loud log line instead of retrying forever.
 
 ### Official vs self-hosted, deletion
 

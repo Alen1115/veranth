@@ -14,6 +14,22 @@ a more realistic 1% share, only about 34.7% of flagged people are actually
 problem accounts (see "base rates first" in [BENCHMARK.md](BENCHMARK.md)).
 That is why the default is shadow mode: suggestions only, no enforcement.
 
+## Unreleased (red-team route 3: Pass revocation + seams)
+
+Written by Muse. Reissuing a Pass under a new passId after the old
+pass was revoked no longer inherits clean record, official approval,
+owner contact, or observation — same keys/names/pack included —
+whether through `pass-cli register` or an offline registry edit;
+swapping `appealRoute` (e.g. to a phishing https link), issuer type,
+or the identity-verified claim resets trust the same way, with a loud
+warning (violations kept; legitimate renewal of a non-revoked pass
+still preserves history). Agent credentials: the key itself must be
+Ed25519 at issue and verify (RSA-512 claiming Ed25519 is refused,
+`agent-issuer-key-invalid`), and `revocations` is required at verify
+(omitting it is `agent-revocations-missing`, breaking — pass `[]` when
+nothing is revoked). Official-impersonation names now include
+Discord Security / Trust and Safety / Security Team and translations.
+
 ## v0.11.0 — 2026-12-30 (accuracy: evidence families, re-review, baselines)
 
 Accuracy S-tier five (Built with Muse): evidence-family deduplication

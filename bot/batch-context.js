@@ -20,11 +20,17 @@
 //    (written by Muse; see harmDrivenReview below).
 //  - Cold start adjusts nothing: with too little history the
 //    baseline factor is exactly 1 (see bot/baseline.js).
-//  - Storage is opt-in. Without VERANTH_BASELINE_FILE /
-//    VERANTH_ACTIVITY_FILE everything lives in RAM only and is gone
-//    on restart. With a file, state is per-guild keyed, written
-//    atomically at mode 0600, throttled so a raid cannot turn joins
-//    into disk writes, and a corrupt file fails CLOSED at startup.
+//  - Persistence is opt-in, processing is not (written by Muse):
+//    the baseline always runs in RAM and activity windows declared
+//    by an admin always live in RAM; without VERANTH_BASELINE_FILE /
+//    VERANTH_ACTIVITY_FILE they are simply gone on restart. With a
+//    file, state is per-guild keyed, written atomically at mode
+//    0600, throttled so a raid cannot turn joins into disk writes,
+//    and a corrupt file fails CLOSED at startup. Expired activity
+//    windows (and their roster hashes + used-entry hashes) are
+//    pruned on load and on every join/declare/list/flush, and the
+//    pruned state is persisted, so hashes do not outlive the window
+//    just because nobody cleared them by hand.
 //  - Baseline state holds hourly aggregates only (no user ids, no
 //    names). Activity state holds roster hashes only (see
 //    bot/activity-mode.js). deleteGuild() erases both for one guild.
@@ -50,7 +56,22 @@ export const BASELINE_WINDOW_MS = 60 * 60 * 1000;
 const MAX_FILE_BYTES = 8 * 1024 * 1024;
 const MAX_GUILDS = 10000;
 const MAX_WINDOWS_PER_GUILD = 20;
+// Global activity budget (written by Muse, red-team route 1):
+// per-guild caps alone let 20 windows x 10,000 roster hashes in
+// ONE guild (~18 MB of hash strings) and unbounded guilds multiply
+// that past a 256 MB free host. These caps bound the whole bot:
+// at most 2,000 windows and 250,000 roster+source hashes total
+// (hash strings + Set indexes stay in the tens of MB), and one
+// guild may hold at most 5,000 hashes (2% of the budget), so no
+// single server can starve or OOM the rest. Declarations past a
+// cap are refused whole, never partially stored; existing
+// windows are never evicted to make room for another guild.
+export const ACTIVITY_MAX_WINDOWS_TOTAL = 2000;
+export const ACTIVITY_MAX_HASHES_TOTAL = 250000;
+export const ACTIVITY_MAX_HASHES_PER_GUILD = 5000;
+export const ACTIVITY_MAX_WINDOWS_PER_GUILD = MAX_WINDOWS_PER_GUILD;
 const MAX_USED_ROSTER_HASHES = 20000;
+const MAX_USED_ROSTER_HASHES_TOTAL = 100000;
 const PERSIST_THROTTLE_MS = 30000;
 const SNOWFLAKE_RE = /^[1-9]\d{16,19}$/;
 const ACTION_RANK = { allow: 0, challenge: 1, review: 2, block: 3 };
@@ -265,12 +286,55 @@ export function createBatchContext({
   const activityPath = typeof activityFile === 'string'
     && activityFile.trim()
     ? resolvePassRegistryPath(activityFile.trim(), baseDir) : null;
-  const baselines = new Map(); // guildId -> baseline state
+  const baselines = new Map(); // guildId -> baseline state (LRU order)
   const activities = new Map(); // guildId -> [activity window state]
-  const usedRoster = new Map(); // activityId -> Set<hash>
+  // Used-entry hashes keyed per guild+window (written by Muse):
+  // activity ids are only unique inside a guild, so keying by id
+  // alone let one guild's joins/deletion consume another's seats.
+  const usedRoster = new Map(); // `${guildId}:${activityId}` -> Set<hash>
+  // Roster entry kinds per declared window, for match candidate
+  // filtering (see activity-mode candidateKinds). Windows loaded
+  // from disk have no entry here: kinds unknown, match tries all.
+  const windowKinds = new Map(); // `${guildId}:${activityId}` -> Set<kind>
+  let totalWindows = 0;
+  let totalHashes = 0;
+  let totalUsedHashes = 0;
+  // Earliest window end: pruneExpiredActivity is called on every
+  // join, so it must be O(1) while nothing has expired instead of
+  // scanning every guild's windows per join (route 1).
+  let earliestWindowEndMs = Infinity;
   let baselineDirty = false;
   let activityDirty = false;
   let lastBaselinePersistMs = 0;
+  const windowKey = (guildId, id) => `${guildId}:${id}`;
+  const hashCountOf = w => w.rosterHashes.length + w.sourceHashes.length;
+  function trackWindow(w) {
+    totalWindows++;
+    totalHashes += hashCountOf(w);
+    if (w.endsAtMs < earliestWindowEndMs) {
+      earliestWindowEndMs = w.endsAtMs;
+    }
+  }
+  function untrackWindow(w) {
+    totalWindows--;
+    totalHashes -= hashCountOf(w);
+    const key = windowKey(w.guildId, w.id);
+    const used = usedRoster.get(key);
+    if (used) {
+      totalUsedHashes -= used.size;
+      usedRoster.delete(key);
+    }
+    windowKinds.delete(key);
+    // earliestWindowEndMs may now be stale-low: the next prune
+    // scans once and recomputes it. Never stale-high.
+  }
+  function guildHashCount(guildId, exceptId = null) {
+    let n = 0;
+    for (const w of activities.get(guildId) ?? []) {
+      if (w.id !== exceptId) n += hashCountOf(w);
+    }
+    return n;
+  }
 
   if (baselinePath) {
     const parsed = loadJsonFile(baselinePath, loc, 'baseline');
@@ -305,7 +369,7 @@ export function createBatchContext({
       if (!isPlainObject(parsed)
         || parsed.version !== BATCH_CONTEXT_VERSION
         || !Array.isArray(parsed.windows)
-        || parsed.windows.length > MAX_GUILDS) {
+        || parsed.windows.length > ACTIVITY_MAX_WINDOWS_TOTAL) {
         throw corruptError(loc, 'activity', 'unexpected shape');
       }
       for (const raw of parsed.windows) {
@@ -314,13 +378,29 @@ export function createBatchContext({
         if (list.length >= MAX_WINDOWS_PER_GUILD) {
           throw corruptError(loc, 'activity', 'too many windows');
         }
+        if (list.some(w => w.id === windowState.id)) {
+          throw corruptError(loc, 'activity', 'duplicate window id');
+        }
         list.push(windowState);
         activities.set(windowState.guildId, list);
+        trackWindow(windowState);
       }
+      // Hash budget is enforced after the expired-window prune
+      // below: a file full of already-ended windows must not
+      // refuse startup, but live windows past the budget fail
+      // closed like any other corrupt/oversized state.
       safeLog(t(loc,
         `[VERANTH] Loaded ${parsed.windows.length} activity window(s) from ${activityPath} (roster hashes only).`,
         `[VERANTH] 已從 ${activityPath} 載入 ${parsed.windows.length} 個活動時間窗（只有名單雜湊）。`));
     }
+  }
+  // Expired windows loaded from disk are deleted (hashes included)
+  // and the pruned file written back, not kept until someone asks.
+  pruneExpiredActivity(Date.now());
+  if (totalHashes > ACTIVITY_MAX_HASHES_TOTAL
+    || [...activities.keys()].some(
+      gid => guildHashCount(gid) > ACTIVITY_MAX_HASHES_PER_GUILD)) {
+    throw corruptError(loc, 'activity', 'too many roster hashes');
   }
 
   function persistBaseline(nowMs, { force = false } = {}) {
@@ -365,13 +445,60 @@ export function createBatchContext({
     }
   }
 
+  /**
+   * Delete expired activity windows, their roster hashes, and the
+   * used-entry hashes (written by Muse). Called on load and on
+   * every join/declare/list/flush; the pruned state is persisted so
+   * an expired window's hashes do not sit in the file forever just
+   * because the bot was idle or off when it ended. Returns the
+   * number of windows removed.
+   */
+  function pruneExpiredActivity(nowMs) {
+    const now = Number.isFinite(nowMs) ? nowMs : Date.now();
+    // O(1) fast path (route 1): nothing can have expired before
+    // the earliest window end, so a join never scans all guilds.
+    if (now <= earliestWindowEndMs) return 0;
+    let removed = 0;
+    let nextEarliest = Infinity;
+    for (const [guildId, list] of activities) {
+      const kept = [];
+      for (const w of list) {
+        if (w.endsAtMs < now) {
+          untrackWindow(w);
+          removed++;
+        } else {
+          kept.push(w);
+          if (w.endsAtMs < nextEarliest) nextEarliest = w.endsAtMs;
+        }
+      }
+      if (kept.length) activities.set(guildId, kept);
+      else activities.delete(guildId);
+    }
+    earliestWindowEndMs = nextEarliest;
+    if (removed > 0) {
+      activityDirty = true;
+      persistActivity();
+    }
+    return removed;
+  }
+
   function baselineStateFor(guildId) {
     let state = baselines.get(guildId);
-    if (!state) {
-      if (baselines.size >= MAX_GUILDS) return null;
-      state = createBaselineState({ guildId });
+    if (state) {
+      baselines.delete(guildId); // LRU refresh: active guilds stay
       baselines.set(guildId, state);
+      return state;
     }
+    if (baselines.size >= MAX_GUILDS) {
+      // Evict the least recently used guild's baseline (route 1)
+      // instead of refusing every new guild forever while idle
+      // guilds squat the cap. The evicted guild cold-starts
+      // (factor 1, adjusts nothing) on its next join.
+      baselines.delete(baselines.keys().next().value);
+      baselineDirty = true;
+    }
+    state = createBaselineState({ guildId });
+    baselines.set(guildId, state);
     return state;
   }
 
@@ -381,20 +508,30 @@ export function createBatchContext({
     for (const windowState of windows) {
       let result;
       try {
-        result = matchActivityJoin(windowState, join,
-          { nowMs, rosterKey, locale: loc });
+        result = matchActivityJoin(windowState, join, {
+          nowMs, rosterKey, locale: loc,
+          candidateKinds: windowKinds.get(
+            windowKey(guildId, windowState.id)) ?? null
+        });
       } catch { continue; }
       if (!result.matched) {
         if (!best) best = result;
         continue;
       }
       if (result.matchedRosterHash && consumeRoster) {
-        let used = usedRoster.get(result.activityId);
+        const usedKey = windowKey(guildId, result.activityId);
+        let used = usedRoster.get(usedKey);
         if (!used) {
           used = new Set();
-          usedRoster.set(result.activityId, used);
+          usedRoster.set(usedKey, used);
         }
-        if (used.has(result.matchedRosterHash)) {
+        if (used.has(result.matchedRosterHash)
+          || used.size >= MAX_USED_ROSTER_HASHES
+          || totalUsedHashes >= MAX_USED_ROSTER_HASHES_TOTAL) {
+          // Capacity full also fails closed (route 1): if the
+          // used-entry cannot be recorded, repeat use could not
+          // be detected, so this join gets no dampening instead
+          // of silently reusing seats forever.
           // One seat, five accounts is not five students.
           result = {
             ...result, matched: false, effect: 'none', batchFactor: 1,
@@ -402,15 +539,14 @@ export function createBatchContext({
               r => r.code !== 'batch-dampened'),
             { code: 'roster-entry-reused',
               label: t(loc,
-                'This roster entry was already used by an earlier join; no dampening for the repeat.',
-                '這個名單項目已被先前的加入使用，重複者不降低警戒。') }]
+                'This roster entry was already used by an earlier join (or the used-entry record is full); no dampening for the repeat.',
+                '這個名單項目已被先前的加入使用（或已用紀錄已滿），重複者不降低警戒。') }]
           };
           if (!best?.matched) best = result;
           continue;
         }
-        if (used.size < MAX_USED_ROSTER_HASHES) {
-          used.add(result.matchedRosterHash);
-        }
+        used.add(result.matchedRosterHash);
+        totalUsedHashes++;
       }
       if (!best?.matched || result.batchFactor < best.batchFactor) {
         best = result;
@@ -431,6 +567,7 @@ export function createBatchContext({
     nowMs = Date.now(), observe = true
   } = {}) {
     const now = Number.isFinite(nowMs) ? nowMs : Date.now();
+    pruneExpiredActivity(now);
     const gid = String(guildId ?? '');
     if (!isSnowflake(gid)) {
       return {
@@ -501,19 +638,61 @@ export function createBatchContext({
      * stored. Returns a summary without hashes.
      */
     declareActivity(guildId, declaration = {}) {
+      // Prune as of now, not as of a future start (route 1):
+      // declaring next week's event must not delete windows that
+      // are still active today. A past startsAtMs (test clocks,
+      // backdated declarations) keeps the old prune point.
+      pruneExpiredActivity(Number.isFinite(declaration?.startsAtMs)
+        ? Math.min(declaration.startsAtMs, Date.now()) : Date.now());
       const gid = String(guildId ?? '');
       const windowState = createActivityWindow({
         ...declaration, guildId: gid, rosterKey, locale: loc
       });
-      const list = (activities.get(gid) ?? [])
-        .filter(w => w.id !== windowState.id);
+      const existingList = activities.get(gid) ?? [];
+      const replaced = existingList.find(w => w.id === windowState.id);
+      const list = existingList.filter(w => w.id !== windowState.id);
       if (list.length >= MAX_WINDOWS_PER_GUILD) {
         throw new Error(t(loc,
           `Too many activity windows for this server (limit ${MAX_WINDOWS_PER_GUILD}); clear one first. Nothing was declared.`,
           `這個伺服器的活動時間窗太多（上限 ${MAX_WINDOWS_PER_GUILD}），請先清除一個。沒有宣告任何活動。`));
       }
+      // Fair-share + global budgets (route 1), checked before
+      // anything is stored; a replaced window frees its hashes.
+      const newHashes = hashCountOf(windowState);
+      if (guildHashCount(gid, windowState.id) + newHashes
+        > ACTIVITY_MAX_HASHES_PER_GUILD) {
+        throw new Error(t(loc,
+          `This server's activity rosters are too large (limit ${ACTIVITY_MAX_HASHES_PER_GUILD} roster entries per server across all windows); clear a window or declare a smaller roster. Nothing was declared.`,
+          `這個伺服器的活動名單太大（每個伺服器所有時間窗合計上限 ${ACTIVITY_MAX_HASHES_PER_GUILD} 筆）；請先清除一個時間窗或宣告較小的名單。沒有宣告任何活動。`));
+      }
+      if (!replaced && totalWindows + 1 > ACTIVITY_MAX_WINDOWS_TOTAL) {
+        throw new Error(t(loc,
+          `The bot's activity-window capacity is full (${ACTIVITY_MAX_WINDOWS_TOTAL} windows across all servers); try again after some windows end. Nothing was declared, and no other server's window was removed.`,
+          `bot 的活動時間窗容量已滿（所有伺服器合計 ${ACTIVITY_MAX_WINDOWS_TOTAL} 個）；等一些時間窗結束後再試。沒有宣告任何活動，也沒有移除其他伺服器的時間窗。`));
+      }
+      if (totalHashes - (replaced ? hashCountOf(replaced) : 0)
+        + newHashes > ACTIVITY_MAX_HASHES_TOTAL) {
+        throw new Error(t(loc,
+          `The bot's activity roster capacity is full (${ACTIVITY_MAX_HASHES_TOTAL} roster entries across all servers); try again after some windows end. Nothing was declared, and no other server's window was removed.`,
+          `bot 的活動名單容量已滿（所有伺服器合計 ${ACTIVITY_MAX_HASHES_TOTAL} 筆）；等一些時間窗結束後再試。沒有宣告任何活動，也沒有移除其他伺服器的時間窗。`));
+      }
+      if (replaced) untrackWindow(replaced);
       list.push(windowState);
       activities.set(gid, list);
+      trackWindow(windowState);
+      // Remember which roster kinds were declared so matching
+      // never hashes candidates that cannot match (route 1).
+      const kinds = new Set();
+      const rosterEntries = Array.isArray(declaration.roster)
+        ? declaration.roster : [];
+      for (const entry of rosterEntries) {
+        kinds.add(isPlainObject(entry)
+          ? (entry.kind ?? declaration.rosterKind ?? 'roster')
+          : (declaration.rosterKind ?? 'roster'));
+      }
+      if (kinds.size) {
+        windowKinds.set(windowKey(gid, windowState.id), kinds);
+      }
       activityDirty = true;
       persistActivity();
       return {
@@ -527,6 +706,7 @@ export function createBatchContext({
     },
     listActivity(guildId, nowMs = Date.now()) {
       const now = Number.isFinite(nowMs) ? nowMs : Date.now();
+      pruneExpiredActivity(now);
       return (activities.get(String(guildId ?? '')) ?? []).map(w => ({
         id: w.id, guildId: w.guildId,
         startsAtMs: w.startsAtMs, endsAtMs: w.endsAtMs,
@@ -542,6 +722,9 @@ export function createBatchContext({
       const kept = id == null ? [] : list.filter(w => w.id !== id);
       const removed = list.length - kept.length;
       if (removed > 0) {
+        // Used-entry hashes die with the window (route 1): they
+        // used to leak here and pre-consume a redeclared window.
+        for (const w of list) if (!kept.includes(w)) untrackWindow(w);
         if (kept.length) activities.set(gid, kept);
         else activities.delete(gid);
         activityDirty = true;
@@ -560,7 +743,7 @@ export function createBatchContext({
       const gid = String(guildId ?? '');
       const hadBaseline = baselines.delete(gid);
       const windows = activities.get(gid) ?? [];
-      for (const w of windows) usedRoster.delete(w.id);
+      for (const w of windows) untrackWindow(w);
       const hadActivity = activities.delete(gid);
       if (hadBaseline) {
         baselineDirty = true;
@@ -575,24 +758,32 @@ export function createBatchContext({
     /** Force any throttled writes out (bot stop). */
     flush(nowMs = Date.now()) {
       const now = Number.isFinite(nowMs) ? nowMs : Date.now();
+      pruneExpiredActivity(now);
       persistBaseline(now, { force: true });
       persistActivity();
     },
+    /** Delete expired activity windows + hashes now (written by Muse). */
+    pruneExpiredActivity,
     /** Test/reset helper: forget RAM state, files untouched. */
     resetMemory() {
       baselines.clear();
       activities.clear();
       usedRoster.clear();
+      windowKinds.clear();
+      totalWindows = 0;
+      totalHashes = 0;
+      totalUsedHashes = 0;
+      earliestWindowEndMs = Infinity;
       baselineDirty = false;
       activityDirty = false;
     },
     stats() {
-      let windows = 0;
-      for (const list of activities.values()) windows += list.length;
       return {
         baselineGuilds: baselines.size,
         activityGuilds: activities.size,
-        activityWindows: windows,
+        activityWindows: totalWindows,
+        activityHashes: totalHashes,
+        activityUsedHashes: totalUsedHashes,
         baselineFileEnabled: Boolean(baselinePath),
         activityFileEnabled: Boolean(activityPath)
       };

@@ -4,7 +4,7 @@
 
 <img src="https://raw.githubusercontent.com/Alen1115/veranth/main/assets/logo.svg" alt="VERANTH — Account Trust Infrastructure（logo A：人，在網絡裡）" width="320">
 
-`開源 · Apache-2.0` `只建議模式（shadow）` `離線示範` `免費自架（雲端可能付費）` `593 個測試全過` `Built with Muse`
+`開源 · Apache-2.0` `只建議模式（shadow）` `離線示範` `免費自架（雲端可能付費）` `634 個測試全過` `Built with Muse`
 
 **給中型 Discord 社群的管理員：raid／假帳號農場灌進來時，不用再一個
 一個看帳號。** VERANTH 把一批新帳號先分群，**14 個帳號變成只要看
@@ -243,7 +243,7 @@ Agent 憑證見 [docs/DEVELOPER.zh-TW.md](https://github.com/Alen1115/veranth/bl
 ```powershell
 # Windows PowerShell：在專案資料夾空白處 Shift+右鍵「在終端機中開啟」，或 cd 進來
 node --version
-npm test            # 593 個測試（593/593 全過）
+npm test            # 634 個測試（634/634 全過）
 npm run benchmark   # 重跑合成基準（數字見 BENCHMARK.md）
 npm run examples    # 網站註冊 / Discord 加入（mock）/ Agent 授權 / 訊號管線 / VERANTH Pass
 ```
@@ -360,17 +360,21 @@ Discord bot 只量加入當下的公開特徵：帳號年齡、名字模板、�
 默默撤回警示。沒變化的複評合併成去重摘要，不洗版。複評只貼卡——永遠不踢人、
 不封鎖、不禁言、不改身分組。
 
-三個 opt-in 儲存（**預設全部關閉**；把 env 設成檔案路徑才啟用，見
-[bot/SETUP.zh-TW.md](https://github.com/Alen1115/veranth/blob/main/bot/SETUP.zh-TW.md)）：
+這些功能的落盤是 opt-in（把 env 設成檔案路徑才跨重開保存，見
+[bot/SETUP.zh-TW.md](https://github.com/Alen1115/veranth/blob/main/bot/SETUP.zh-TW.md)），
+但處理本身不是：基準永遠在記憶體運作、宣告的活動窗永遠住在記憶體；
+只有回饋沒設檔案時完全關閉：
 
-- **每伺服器基準**（`VERANTH_BASELINE_FILE`）：學每個伺服器平常的加入
+- **每伺服器基準**（永遠在記憶體；`VERANTH_BASELINE_FILE` 讓它落盤）：
+  學每個伺服器平常的加入
   節奏。先判斷、後觀察；冷啟動不調整，factor 只乘批次分量——可把放行
   升到挑戰／審核，但永不產生阻擋，也永不把已標記建議降成放行。
 - **管理員回饋**（`VERANTH_FEEDBACK_FILE`）：卡片有「確認有問題／真人／
   不確定」按鈕（僅 Manage Server、只記錄不處置），放行者隨機抽查
   （`VERANTH_FEEDBACK_AUDIT_RATE`，預設 5%），`/veranth feedback-stats`
   看每伺服器統計。統計永不自動改門檻。
-- **活動窗**（`VERANTH_ACTIVITY_FILE`）：用 `/veranth activity` 宣告預期
+- **活動窗**（宣告後住在記憶體；`VERANTH_ACTIVITY_FILE` 讓它落盤）：
+  用 `/veranth activity` 宣告預期
   活動並附名單（Discord 加入事件不會說用了哪個邀請碼，所以不提供邀請
   比對；座號名單比對加入者使用者名稱／顯示名稱中的座號）。名單只存
   雜湊；比對到的加入只降批次分量，
@@ -399,9 +403,12 @@ opt-in 檔案與回饋按鈕；slash 指令僅官方模式。由 Muse 撰寫。
 bot 現實對照（群集說法）：SDK／儀表板審的是「群集單位」；Discord
 bot 是每有人加入貼一張建議卡（附「這波加入」上下文），大量湧入時
 再多一張這波的摘要卡，佇列才看得懂（60 秒內第 12 個加入起聚合，每 25 個一張摘要、10 秒內貼出，佇列溢出合併成摘要不默默丟卡）。bot **不是單帳號詐騙偵測器**：
-例如一個叫 `freegift1234` 的帳號單獨加入、周圍沒有協同波次，在
-加入特徵上通常就跟普通新成員一樣——抓單獨詐騙者需要訊息／檢舉
-訊號，而 bot 刻意不讀那些；管理員還是要靠檢舉與訊息內容自己處置。
+例如一個叫 `freegift1234` 的帳號單獨加入，現在會因詐騙誘餌名字本身
+被軟性挑戰（先多驗證，永不封鎖、永不直接送審核——名字單獨證明不了
+什麼），但抓單獨詐騙者仍需要訊息／檢舉訊號，而 bot 刻意不讀那些；
+管理員還是要靠檢舉與訊息內容自己處置。所有呈現的名字都會檢查
+（使用者名稱、顯示名稱、暱稱），一波人共用同一個頭像、同一個顯示
+名稱會被當成一個 cohort，不是各自獨立的老朋友。
 
 建議測試順序：切「最難的一批（對抗測試）」看評估區 → 點慢速／真人代操農場看證據 →
 點誤標的共用網路真人 → 比較授權／越界／過期 Agent → 看疑似被盜老帳號 →

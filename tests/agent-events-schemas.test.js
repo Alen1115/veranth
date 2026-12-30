@@ -17,7 +17,7 @@ function issue(issuer, overrides = {}) {
 test('signed credential verifies in scope and protects assessment', () => {
   const issuer = createAgentIssuer();
   const credential = issue(issuer);
-  const result = issuer.verify(credential, { scope: 'reply', expectedAgentId: 'agent-1' });
+  const result = issuer.verify(credential, { revocations: [], scope: 'reply', expectedAgentId: 'agent-1' });
   assert.equal(result.status, 'verified');
   assert.equal(result.protected, true);
 
@@ -33,18 +33,18 @@ test('signed credential verifies in scope and protects assessment', () => {
 test('out-of-scope, expired, revoked, declared, tampered lose protection', () => {
   const issuer = createAgentIssuer();
   const credential = issue(issuer);
-  assert.equal(issuer.verify(credential, { scope: 'transfer-funds', expectedAgentId: 'agent-1' }).status, 'out-of-scope');
-  assert.equal(issuer.verify(credential, {
+  assert.equal(issuer.verify(credential, { revocations: [], scope: 'transfer-funds', expectedAgentId: 'agent-1' }).status, 'out-of-scope');
+  assert.equal(issuer.verify(credential, { revocations: [],
     scope: 'reply', expectedAgentId: 'agent-1', now: Date.now() + 365 * 86400000 }).status, 'expired');
   assert.equal(issuer.verify(credential, {
     scope: 'reply', expectedAgentId: 'agent-1', revocations: [{ credentialId: credential.payload.credentialId }] }).status, 'revoked');
   assert.equal(verifyAgentAuthorization(
     { proofLevel: 'self-declared', payload: credential.payload },
-    { scope: 'reply', expectedAgentId: 'agent-1', publicKey: issuer.publicKey }).status, 'declared');
+    { revocations: [], scope: 'reply', expectedAgentId: 'agent-1', publicKey: issuer.publicKey }).status, 'declared');
   assert.equal(issuer.verify(
     { ...credential, payload: { ...credential.payload, scopes: ['reply', 'transfer-funds'] } },
-    { scope: 'transfer-funds', expectedAgentId: 'agent-1' }).status, 'invalid');
-  assert.equal(issuer.verify(null, { scope: 'reply', expectedAgentId: 'agent-1' }).status, 'none');
+    { revocations: [], scope: 'transfer-funds', expectedAgentId: 'agent-1' }).status, 'invalid');
+  assert.equal(issuer.verify(null, { revocations: [], scope: 'reply', expectedAgentId: 'agent-1' }).status, 'none');
   for (const status of ['out-of-scope', 'expired', 'revoked', 'declared', 'invalid']) {
     assert.notEqual(status, 'verified');
   }

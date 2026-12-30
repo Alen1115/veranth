@@ -413,10 +413,18 @@ payload 裡的 `agentId`——絕不能從憑證本身抄，否則別人憑證�
 `out-of-scope`、`invalid`（簽章／結構／身分錯誤）、`none`。
 引擎會自己用 `requestedScope` 對照憑證範圍判越界，不再需要接入者手動
 把 `scopeViolationScore` 拉高（那個分數仍用來量測實際觀察到的越界行為）。
-撤銷：每次 verify 都傳最新 `revocations` 名單。同一程序內一旦某次 verify
-發現憑證已撤銷，先前同 `credentialId` 的驗證結果／agent 物件立刻失去
-保護，之後沒帶名單再驗也仍是 `revoked`。跨程序時，5 分鐘新鮮度上限
+撤銷：**每次 verify 都必須傳 `revocations`**（Muse 撰寫）——傳目前的
+名單，沒撤銷任何憑證就傳空陣列。省略是 `invalid`
+（`agent-revocations-missing`），絕不靜默當成「沒人被撤銷」；只有明示
+`allowMissingRevocationsUnsafe: true` 才接受那個風險。同一程序內一旦某次
+verify 發現憑證已撤銷，先前同 `credentialId` 的驗證結果／agent 物件立刻
+失去保護，之後帶空名單再驗也仍是 `revoked`。跨程序時，5 分鐘新鮮度上限
 限制了快取結果能比撤銷多活多久。
+**演算法綁定：**簽章／驗證鑰匙本身必須是 Ed25519。
+`issueAgentCredential` 拒絕 RSA／ECDSA／Ed448 私鑰，verify 拒絕非
+Ed25519（或小階 Ed25519）發行者公鑰（`agent-issuer-key-invalid`），不管
+憑證的 `alg` 標籤寫什麼——RSA-512 簽章剛好 64 bytes，以前能在
+「Ed25519」標籤下驗過，而 RSA-512 是可分解的。
 
 
 **agent 物件是 bearer（持有者即受保護）物件——必須綁帳號。**

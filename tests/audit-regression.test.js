@@ -55,7 +55,7 @@ test('H1: self-filled verified/signed claims earn no protection', () => {
 test('H1: brand does not survive clone/JSON; forged results earn nothing', () => {
   const issuer = createAgentIssuer();
   const credential = issue(issuer);
-  const verifiedAgent = agentFromVerification(issuer.verify(credential, { scope: 'reply', expectedAgentId: 'agent-1' }));
+  const verifiedAgent = agentFromVerification(issuer.verify(credential, { revocations: [], scope: 'reply', expectedAgentId: 'agent-1' }));
   const ok = enforce.assessAccount({
     id: 'agent-1', declaredType: 'agent', agent: verifiedAgent, signals: agentSignals
   });
@@ -85,7 +85,7 @@ test('H1: brand does not survive clone/JSON; forged results earn nothing', () =>
 test('H1: mutating payload/agent after verification cannot widen scopes', () => {
   const issuer = createAgentIssuer();
   const credential = issue(issuer);
-  const result = issuer.verify(credential, { scope: 'reply', expectedAgentId: 'agent-1' });
+  const result = issuer.verify(credential, { revocations: [], scope: 'reply', expectedAgentId: 'agent-1' });
   result.payload.scopes.push('transfer-funds');
   result.payload.principalId = 'mallory';
   const agent = agentFromVerification(result);
@@ -107,7 +107,7 @@ test('H2: out-of-scope without raised scopeViolationScore still not allowed', ()
   const credential = issue(issuer);
   const a = enforce.assessAccount({
     id: 'agent-1', declaredType: 'agent',
-    agent: agentFromVerification(issuer.verify(credential, { scope: 'transfer-funds', expectedAgentId: 'agent-1' })),
+    agent: agentFromVerification(issuer.verify(credential, { revocations: [], scope: 'transfer-funds', expectedAgentId: 'agent-1' })),
     signals: { ...agentSignals, scopeViolationScore: 0.05 } // caller forgot to raise it
   });
   assert.equal(a.agentAuthorization, 'out-of-scope');
@@ -117,7 +117,7 @@ test('H2: out-of-scope without raised scopeViolationScore still not allowed', ()
 
   const severe = enforce.assessAccount({
     id: 'agent-1', declaredType: 'agent',
-    agent: agentFromVerification(issuer.verify(credential, { scope: 'transfer-funds', expectedAgentId: 'agent-1' })),
+    agent: agentFromVerification(issuer.verify(credential, { revocations: [], scope: 'transfer-funds', expectedAgentId: 'agent-1' })),
     signals: { ...agentSignals, scopeViolationScore: 0.9 }
   });
   assert.equal(severe.effectiveAction, 'review');
@@ -152,9 +152,9 @@ test('M3: malformed revocations / now / missing scope are invalid, never verifie
     { scope: 'reply', expectedAgentId: 'agent-1', revocations: credential.payload.credentialId },
     { scope: 'reply', expectedAgentId: 'agent-1', revocations: [42] },
     { scope: 'reply', expectedAgentId: 'agent-1', revocations: [{}] },
-    { scope: 'reply', expectedAgentId: 'agent-1', now: 'not-a-date' },
-    { scope: 'reply', expectedAgentId: 'agent-1', now: NaN },
-    { scope: 'reply', expectedAgentId: 'agent-1', now: new Date('nope') },
+    { revocations: [], scope: 'reply', expectedAgentId: 'agent-1', now: 'not-a-date' },
+    { revocations: [], scope: 'reply', expectedAgentId: 'agent-1', now: NaN },
+    { revocations: [], scope: 'reply', expectedAgentId: 'agent-1', now: new Date('nope') },
     { scope: 'reply', expectedAgentId: 'agent-1', now: {} },
     {}, { scope: '' }, { scope: 42 }, { revocations: [] }
   ];
@@ -169,8 +169,8 @@ test('M3: malformed revocations / now / missing scope are invalid, never verifie
     issuedAt: new Date(Date.now() - 10 * DAY).toISOString(),
     expiresAt: new Date(Date.now() - DAY).toISOString()
   });
-  assert.equal(issuer.verify(expired, { scope: 'reply', expectedAgentId: 'agent-1', now: 'garbage' }).status, 'invalid');
-  assert.equal(issuer.verify(expired, { scope: 'reply', expectedAgentId: 'agent-1' }).status, 'expired');
+  assert.equal(issuer.verify(expired, { revocations: [], scope: 'reply', expectedAgentId: 'agent-1', now: 'garbage' }).status, 'invalid');
+  assert.equal(issuer.verify(expired, { revocations: [], scope: 'reply', expectedAgentId: 'agent-1' }).status, 'expired');
 });
 
 /* ---------- M4: credential lifecycle + domain separation + key closure ---------- */
@@ -216,10 +216,10 @@ test('M4: verify rejects malformed payloads and legacy (non-domain-separated) si
   };
   const domain = 'veranth.agent-authorization.v1\n';
   assert.equal(verifyAgentAuthorization(craft(goodPayload, domain),
-    { scope: 'reply', expectedAgentId: 'a', publicKey }).status, 'verified');
+    { revocations: [], scope: 'reply', expectedAgentId: 'a', publicKey }).status, 'verified');
   // Legacy signature over bare canonical payload: no longer accepted.
   assert.equal(verifyAgentAuthorization(craft(goodPayload, ''),
-    { scope: 'reply', expectedAgentId: 'a', publicKey }).status, 'invalid');
+    { revocations: [], scope: 'reply', expectedAgentId: 'a', publicKey }).status, 'invalid');
   for (const payload of [
     { ...goodPayload, credentialId: { id: 1 } },
     { ...goodPayload, principalId: '' },
@@ -229,7 +229,7 @@ test('M4: verify rejects malformed payloads and legacy (non-domain-separated) si
     { ...goodPayload, expiresAt: new Date(Date.now() + 1000 * DAY).toISOString() }
   ]) {
     assert.equal(verifyAgentAuthorization(craft(payload, domain),
-      { scope: 'reply', expectedAgentId: 'a', publicKey }).status, 'invalid', JSON.stringify(payload));
+      { revocations: [], scope: 'reply', expectedAgentId: 'a', publicKey }).status, 'invalid', JSON.stringify(payload));
   }
 });
 

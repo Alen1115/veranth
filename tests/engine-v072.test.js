@@ -179,7 +179,7 @@ test('17 normalized account conforms to account.schema.json (requestedScope)', (
     expiresAt: new Date(Date.now() + 86400000).toISOString()
   });
   const agent = agentFromVerification(
-    issuer.verify(cred, { scope: 'reply', expectedAgentId: 'agent-1' }));
+    issuer.verify(cred, { revocations: [], scope: 'reply', expectedAgentId: 'agent-1' }));
   const withAgent = validateAccount({
     id: 'agent-1', declaredType: 'agent', agent, signals: {}
   });
@@ -358,13 +358,13 @@ test('LOW nested privateKey fields are rejected, never echoed', () => {
   const declared = verifyAgentAuthorization(
     { proofLevel: 'self-declared',
       payload: { agentId: 'a1', nested: { privateKey: 'SECRET' } } },
-    { scope: 'post', expectedAgentId: 'a1' });
+    { revocations: [], scope: 'post', expectedAgentId: 'a1' });
   assert.equal(declared.status, 'declared');
   assert.ok(!JSON.stringify(declared).includes('SECRET'));
   assert.equal(verifyAgentAuthorization(
     { proofLevel: 'self-declared',
       payload: { agentId: 'a1', privateKey: 'SECRET' } },
-    { scope: 'post', expectedAgentId: 'a1' }).status, 'invalid');
+    { revocations: [], scope: 'post', expectedAgentId: 'a1' }).status, 'invalid');
   const issuer = createAgentIssuer();
   assert.throws(() => issuer.issue({
     principalId: 'p', agentId: 'a1', scopes: ['post'],

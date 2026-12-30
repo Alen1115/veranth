@@ -39,11 +39,11 @@ test('binding: missing or malformed expectedAgentId is invalid, never verified',
   // The pre-fix call shape must now fail closed, explicitly.
   for (const options of [
     { scope: 'reply' },
-    { scope: 'reply', expectedAgentId: '' },
-    { scope: 'reply', expectedAgentId: 42 },
-    { scope: 'reply', expectedAgentId: ' agent-1 ' },
-    { scope: 'reply', expectedAgentId: 'x'.repeat(129) },
-    { scope: 'reply', expectedAgentId: null }
+    { revocations: [], scope: 'reply', expectedAgentId: '' },
+    { revocations: [], scope: 'reply', expectedAgentId: 42 },
+    { revocations: [], scope: 'reply', expectedAgentId: ' agent-1 ' },
+    { revocations: [], scope: 'reply', expectedAgentId: 'x'.repeat(129) },
+    { revocations: [], scope: 'reply', expectedAgentId: null }
   ]) {
     const r = issuer.verify(credential, options);
     assert.equal(r.status, 'invalid', JSON.stringify(options));
@@ -58,7 +58,7 @@ test('binding: credential issued to another agent cannot be replayed', () => {
   const issuer = createAgentIssuer();
   const credential = issue(issuer);
   const r = issuer.verify(credential,
-    { scope: 'reply', expectedAgentId: 'agent-2' });
+    { revocations: [], scope: 'reply', expectedAgentId: 'agent-2' });
   assert.equal(r.status, 'invalid');
   assert.equal(r.protected, false);
   assert.equal(r.reasons[0].code, 'agent-id-mismatch');
@@ -69,7 +69,7 @@ test('binding: credential issued to another agent cannot be replayed', () => {
   // forged credential reports the signature failure, not a mismatch.
   const forged = issuer.verify(
     { ...credential, payload: { ...credential.payload, agentId: 'agent-2' } },
-    { scope: 'reply', expectedAgentId: 'agent-2' });
+    { revocations: [], scope: 'reply', expectedAgentId: 'agent-2' });
   assert.equal(forged.reasons[0].code, 'agent-signature-invalid');
   // Mismatch also wins over expiry: wrong agent is wrong agent.
   const expired = issue(issuer, {
@@ -77,12 +77,12 @@ test('binding: credential issued to another agent cannot be replayed', () => {
     expiresAt: new Date(Date.now() - DAY).toISOString()
   });
   assert.equal(issuer.verify(expired,
-    { scope: 'reply', expectedAgentId: 'agent-2' }).reasons[0].code,
+    { revocations: [], scope: 'reply', expectedAgentId: 'agent-2' }).reasons[0].code,
     'agent-id-mismatch');
   // Even a declared-only claim naming another agent is a mismatch.
   assert.equal(issuer.verify(
     { proofLevel: 'self-declared', payload: credential.payload },
-    { scope: 'reply', expectedAgentId: 'agent-2' }).reasons[0].code,
+    { revocations: [], scope: 'reply', expectedAgentId: 'agent-2' }).reasons[0].code,
     'agent-id-mismatch');
 });
 
@@ -90,7 +90,7 @@ test('binding: brand protects only the one scope it was verified for', () => {
   const issuer = createAgentIssuer();
   const credential = issue(issuer);
   const agent = agentFromVerification(issuer.verify(credential,
-    { scope: 'reply', expectedAgentId: 'agent-1' }));
+    { revocations: [], scope: 'reply', expectedAgentId: 'agent-1' }));
   assert.equal(agent.requestedScope, 'reply');
   assert.equal(assess(agent, 'reply').agentAuthorization, 'verified');
   assert.equal(assess(agent, 'reply').effectiveAction, 'allow');
@@ -103,7 +103,7 @@ test('binding: brand protects only the one scope it was verified for', () => {
   assert.ok(mismatch.reasons.some(r => r.code === 'agent-scope-mismatch'));
   assert.notEqual(mismatch.effectiveAction, 'allow');
   const reverified = agentFromVerification(issuer.verify(credential,
-    { scope: 'schedule', expectedAgentId: 'agent-1' }));
+    { revocations: [], scope: 'schedule', expectedAgentId: 'agent-1' }));
   assert.equal(assess(reverified, 'schedule').agentAuthorization, 'verified');
   // Mutating the agent object cannot rebind the brand.
   agent.requestedScope = 'transfer-funds';
@@ -117,7 +117,7 @@ test('binding: engine judges out-of-scope itself, no raised score needed', () =>
   const issuer = createAgentIssuer();
   const credential = issue(issuer);
   const agent = agentFromVerification(issuer.verify(credential,
-    { scope: 'reply', expectedAgentId: 'agent-1' }));
+    { revocations: [], scope: 'reply', expectedAgentId: 'agent-1' }));
   // scopeViolationScore deliberately 0: requestedScope alone decides.
   const a = assess(agent, 'transfer-funds',
     { ...agentSignals, scopeViolationScore: 0 });
@@ -149,7 +149,7 @@ test('binding: verification freshness is 5 minutes, then re-verify', () => {
   const credential = issue(issuer, {
     issuedAt: new Date(Date.now() - 10 * 60000).toISOString()
   });
-  const staleResult = issuer.verify(credential, {
+  const staleResult = issuer.verify(credential, { revocations: [],
     scope: 'reply', expectedAgentId: 'agent-1',
     now: Date.now() - 6 * 60000
   });
@@ -165,7 +165,7 @@ test('binding: verification freshness is 5 minutes, then re-verify', () => {
 
   // Exact boundary, via injectable engine time.
   const fresh = issuer.verify(credential,
-    { scope: 'reply', expectedAgentId: 'agent-1' });
+    { revocations: [], scope: 'reply', expectedAgentId: 'agent-1' });
   const freshAgent = agentFromVerification(fresh);
   const t = Date.parse(fresh.verifiedAt);
   assert.equal(agentAuthorizationStatus(
@@ -178,7 +178,7 @@ test('binding: verification freshness is 5 minutes, then re-verify', () => {
     t + AGENT_VERIFICATION_TTL_MS + 1), 'declared');
 
   // A verifiedAt far in the future is not yet valid either.
-  const future = issuer.verify(credential, {
+  const future = issuer.verify(credential, { revocations: [],
     scope: 'reply', expectedAgentId: 'agent-1',
     now: Date.now() + 10 * 60000
   });
@@ -190,7 +190,7 @@ test('binding: revocation invalidates cached brands in this process', () => {
   const issuer = createAgentIssuer();
   const credential = issue(issuer);
   const result = issuer.verify(credential,
-    { scope: 'reply', expectedAgentId: 'agent-1' });
+    { revocations: [], scope: 'reply', expectedAgentId: 'agent-1' });
   const cachedAgent = agentFromVerification(result);
   assert.equal(assess(cachedAgent, 'reply').agentAuthorization, 'verified');
   assert.equal(assess(cachedAgent, 'reply').effectiveAction, 'allow');
@@ -210,18 +210,18 @@ test('binding: revocation invalidates cached brands in this process', () => {
   assert.equal(agentFromVerification(result).authorizationStatus, 'revoked');
   // Forgetting the revocation list later does not resurrect it.
   assert.equal(issuer.verify(credential,
-    { scope: 'reply', expectedAgentId: 'agent-1' }).status, 'revoked');
+    { revocations: [], scope: 'reply', expectedAgentId: 'agent-1' }).status, 'revoked');
   // A different credential for the same agent is unaffected.
   const reissued = issue(issuer);
   assert.equal(issuer.verify(reissued,
-    { scope: 'reply', expectedAgentId: 'agent-1' }).status, 'verified');
+    { revocations: [], scope: 'reply', expectedAgentId: 'agent-1' }).status, 'verified');
 });
 
 test('binding: validateAccount carries requestedScope and brand fields', () => {
   const issuer = createAgentIssuer();
   const credential = issue(issuer);
   const agent = agentFromVerification(issuer.verify(credential,
-    { scope: 'reply', expectedAgentId: 'agent-1' }));
+    { revocations: [], scope: 'reply', expectedAgentId: 'agent-1' }));
   const filled = validateAccount(
     { id: 'agent-1', signals: agentSignals, agent });
   assert.equal(filled.ok, true);

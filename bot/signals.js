@@ -8,7 +8,21 @@
 //     accounts (<=1d/7d/30d), no-avatar, no global_name, pending
 //     (membership screening unfinished), bot flag, public_flags,
 //     legacy discriminator, digit-tail / keyword / template names
-//   - name template family (same base + digit pattern), length, entropy
+//   - presented names, not just the username (red-team route 4,
+//     written by Muse): username, global_name and server nick are
+//     all scored for scam keywords / digit tails / templates, so a
+//     clean username hiding behind a "Free Nitro" display name is
+//     seen. Cohort grouping also uses the exact avatar hash (same
+//     image file) and the exact display name: eight aged accounts
+//     sharing one avatar and one scam display name are a cohort,
+//     not eight independent old friends. Shared avatar/display name
+//     alone is weak (fan/clan/event profile pictures are real), so
+//     it is gated by scam-keyword / new-account / digit-tail traits
+//     in cohort suspicion and only floors at challenge by itself.
+//     Avatar/display grouping keys are hashed and RAM-only: the
+//     optional memory file deliberately does not store the avatar
+//     hash, so after a restart that grouping is unavailable (the
+//     derived presented-name template hash does survive).
 //
 // What we CANNOT measure here and therefore OMIT instead of inventing
 // (the engine lowers confidence for missing fields — that is honest):
@@ -30,8 +44,11 @@
 // from the omitted fields, since _meta is stripped before assessment
 // and unknown account fields are rejected by SDK validation.
 // Aged-account farms are the opposite limit (audit #3): old accounts
-// with avatars and diverse names joining at a normal pace look exactly
-// like old friends here and may all be allowed. The bot benchmark in
+// with distinct avatars and diverse presented names joining at a
+// normal pace look exactly like old friends here and may all be
+// allowed. Sharing one avatar / display name, or carrying a scam
+// keyword in any presented name, is now measured (above), so that
+// farm shape no longer gets a free pass. The bot benchmark in
 // src/benchmark.js measures both limits; do not quote engine-wide
 // synthetic recall as bot recall.
 //
@@ -83,6 +100,32 @@ export function shannonEntropy(text) {
 }
 
 const KEYWORD_RE = /(freegift|free[_.-]?nitro|nitro|airdrop|giveaway|giftcard|crypto|bonus|steam[_.-]?gift)/i;
+// Homoglyph / fullwidth / zero-width disguises (written by Muse):
+// "Ｆｒｅｅ Ｎｉｔｒｏ" or Cyrillic-lookalike letters must score the
+// same as the plain spelling. NFKC folds fullwidth; the small map
+// folds common Cyrillic/Greek lookalikes; zero-width chars vanish.
+const CONFUSABLES = {
+  а: 'a', е: 'e', о: 'o', р: 'p', с: 'c', у: 'y', х: 'x',
+  і: 'i', ј: 'j', ѕ: 's', һ: 'h', к: 'k', м: 'm', н: 'h',
+  т: 't', в: 'b', α: 'a', ε: 'e', ι: 'i', κ: 'k', ο: 'o',
+  ρ: 'p', τ: 't', υ: 'u', χ: 'x'
+};
+export function normalizePresentedName(text) {
+  const raw = typeof text === 'string' ? text : '';
+  return [...raw.slice(0, 256).normalize('NFKC')]
+    .map(ch => CONFUSABLES[ch.toLowerCase()] ?? ch)
+    .join('')
+    .replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff]/g, '')
+    // Display names may space the scam phrase out ("Free Nitro",
+    // "F r e e Nitro"); usernames cannot contain spaces, so removing
+    // whitespace only affects presented-name scoring.
+    .replace(/\s+/g, '');
+}
+// Leetspeak keyword check: fr33gift / n1tr0 still contain the scam
+// word once digits are folded back to letters. Only the keyword
+// test uses this folding; digit-tail counting stays literal.
+const leetFold = text => text.replace(/[013457@$]/g,
+  ch => ({ 0: 'o', 1: 'i', 3: 'e', 4: 'a', 5: 's', 7: 't', '@': 'a', $: 's' }[ch]));
 // Weak scam words count only as a token (start / separator / digit
 // boundary), never as a substring of an ordinary name: Winnie,
 // winter, winner, freedom and gifted are names/words, not scam
@@ -102,7 +145,7 @@ export function usernameFeatures(username) {
   // Bounded, code-point-safe slice: a huge name is not free CPU, and a
   // split surrogate pair must not leak into template/group ids.
   const rawName = typeof username === 'string' ? username : '';
-  const name = [...rawName.slice(0, 256)].slice(0, 64).join('');
+  const name = [...normalizePresentedName(rawName)].slice(0, 64).join('');
   const lower = name.toLowerCase();
   const tailText = (lower.match(/\d+$/) ?? [''])[0];
   const digitTail = tailText.length;
@@ -110,7 +153,8 @@ export function usernameFeatures(username) {
   const base = lower.replace(/[\d._-]+$/, '');
   const templateKey = lower.replace(/\d+/g, '#').slice(0, 48);
   const entropy = shannonEntropy(lower);
-  const hasKeyword = KEYWORD_RE.test(lower);
+  const hasKeyword = KEYWORD_RE.test(lower)
+    || KEYWORD_RE.test(leetFold(lower));
   const hasWeakKeyword = !hasKeyword && WEAK_KEYWORD_RE.test(lower);
   // Birth-year tail (audit round 3, written by Muse): kevin1998 /
   // mei_ling2007 / winnie98 is how real people name accounts in many
@@ -183,6 +227,7 @@ export function toJoinRecord(entry, fallbackJoinedAtMs = Date.now()) {
   const username = cleanString(user.username ?? safeEntry.username, 128) ?? '';
   const globalName = cleanString(
     user.global_name ?? safeEntry.globalName ?? safeEntry.global_name, 128);
+  const nick = cleanString(member.nick ?? safeEntry.nick, 128);
   const avatar = user.avatar ?? safeEntry.avatar ?? null;
   const rawFlags = user.public_flags ?? safeEntry.publicFlags;
   const publicFlags = Number.isInteger(rawFlags) && rawFlags >= 0 && rawFlags <= 0x7fffffff
@@ -203,6 +248,19 @@ export function toJoinRecord(entry, fallbackJoinedAtMs = Date.now()) {
     && restored.name && typeof restored.name === 'object';
   const boundedNum = (v, min, max) =>
     (Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : 0);
+  // Presented names (written by Muse): score username, global_name
+  // and nick, keep the worst as `name` for pattern/keyword traits,
+  // and keep username+global template/base keys for cohort grouping
+  // (nick is admin-assignable, so it scores but never groups).
+  const usernameName = usernameFeatures(username);
+  const globalNameFeatures = globalName ? usernameFeatures(globalName) : null;
+  const nickNameFeatures = nick ? usernameFeatures(nick) : null;
+  const presented = [usernameName, globalNameFeatures, nickNameFeatures]
+    .filter(Boolean);
+  const worstPresented = presented.reduce(
+    (worst, f) => (f.patternRisk > worst.patternRisk ? f : worst),
+    usernameName);
+  const presentedKeywordCount = presented.filter(f => f.hasKeyword).length;
   const name = hasRestoredName ? {
     length: Math.round(boundedNum(restoredName.length, 0, 64)),
     digitTail: Math.round(boundedNum(restoredName.digitTail, 0, 64)),
@@ -214,7 +272,28 @@ export function toJoinRecord(entry, fallbackJoinedAtMs = Date.now()) {
     hasWeakKeyword: restoredName.hasWeakKeyword === true,
     birthYearTail: restoredName.birthYearTail === true,
     patternRisk: boundedNum(restoredName.patternRisk, 0, 1)
-  } : usernameFeatures(username);
+  } : worstPresented;
+  // Exact shared-profile grouping keys, hashed before they can reach
+  // a group id or _meta. The memory-file placeholder avatar
+  // ('restored', bot/memory.js) is not a real hash and never groups;
+  // restored records have no global name, so they never group either.
+  const avatarText = typeof avatar === 'string' ? avatar.trim() : '';
+  const avatarKey = !hasRestoredName
+    && /^[A-Za-z0-9_-]{8,128}$/.test(avatarText)
+    && avatarText !== 'restored'
+    ? cohortNameKey(`avatar:${avatarText.replace(/^a_/, '')}`) : null;
+  const globalNormalized = globalName
+    ? normalizePresentedName(globalName).toLowerCase() : '';
+  const globalNameKey = !hasRestoredName && globalNormalized.length >= 2
+    ? cohortNameKey(`global:${globalNormalized}`) : null;
+  const templateKeys = hasRestoredName
+    ? [name.templateKey].filter(Boolean)
+    : [...new Set([usernameName.templateKey,
+        globalNameFeatures?.templateKey].filter(Boolean))];
+  const baseKeys = hasRestoredName
+    ? [name.base].filter(b => b.length >= 3)
+    : [...new Set([usernameName.base, globalNameFeatures?.base]
+        .filter(b => b && b.length >= 3))];
   return {
     id,
     guildId: cleanId(member.guild_id ?? safeEntry.guildId ?? safeEntry.guild_id),
@@ -232,7 +311,13 @@ export function toJoinRecord(entry, fallbackJoinedAtMs = Date.now()) {
     passVerified: safeEntry.passVerified === true,
     joinedAtMs,
     createdMs: snowflakeCreatedMs(id),
-    name
+    name,
+    templateKeys,
+    baseKeys,
+    avatarKey,
+    globalNameKey,
+    presentedKeywordCount: hasRestoredName
+      ? (name.hasKeyword ? 1 : 0) : presentedKeywordCount
   };
 }
 
@@ -251,6 +336,31 @@ export function cohortNameKey(key) {
 }
 const templateKeyOf = r => cohortNameKey(r.name.templateKey);
 const baseKeyOf = r => (r.name.base.length >= 3 ? cohortNameKey(r.name.base) : '');
+// All presented-name template/base keys of a record (username +
+// global_name), hashed; hand-built/restored records fall back to
+// their single stored name key. Written by Muse.
+const templateKeysOf = r => {
+  const keys = Array.isArray(r.templateKeys) && r.templateKeys.length
+    ? r.templateKeys : [r.name?.templateKey];
+  return [...new Set(keys.filter(k => typeof k === 'string' && k)
+    .map(k => cohortNameKey(k)))];
+};
+const baseKeysOf = r => {
+  const keys = Array.isArray(r.baseKeys) && r.baseKeys.length
+    ? r.baseKeys : [r.name?.base];
+  return [...new Set(keys
+    .filter(k => typeof k === 'string' && k.length >= 3)
+    .map(k => cohortNameKey(k)))];
+};
+const countKeys = (records, keysOf) => {
+  const counts = new Map();
+  for (const r of records) {
+    for (const k of keysOf(r)) counts.set(k, (counts.get(k) ?? 0) + 1);
+  }
+  return counts;
+};
+const maxCountFor = (counts, keys) =>
+  keys.reduce((best, k) => Math.max(best, counts.get(k) ?? 0), 0);
 
 /** Largest share of records whose createdMs fall inside any windowMs span. */
 function maxCreatedShare(records, windowMs, nowMs) {
@@ -303,14 +413,16 @@ export function cohortStats(inputRecords, nowMs = Date.now()) {
   // A future creation time is unknown age, not a newborn account.
   const ageMs = r => (r.createdMs == null || r.createdMs > now + 5 * 60 * 1000
     ? null : Math.max(0, now - r.createdMs));
-  const templateCounts = new Map();
-  const baseCounts = new Map();
+  const templateCounts = countKeys(records, templateKeysOf);
+  const baseCounts = countKeys(records, baseKeysOf);
+  const profileKey = v => (typeof v === 'string' && v.length >= 3
+    && v.length <= 80 ? v : null);
+  const avatarCounts = countKeys(records,
+    r => [profileKey(r.avatarKey)].filter(Boolean));
+  const globalCounts = countKeys(records,
+    r => [profileKey(r.globalNameKey)].filter(Boolean));
   const lengthCounts = new Map();
   for (const r of records) {
-    const tk = templateKeyOf(r);
-    templateCounts.set(tk, (templateCounts.get(tk) ?? 0) + 1);
-    const bk = baseKeyOf(r);
-    if (bk) baseCounts.set(bk, (baseCounts.get(bk) ?? 0) + 1);
     lengthCounts.set(r.name.length, (lengthCounts.get(r.name.length) ?? 0) + 1);
   }
   // Iterative max: spreading a huge map into Math.max can overflow the stack.
@@ -365,6 +477,10 @@ export function cohortStats(inputRecords, nowMs = Date.now()) {
     keywordShare: round3(share(records, r => r.name.hasKeyword)),
     templateGroupSize,
     templateShare: round3(templateShare),
+    sameAvatarGroupSize: maxOf(avatarCounts),
+    sameAvatarShare: round3(n ? maxOf(avatarCounts) / n : 0),
+    sameGlobalNameGroupSize: maxOf(globalCounts),
+    sameGlobalNameShare: round3(n ? maxOf(globalCounts) / n : 0),
     baseShare: round3(n ? maxOf(baseCounts) / n : 0),
     lengthModeShare: round3(n ? maxOf(lengthCounts) / n : 0),
     avgPatternRisk: round3(n ? records.reduce((a, r) => a + r.name.patternRisk, 0) / n : 0)
@@ -373,6 +489,17 @@ export function cohortStats(inputRecords, nowMs = Date.now()) {
   // "same-day created = 100%" are trivially true, so scale suspicion
   // down until at least 4 joins are visible.
   const sizeFactor = clamp01((n - 1) / 3);
+  // Shared avatar / display name (written by Muse): a fan event or
+  // clan shares profile pictures innocently, so this only counts at
+  // full weight when scam keywords, new accounts, or digit tails
+  // corroborate it — eight aged "Free Nitro" accounts with one
+  // avatar score high, eight old friends with a clan avatar do not.
+  const avatarShareAdj = stats.sameAvatarGroupSize >= 3
+    ? stats.sameAvatarShare : stats.sameAvatarShare * 0.4;
+  const globalShareAdj = stats.sameGlobalNameGroupSize >= 3
+    ? stats.sameGlobalNameShare : stats.sameGlobalNameShare * 0.4;
+  const profileGate = 0.3 + 0.7 * Math.max(
+    stats.keywordShare, stats.new7dShare, stats.digitTailShare);
   stats.suspicion = round3(sizeFactor * clamp01(
     0.26 * stats.new7dShare
     + 0.14 * stats.sameDayCreatedShare
@@ -380,8 +507,10 @@ export function cohortStats(inputRecords, nowMs = Date.now()) {
     + 0.16 * templateShareAdj
     + 0.10 * stats.digitTailShare
     + 0.08 * stats.noGlobalNameShare
-    + 0.06 * stats.keywordShare
+    + 0.16 * stats.keywordShare
     + 0.06 * (stats.pendingShare ?? 0)
+    + 0.14 * avatarShareAdj * profileGate
+    + 0.10 * globalShareAdj * profileGate
   ));
   return stats;
 }
@@ -395,12 +524,19 @@ export function flagStrength(publicFlags) {
   return (publicFlags & STRONG_FLAGS) ? 1 : 0.3;
 }
 
-function profileEntropyProxy(record) {
+function profileEntropyProxy(record, { sameAvatar = 0 } = {}) {
   let v = 0.25;
-  if (record.hasAvatar) v += 0.25;
-  if (record.hasGlobalName ?? record.globalName) v += record.globalName && record.globalName !== record.username ? 0.2 : 0.15;
+  // An avatar shared with the whole cohort is not profile diversity.
+  if (record.hasAvatar) v += sameAvatar >= 3 ? 0.05 : 0.25;
+  // A scam-keyword display name earns no diversity credit either
+  // (written by Muse): "Free Nitro" is a lure, not a personality.
+  if ((record.hasGlobalName ?? record.globalName) && !record.name.hasKeyword) {
+    v += record.globalName && record.globalName !== record.username ? 0.2 : 0.15;
+  }
   v += 0.15 * flagStrength(record.publicFlags);
   v += Math.min(0.15, (record.name.entropy / 4) * 0.15);
+  if (record.name.hasKeyword) v = Math.min(v, 0.45);
+  else if (record.name.patternRisk >= 0.6) v = Math.min(v, 0.55);
   return clamp01(Math.min(0.92, v));
 }
 
@@ -432,15 +568,15 @@ function buildCohortContext(records, nowMs) {
   const w1 = inWindow(60 * 1000);
   const w10 = inWindow(10 * 60 * 1000);
   const w30 = all;
-  const templateCounts10 = new Map();
-  const baseCounts10 = new Map();
+  const templateCounts10 = countKeys(w10, templateKeysOf);
+  const baseCounts10 = countKeys(w10, baseKeysOf);
+  const avatarCounts10 = countKeys(w10,
+    r => [r.avatarKey].filter(k => typeof k === 'string' && k));
+  const globalCounts10 = countKeys(w10,
+    r => [r.globalNameKey].filter(k => typeof k === 'string' && k));
   let anchor10 = nowMs;
   let anchor30 = nowMs;
   for (const r of w10) {
-    const tk = templateKeyOf(r);
-    templateCounts10.set(tk, (templateCounts10.get(tk) ?? 0) + 1);
-    const bk = baseKeyOf(r);
-    if (bk) baseCounts10.set(bk, (baseCounts10.get(bk) ?? 0) + 1);
     if (r.joinedAtMs < anchor10) anchor10 = r.joinedAtMs;
   }
   for (const r of w30) {
@@ -456,14 +592,10 @@ function buildCohortContext(records, nowMs) {
     .filter(r => r.joinedAtMs - nowMs <= MAX_FUTURE_JOIN_SKEW_MS
       && nowMs - r.joinedAtMs <= 30 * DAY_MS)
     .map(r => (r.joinedAtMs > nowMs ? { ...r, joinedAtMs: nowMs } : r));
-  const templateCountsSlow = new Map();
-  const baseCountsSlow = new Map();
+  const templateCountsSlow = countKeys(slow, templateKeysOf);
+  const baseCountsSlow = countKeys(slow, baseKeysOf);
   let anchorSlow = nowMs;
   for (const r of slow) {
-    const tk = templateKeyOf(r);
-    templateCountsSlow.set(tk, (templateCountsSlow.get(tk) ?? 0) + 1);
-    const bk = baseKeyOf(r);
-    if (bk) baseCountsSlow.set(bk, (baseCountsSlow.get(bk) ?? 0) + 1);
     if (r.joinedAtMs < anchorSlow) anchorSlow = r.joinedAtMs;
   }
   return {
@@ -471,7 +603,8 @@ function buildCohortContext(records, nowMs) {
     s10: cohortStats(w10, nowMs),
     s30: cohortStats(w30, nowMs),
     sSlow: cohortStats(slow, nowMs),
-    templateCounts10, baseCounts10, anchor10, anchor30,
+    templateCounts10, baseCounts10, avatarCounts10, globalCounts10,
+    anchor10, anchor30,
     templateCountsSlow, baseCountsSlow, anchorSlow
   };
 }
@@ -489,20 +622,33 @@ function accountFromRecord(self, ctx, nowMs) {
   let syncScore = Math.max(rate1, rate10, rate30 * 0.9);
   let cadenceRegularity = clamp01(syncScore * (0.35 + 0.65 * s10.regularity));
 
-  // Name similarity to this cohort (template family incl. self).
-  const sameTemplate = ctx.templateCounts10.get(templateKeyOf(self)) ?? 0;
-  const sameBase = baseKeyOf(self)
-    ? (ctx.baseCounts10.get(baseKeyOf(self)) ?? 0) : 0;
-  const similar = Math.max(sameTemplate, sameBase) - 1; // others like me
+  // Presented-name similarity to this cohort (username + global_name
+  // templates, exact display name, exact avatar image; incl. self).
+  const sameTemplate = maxCountFor(ctx.templateCounts10, templateKeysOf(self));
+  const sameBase = maxCountFor(ctx.baseCounts10, baseKeysOf(self));
+  const sameAvatar = self.avatarKey
+    ? (ctx.avatarCounts10.get(self.avatarKey) ?? 0) : 0;
+  const sameGlobalName = self.globalNameKey
+    ? (ctx.globalCounts10.get(self.globalNameKey) ?? 0) : 0;
+  const similar = Math.max(
+    sameTemplate, sameBase, sameAvatar, sameGlobalName) - 1;
   const templateShareSelf = w10.length ? sameTemplate / w10.length : 0;
+  const avatarShareSelf = w10.length ? sameAvatar / w10.length : 0;
+  const globalShareSelf = w10.length ? sameGlobalName / w10.length : 0;
   let contentSimilarity = clamp01(Math.max(
     sameTemplate >= 3 ? templateShareSelf : templateShareSelf * (sameTemplate / 3),
-    self.name.patternRisk * 0.55,
+    sameAvatar >= 3 ? avatarShareSelf * 0.85 : 0,
+    sameGlobalName >= 3 ? globalShareSelf * 0.85 : 0,
+    self.name.patternRisk * 0.75,
     s10.avgPatternRisk * s10.suspicion
   ));
-  let templateFamilyScore = clamp01(sameTemplate >= 3
-    ? templateShareSelf * (0.5 + 0.5 * clamp01((sameTemplate - 2) / 4))
-    : self.name.patternRisk * 0.3);
+  let templateFamilyScore = clamp01(Math.max(
+    sameTemplate >= 3
+      ? templateShareSelf * (0.5 + 0.5 * clamp01((sameTemplate - 2) / 4))
+      : self.name.patternRisk * 0.3,
+    sameAvatar >= 3 ? avatarShareSelf * 0.7 : 0,
+    sameGlobalName >= 3 ? globalShareSelf * 0.7 : 0
+  ));
 
   let networkClustering = clamp01(syncScore * (0.35 + 0.65 * s10.suspicion));
   // Shared observable target: this guild, this burst window. Only counts
@@ -522,11 +668,12 @@ function accountFromRecord(self, ctx, nowMs) {
   // account) — an old friend joining during a farm week is not
   // flagged for other people's timing. Contribution is capped, and
   // join-only evidence still caps the recommendation at review.
-  const sameTemplateSlow = ctx.templateCountsSlow.get(templateKeyOf(self)) ?? 0;
-  const sameBaseSlow = baseKeyOf(self)
-    ? (ctx.baseCountsSlow.get(baseKeyOf(self)) ?? 0) : 0;
+  const sameTemplateSlow = maxCountFor(
+    ctx.templateCountsSlow, templateKeysOf(self));
+  const sameBaseSlow = maxCountFor(ctx.baseCountsSlow, baseKeysOf(self));
   const resemblesSlow = Math.max(sameTemplateSlow, sameBaseSlow) >= 3
-    || self.name.patternRisk >= 0.3 || accountAgeDays <= 30;
+    || self.name.hasKeyword || self.name.patternRisk >= 0.3
+    || accountAgeDays <= 30;
   const slowSpanDays = sSlow.spanMs / DAY_MS;
   const slowScore = (slow.length >= 8 && slowSpanDays >= 1
     && sSlow.suspicion >= 0.55 && resemblesSlow)
@@ -564,7 +711,7 @@ function accountFromRecord(self, ctx, nowMs) {
       * clamp01(sSlow.new30dShare * 1.2));
   }
 
-  const behaviorEntropy = profileEntropyProxy(self);
+  const behaviorEntropy = profileEntropyProxy(self, { sameAvatar });
 
   // Signal conflict, computed from measured signals only: a strong old
   // identity inside a suspicious cohort (or a scammy name on an old
@@ -573,8 +720,11 @@ function accountFromRecord(self, ctx, nowMs) {
   // consistent, so confidence can honestly be higher there.
   const ageScore = clamp01(Math.log10(accountAgeDays + 1) / 3);
   const identityStrength = clamp01(
-    0.45 * ageScore + (self.hasAvatar ? 0.2 : 0)
-    + ((self.hasGlobalName ?? self.globalName) ? 0.15 : 0) + 0.2 * flagStrength(self.publicFlags));
+    0.45 * ageScore
+    + (self.hasAvatar ? (sameAvatar >= 3 ? 0.05 : 0.2) : 0)
+    + ((self.hasGlobalName ?? self.globalName) && !self.name.hasKeyword
+      ? 0.15 : 0)
+    + 0.2 * flagStrength(self.publicFlags));
   const signalConflictScore = clamp01(
     identityStrength * goalCoordinationScore * 0.85
     + (self.name.patternRisk >= 0.6 && accountAgeDays >= 365 ? 0.25 : 0)
@@ -606,8 +756,15 @@ function accountFromRecord(self, ctx, nowMs) {
   // never on self-only traits.
   const guildTag = self.guildId || 'guild';
   const { anchor10, anchor30 } = ctx;
+  const bestTemplateKey = templateKeysOf(self)
+    .sort((a, b) => (ctx.templateCounts10.get(b) ?? 0)
+      - (ctx.templateCounts10.get(a) ?? 0))[0] ?? templateKeyOf(self);
   const contentGroup = sameTemplate >= 3 || sameTemplateSlow >= 3
-    ? `name-template:${templateKeyOf(self)}`.slice(0, 120) : null;
+    ? `name-template:${bestTemplateKey}`.slice(0, 120)
+    : sameAvatar >= 3 ? `same-avatar:${self.avatarKey}`.slice(0, 120)
+    : sameGlobalName >= 3
+      ? `same-display-name:${self.globalNameKey}`.slice(0, 120)
+      : null;
   const goalGroup = w10.length >= 4 && s10.suspicion >= 0.55 && goalCoordinationScore >= 0.5
     ? `join-goal:${guildTag}:${Math.floor(anchor10 / 60000)}` : null;
   const longWindowGroup = slowScore >= 0.4
@@ -639,6 +796,9 @@ function accountFromRecord(self, ctx, nowMs) {
       pending: self.pending,
       hasGlobalName: Boolean(self.hasGlobalName ?? self.globalName),
       patternRisk: round3(self.name.patternRisk),
+      presentedKeyword: self.name.hasKeyword === true,
+      sameAvatar,
+      sameGlobalName,
       cohort: {
         suspicion: s10.suspicion,
         new1dShare: s10.new1dShare,
@@ -648,6 +808,8 @@ function accountFromRecord(self, ctx, nowMs) {
         pendingShare: s10.pendingShare,
         botShare: s10.botShare,
         templateShare: s10.templateShare,
+        sameAvatarShare: s10.sameAvatarShare,
+        sameGlobalNameShare: s10.sameGlobalNameShare,
         sameDayCreatedShare: s10.sameDayCreatedShare,
         digitTailShare: s10.digitTailShare,
         keywordShare: s10.keywordShare
@@ -738,6 +900,45 @@ export function membersToAccounts(entries, nowMs = Date.now()) {
  * assessment for the whole aggregated batch. Never 'block': cheap
  * traits alone cannot justify it.
  */
+/**
+ * Lone scam-name flag (red-team route 4, written by Muse). The
+ * engine's trust score barely moves for one account with no cohort
+ * around it, so a classic lure name — strong scam keyword plus a
+ * digit tail in ANY presented name (freegift9999, a "Free Nitro"
+ * display name over a digit-tailed username, ...), or scam keywords
+ * in two presented names at once — used to sail through as allow.
+ * This bot-layer floor raises it to challenge only: a name alone
+ * never proves a scam (a fan/event account can look like this), so
+ * it never floors at review or block, and the card says exactly
+ * that. Returns null when not flagged.
+ */
+export function scamNameFlag(member, nowMs = Date.now()) {
+  const now = Number.isFinite(nowMs) ? nowMs : Date.now();
+  const self = member && typeof member === 'object' && member.name
+    && typeof member.name === 'object' && 'presentedKeywordCount' in member
+    ? member
+    : toJoinRecord({ member, joinedAtMs: now }, now);
+  const keywordDigit = self.name.hasKeyword === true
+    && self.name.digitTail >= 3;
+  const multiKeyword = (self.presentedKeywordCount ?? 0) >= 2;
+  if (!keywordDigit && !multiKeyword) return null;
+  return {
+    flagged: true,
+    floorAction: 'challenge',
+    patternRisk: round3(self.name.patternRisk),
+    textZh: '名字本身像詐騙誘餌（例如 freegift／Free Nitro 這類字眼'
+      + '加上數字尾巴，或使用者名稱與顯示名稱同時帶詐騙字眼）。'
+      + '名字單獨不能證明是詐騙，所以只建議先多驗證（不封鎖、'
+      + '不直接送管理員審核）；請管理員留意他之後的發言與連結。',
+    textEn: 'The name itself looks like a scam lure (words like '
+      + 'freegift / Free Nitro plus a digit tail, or scam words in '
+      + 'both the username and the display name). A name alone does '
+      + 'not prove a scam, so this only suggests extra verification '
+      + '(no block, no direct admin review); moderators should watch '
+      + 'what they post next.'
+  };
+}
+
 export function cheapJoinPrecheck(member, recentJoins = [], nowMs = Date.now(), {
   windowMs = 60000
 } = {}) {
@@ -762,9 +963,10 @@ export function cheapJoinPrecheck(member, recentJoins = [], nowMs = Date.now(), 
   if (!self.hasGlobalName) suspiciousTraits++;
   if (self.pending === true) suspiciousTraits++;
   if (self.name.patternRisk >= 0.3) suspiciousTraits++;
+  const scamName = scamNameFlag(self, now);
   const provisionalAction = joinsInWindow >= 3 && suspiciousTraits >= 3
     ? 'review'
-    : suspiciousTraits >= 2 ? 'challenge' : 'allow';
+    : suspiciousTraits >= 2 || scamName ? 'challenge' : 'allow';
   return {
     joinsInWindow, windowMs: window, accountAgeDays,
     suspiciousTraits, provisionalAction,
@@ -782,6 +984,8 @@ export function cheapJoinPrecheck(member, recentJoins = [], nowMs = Date.now(), 
  *   - >=3 bot-account joins in 10 min -> challenge; >=6 -> review
  *   - >=4 joins in 10 min with suspicious cohort traits, and this
  *     join actually resembles the cohort -> review
+ *   - >=4 joins sharing one avatar AND one display name -> challenge
+ *     (review when scam keywords / new accounts corroborate, above)
  * Join traits alone cap at review, never block: a legitimate class,
  * fan event, or an admin adding several bots at once looks like
  * this too, so a human looks and nobody is auto-punished. Slow drip
@@ -809,15 +1013,17 @@ export function batchCoordinationFlag(member, recentJoins = [],
   const bots = records.filter(r => r.isBot);
   const verified = records.filter(r => r.passVerified === true);
   const stats = cohortStats(records, now);
-  const templateCounts = new Map();
-  for (const r of records) {
-    const tk = templateKeyOf(r);
-    templateCounts.set(tk, (templateCounts.get(tk) ?? 0) + 1);
-  }
-  const sameTemplate = templateCounts.get(templateKeyOf(self)) ?? 0;
+  const sameTemplate = maxCountFor(
+    countKeys(records, templateKeysOf), templateKeysOf(self));
+  const sameAvatarRecords = self.avatarKey
+    ? records.filter(r => r.avatarKey === self.avatarKey) : [];
+  const sameGlobalRecords = self.globalNameKey
+    ? records.filter(r => r.globalNameKey === self.globalNameKey) : [];
   const selfAgeDays = self.createdMs
     ? Math.max(0, Math.floor((now - self.createdMs) / DAY_MS)) : null;
   const resembles = sameTemplate >= 3 || self.name.patternRisk >= 0.3
+    || self.name.hasKeyword === true
+    || sameAvatarRecords.length >= 3 || sameGlobalRecords.length >= 3
     || !self.hasAvatar || self.pending === true
     || (selfAgeDays !== null && selfAgeDays <= 30);
 
@@ -846,19 +1052,45 @@ export function batchCoordinationFlag(member, recentJoins = [],
     reasonsEn.push(
       `${bots.length} bot accounts joined this server together within ten minutes`);
   }
-  if (records.length >= 4 && stats.suspicion >= 0.55 && resembles) {
+  const suspiciousBatch = records.length >= 4
+    && stats.suspicion >= 0.55 && resembles;
+  if (suspiciousBatch) {
     raise('review');
     reasonsZh.push(
       `十分鐘內 ${records.length} 人加入，且這批人的特徵群集偏可疑` +
-      '（新帳號／沒頭像／名字同模板等疊在一起），這個人也符合這批特徵');
+      '（新帳號／沒頭像／名字同模板／同頭像／同顯示名稱／詐騙字眼等疊在一起），這個人也符合這批特徵');
     reasonsEn.push(
       `${records.length} people joined within ten minutes and the traits of ` +
       'this batch cluster suspiciously (new accounts / no avatars / same name ' +
-      'templates stacked together); this person matches the batch traits');
+      'templates / same avatar / same display name / scam keywords stacked ' +
+      'together); this person matches the batch traits');
+  }
+  // Shared profile alone (written by Muse): 4+ joins in ten minutes
+  // sharing BOTH one avatar image and one display name is a batch
+  // even when the name is innocent and the accounts are aged — but
+  // a clan/fan event looks like this too, so it floors at challenge,
+  // never review, unless the suspicious-batch rule above also fired.
+  const sharedProfile = sameAvatarRecords.length >= 4
+    && sameGlobalRecords.length >= 4;
+  if (sharedProfile && !suspiciousBatch) {
+    raise('challenge');
+    reasonsZh.push(
+      `十分鐘內已有 ${Math.min(sameAvatarRecords.length, sameGlobalRecords.length)} ` +
+      '個帳號用同一個頭像、同一個顯示名稱一起加入（粉絲／戰隊活動也會這樣，' +
+      '所以只先多驗證，不直接送審核）');
+    reasonsEn.push(
+      `${Math.min(sameAvatarRecords.length, sameGlobalRecords.length)} accounts ` +
+      'joined within ten minutes sharing one avatar and one display name ' +
+      '(a fan/clan event can look like this too, so this only suggests ' +
+      'extra verification, not direct admin review)');
   }
   if (!floorAction) return null;
   const relevant = self.passVerified && verified.length >= 3 ? verified
-    : self.isBot && bots.length >= 3 ? bots : records;
+    : self.isBot && bots.length >= 3 ? bots
+    : sharedProfile && !suspiciousBatch
+      ? records.filter(r => sameAvatarRecords.includes(r)
+          && sameGlobalRecords.includes(r))
+      : records;
   return {
     flagged: true,
     floorAction,
@@ -869,10 +1101,19 @@ export function batchCoordinationFlag(member, recentJoins = [],
     suspicion: stats.suspicion,
     coordinatedCount: relevant.length,
     earlierIds: relevant.filter(r => r.id !== self.id).map(r => r.id),
+    sameAvatarCount: sameAvatarRecords.length,
+    sameGlobalNameCount: sameGlobalRecords.length,
     // Alert exactly at the crossing, when earlier joins may already
     // have been allowed one by one before the pattern was visible.
+    // Suspicious-batch alone does not retro-alert: its early joins
+    // already card as challenge/review. Shared-profile crossing
+    // does, because the first three aged look-alikes may have
+    // allowed one by one before the pattern was visible.
     crossing: (self.passVerified && verified.length === 3)
-      || (self.isBot && bots.length === 6),
+      || (self.isBot && bots.length === 6)
+      || (sharedProfile
+        && Math.min(sameAvatarRecords.length,
+          sameGlobalRecords.length) === 4),
     textZh: reasonsZh.join('；') +
       '。請把這批人一起看，不要逐一放行；純加入特徵最高只到管理員親自看，不直接建議阻擋。',
     textEn: reasonsEn.join('; ') +

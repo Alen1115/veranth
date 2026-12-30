@@ -27,10 +27,33 @@
 //    guard card posting uses (channel-privacy.js): @everyone must
 //    explicitly be denied View Channel, in this guild, or nothing
 //    is stored. Card posting re-checks before every card anyway.
+//    The guard only proves @everyone is denied — it cannot prove
+//    only reviewers can see the channel (a broad allowed role,
+//    administrators, and individually allowed members can too),
+//    so the setup success reply repeats the guard's who-can-see
+//    list and asks the admin to confirm it (written by Muse).
 //  - Commands are rate-limited per guild+user so a compromised or
 //    careless admin account cannot spin the privacy GETs or the
 //    settings file. Join bursts keep the tracker's existing burst
 //    summary aggregation; there is no Pass path in official mode.
+//  - Setup is the opt-in (written by Muse, red-team route 1):
+//    feedback, feedback-stats, activity and activity-clear require
+//    a guild that is set up AND enabled. A guild that never ran
+//    setup, paused with disable, or deleted its data cannot store
+//    feedback labels or activity rosters, read calibration stats,
+//    or clear windows — only setup/status/disable/delete-data run
+//    without an enabled setup. The check and the store write are
+//    synchronous together (no await between), so a disable/delete
+//    cannot slip in between and be undone by the write.
+//  - Delete/disable/remove races (written by Muse): every guild
+//    has a generation (epoch). setup captures it before the privacy
+//    await and re-checks it before saving; disable, delete-data,
+//    bot removal (GUILD_DELETE, bot/index.js) and every successful
+//    setup bump it. Work captured under an older generation — an
+//    in-flight setup, a queued card, an overflow summary, a pending
+//    recheck — is dropped instead of resurrecting a guild an admin
+//    just paused or deleted. A request already sent to Discord
+//    cannot be recalled; everything not yet sent is re-checked.
 //  - No message-content intent, no moderation API: the only REST
 //    writes here are command registration and interaction replies.
 //    The interaction token goes only to discord.com, in the
@@ -354,6 +377,84 @@ export async function replyEphemeral(interaction, content, deps = {}) {
   }
 }
 
+/**
+ * Per-guild generation (epoch) registry (written by Muse).
+ *
+ * The delete/disable/remove race: an async operation (setup's
+ * privacy check, a card waiting in the post queue, an overflow
+ * summary, a delayed recheck) starts while a guild is enabled,
+ * an admin then disables/deletes the guild (or the bot is
+ * removed), and the older operation finishes afterwards and
+ * resurrects what was just turned off. Checking `enabled` only
+ * when the operation STARTS cannot close that window.
+ *
+ * Instead, operations capture the guild's epoch when they start
+ * and re-check it immediately before their visible effect (saving
+ * setup, posting a card, scheduling a recheck). disable,
+ * delete-data, GUILD_DELETE and every successful setup bump the
+ * epoch, so anything captured earlier is stale and dropped.
+ * Values come from one monotonic counter, never reused: LRU
+ * eviction of a guild can therefore only make a captured epoch
+ * stale (absent !== captured), never current again. Bounded so
+ * guild churn cannot grow memory without limit.
+ */
+export function createGuildEpochs({ maxGuilds = 20000 } = {}) {
+  const cap = Number.isInteger(maxGuilds) && maxGuilds >= 1
+    ? maxGuilds : 20000;
+  const epochs = new Map(); // guildId -> epoch value (LRU order)
+  let counter = 0;
+  const keyOf = guildId => {
+    const key = String(guildId ?? '');
+    return key && key.length <= 64 ? key : null;
+  };
+  const assign = key => {
+    counter += 1;
+    epochs.delete(key);
+    epochs.set(key, counter);
+    while (epochs.size > cap) epochs.delete(epochs.keys().next().value);
+    return counter;
+  };
+  return {
+    /** Current epoch for a guild, materialized on first capture so
+     *  a later bump+eviction cannot make the capture current again.
+     *  Null for an unusable guild id (callers treat null as no guard). */
+    capture(guildId) {
+      const key = keyOf(guildId);
+      if (!key) return null;
+      const existing = epochs.get(key);
+      if (existing !== undefined) {
+        epochs.delete(key); // LRU refresh
+        epochs.set(key, existing);
+        return existing;
+      }
+      return assign(key);
+    },
+    /** Invalidate everything captured so far for this guild. */
+    bump(guildId) {
+      const key = keyOf(guildId);
+      if (!key) return null;
+      return assign(key);
+    },
+    /** True only when `epoch` is still this guild's current epoch. */
+    isCurrent(guildId, epoch) {
+      const key = keyOf(guildId);
+      if (!key || epoch == null) return false;
+      const current = epochs.get(key);
+      if (current === undefined || current !== epoch) return false;
+      epochs.delete(key); // LRU refresh: active guilds stay resident
+      epochs.set(key, current);
+      return true;
+    },
+    size() { return epochs.size; }
+  };
+}
+
+/** Shared default: one bot process serves every guild, so setup,
+ *  card posting and rechecks must all consult the same registry
+ *  even when a caller forgets to pass one. Tests may inject an
+ *  isolated registry via ctx.guildEpochs / deps.guildEpochs. */
+export const defaultGuildEpochs = createGuildEpochs();
+
 const bilingual = (en, zh) => `${en}\n（中文：${zh}）`;
 
 function subcommandOf(interaction) {
@@ -420,9 +521,47 @@ export async function handleInteraction(interaction, ctx = {}) {
   const { name, options } = subcommandOf(interaction);
   const existing = guildStore.getGuild(guildId);
   const guildLocale = existing?.locale ?? operatorLocale;
+  // Generation guard (written by Muse): see createGuildEpochs.
+  const epochs = (ctx.guildEpochs
+    && typeof ctx.guildEpochs.capture === 'function'
+    && typeof ctx.guildEpochs.bump === 'function'
+    && typeof ctx.guildEpochs.isCurrent === 'function')
+    ? ctx.guildEpochs : defaultGuildEpochs;
 
   try {
+    // Opt-in gate (written by Muse, route 1): data commands need
+    // an enabled setup. `existing` was read synchronously above
+    // and every branch below writes synchronously before its
+    // first await, so this cannot race a disable/delete-data.
+    const DATA_COMMANDS = ['feedback', 'feedback-stats',
+      'activity', 'activity-clear'];
+    if (DATA_COMMANDS.includes(name)
+      && (!existing || !existing.enabled)) {
+      await reply(t(guildLocale,
+        existing
+          ? 'VERANTH is paused (disabled) in this server, so this command did not store or read anything. ' +
+            'Run /veranth setup to turn it back on first.'
+          : 'VERANTH is not set up in this server yet, so this command did not store or read anything. ' +
+            'A Manage Server admin must run /veranth setup with a private admin channel first.',
+        existing
+          ? '這個伺服器的 VERANTH 已暫停（停用），所以這個指令沒有儲存或讀取任何資料。' +
+            '請先跑 /veranth setup 重新開啟。'
+          : '這個伺服器還沒設定 VERANTH，所以這個指令沒有儲存或讀取任何資料。' +
+            '請先由有「管理伺服器」權限的管理員跑 /veranth setup，選一個私人管理員頻道。'),
+        guildLocale);
+      return {
+        handled: true,
+        reason: existing ? 'guild-disabled' : 'not-setup'
+      };
+    }
+
     if (name === 'setup') {
+      // Capture the guild generation BEFORE any await (written by
+      // Muse): if disable/delete-data/removal or a newer setup
+      // lands while the privacy check is in flight, this setup is
+      // stale and must not save — otherwise it resurrects a guild
+      // an admin just turned off or deleted.
+      const setupEpoch = epochs.capture(guildId);
       const channelId = String(optionValue(options, 'channel') ?? '');
       const rawLocale = optionValue(options, 'locale');
       const chosenLocale = rawLocale == null
@@ -455,22 +594,56 @@ export async function handleInteraction(interaction, ctx = {}) {
           chosenLocale);
         return { handled: true, reason: 'channel-not-private', privacy };
       }
+      // Re-check the generation immediately before saving (written
+      // by Muse). Check + save + bump are synchronous together, so
+      // no disable/delete can slip between them.
+      if (!epochs.isCurrent(guildId, setupEpoch)) {
+        await reply(t(chosenLocale,
+          'Not saved: this server\'s VERANTH setup changed while the channel was being checked ' +
+          '(disable, delete-data, bot removal, or a newer setup), so this older setup was discarded ' +
+          'instead of turning VERANTH back on. Run /veranth setup again if you still want it on.',
+          '沒有儲存：檢查頻道期間，這個伺服器的 VERANTH 設定被改過' +
+          '（停用、刪除資料、bot 被移出，或有更新的 setup），所以這個較舊的 setup 已捨棄，' +
+          '不會把 VERANTH 重新打開。還想開啟的話，請再跑一次 /veranth setup。'),
+          chosenLocale);
+        return { handled: true, reason: 'setup-superseded' };
+      }
       const saved = guildStore.setGuild(guildId, {
         channelId, locale: chosenLocale, enabled: true,
         configuredBy: userId
       }, now);
+      // A successful setup starts a new generation: cards, overflow
+      // summaries and rechecks captured under the previous setup
+      // (old channel/language) must not post under the new one.
+      epochs.bump(guildId);
       safeLog(t(operatorLocale,
         `[VERANTH] Guild ${guildId} configured by ${userId}: channel ${channelId}, locale ${chosenLocale}.`,
         `[VERANTH] 伺服器 ${guildId} 已由 ${userId} 設定：頻道 ${channelId}，語言 ${chosenLocale}。`));
       await reply(t(chosenLocale,
         `✅ VERANTH is set up. When someone joins, one suggestion card is posted to <#${channelId}> ` +
         `(${chosenLocale === 'zh-TW' ? 'Traditional Chinese' : 'English'}). Shadow only: no kicks, no bans — a human decides. ` +
-        'Use /veranth status, /veranth disable, or /veranth delete-data any time.',
+        'Use /veranth status, /veranth disable, or /veranth delete-data any time.\n' +
+        // Who-can-see reminder (written by Muse): the guard proves
+        // @everyone is denied, not that only reviewers can see it.
+        `⚠️ Who can see the cards: ${privacy.message} ` +
+        'If a broad role (for example every member) is allowed to view this channel, ' +
+        'remove it in Channel Settings → Permissions — the bot cannot tell who is inside a role.',
         `✅ VERANTH 設定完成。有人加入時，一張建議卡會貼到 <#${channelId}>` +
         `（${chosenLocale === 'zh-TW' ? '繁體中文' : '英文'}）。只建議不執行：不踢人、不封鎖，人做決定。` +
-        '隨時可用 /veranth status、/veranth disable 或 /veranth delete-data。'),
+        '隨時可用 /veranth status、/veranth disable 或 /veranth delete-data。\n' +
+        `⚠️ 誰看得到建議卡：${privacy.message}` +
+        '如果有一個很大的身分組（例如所有成員）被允許看這個頻道，' +
+        '請到頻道設定 → 權限拿掉它——bot 看不到身分組裡實際有誰。'),
         chosenLocale);
-      return { handled: true, reason: 'setup', saved };
+      // Report the post-setup generation (written by Muse) so the
+      // caller can re-check it before follow-up effects (clearing
+      // the feedback deletion marker): a delete-data that lands
+      // during the reply await must not have its marker cleared
+      // by this older setup.
+      return {
+        handled: true, reason: 'setup', saved,
+        epoch: epochs.capture(guildId)
+      };
     }
 
     if (name === 'status') {
@@ -504,6 +677,12 @@ export async function handleInteraction(interaction, ctx = {}) {
     }
 
     if (name === 'disable') {
+      // Bump the generation first, even when there is nothing to
+      // disable (written by Muse): an in-flight setup that started
+      // before this disable must not finish afterwards and turn
+      // the guild back on, and queued cards/rechecks from before
+      // the disable must not post after it.
+      epochs.bump(guildId);
       if (!existing) {
         await reply(t(guildLocale,
           'VERANTH is not set up in this server, so there is nothing to disable.',
@@ -536,6 +715,11 @@ export async function handleInteraction(interaction, ctx = {}) {
     }
 
     if (name === 'delete-data') {
+      // Bump the generation first, even when no setup exists
+      // (written by Muse): an in-flight setup, queued card,
+      // overflow summary or pending recheck from before the
+      // deletion must not resurrect the guild afterwards.
+      epochs.bump(guildId);
       // Written by Muse: a persistence failure must never reply
       // "Deleted" — collect failures and report them honestly.
       let deleteFailure = null;
@@ -729,7 +913,11 @@ export function parseFeedbackCustomId(customId) {
  * Server / Administrator members may label, replies are ephemeral,
  * and recording a label takes NO moderation action.
  * ctx: { feedbackStore, rateLimiter, locale, guildId?, channelId?,
- *        deps } — guildId/channelId set = self-hosted binding.
+ *        guildStore?, deps } — guildId/channelId set = self-hosted
+ * binding; guildStore set (official) requires that guild to be
+ * set up and enabled, so an old button after disable/delete-data
+ * records nothing even if the caller forgot to withhold the store
+ * (written by Muse, route 1).
  */
 export async function handleComponentInteraction(interaction, ctx = {}) {
   const deps = ctx.deps ?? {};
@@ -774,6 +962,17 @@ export async function handleComponentInteraction(interaction, ctx = {}) {
       '管理員回饋未開啟（營運者未啟用回饋檔），所以沒有記錄任何標籤。沒有執行任何處置。'),
       guildLocale);
     return { handled: true, reason: 'feedback-disabled' };
+  }
+  if (ctx.guildStore) {
+    let guildCfg = null;
+    try { guildCfg = ctx.guildStore.getGuild(guildId); } catch { guildCfg = null; }
+    if (!guildCfg || !guildCfg.enabled) {
+      await reply(t(guildLocale,
+        'VERANTH is not set up or is paused in this server, so nothing was recorded. No action was taken.',
+        '這個伺服器尚未設定 VERANTH 或已暫停，所以沒有記錄任何標籤。沒有執行任何處置。'),
+        guildLocale);
+      return { handled: true, reason: 'guild-disabled' };
+    }
   }
   try {
     const { record, duplicate } = ctx.feedbackStore.recordLabel({

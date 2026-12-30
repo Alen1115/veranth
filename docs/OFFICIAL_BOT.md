@@ -60,6 +60,10 @@ In your server, run `/veranth setup channel:#your-private-channel`
    (繁體中文). Language is per server — each guild chooses its own, and
    you can re-run setup to change it.
 
+The setup success reply lists exactly who can see that channel (allowed
+roles, administrator roles, individually allowed members) — read it and
+confirm they are all reviewers, especially if a broad role is allowed.
+
 After setup, each new join produces one suggestion card in that channel.
 Existing members are never scanned, and joins from before setup do not
 appear. The bot only recommends; it never kicks or bans anyone, and a
@@ -92,8 +96,21 @@ three permissions above, stop — that is not the intended official bot.
   `/veranth setup` clears it). You would need to run `/veranth setup`
   again before cards resume. `/veranth disable` pauses cards without
   deleting settings; `/veranth status` shows the current setup.
+- **Setup is the opt-in** (written by Muse): `/veranth feedback`,
+  `feedback-stats`, `activity` and `activity-clear` only work after
+  `/veranth setup` and while the server is not disabled. Before setup,
+  while paused, or after `delete-data`, they store and read nothing.
 - **Cards already posted** stay in your admin channel until a moderator
   deletes them; removing the bot does not delete them.
+- **In-flight work cannot undo turning it off** (written by Muse):
+  each server has a generation counter. `/veranth disable`,
+  `/veranth delete-data`, removing the bot, and every successful
+  `/veranth setup` advance it. A setup still checking its channel, a
+  card still waiting in the post queue, a queue-overflow or burst
+  summary, and a pending delayed recheck from before that moment are
+  discarded instead of posting or saving afterwards — even if the
+  server is set up again in between. Only a request already sent to
+  Discord at that exact moment cannot be recalled.
 
 ## VERANTH Pass is not in the official bot's first version
 

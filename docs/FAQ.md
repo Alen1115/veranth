@@ -160,26 +160,35 @@ immediately and is judged on the harm.
 ## 12. Can the bot catch an aged-account farm?
 
 Often not, and the docs say so plainly. The bot sees only public
-join-time traits (account age, name template, avatar, join burst) — no
-message content, IP/device, beneficiary, or reports. Twelve accounts
-aged 400+ days with avatars and diverse names, joining 1/min or
-dripping in 1 per 5 minutes, look exactly like old friends and may all
-be allowed (measured in the bot join benchmark, `npm run benchmark`).
+join-time traits (account age, presented-name templates and scam
+keywords, avatar, join burst) — no message content, IP/device,
+beneficiary, or reports. Twelve accounts aged 400+ days with distinct
+avatars and diverse presented names, joining 1/min or dripping in 1
+per 5 minutes, look exactly like old friends and may all be allowed
+(measured in the bot join benchmark, `npm run benchmark`). The farm
+shape that used to slip through — aged accounts sharing one avatar
+image and one display name such as "Free Nitro" — is now measured as
+a cohort and flagged for review; sharing an avatar and display name
+with an innocent name floors at challenge (a clan/fan event looks
+like that too).
 The 98.3% / 100.0% synthetic numbers measure the full-signal engine,
 not the bot. Catching aged farms needs beyond-join signals; until
 then, treat the bot as a raid/cluster review aid, not a farm guarantee.
 
-## 13. One scammer joined alone (e.g. `freegift1234`). Why didn't the bot flag them?
+## 13. One scammer joined alone (e.g. `freegift1234`). What does the bot do?
 
-Because the bot is a coordinated-wave / cluster review aid, not a
-single-account scam detector. It sees only public join-time traits
-(account age, name template, avatar, join rhythm). A lone account
-with a scammy name and no coordinated wave around it usually looks
-like an ordinary new member on those traits, and name keywords
-alone never convict. Catching lone scammers needs message content
-and member reports, which this bot deliberately does not read —
-moderators still act on reports themselves, and the card's job is
-to make *waves* reviewable as one unit.
+It flags the name, softly. The bot is a coordinated-wave / cluster
+review aid, not a single-account scam detector, and it sees only
+public join-time traits — but a classic scam-lure presented name
+(strong scam keyword plus a digit tail in the username, display
+name, or nickname, e.g. `freegift1234` or a "Free Nitro 9999"
+display name) now floors at **challenge** (extra verification),
+even with no wave around it. A name alone never proves a scam, so
+it never floors at review or block. Catching lone scammers still
+needs message content and member reports, which this bot
+deliberately does not read — moderators still act on reports
+themselves, and the card's job is to make *waves* reviewable as
+one unit.
 
 ## 14. During a raid the channel fills with cards. What is the burst summary card?
 

@@ -184,6 +184,8 @@ const credential = issuer.issue({
 // 絕不能從憑證本身抄，否則別人憑證冒用也看不出來。缺失是 invalid
 // （agent-expected-id-required），不符是 invalid（agent-id-mismatch）；
 // 舊呼叫沒帶它現在會 fail closed（不放行）。
+// revocations 也必填（Muse 撰寫）：傳目前名單，沒撤銷就傳 []。
+// 省略是 invalid（agent-revocations-missing），絕不靜默當成沒人被撤銷。
 const verification = issuer.verify(credential, {
   scope: 'reply', expectedAgentId: 'agent-1', revocations: [] });
 // verification.status: verified | declared | expired | revoked | out-of-scope | invalid | none

@@ -193,6 +193,9 @@ const credential = issuer.issue({
 // credential issued to another agent be replayed here. Missing is
 // invalid (agent-expected-id-required); mismatch is invalid
 // (agent-id-mismatch). Old calls without it now fail closed.
+// revocations is REQUIRED too (written by Muse): pass the current
+// list, [] when nothing is revoked. Omitting it is invalid
+// (agent-revocations-missing), never a silent "nothing revoked".
 const verification = issuer.verify(credential, {
   scope: 'reply', expectedAgentId: 'agent-1', revocations: [] });
 // verification.status: verified | declared | expired | revoked | out-of-scope | invalid | none

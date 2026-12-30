@@ -37,7 +37,24 @@
 //   without expectedAgentId now return invalid — pass the agent id
 //   your server expects for this account/action, never a value taken
 //   from the credential itself.
-import { generateKeyPairSync, sign as cryptoSign, verify as cryptoVerify, randomUUID } from 'node:crypto';
+// - Algorithm binding (red-team route 3, written by Muse): the
+//   signing/verification key itself must be Ed25519, checked on the
+//   KeyObject, not just the credential's `alg` label. Before this,
+//   an RSA-512 key produced a 64-byte signature that verified under
+//   the RSA public key while the credential claimed Ed25519 — and
+//   RSA-512 is factorable, so anyone could forge. RSA/ECDSA/Ed448
+//   keys are refused at issue and at verify.
+// - `revocations` is REQUIRED at verify (red-team route 3, written
+//   by Muse; same rule as Pass): omitting it used to silently mean
+//   "nothing revoked" and verify. Pass the current list (an empty
+//   array when there is none), or explicitly pass
+//   allowMissingRevocationsUnsafe:true to accept that a revoked
+//   credential may verify. BREAKING: verify calls without
+//   revocations now return invalid ('agent-revocations-missing').
+import {
+  generateKeyPairSync, sign as cryptoSign, verify as cryptoVerify,
+  randomUUID, createPrivateKey, createPublicKey
+} from 'node:crypto';
 import {
   __brandAgentAuthorization, __brandVerificationResult, __getVerificationBrand,
   __revokeCredential, __isCredentialRevoked, agentAuthorizationStatus,
@@ -82,6 +99,116 @@ function parseTime(v) {
   return NaN;
 }
 
+/** Algorithm binding (red-team route 3, written by Muse): only an
+ *  Ed25519 key may sign or verify, whatever the credential's `alg`
+ *  label claims. KeyObjects are checked directly; PEM/DER strings
+ *  and buffers are parsed first so an RSA PEM cannot slip through
+ *  as an untyped blob. Anything else returns null (fail closed).
+ *  Small-order Ed25519 points are also refused for verification:
+ *  a signature under a small-order public key can be forged
+ *  without any private key (same check as src/pass.js). */
+function ed25519PrivateKey(value) {
+  try {
+    const key = (value && typeof value === 'object' &&
+        value.type === 'private')
+      ? value
+      : (typeof value === 'string' || Buffer.isBuffer(value))
+        ? createPrivateKey(value) : null;
+    return key && key.asymmetricKeyType === 'ed25519' ? key : null;
+  } catch { return null; }
+}
+function ed25519PublicKey(value) {
+  try {
+    let key = null;
+    if (value && typeof value === 'object' && value.type === 'public') {
+      key = value;
+    } else if (value && typeof value === 'object' &&
+        value.type === 'private') {
+      // A private key passed where a public key belongs: derive
+      // the public half rather than verifying with the private
+      // object (and never echo it back).
+      key = createPublicKey(value);
+    } else if (typeof value === 'string' || Buffer.isBuffer(value)) {
+      key = createPublicKey(value);
+    }
+    if (!key || key.asymmetricKeyType !== 'ed25519') return null;
+    const der = key.export({ type: 'spki', format: 'der' });
+    const cacheKey = der.toString('base64url');
+    if (usablePointCache.has(cacheKey)) return key;
+    if (!isUsableEd25519Point(der.subarray(der.length - 32))) {
+      return null;
+    }
+    if (usablePointCache.size >= 1024) usablePointCache.clear();
+    usablePointCache.add(cacheKey);
+    return key;
+  } catch { return null; }
+}
+const usablePointCache = new Set();
+// Reject small-order / off-curve Ed25519 points ([8]P = identity):
+// with such a public key anyone can forge a verifying signature.
+// Plain curve arithmetic, mirroring src/pass.js (written by Muse).
+const ED_P = (1n << 255n) - 19n;
+const ED_D = (() => {
+  const mod = a => ((a % ED_P) + ED_P) % ED_P;
+  const inv = a => {
+    let r = 1n; let b = mod(a); let e = ED_P - 2n;
+    while (e > 0n) {
+      if (e & 1n) r = (r * b) % ED_P;
+      b = (b * b) % ED_P; e >>= 1n;
+    }
+    return r;
+  };
+  return mod(-121665n * inv(121666n));
+})();
+function isUsableEd25519Point(raw) {
+  try {
+    if (!Buffer.isBuffer(raw) || raw.length !== 32) return false;
+    const mod = a => ((a % ED_P) + ED_P) % ED_P;
+    const inv = a => {
+      let r = 1n; let b = mod(a); let e = ED_P - 2n;
+      while (e > 0n) {
+        if (e & 1n) r = (r * b) % ED_P;
+        b = (b * b) % ED_P; e >>= 1n;
+      }
+      return r;
+    };
+    const pow = (a, e) => {
+      let r = 1n; let b = mod(a);
+      while (e > 0n) {
+        if (e & 1n) r = (r * b) % ED_P;
+        b = (b * b) % ED_P; e >>= 1n;
+      }
+      return r;
+    };
+    let y = 0n;
+    for (let i = 31; i >= 0; i -= 1) y = (y << 8n) | BigInt(raw[i]);
+    const xSign = (y >> 255n) & 1n;
+    y &= (1n << 255n) - 1n;
+    if (y >= ED_P) return false;
+    const y2 = (y * y) % ED_P;
+    const x2 = mod((y2 - 1n) * inv(ED_D * y2 + 1n));
+    let x = pow(x2, (ED_P + 3n) / 8n);
+    if ((x * x) % ED_P !== x2) {
+      x = (x * pow(2n, (ED_P - 1n) / 4n)) % ED_P;
+      if ((x * x) % ED_P !== x2) return false;
+    }
+    if (x === 0n && xSign === 1n) return false;
+    if ((x & 1n) !== xSign) x = ED_P - x;
+    const add = ([x1, y1], [x2p, y2p]) => {
+      const t = mod(ED_D * x1 * x2p * y1 * y2p);
+      return [
+        mod((x1 * y2p + x2p * y1) * inv(1n + t)),
+        mod((y1 * y2p + x1 * x2p) * inv(1n - t))
+      ];
+    };
+    let point = [x, y];
+    point = add(point, point);
+    point = add(point, point);
+    point = add(point, point); // [8]P
+    return !(point[0] === 0n && point[1] === 1n);
+  } catch { return false; }
+}
+
 export function createAgentIssuer() {
   const { publicKey, privateKey } = generateKeyPairSync('ed25519');
   // M4: privateKey stays in this closure; it is not a property of the
@@ -101,7 +228,7 @@ export function createAgentIssuer() {
             !Array.isArray(options)) {
           snap = snapshotObject(options, 16,
             ['scope', 'expectedAgentId', 'now', 'revocations',
-             'publicKey', 'locale']);
+             'allowMissingRevocationsUnsafe', 'publicKey', 'locale']);
         }
       } catch { snap = null; }
       return verifyAgentAuthorization(credential,
@@ -115,7 +242,11 @@ export function createAgentIssuer() {
  * input: { principalId, agentId, scopes, expiresAt, issuedAt?, credentialId? }
  * Throws TypeError on any malformed field (fail closed at issuance).
  */
-export function issueAgentCredential(rawInput, privateKey) {
+export function issueAgentCredential(rawInput, rawPrivateKey) {
+  // Algorithm binding (red-team route 3, written by Muse): an
+  // RSA-512 (or ECDSA/Ed448) key must never mint a credential that
+  // claims alg Ed25519.
+  const privateKey = ed25519PrivateKey(rawPrivateKey);
   if (!privateKey) {
     throw new TypeError('issueAgentCredential requires an Ed25519 private key');
   }
@@ -201,9 +332,13 @@ export function issueAgentCredential(rawInput, privateKey) {
 const MAX_REVOCATIONS = 100000;
 /** Snapshot + shape-check the revocations option once. Returns a Set of
  *  revoked ids, or null when malformed (caller must fail closed rather
- *  than treat it as "nothing revoked"). */
+ *  than treat it as "nothing revoked"). `undefined` also returns
+ *  null here: revocations is required (red-team route 3, written by
+ *  Muse), and the caller turns a missing list into
+ *  'agent-revocations-missing' unless the caller explicitly passed
+ *  allowMissingRevocationsUnsafe:true. */
 function snapshotRevocations(revocations) {
-  if (revocations === undefined) return new Set();
+  if (revocations === undefined) return null;
   if (!Array.isArray(revocations) || revocations.length > MAX_REVOCATIONS) {
     return null;
   }
@@ -232,10 +367,16 @@ function snapshotRevocations(revocations) {
 
 /**
  * Verify a credential for one expected agent and one requested scope.
- * `expectedAgentId` and `scope` are both REQUIRED: without the agent
- * id your server expects, a credential issued to someone else could
- * be replayed for this account; without a scope there is no action to
- * authorize. Either missing is invalid, never blanket protection.
+ * `expectedAgentId`, `scope`, and `revocations` are all REQUIRED:
+ * without the agent id your server expects, a credential issued to
+ * someone else could be replayed for this account; without a scope
+ * there is no action to authorize; without the revocation list a
+ * revoked credential would silently verify (pass an empty array
+ * when nothing is revoked, or allowMissingRevocationsUnsafe:true
+ * to explicitly accept that risk). Any of them missing is invalid,
+ * never blanket protection. The issuer public key must be Ed25519;
+ * any other algorithm is invalid however the credential labels
+ * itself (written by Muse).
  * Returns { status, protected, reasons, payload, requestedScope,
  * verifiedAt, expectedAgentId } where status is one of
  * verified | declared | expired | revoked | out-of-scope | invalid | none.
@@ -279,12 +420,14 @@ function verifyInner(credential, rawOptions, reasons, done, invalid, meta) {
     return invalid('agent-options-malformed', 'Verification options must be an object.');
   }
   const options = snapshotObject(rawOptions, 16,
-    ['scope', 'expectedAgentId', 'now', 'revocations', 'publicKey', 'locale']);
+    ['scope', 'expectedAgentId', 'now', 'revocations',
+     'allowMissingRevocationsUnsafe', 'publicKey', 'locale']);
   if (!options) {
     return invalid('agent-options-malformed', 'Verification options have too many fields.');
   }
   for (const key of Object.keys(options)) {
-    if (!['scope', 'expectedAgentId', 'now', 'revocations', 'publicKey', 'locale'].includes(key)) {
+    if (!['scope', 'expectedAgentId', 'now', 'revocations',
+        'allowMissingRevocationsUnsafe', 'publicKey', 'locale'].includes(key)) {
       // A typo like `revocation:` must not silently skip revocation.
       return invalid('agent-options-malformed',
         `Unknown verification option "${sanitizeErrorText(String(key).slice(0, 64))}".`);
@@ -317,7 +460,24 @@ function verifyInner(credential, rawOptions, reasons, done, invalid, meta) {
   if (!Number.isFinite(now) || now < 0) {
     return invalid('agent-now-invalid', 'Verification time (now) is not a valid timestamp.');
   }
-  const revokedIds = snapshotRevocations(options.revocations);
+  if (options.allowMissingRevocationsUnsafe !== undefined &&
+      typeof options.allowMissingRevocationsUnsafe !== 'boolean') {
+    return invalid('agent-options-malformed',
+      'allowMissingRevocationsUnsafe must be a boolean.');
+  }
+  // Revocations required (red-team route 3, written by Muse):
+  // omitting the list must never silently mean "nothing revoked".
+  if (options.revocations === undefined &&
+      options.allowMissingRevocationsUnsafe !== true) {
+    return invalid('agent-revocations-missing',
+      'revocations is required: pass the current revocation list ' +
+      '(an empty array when nothing is revoked) so a revoked ' +
+      'credential cannot silently verify. Only pass ' +
+      'allowMissingRevocationsUnsafe:true if you explicitly accept ' +
+      'that risk.');
+  }
+  const revokedIds = options.revocations === undefined
+    ? new Set() : snapshotRevocations(options.revocations);
   if (revokedIds === null) {
     return invalid('agent-revocations-malformed',
       'revocations must be an array of credential ids or {credentialId} objects.');
@@ -441,10 +601,22 @@ function verifyInner(credential, rawOptions, reasons, done, invalid, meta) {
     return invalid('agent-issuer-key-missing',
       'No issuer public key supplied; signature cannot be verified.', payload);
   }
+  // Algorithm binding (red-team route 3, written by Muse): the
+  // key itself must be Ed25519. An RSA-512 public key previously
+  // verified a 64-byte RSA signature under an "Ed25519" label, and
+  // RSA-512 is factorable. Non-Ed25519 (or small-order Ed25519)
+  // keys are invalid, never a fallback algorithm.
+  const issuerPublicKey = ed25519PublicKey(options.publicKey);
+  if (!issuerPublicKey) {
+    return invalid('agent-issuer-key-invalid',
+      'Issuer public key is not a usable Ed25519 public key; ' +
+      'other algorithms are refused however the credential labels ' +
+      'itself.', payload);
+  }
   let signatureOk = false;
   try {
     signatureOk = cryptoVerify(
-      null, signingBytes(payload), options.publicKey, sigBytes);
+      null, signingBytes(payload), issuerPublicKey, sigBytes);
   } catch { signatureOk = false; }
   if (!signatureOk) {
     return invalid('agent-signature-invalid', 'Credential signature does not verify.', payload);

@@ -63,7 +63,7 @@ function toSdkAccount(account, issuer) {
         scopes: account.agent.scopes,
         expiresAt: new Date(Date.now() + 180 * 86400000).toISOString()
       });
-      const result = issuer.verify(credential, {
+      const result = issuer.verify(credential, { revocations: [],
         scope: account.agent.scopes[0], expectedAgentId: account.id });
       agent = agentFromVerification(result);
     } else {

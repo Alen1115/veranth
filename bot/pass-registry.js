@@ -791,6 +791,9 @@ export function parsePassState(data) {
         !hashOrUndef(b.agentKeyHash) || !hashOrUndef(b.communityHash) ||
         !hashOrUndef(b.packHash) || !hashOrUndef(b.purposeHash) ||
         !hashOrUndef(b.nameHash) || !hashOrUndef(b.displayNameHash) ||
+        !hashOrUndef(b.appealRouteHash) || !hashOrUndef(b.issuerTypeHash) ||
+        !hashOrUndef(b.identityVerifiedHash) ||
+        !hashOrUndef(b.lastPassIdHash) ||
         !hashOrUndef(b.strippedTrustHash) ||
         (b.tier !== undefined &&
           (!Number.isInteger(b.tier) || b.tier < 1 || b.tier > 3)) ||
@@ -864,8 +867,9 @@ export function parsePassState(data) {
       agentId: b.agentId, ownerFingerprint: b.ownerFingerprint,
       updatedAtMs: b.updatedAtMs,
       ...Object.fromEntries(['agentKeyHash', 'communityHash', 'packHash',
-        'purposeHash', 'nameHash', 'displayNameHash', 'tier',
-        'strippedTrustHash', 'firstSeenResetAtMs']
+        'purposeHash', 'nameHash', 'displayNameHash', 'appealRouteHash',
+        'issuerTypeHash', 'identityVerifiedHash', 'lastPassIdHash',
+        'tier', 'strippedTrustHash', 'firstSeenResetAtMs']
         .filter(k => b[k] !== undefined).map(k => [k, b[k]]))
     })),
     batchJoins: batchJoins.map(j => ({
@@ -1095,6 +1099,19 @@ export function savePassStateFile(filePath, state, {
       }
     }
     next.identityBindings = [...bindings.values()];
+    // Observation-reset tombstones win over the firstSeen merge
+    // (red-team route 3, written by Muse): a sighting deleted by
+    // an identity-changing register must not be resurrected from
+    // the disk copy, or the new pass inherits observation.
+    const resetByAgent = new Map(next.identityBindings
+      .filter(b => b.firstSeenResetAtMs !== undefined)
+      .map(b => [b.agentId, b.firstSeenResetAtMs]));
+    if (resetByAgent.size) {
+      next.firstSeen = next.firstSeen.filter(f => {
+        const resetAt = resetByAgent.get(f.agentId);
+        return resetAt === undefined || f.firstSeenAtMs >= resetAt;
+      });
+    }
   }
   next.consumedNonces = next.consumedNonces
     .filter(n => !released.has(n.nonce));
@@ -1923,7 +1940,10 @@ export function createBotPassRegistry({
   // --- identity bindings (v0.7.6, Built with Muse) ----------------
   // Each agent's owner/identity is pinned in persisted state. An
   // identity change (owner key, agent key, community, pack, tier,
-  // purpose, names) strips inherited approval/clean-record/contact
+  // purpose, names, appeal route, issuer type, identity-verified
+  // claim — or a new passId whose predecessor is on the revocation
+  // list, red-team route 3, written by Muse) strips inherited
+  // approval/clean-record/contact
   // and resets observation, and the strip is recorded as a
   // tombstone (strippedTrustHash) in state: the next unrelated
   // registry edit — or a restart after an offline owner swap —
@@ -1947,7 +1967,22 @@ export function createBotPassRegistry({
         ? payload.accountability.tier : undefined,
       purposeHash: hashOrUndef(payload.purpose),
       nameHash: hashOrUndef(payload.agentDisplayName),
-      displayNameHash: hashOrUndef(payload.accountability?.displayName)
+      displayNameHash: hashOrUndef(payload.accountability?.displayName),
+      // Appeal-route swap (e.g. to a phishing https link) is an
+      // identity change, not a renewal (red-team route 3, Muse).
+      appealRouteHash: hashOrUndef(payload.appealRoute),
+      issuerTypeHash: hashOrUndef(payload.accountability?.issuerType),
+      identityVerifiedHash: hashOrUndef(
+        payload.accountability?.identityVerified === undefined
+          ? undefined
+          : String(payload.accountability.identityVerified)),
+      // Pinned so a later passId swap can be checked against the
+      // revocation list: revocation names the OLD passId, so
+      // without this a reissued pass inherited trust silently.
+      // A passId change alone (renewal) is NOT an identity change.
+      lastPassIdHash: hashOrUndef(
+        payload.passId === undefined
+          ? undefined : normalizePassId(String(payload.passId)))
     };
   };
   const trustOf = entry => ({
@@ -2026,11 +2061,44 @@ export function createBotPassRegistry({
         ['ownerFingerprint', 'owner key'], ['agentKeyHash', 'agent key'],
         ['communityHash', 'community'], ['packHash', 'permission pack'],
         ['tier', 'tier'], ['purposeHash', 'purpose'],
-        ['nameHash', 'display name'], ['displayNameHash', 'display name']
+        ['nameHash', 'display name'], ['displayNameHash', 'display name'],
+        ['appealRouteHash', 'appeal route'],
+        ['issuerTypeHash', 'issuer type'],
+        ['identityVerifiedHash', 'identity-verified claim']
       ];
       for (const [key, label] of fieldNames) {
+        // Migration (written by Muse): bindings pinned before
+        // appealRoute/issuerType/identityVerified joined the
+        // identity have no hash for them; pin on first sight
+        // instead of stripping every existing entry's trust on
+        // upgrade. From then on, a change strips as usual.
+        if (binding[key] === undefined && identity[key] !== undefined &&
+            ['appealRouteHash', 'issuerTypeHash',
+             'identityVerifiedHash'].includes(key)) {
+          binding[key] = identity[key];
+          changed = true;
+          continue;
+        }
         if (binding[key] !== identity[key] &&
             !changedFields.includes(label)) changedFields.push(label);
+      }
+      // Revoked predecessor (red-team route 3, written by Muse):
+      // the pinned previous passId is on the revocation list and
+      // the entry now carries a different passId — reissue after
+      // revocation must not inherit trust, even with identical
+      // keys/names/pack. Renewal of a non-revoked pass is fine.
+      if (binding.lastPassIdHash && identity.lastPassIdHash &&
+          binding.lastPassIdHash !== identity.lastPassIdHash &&
+          (reg.revocations ?? []).some(r => {
+            const record = typeof r === 'string' ? { passId: r } : r;
+            return record && typeof record.passId === 'string' &&
+              sha256Hex(normalizePassId(record.passId)) ===
+                binding.lastPassIdHash &&
+              (!record.ownerFingerprint ||
+                record.ownerFingerprint === binding.ownerFingerprint ||
+                record.ownerFingerprint === entry.ownerFingerprint);
+          })) {
+        changedFields.push('previous pass revoked (new passId)');
       }
       if (changedFields.length) {
         stripTrust(entry);
@@ -2040,6 +2108,9 @@ export function createBotPassRegistry({
           if (identity[key] === undefined) delete binding[key];
           else binding[key] = identity[key];
         }
+        if (identity.lastPassIdHash === undefined) {
+          delete binding.lastPassIdHash;
+        } else binding.lastPassIdHash = identity.lastPassIdHash;
         if (trust.present) binding.strippedTrustHash = trust.hash;
         else delete binding.strippedTrustHash;
         binding.firstSeenResetAtMs = at;
@@ -2049,6 +2120,15 @@ export function createBotPassRegistry({
         safeErrorLog(L(warning.en, warning.zh));
         changed = true;
         continue;
+      }
+      if (binding.lastPassIdHash !== identity.lastPassIdHash) {
+        // Renewal/reissue of a non-revoked pass: pin the new
+        // passId so a FUTURE revocation of it is detectable.
+        if (identity.lastPassIdHash === undefined) {
+          delete binding.lastPassIdHash;
+        } else binding.lastPassIdHash = identity.lastPassIdHash;
+        binding.updatedAtMs = at;
+        changed = true;
       }
       if (binding.strippedTrustHash) {
         if (!trust.present &&
@@ -2116,8 +2196,30 @@ export function createBotPassRegistry({
             ['communityHash', 'community'],
             ['packHash', 'permission pack'], ['tier', 'tier'],
             ['purposeHash', 'purpose'], ['nameHash', 'display name'],
-            ['displayNameHash', 'display name']
+            ['displayNameHash', 'display name'],
+            ['appealRouteHash', 'appeal route'],
+            ['issuerTypeHash', 'issuer type'],
+            ['identityVerifiedHash', 'identity-verified claim']
           ].filter(([k]) => a[k] !== b[k]).map(([, l]) => l);
+          // Revoked predecessor on reload (red-team route 3,
+          // written by Muse): old entry's passId is revoked and
+          // the reloaded entry carries a new one.
+          const oldPassId = old.pass?.payload?.passId;
+          const newPassId = entry.pass?.payload?.passId;
+          if (oldPassId !== undefined && newPassId !== undefined &&
+              normalizePassId(String(oldPassId)) !==
+                normalizePassId(String(newPassId)) &&
+              (registry.revocations ?? []).some(r => {
+                const record = typeof r === 'string' ? { passId: r } : r;
+                return record && typeof record.passId === 'string' &&
+                  normalizePassId(record.passId) ===
+                    normalizePassId(String(oldPassId)) &&
+                  (!record.ownerFingerprint ||
+                    record.ownerFingerprint === old.ownerFingerprint ||
+                    record.ownerFingerprint === entry.ownerFingerprint);
+              })) {
+            labels.push('previous pass revoked (new passId)');
+          }
           const unique = [...new Set(labels)];
           if (unique.length) {
             pendingIdentityChanges.set(entry.agentId, unique);
