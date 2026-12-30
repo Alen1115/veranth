@@ -50,8 +50,9 @@ It uses join-time signals only, with identifiers hashed first.*
 
 ## 4. 資料放在哪裡？會上傳到哪裡嗎？
 
-今天沒有公開的 VERANTH 託管服務可以上傳（官方託管 bot 模式程式已
-就緒但尚未上線，見 [OFFICIAL_BOT.zh-TW.md](OFFICIAL_BOT.zh-TW.md)）。
+儀表板／SDK 不上傳任何東西。官方託管 bot 已上線、免費（見
+[OFFICIAL_BOT.zh-TW.md](OFFICIAL_BOT.zh-TW.md)）；若你用它，只有
+[PRIVACY.zh-TW.md](PRIVACY.zh-TW.md) 列的加入訊號會送到它的免費主機。
 儀表板是離線單檔，匯入的資料只在你自己的瀏覽器裡評分。bot「只放
 記憶體」要修正：預設加入 cohort 放 RAM、重開就忘，但建議卡（成員
 名稱、分數、理由）會留在你的 Discord 管理員頻道直到你刪掉，
@@ -63,20 +64,18 @@ It uses join-time signals only, with identifiers hashed first.*
 檔案，放在你手上，請比照個資等級保管。練習資料全部是合成的，
 沒有真實用戶資料。
 
-*EN: No public hosted service today. Cards, logs, and opt-in stores
-persist where you run the bot; only the join cohort is RAM-only.*
+*EN: The official bot is live and free; only listed join signals go to
+its free host. Cards, logs, and opt-in stores persist where the bot runs.*
 
 ## 5. 要花錢嗎？之後會收費嗎？
 
 軟體本身免費：看畫面雙擊 HTML 就好，跑範例只要 Node.js，零外部依賴。
-今天沒有公開託管服務、不向本專案付款，也沒有付費版；官方託管 bot
-尚未決定上線或收費。一個誠實的例外：自架 bot 放雲端平台 24 小時
+官方託管 bot 免費、不向本專案付款，也沒有付費版。一個誠實的例外：自架 bot 放雲端平台 24 小時
 跑，超出該平台免費方案可能要付費給平台（不是付給 VERANTH），見
 [CLOUD_DEPLOY.zh-TW.md](CLOUD_DEPLOY.zh-TW.md)。簽約、付費、合作
 邀約一律不理，不會偷偷開始扣錢。
 
-*EN: Free and self-hosted today; no public hosted service, no payments,
-no paid tier, and no launch/pricing decision for the official bot.*
+*EN: The official hosted bot is free; no payments and no paid tier.*
 
 ## 6. AI 代理（agent）會被當假帳號打嗎？
 
@@ -105,12 +104,13 @@ a successful appeal clears the label, and overrides are audited.*
 本機終端機跑法只適合測試。正式用建議放雲端 24 小時跑，不用一直開著
 電腦，教學見 [CLOUD_DEPLOY.zh-TW.md](CLOUD_DEPLOY.zh-TW.md)（有免費方案的步驟）。
 bot 的鑰匙只放在你自己的雲端／電腦設定裡，不要傳給任何人，
-也不要寫進程式碼。雲端是「你自己的」雲端帳號。官方託管 bot 尚未
-上線（無邀請連結、上線形式未定），今天能走的是自架。
+也不要寫進程式碼。雲端是「你自己的」雲端帳號。也可以完全不用
+自己託管：[官方託管 bot](https://discord.com/oauth2/authorize?client_id=1586463576959221974&permissions=19456&scope=bot%20applications.commands) 已上線、免費——邀請它、建私人
+管理員頻道、執行 `/veranth setup`（見 [OFFICIAL_BOT.zh-TW.md](OFFICIAL_BOT.zh-TW.md)）。
 
 *EN: Local terminal runs are for testing; for real use, deploy the
-self-hosted bot to your own cloud account. The official bot is not
-launched yet.*
+self-hosted bot to your own cloud account, or use the live free
+official bot.*
 
 ## 9. 共用宿舍／公司網路，會不會全員連坐？
 

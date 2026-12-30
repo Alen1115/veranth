@@ -4,7 +4,7 @@
 > [繁體中文](VERANTH_PASS.zh-TW.md)
 > Status: open source (Apache-2.0, v0.11.0), free to self-host, no
 > central personal-data database. Pass is self-hosted only today; the
-> official hosted bot (not launched) does not include it in its first
+> official hosted bot (live, free) does not include it in its first
 > version. Written by **Muse**
 > (Built with Muse).
 

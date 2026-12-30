@@ -52,9 +52,9 @@ so clear it before changing it to public. See
 
 ## 4. Where does the data live? Is it uploaded anywhere?
 
-Today there is no public VERANTH hosted service to upload to (the
- official hosted bot mode is implemented but not launched; see
- [OFFICIAL_BOT.md](OFFICIAL_BOT.md)). The dashboard is an offline
+The dashboard/SDK upload nothing. The official hosted bot is live and
+free (see [OFFICIAL_BOT.md](OFFICIAL_BOT.md)); if you use it, only the
+join signals listed in [PRIVACY.md](PRIVACY.md) go to its free host. The dashboard is an offline
 single file, and imported data is scored only inside your own browser.
 For the bot, "memory only" needs correcting: by default its join
 cohort lives in RAM and is forgotten on restart, **but** suggestion
@@ -75,9 +75,8 @@ user data in this repo.
 
 The software is free: double-click an HTML file to see the interface, and
 running the examples only needs Node.js, with zero external dependencies.
-There is no public hosted service today, no payments to this project,
-and no paid tier; no launch or pricing decision has been made for the
-official hosted bot. One honest exception: if you run the self-hosted
+The official hosted bot is free, with no payments to this project
+and no paid tier. One honest exception: if you run the self-hosted
 bot 24/7 on a cloud platform, that platform may charge you beyond its
 free tier — that money goes to the platform, not to VERANTH (see
 [CLOUD_DEPLOY.md](CLOUD_DEPLOY.md)). Contract, payment, and partnership
@@ -114,8 +113,9 @@ put it in the cloud to run 24 hours a day so your computer doesn't have to
 stay on — see the guide in [CLOUD_DEPLOY.md](CLOUD_DEPLOY.md) (including
 free-tier steps). Keep the bot token only in your own cloud/computer settings;
 don't send it to anyone and don't write it into code. The cloud account is
-*yours*. The official hosted bot is not launched yet (no invite link,
-launch form undecided), so self-hosting is the available path today.
+*yours*. Or skip hosting entirely: the [official hosted bot](https://discord.com/oauth2/authorize?client_id=1586463576959221974&permissions=19456&scope=bot%20applications.commands)
+is live and free — invite it, create a private admin channel, and run
+`/veranth setup` (see [OFFICIAL_BOT.md](OFFICIAL_BOT.md)).
 
 ## 9. On a shared dorm/company network, does everyone get punished together?
 

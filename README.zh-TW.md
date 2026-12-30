@@ -15,16 +15,16 @@
 
 - ▶ **先看示範（不用裝）：**[線上示範](https://alen1115.github.io/veranth/home.html)——合成練習資料，點開就能看。
 - 🛠 **管理員（現在就能用）：**[安裝 bot](bot/SETUP.zh-TW.md) 到你自己的伺服器（自架、只給建議）。
-- ☁️ **官方託管 bot（尚未公開）：** 託管模式程式已就緒，但
-  **現在沒有公開邀請連結，也還沒決定上線時間或形式**（沒有在辦
-  邀請制試用），今天收到任何「VERANTH 官方 bot」邀請
-  都不是官方的。安裝、隱私、條款草稿見
-  [docs/OFFICIAL_BOT.zh-TW.md](docs/OFFICIAL_BOT.zh-TW.md)、
-  [docs/PRIVACY.zh-TW.md](docs/PRIVACY.zh-TW.md)、
-  [docs/TERMS.zh-TW.md](docs/TERMS.zh-TW.md)。正式上線前，要跑 bot
+- ☁️ **官方託管 bot（已上線，免費）：**[**把 VERANTH 加進你的伺服器**](https://discord.com/oauth2/authorize?client_id=1586463576959221974&permissions=19456&scope=bot%20applications.commands)，
+  建一個私人管理員頻道，再執行 `/veranth setup` 選該頻道與卡片語言。
+  只要求看頻道、傳送訊息、嵌入連結——永遠不要系統管理員、踢人或封鎖。
+  完整步驟見 [docs/OFFICIAL_BOT.zh-TW.md](docs/OFFICIAL_BOT.zh-TW.md)；
+  隱私／條款見 [docs/PRIVACY.zh-TW.md](docs/PRIVACY.zh-TW.md)、
+  [docs/TERMS.zh-TW.md](docs/TERMS.zh-TW.md)。
+  它在免費主機 24 小時運作，可能短暫中斷。要跑 bot
   請用上面自架的方式。
 - 👩‍💻 **開發者：**[快速開始](docs/QUICKSTART.zh-TW.md)——SDK（給開發者接進自己程式的工具包）已上 npm，零依賴。
-- 💬 **社群：**[加入 VERANTH Discord 社群](https://discord.gg/54aWSUnhWD)——最新更新、提問與討論。（這是社群伺服器邀請，不是官方 bot 邀請；官方託管 bot 仍未公開。）
+- 💬 **社群：**[加入 VERANTH Discord 社群](https://discord.gg/54aWSUnhWD)——最新更新、提問與討論。（這是社群伺服器邀請，不是上面的官方 bot 邀請。）
 
 **VERANTH Pass** 讓經授權的 AI 帶著責任進社群，出事知道找哪位主人——[教學](docs/VERANTH_PASS.zh-TW.md)。
 
@@ -99,10 +99,10 @@
 
 > 狀態：**開源（Apache-2.0）、免費自架**（v0.11.0；bot 放雲端平台可能
 > 要付費，見 [docs/CLOUD_DEPLOY.zh-TW.md](https://github.com/Alen1115/veranth/blob/main/docs/CLOUD_DEPLOY.zh-TW.md)）。
-> 練習資料為合成資料、示範頁離線可用，目前沒有公開託管服務——官方
-> 託管 bot 尚未公開、尚無公開邀請連結、上線形式未定（草稿見
-> [docs/OFFICIAL_BOT.zh-TW.md](docs/OFFICIAL_BOT.zh-TW.md)）；自架現在
-> 就能用。不收款、不簽約。授權見 [LICENSE](LICENSE) 與 [NOTICE](NOTICE)。英文版：[README.md](README.md)
+> 練習資料為合成資料、示範頁離線可用，官方託管 bot 已在免費主機
+> 上線、免費使用（可能短暫中斷；安裝見
+> [docs/OFFICIAL_BOT.zh-TW.md](docs/OFFICIAL_BOT.zh-TW.md)）；自架也
+> 能用，控制權最完整。不收款、不簽約。授權見 [LICENSE](LICENSE) 與 [NOTICE](NOTICE)。英文版：[README.md](README.md)
 > 署名：本專案由 **Muse** 撰寫（Built with Muse）。
 
 ## ⚠️ 先講比例，再看任何準確率數字
@@ -257,7 +257,7 @@ macOS／Linux 同樣四條指令。預期輸出與常見卡點見
 加入事件集中、群集訊號最容易取得、管理員已有審核流程可比對。
 分辨授權 AI 代理是同引擎的能力，但不是現在的主打痛點。
 不做：CAPTCHA、KYC、生物辨識、反 AI、雲端 API、收款。唯一的託管
-例外是正在準備的官方 bot 託管模式（尚未公開、無邀請連結、上線形式未定，見
+例外是已上線的官方託管 bot，免費跑在免費主機上（見
 [docs/OFFICIAL_BOT.zh-TW.md](docs/OFFICIAL_BOT.zh-TW.md)）；其餘維持
 自架，個人維護才做得起。
 
@@ -428,7 +428,7 @@ bot 是每有人加入貼一張建議卡（附「這波加入」上下文），�
 維護節奏、版本政策與停更政策（個人維護、盡力而為、歡迎 fork）見
 [docs/MAINTENANCE.zh-TW.md](https://github.com/Alen1115/veranth/blob/main/docs/MAINTENANCE.zh-TW.md)；安全通報見 [SECURITY.zh-TW.md](https://github.com/Alen1115/veranth/blob/main/SECURITY.zh-TW.md)。
 本專案不收款、不簽約；簽約、付費、合作邀約一律不理。程式碼純開源；
-唯一的託管部分是正在準備的官方 bot 託管模式，尚未公開、上線形式未定（見
+唯一的託管部分是已上線的官方託管 bot，免費跑在免費主機上（見
 [docs/OFFICIAL_BOT.zh-TW.md](docs/OFFICIAL_BOT.zh-TW.md)）。
 
 ## 常見問題（先看這裡，省得猜）
@@ -481,7 +481,7 @@ bot 是每有人加入貼一張建議卡（附「這波加入」上下文），�
 
 加入 [VERANTH Discord 社群](https://discord.gg/54aWSUnhWD)，看最新
 更新、提問與討論。這個邀請只是社群伺服器，不是官方 bot 邀請；
-官方託管 bot 仍未公開（見上方說明）。
+官方 bot 邀請見上方說明。
 
 ## 署名
 

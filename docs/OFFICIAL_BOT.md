@@ -1,47 +1,37 @@
-# VERANTH Official Bot — Setup Guide (Draft, Not Public Yet)
+# VERANTH Official Bot — Setup Guide
 
 > Written by Muse (Built with Muse).
 >
-> [Documentation index](INDEX.md) · [README (English)](../README.md) · [Privacy draft](PRIVACY.md) · [Terms draft](TERMS.md) · [Traditional Chinese](OFFICIAL_BOT.zh-TW.md)
+> [Documentation index](INDEX.md) · [README (English)](../README.md) · [Privacy policy](PRIVACY.md) · [Terms of service](TERMS.md) · [Traditional Chinese](OFFICIAL_BOT.zh-TW.md)
 
-> ⚠️ **Not public yet — there is nothing to install from this page today.**
-> The official (hosted) VERANTH bot mode is implemented but **not launched:
-> no public invite link exists, no cloud host has been registered, and
-> no launch date or launch form has been decided** (no invite-only trial
-> is being offered).
-> and the flow below has not been validated end to end on real Discord.**
-> This draft exists so the intended setup can be reviewed before launch.
-> If someone sends you a "VERANTH official bot" invite today, it is not
-> official — do not add it (see the impersonation warning in
-> [TERMS.md](TERMS.md)).
+> ✅ **Live and free.** The official hosted VERANTH bot runs 24/7 on
+> Bot-Hosting.net's free plan, so your own computer can be off. Free
+> hosting can interrupt, slow down, or end the service, so keep your
+> existing moderation practices. No terminal, no token, and no payment
+> are needed to add it.
 >
-> Want a bot in your server now? **Self-host it** — that path is available
-> today: [../bot/SETUP.md](../bot/SETUP.md).
+> Prefer to keep join data on your own machine? **Self-host it**:
+> [../bot/SETUP.md](../bot/SETUP.md).
 
 ## Invite link
 
-**There is no invite link to publish here today.** If the official bot
-ever launches, its only official invite link will be published in this
-repository at that time. This draft deliberately contains no link that
-could be mistaken for a real invite, because that would invite
-impersonation.
+[**Add the official VERANTH bot to your server**](https://discord.com/oauth2/authorize?client_id=1586463576959221974&permissions=19456&scope=bot%20applications.commands)
 
-When it launches, the only official invite link will be the one in this
-repository (https://github.com/Alen1115/veranth). Check any link you
-receive against this page before clicking, and check the permissions it
-asks for (next section).
+This is the only official invite link, published in this repository
+(https://github.com/Alen1115/veranth). It requests `permissions=19456`:
+View Channels + Send Messages + Embed Links, plus the `bot` and
+`applications.commands` scopes needed for `/veranth`. If any invite asks
+for Administrator, Kick Members, Ban Members, or other extra permissions,
+stop — that is not the intended official bot. Anyone can copy a name and
+avatar, so check links against this page.
 
-## Intended setup: 3 steps
-
-> The `/veranth` commands below are implemented in this repository
-> (`VERANTH_MODE=official`) and covered by automated tests, but they have
-> **not been validated end to end on real Discord yet** and may change
-> before launch.
+## Setup: 3 steps
 
 ### Step 1 — Invite the bot
 
-Open the official invite link (once published), pick your server, and
-confirm the permissions. You need permission to add bots to that server.
+Open the official invite link above, pick your server, and confirm the
+three permissions. You need the Manage Server permission (or Administrator)
+to add and configure the bot.
 
 ### Step 2 — Create a private admin channel
 
@@ -62,8 +52,8 @@ whole card history becomes visible; clear it first.
 
 ### Step 3 — Run `/veranth setup`
 
-In your server, run the `/veranth setup` command (implemented, not yet
-validated end to end on real Discord) and pick:
+In your server, run `/veranth setup channel:#your-private-channel`
+(optionally add `locale:English` or `locale:繁體中文`) and pick:
 
 1. the private admin channel from Step 2, and
 2. the card language: **English (default)** or **Traditional Chinese**
@@ -93,7 +83,7 @@ three permissions above, stop — that is not the intended official bot.
   bot from the server (below). Without the channel it cannot post cards.
 - **Stop entirely:** remove (kick) the bot from your server. Collection
   stops immediately and your guild settings are deleted — see the
-  [privacy policy draft](PRIVACY.md) for exactly what is kept and deleted.
+  [privacy policy](PRIVACY.md) for exactly what is kept and deleted.
 - **Delete stored data but keep the bot:** run
   `/veranth delete-data` (Manage Server permission required). It deletes
   this guild's settings, in-memory join records, baseline aggregates,
@@ -116,12 +106,12 @@ first, not in a live community.
 
 ## Official bot vs. self-hosted bot
 
-| | Official bot (not launched; form undecided) | Self-hosted bot (available now) |
+| | Official bot (live, free) | Self-hosted bot (available now) |
 |---|---|---|
-| Status | **Not public yet**; no invite link, no registered cloud host | Available today from this repository |
-| Setup | Invite → private channel → `/veranth setup` | Create your own Discord bot, keep its token, run it yourself: [../bot/SETUP.md](../bot/SETUP.md) |
-| Who runs it | VERANTH operator's host | Your machine or your cloud account (cloud may cost money: [CLOUD_DEPLOY.md](CLOUD_DEPLOY.md)) |
-| Cost | No launch or pricing decision has been made; any future hosted offer would state its cost before signup and may be interrupted, changed, or ended | Free software; you pay any hosting you choose |
+| Status | **Live** on Bot-Hosting.net free plan; invite link above | Available today from this repository |
+| Setup | Invite link → private channel → `/veranth setup` | Create your own Discord bot, keep its token, run it yourself: [../bot/SETUP.md](../bot/SETUP.md) |
+| Who runs it | VERANTH operator, on Bot-Hosting.net free plan | Your machine or your cloud account (cloud may cost money: [CLOUD_DEPLOY.md](CLOUD_DEPLOY.md)) |
+| Cost | Free; free hosting may be interrupted, changed, or ended | Free software; you pay any hosting you choose |
 | Where join data goes | Operator's host, per [PRIVACY.md](PRIVACY.md) | Stays with you; nothing is sent to the operator |
 | Language | Per guild, chosen in setup (English default / Traditional Chinese) | `VERANTH_LOCALE` setting (English default / `zh-TW`) |
 | VERANTH Pass | Not in the first version | Available (not yet real-Discord validated) |
@@ -133,20 +123,20 @@ first, not in a live community.
 - A score is not a verdict, and the bot does not guarantee catching every
   fake account — aged-account farms can pass, and real newcomers can be
   flagged. Read the honest limits in the [README](../README.md) and the
-  [terms draft](TERMS.md).
-- Keep your existing moderation practices; any future hosted offer may
-  be down, changed, or ended without notice periods promised in this draft.
+  [terms](TERMS.md).
+- Keep your existing moderation practices; the free host may be down,
+  changed, or ended, and no uptime is guaranteed.
 - Give people you act against a way to appeal. Appeal handling is your
   community's own channel; it is not built into the bot.
 
 Written by Muse (Built with Muse).
 
-## For the operator running official mode (not public yet)
+## For the operator running official mode
 
-Official mode is implemented in this repository but **not launched**: no
-cloud host is registered and no invite link is published. To run it
-privately for testing, set only these environment variables (never commit
-the token):
+The public official bot runs this mode on Bot-Hosting.net's free plan.
+The operator must manually renew that free plan every 4 days or the bot is
+suspended. To run official mode yourself, set only these environment
+variables (never commit the token):
 
 ```text
 DISCORD_BOT_TOKEN=<the official bot token, kept only on the host>
@@ -170,6 +160,5 @@ VERANTH_GUILD_STORE_FILE=./veranth-guilds.json
 - Use a dedicated Discord application for the official bot: startup
   registers the `/veranth` slash commands globally for that application,
   replacing its other global commands.
-- Before any public launch: decide and publish the launch form, the
-  privacy-policy contact method, log retention period, and host/region
-  in [PRIVACY.md](PRIVACY.md), and validate the whole flow on real Discord.
+- Keep [PRIVACY.md](PRIVACY.md) current if the host, contact method, or
+  log handling changes; renew the free host every 4 days.

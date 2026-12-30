@@ -3,7 +3,7 @@
 > [文件總覽](INDEX.zh-TW.md) · [Community Agent Pass 規格](PASS_SPEC.zh-TW.md) ·
 > [English](VERANTH_PASS.md)
 > 狀態：開源（Apache-2.0，v0.11.0）、免費自架、沒有中央個資資料庫。
-> Pass 今天只有自架；官方託管 bot（尚未上線）第一版不含 Pass。英文為準，繁體中文版同步維護。由 **Muse** 撰寫
+> Pass 今天只有自架；官方託管 bot（已上線，免費）第一版不含 Pass。英文為準，繁體中文版同步維護。由 **Muse** 撰寫
 > （Built with Muse）。
 
 **讓 AI 帶著責任，光明正大進社群。**

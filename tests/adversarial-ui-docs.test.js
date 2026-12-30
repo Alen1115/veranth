@@ -277,6 +277,22 @@ test('layout does not jump and copy stays plain-language', () => {
   assert.match(panelHtml, /Recommend allow/, 'home: pre-rendered English verdict matches the JS render');
   assert.match(home, /<html lang="en">/, 'home: English-native source, Chinese is the toggle');
   assert.match(home, /discord\.gg\/54aWSUnhWD/, 'home: community link on the landing page');
+  // Official bot is live: invite link with least-privilege permissions,
+  // setup command taught, and no stale not-public wording (Built with Muse).
+  const invite = /discord\.com\/oauth2\/authorize\?client_id=1586463576959221974&permissions=19456&scope=bot%20applications\.commands/;
+  for (const doc of ['README.md', 'README.zh-TW.md', 'home.html',
+    'docs/OFFICIAL_BOT.md', 'docs/OFFICIAL_BOT.zh-TW.md', 'docs/INDEX.md',
+    'docs/INDEX.zh-TW.md', 'docs/FAQ.md', 'docs/FAQ.zh-TW.md']) {
+    assert.match(read(doc), invite, `${doc}: official invite link`);
+    assert.doesNotMatch(read(doc),
+      /not public yet|not launched|no public invite|尚未公開|尚未上線|還沒公開|無邀請連結/i,
+      `${doc}: stale official-bot status`);
+  }
+  for (const doc of ['docs/OFFICIAL_BOT.md', 'docs/OFFICIAL_BOT.zh-TW.md']) {
+    assert.match(read(doc), /\/veranth setup channel:/, `${doc}: setup command taught`);
+    assert.match(read(doc), /View Channels|看頻道/, `${doc}: permissions taught`);
+    assert.match(read(doc), /Bot-Hosting\.net/, `${doc}: host named`);
+  }
   assert.match(home, /bot\/SETUP\.md/, 'home: install entry for moderators');
   assert.match(home, /real-card-en\.svg/, 'home: real card on the first screen');
   assert.match(home, /v0\.11\.0/, 'home: current version stated');

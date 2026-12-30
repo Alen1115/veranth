@@ -17,16 +17,15 @@ always makes the final call.
 
 - ▶ **See it first (no install):** [online demo](https://alen1115.github.io/veranth/home.html) — synthetic practice data, nothing to download.
 - 🛠 **Moderators (available now):** [install the bot](bot/SETUP.md) in your own server (self-hosted, recommend-only).
-- ☁️ **Official hosted bot (not public yet):** the hosted mode is
-  implemented, but **there is no public invite link and no launch date
-  or launch form has been decided** (no invite-only trial is being
-  offered), so any
-  "VERANTH official bot" invite you receive today is not official. Draft
-  setup, privacy, and terms: [docs/OFFICIAL_BOT.md](docs/OFFICIAL_BOT.md),
+- ☁️ **Official hosted bot (live, free):** [**add VERANTH to your server**](https://discord.com/oauth2/authorize?client_id=1586463576959221974&permissions=19456&scope=bot%20applications.commands),
+  create a private admin channel, then run `/veranth setup` and pick that
+  channel + card language. It asks only for View Channels, Send Messages,
+  and Embed Links — never Administrator, Kick, or Ban. Full steps:
+  [docs/OFFICIAL_BOT.md](docs/OFFICIAL_BOT.md); privacy/terms:
   [docs/PRIVACY.md](docs/PRIVACY.md), [docs/TERMS.md](docs/TERMS.md).
-  Until it launches, self-hosting above is the way to run the bot.
+  It runs 24/7 on a free host, so brief interruptions are possible.
 - 👩‍💻 **Developers:** [quickstart](docs/QUICKSTART.md) — SDK (a code library you plug into your own project) on npm, zero dependencies.
-- 💬 **Community:** [Join the VERANTH Discord community](https://discord.gg/54aWSUnhWD) — latest updates, questions, and discussion. (This is the community server invite, not an official-bot invite; the official hosted bot is still not public yet.)
+- 💬 **Community:** [Join the VERANTH Discord community](https://discord.gg/54aWSUnhWD) — latest updates, questions, and discussion. (This is the community server invite, not the official-bot invite above.)
 
 **VERANTH Pass** lets an authorized AI agent enter a community with a named
 human accountable for it — [guide](docs/VERANTH_PASS.md).
@@ -121,10 +120,9 @@ means it worked) (expected output:
 > Status: **open source (Apache-2.0), free to self-host** (v0.11.0; running
 > the bot on a cloud platform may cost money — see [docs/CLOUD_DEPLOY.md](https://github.com/Alen1115/veranth/blob/main/docs/CLOUD_DEPLOY.md)).
 > Practice data is synthetic, the demo pages run offline, and there is no
-> public hosted service yet — the official hosted bot is not public and
-> has no invite link or decided launch form (draft:
-> [docs/OFFICIAL_BOT.md](docs/OFFICIAL_BOT.md)); self-hosting is available
-> now. No payment and no contracts. See [LICENSE](LICENSE) and [NOTICE](NOTICE). Traditional Chinese: [README.zh-TW.md](README.zh-TW.md)
+> official hosted bot is live and free on a free host (brief interruptions
+> possible; setup: [docs/OFFICIAL_BOT.md](docs/OFFICIAL_BOT.md));
+> self-hosting remains available for full control. No payment and no contracts. See [LICENSE](LICENSE) and [NOTICE](NOTICE). Traditional Chinese: [README.zh-TW.md](README.zh-TW.md)
 > Attribution: VERANTH was written by **Muse** (Built with Muse).
 
 ## ⚠️ Read the base-rate warning before any accuracy number
@@ -313,8 +311,8 @@ easiest to obtain, and moderators already have a review workflow to compare
 against. Distinguishing authorized AI agents is a capability of the same engine,
 not today's headline pain. Explicitly not: CAPTCHA, KYC, biometrics, anti-AI,
 a cloud API, or payments. The one hosting exception is the official bot
-hosted mode being prepared (not public yet, no invite link, launch form undecided —
-[docs/OFFICIAL_BOT.md](docs/OFFICIAL_BOT.md)); everything else stays
+hosted official bot, now live free on a free host
+([docs/OFFICIAL_BOT.md](docs/OFFICIAL_BOT.md)); everything else stays
 self-hosted, which is what keeps this maintainable by one person.
 
 ## Principles
@@ -549,7 +547,7 @@ forks welcome): [docs/MAINTENANCE.md](https://github.com/Alen1115/veranth/blob/m
 Security reporting: [SECURITY.md](https://github.com/Alen1115/veranth/blob/main/SECURITY.md).
 No payments and no contracts — contract, payment, and partnership offers
 are declined. The code is purely open source; the only hosted piece is the
-official hosted mode being prepared, which is not public yet and has no decided launch form
+official hosted bot, live free on a free host
 ([docs/OFFICIAL_BOT.md](docs/OFFICIAL_BOT.md)).
 
 ## FAQ
@@ -609,8 +607,7 @@ AI agents, appeals, cloud, open-source status): [docs/FAQ.md](https://github.com
 
 Join the [VERANTH Discord community](https://discord.gg/54aWSUnhWD) for
 the latest updates, questions, and discussion. This invite is for the
-community server only — it is not an official-bot invite, and the
-official hosted bot is still not public yet (see above).
+community server only — it is not the official-bot invite (see above).
 
 ## Attribution
 

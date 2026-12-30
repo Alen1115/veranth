@@ -1,38 +1,34 @@
-# VERANTH 官方 bot — 安裝說明（草稿，尚未公開）
+# VERANTH 官方 bot — 安裝說明
 
 > 由 Muse 撰寫（Built with Muse）。
 >
-> [文件總覽](INDEX.zh-TW.md) · [README（繁體中文）](../README.zh-TW.md) · [隱私政策草稿](PRIVACY.zh-TW.md) · [服務條款草稿](TERMS.zh-TW.md) · [English](OFFICIAL_BOT.md)
+> [文件總覽](INDEX.zh-TW.md) · [README（繁體中文）](../README.zh-TW.md) · [隱私政策](PRIVACY.zh-TW.md) · [服務條款](TERMS.zh-TW.md) · [English](OFFICIAL_BOT.md)
 
-> ⚠️ **尚未公開——這一頁現在沒有任何東西可以裝。** 官方（託管）版
-> VERANTH bot 模式程式已就緒但**尚未上線：沒有公開邀請連結、還沒有
-> 註冊任何雲端主機，也還沒決定上線時間或形式**（沒有在辦邀請制
-> 試用），下面流程也尚未在真 Discord 端到端驗證。 這份
-> 草稿是讓預定的安裝方式能在公開前先被檢查。今天有人傳給你
-> 「VERANTH 官方 bot」邀請，那不是官方的——不要加（見
-> [TERMS.zh-TW.md](TERMS.zh-TW.md) 的冒充提醒）。
+> ✅ **已上線，免費。**官方託管 VERANTH bot 在 Bot-Hosting.net
+> 免費方案 24 小時運作，你自己的電腦關機也沒關係。免費主機可能
+> 中斷、變慢或結束服務，請保留原本的管理做法。加入不需要終端機、
+> 不需要鑰匙、不用付錢。
 >
-> 現在就想在伺服器裝 bot？**請自架**——這條路今天就能走：
+> 想把加入資料留在自己機器上？**請自架**：
 > [../bot/SETUP.zh-TW.md](../bot/SETUP.zh-TW.md)。
 
 ## 邀請連結
 
-**今天這裡沒有任何邀請連結可公布。**官方 bot 若真的上線，唯一的
-官方邀請連結會在那時公布在本倉庫。這份草稿故意不放任何可能被誤認
-為真邀請的連結，因為那會招來冒充。
+[**把官方 VERANTH bot 加進你的伺服器**](https://discord.com/oauth2/authorize?client_id=1586463576959221974&permissions=19456&scope=bot%20applications.commands)
 
-上線後，唯一的官方邀請連結會是本倉庫
-（https://github.com/Alen1115/veranth）公布的那個。收到任何連結，
-點之前先回這一頁核對，並檢查它要求的權限（下一節）。
+這是唯一官方邀請連結，公布在本倉庫
+（https://github.com/Alen1115/veranth）。它要求 `permissions=19456`：
+看頻道＋傳送訊息＋嵌入連結，外加 `/veranth` 需要的 `bot` 與
+`applications.commands` 範圍。任何邀請若要求系統管理員、踢出成員、
+封鎖成員或其他額外權限，停下來——那不是預定的官方 bot。名字和
+頭像誰都能抄，連結先回這一頁核對。
 
-## 安裝方式（草稿）：3 步
-
-> 下面的 `/veranth` 指令已在本倉庫實作（`VERANTH_MODE=official`）並有自動化測試，但**尚未在真 Discord 端到端驗證**，公開前可能改變。
+## 安裝方式：3 步
 
 ### 第 1 步——邀請 bot
 
-打開官方邀請連結（公布後），選你的伺服器，確認權限。你需要有在
-該伺服器加 bot 的權限。
+打開上面的官方邀請連結，選你的伺服器，確認三個權限。你需要有
+「管理伺服器」權限（或系統管理員）才能加入並設定 bot。
 
 ### 第 2 步——建一個私人管理員頻道
 
@@ -51,8 +47,8 @@
 
 ### 第 3 步——執行 `/veranth setup`
 
-在你的伺服器執行 `/veranth setup` 指令（已實作，尚未在真 Discord
-端到端驗證），選：
+在你的伺服器執行 `/veranth setup channel:#你的私人頻道`
+（可加 `locale:English` 或 `locale:繁體中文`），選：
 
 1. 第 2 步的私人管理員頻道，以及
 2. 卡片語言：**英文（預設）**或**繁體中文**。語言是每個伺服器
@@ -80,7 +76,7 @@ Members）或封鎖成員（Ban Members），你也不要給。如果邀請頁�
   （見下）。沒有頻道它就貼不了卡。
 - **完全停止：** 把 bot 移出（踢出）你的伺服器。收集立刻停止，
   你的 guild 設定會被刪除——確切保留與刪除什麼見
-  [隱私政策草稿](PRIVACY.zh-TW.md)。
+  [隱私政策](PRIVACY.zh-TW.md)。
 - **刪已存資料但保留 bot：** 執行 `/veranth delete-data` 指令
   （需要「管理伺服器」權限）。它會刪除這個 guild 的設定、記憶體
   加入紀錄、基準彙總、活動窗與回饋標籤（會留一個雜湊刪除標記，
@@ -100,12 +96,12 @@ Pass 也尚未在真 Discord 端到端驗證——先在你自己的私人伺服
 
 ## 官方版 vs. 自架版
 
-| | 官方版（尚未上線，形式未定） | 自架版（現在就能用） |
+| | 官方版（已上線，免費） | 自架版（現在就能用） |
 |---|---|---|
-| 狀態 | **尚未公開**；無邀請連結、無已註冊雲端主機 | 今天就能從本倉庫取得 |
-| 安裝 | 邀請 → 私人頻道 → `/veranth setup`（草稿） | 自己建 Discord bot、保管鑰匙、自己跑：[../bot/SETUP.zh-TW.md](../bot/SETUP.zh-TW.md) |
-| 誰在跑 | VERANTH 營運者的主機 | 你的電腦或你的雲端帳號（雲端可能付費：[CLOUD_DEPLOY.zh-TW.md](CLOUD_DEPLOY.zh-TW.md)） |
-| 費用 | 尚未決定上線或收費；未來若提供託管，會在加入前講清費用，且可能中斷、改版或結束 | 軟體免費；你選的主機費用你自己付 |
+| 狀態 | **已上線**於 Bot-Hosting.net 免費方案；邀請連結在上方 | 今天就能從本倉庫取得 |
+| 安裝 | 邀請連結 → 私人頻道 → `/veranth setup` | 自己建 Discord bot、保管鑰匙、自己跑：[../bot/SETUP.zh-TW.md](../bot/SETUP.zh-TW.md) |
+| 誰在跑 | VERANTH 營運者，Bot-Hosting.net 免費方案 | 你的電腦或你的雲端帳號（雲端可能付費：[CLOUD_DEPLOY.zh-TW.md](CLOUD_DEPLOY.zh-TW.md)） |
+| 費用 | 免費；免費主機可能中斷、改版或結束 | 軟體免費；你選的主機費用你自己付 |
 | 加入資料去哪 | 營運者主機，依 [PRIVACY.zh-TW.md](PRIVACY.zh-TW.md) | 留在你手上；什麼都不送到營運者那裡 |
 | 語言 | 每個 guild 在 setup 選（預設英文／繁體中文） | `VERANTH_LOCALE` 設定（預設英文／`zh-TW`） |
 | VERANTH Pass | 第一版沒有 | 有（尚未真 Discord 驗證） |
@@ -116,18 +112,19 @@ Pass 也尚未在真 Discord 端到端驗證——先在你自己的私人伺服
 
 - 分數不是判決，bot 不保證抓到所有假帳號——老帳號農場可能通過，
   真新人也可能被誤標。先讀 [README](../README.zh-TW.md) 的誠實
-  限制與[服務條款草稿](TERMS.zh-TW.md)。
-- 保留你原本的管理做法；未來託管服務可能停機、改版或結束，本草稿
-  不承諾提前通知期。
+  限制與[服務條款](TERMS.zh-TW.md)。
+- 保留你原本的管理做法；免費主機可能停機、改版或結束，
+  不保證可用時間。
 - 對被你處置的人提供申訴管道。申訴由你社群自己的管道處理，
   不是 bot 內建功能。
 
 由 Muse 撰寫（Built with Muse）。
 
-## 給營運者：跑官方模式（尚未公開）
+## 給營運者：跑官方模式
 
-官方模式已在本倉庫實作，但**尚未上線**：沒有註冊雲端、沒有公開邀請連結。
-私下測試時只設這些環境變數（鑰匙絕不進倉庫）：
+公開官方 bot 在 Bot-Hosting.net 免費方案跑這個模式。營運者必須
+每 4 天手動續約免費方案，否則 bot 會被暫停。自己跑官方模式時
+只設這些環境變數（鑰匙絕不進倉庫）：
 
 ```text
 DISCORD_BOT_TOKEN=<官方 bot 鑰匙，只放主機上>
@@ -147,5 +144,5 @@ VERANTH_GUILD_STORE_FILE=./veranth-guilds.json
   存在主機上的 guild 設定檔。記得備份；同一個檔案只能跑**一個** bot 程序。
 - 官方 bot 用專屬的 Discord 應用程式：啟動時會為該應用程式註冊全域
   `/veranth` 指令，會取代它其他全域指令。
-- 公開前必須：決定並公布上線形式、[PRIVACY.zh-TW.md](PRIVACY.zh-TW.md)
-  的聯絡方式、log 保存期限、主機與地區，並在真 Discord 驗證完整流程。
+- 主機、聯絡方式或 log 處理改變時，同步更新
+  [PRIVACY.zh-TW.md](PRIVACY.zh-TW.md)；每 4 天續約免費主機。

@@ -9,9 +9,9 @@
 - **Just want to understand what it does**: the 30-second example at the top of [../README.md](../README.md)
 - **Want to try it yourself**: Route A (no install) or Route B (run the examples; seeing the "✅ done" line means success — English by default, `VERANTH_LOCALE=zh-TW` for Traditional Chinese) in [QUICKSTART.md](QUICKSTART.md)
 - **Want to install the Discord bot for testing**: [../bot/SETUP.md](../bot/SETUP.md) (plain-language steps; self-hosted, recommends only, never kicks)
-- **Want the official hosted bot**: [OFFICIAL_BOT.md](OFFICIAL_BOT.md) — **not public yet, no invite link, launch form undecided**; draft [PRIVACY.md](PRIVACY.md) and [TERMS.md](TERMS.md) alongside it
+- **Want the official hosted bot**: [add it to your server](https://discord.com/oauth2/authorize?client_id=1586463576959221974&permissions=19456&scope=bot%20applications.commands), then [OFFICIAL_BOT.md](OFFICIAL_BOT.md) for the 3 setup steps; [PRIVACY.md](PRIVACY.md) and [TERMS.md](TERMS.md) alongside it
 - **Worried about false bans, privacy, or appeals**: [FAQ.md](FAQ.md) (plain-language Q&A), then the opening of [PRIVACY_SECURITY.md](PRIVACY_SECURITY.md)
-- **Want the latest updates or to ask questions**: [Join the VERANTH Discord community](https://discord.gg/54aWSUnhWD) — community server invite, not an official-bot invite (the official hosted bot is still not public yet)
+- **Want the latest updates or to ask questions**: [Join the VERANTH Discord community](https://discord.gg/54aWSUnhWD) — community server invite, not an official-bot invite (not the official-bot invite)
 
 ## By role
 
@@ -22,8 +22,8 @@
 4. [../bot/README.md](../bot/README.md) — the Discord bot (self-hosted, recommends only, enforces nothing)
 5. [CLOUD_DEPLOY.md](CLOUD_DEPLOY.md) — run the bot in the cloud 24/7 (recommended for real use; a local terminal is for testing only)
 6. [VERANTH_PASS.md](VERANTH_PASS.md) — VERANTH Pass: owners issue a pass in five steps, admins read the card and pick a preset
-7. [OFFICIAL_BOT.md](OFFICIAL_BOT.md) — official hosted bot setup draft: not public yet, no invite link, launch form undecided (Pass not in its first version)
-8. [PRIVACY.md](PRIVACY.md) / [TERMS.md](TERMS.md) — official bot privacy policy and terms drafts (not yet in effect)
+7. [OFFICIAL_BOT.md](OFFICIAL_BOT.md) — official hosted bot: invite link, 3 setup steps, permissions (Pass not in its first version)
+8. [PRIVACY.md](PRIVACY.md) / [TERMS.md](TERMS.md) — official bot privacy policy and terms
 9. [FAQ.md](FAQ.md) — plain-language Q&A admins ask most: false bans, privacy, appeals
 
 ### Developers
@@ -37,7 +37,7 @@
 
 ### Evaluating credibility / making a decision
 - [FAQ.md](FAQ.md) — plain-language Q&A: false bans, privacy, appeals, single-account limits, burst summary card
-- [PRIVACY.md](PRIVACY.md) / [TERMS.md](TERMS.md) — official bot privacy/terms drafts; compare with the self-hosted data flow before trusting either
+- [PRIVACY.md](PRIVACY.md) / [TERMS.md](TERMS.md) — official bot privacy/terms; compare with the self-hosted data flow before trusting either
 - [../BENCHMARK.md](../BENCHMARK.md) — synthetic benchmark, base-rate conversion (read first), slices, ablation
 
 ### Maintenance and community
@@ -73,10 +73,10 @@
     `formatPassAdminCard` / `formatPassMemberLabel` helpers, examples/mock/bot
     (`VERANTH_LOCALE=en`), and demo pages (open in English with a switch); Traditional Chinese
     via `locale: 'zh-TW'` / `VERANTH_LOCALE=zh-TW` / the demo switch.
-12. **Official bot not public**: the hosted official bot is **not public, with no public invite
-    link, no registered cloud host, and no decided launch form**; [OFFICIAL_BOT.md](OFFICIAL_BOT.md), [PRIVACY.md](PRIVACY.md),
-    and [TERMS.md](TERMS.md) are drafts, and Pass is not in its first version. Self-hosting is the
-    available path today.
+12. **Official bot live, free host**: the hosted official bot is **live and free** on
+    Bot-Hosting.net's free plan (invite and setup in [OFFICIAL_BOT.md](OFFICIAL_BOT.md);
+    [PRIVACY.md](PRIVACY.md) and [TERMS.md](TERMS.md) govern it). Free hosting may interrupt
+    service, and Pass is not in its first version. Self-hosting remains available.
 
 ## Documentation maintenance rules (avoid bilingual and volume blow-up)
 

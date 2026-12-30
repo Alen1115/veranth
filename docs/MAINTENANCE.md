@@ -54,9 +54,9 @@ ignored. Pure open source (Apache-2.0).
   trademarks or names to imply endorsement.
 - Ending maintenance does not affect licence rights already granted (the
   LICENSE text governs), but no hosting, data custody, or migration service
-  is provided. Today no public hosted service exists; if the official
-  hosted bot ever launches, its data handling is governed by the
-  privacy policy published at that time, not by this sentence.
+  is provided for self-hosted forks. The official hosted bot is live
+  and free on a free host; its data handling is governed by
+  [PRIVACY.md](PRIVACY.md), and free hosting may interrupt or end it.
 
 ## Documentation core set (keeping the maintenance load manageable)
 
@@ -144,7 +144,7 @@ hosted service does these for you today. Written by Muse.
 - **Known limits**: in self-hosted mode one bot instance serves
   **one guild** (second community = second bot with its own token,
   channel, registry, memory file). Official mode
-  (`VERANTH_MODE=official`, implemented but not launched) serves many
+  (`VERANTH_MODE=official`, live as the free official bot) serves many
   guilds from one bot with per-guild settings; do not run both modes
   against the same guild. There is **no health endpoint, metrics dashboard,
   or alerting**; check the Discord presence dot and recent logs,
