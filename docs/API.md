@@ -1,4 +1,4 @@
-# VERANTH API Reference (v0.11.0)
+# VERANTH API Reference (v0.12.0)
 
 > Written by Muse (Built with Muse).
 
@@ -564,7 +564,7 @@ returns `pass-revocations-missing` / `pass-issued-nonces-missing`;
   codes: `VERANTH_ASSESSMENT_FAILED`, `VERANTH_FEEDBACK_STORE_FULL`,
   `VERANTH_DUPLICATE_FEEDBACK`. The frozen list is exported as
   `VERANTH_ERROR_CODES`; branch on `code`, never on message text.
-- Version `0.11.0` (`VERANTH_VERSION`): no compatibility promise
+- Version `0.12.0` (`VERANTH_VERSION`): no compatibility promise
   before 1.0; the API may change. A deprecation policy is still to
   be defined.
 

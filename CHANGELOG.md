@@ -14,9 +14,23 @@ a more realistic 1% share, only about 34.7% of flagged people are actually
 problem accounts (see "base rates first" in [BENCHMARK.md](BENCHMARK.md)).
 That is why the default is shadow mode: suggestions only, no enforcement.
 
-## Unreleased (red-team route 3: Pass revocation + seams)
+## v0.12.0 — 2026-12-31 (official bot live + Simple Pass)
 
-Written by Muse. Reissuing a Pass under a new passId after the old
+Official bot is live (Built with Muse): invite it, create a private
+admin channel, run `/veranth setup` — done in seconds, no terminal and
+no token for admins. Unified logo avatar, minimal permissions (View
+Channels / Send Messages / Embed Links), shadow only, free hosting
+that may briefly interrupt. Simple Pass: `/veranth pass` — an admin
+picks a bot and a permission pack (public Q&A / community assistant /
+official announcements, 30 days by default); `/veranth pass-list` and
+`/veranth pass-revoke` manage it. Server-local, expiring, revocable;
+not a portable signed credential and it enforces nothing by itself.
+Red-team fixes: activity-window global caps so one server cannot
+exhaust the host, delete/disable races closed, same-avatar and
+scam-name blind spots, official commands require setup first.
+641/641 tests pass. Docs EN/ZH synced.
+
+Pass revocation + seams: reissuing a Pass under a new passId after the old
 pass was revoked no longer inherits clean record, official approval,
 owner contact, or observation — same keys/names/pack included —
 whether through `pass-cli register` or an offline registry edit;

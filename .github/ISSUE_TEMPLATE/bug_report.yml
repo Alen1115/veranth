@@ -12,8 +12,8 @@ body:
     id: version
     attributes:
       label: Version
-      description: For example 0.11.0, or a short commit hash
-      placeholder: "0.11.0"
+      description: For example 0.12.0, or a short commit hash
+      placeholder: "0.12.0"
     validations:
       required: true
   - type: dropdown

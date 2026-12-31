@@ -2,7 +2,7 @@
 
 > [Documentation index](INDEX.md) · [Community Agent Pass spec](PASS_SPEC.md) ·
 > [繁體中文](VERANTH_PASS.zh-TW.md)
-> Status: open source (Apache-2.0, v0.11.0), free to self-host, no
+> Status: open source (Apache-2.0, v0.12.0), free to self-host, no
 > central personal-data database. The portable signed Pass below is
 > self-hosted; the official hosted bot also offers server-local
 > Simple Pass (`/veranth pass`: pick a bot and a permission pack).
