@@ -546,8 +546,15 @@ Also: `agent-credential-shared` (one verified credential used for
 several accounts in a batch; only one keeps protection),
 `sparse-large-cluster` (sparse-clean allow withheld inside a large
 cluster), `join-only-evidence-cap` (join-time traits alone cap at
-review), and `takeover-recovery-review` (compromised-account
-recovery routing). Pass verification without the required inputs
+review), `takeover-recovery-review` (compromised-account
+recovery routing), `takeover-suspect-challenge` (established
+account, moderate behavior change plus a corroborating anomaly;
+soft challenge to re-verify identity; assessment flag
+`takeoverSuspect`), and `cluster-peer-evidence` (moderate
+coordination inside a large mostly-suspicious cluster; soft
+challenge as a batch; assessment flag `clusterPeerEvidence`).
+Both flags are additive assessment fields; neither ever blocks
+or downgrades a review-qualifying account. Pass verification without the required inputs
 returns `pass-revocations-missing` / `pass-issued-nonces-missing`;
 `allowSelfMintedUnsafe:true` is the explicit, unsafe opt-out for
 `issuedNonces` only.

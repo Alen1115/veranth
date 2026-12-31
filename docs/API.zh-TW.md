@@ -470,7 +470,12 @@ HMAC-SHA256 雜湊群組 id（`h_` 加 32 個 hex 字元），用 salt 當金鑰
 另有：`agent-credential-shared`（同一已驗證憑證在一批裡用在多個
 帳號，只有一個保留保護）、`sparse-large-cluster`（大群集內不給
 稀疏乾淨放行）、`join-only-evidence-cap`（只有加入特徵最高到
-審核）、`takeover-recovery-review`（疑似被盜帳號復原審核）。Pass 驗證缺必填輸入回
+審核）、`takeover-recovery-review`（疑似被盜帳號復原審核）、
+`takeover-suspect-challenge`（身分已建立帳號中度突變＋佐證異常，
+軟挑戰重新驗證身分；assessment 旗標 `takeoverSuspect`）、
+`cluster-peer-evidence`（中等協同混在多數可疑的大群集，整批軟
+挑戰；assessment 旗標 `clusterPeerEvidence`）。兩旗標皆為新增
+assessment 欄位；都不阻擋、也不把本已符合審核的帳號降級。Pass 驗證缺必填輸入回
 `pass-revocations-missing`／`pass-issued-nonces-missing`；
 `allowSelfMintedUnsafe:true` 是僅針對 `issuedNonces` 的明示
 不安全例外。

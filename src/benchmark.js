@@ -272,17 +272,16 @@ export function runBotJoinBenchmark() {
   };
 }
 
-export function runSyntheticBenchmark() {
-  const dashboard = loadDashboardEngine();
-  const accounts = dashboard.generateDataset('adversarial');
-  const main = scoreWithSdk(dashboard, accounts, DEFAULT_THRESHOLDS);
+/** Extended held-out seeds (written by Muse): ten more perturbed
+ *  seeds from the same generator, aggregated so a threshold tweak
+ *  cannot hide behind the three headline held-out seeds. Still the
+ *  same synthetic generator — this rules out seed-memorizing, it
+ *  does not prove real-world generalization. */
+export const EXTENDED_HELD_OUT_SEEDS = Object.freeze(
+  Array.from({ length: 10 }, (_, i) => 20280101 + i * 137));
 
-  const heldOut = dashboard.HELD_OUT_SEEDS.map(seed => {
-    const heldAccounts = dashboard.generateHeldOutDataset(seed);
-    const result = scoreWithSdk(dashboard, heldAccounts, DEFAULT_THRESHOLDS);
-    return { seed, accountCount: heldAccounts.length, overall: result.overall };
-  });
-  const agg = heldOut.reduce((acc, row) => {
+function aggregateOverall(rows) {
+  const agg = rows.reduce((acc, row) => {
     for (const key of ['tp', 'fp', 'tn', 'fn', 'flaggedCount', 'humanReviewCount',
       'batchReviewUnits', 'negativeBlocked']) acc[key] += row.overall[key] || 0;
     acc.accountCount += row.accountCount;
@@ -298,6 +297,26 @@ export function runSyntheticBenchmark() {
   agg.flaggedBurden = ratio(agg.flaggedCount, agg.accountCount);
   agg.humanReviewBurden = ratio(agg.humanReviewCount, agg.accountCount);
   agg.batchReviewBurden = ratio(agg.batchReviewUnits, agg.accountCount);
+  return agg;
+}
+
+export function runSyntheticBenchmark() {
+  const dashboard = loadDashboardEngine();
+  const accounts = dashboard.generateDataset('adversarial');
+  const main = scoreWithSdk(dashboard, accounts, DEFAULT_THRESHOLDS);
+
+  const heldOut = dashboard.HELD_OUT_SEEDS.map(seed => {
+    const heldAccounts = dashboard.generateHeldOutDataset(seed);
+    const result = scoreWithSdk(dashboard, heldAccounts, DEFAULT_THRESHOLDS);
+    return { seed, accountCount: heldAccounts.length, overall: result.overall };
+  });
+  const agg = aggregateOverall(heldOut);
+  const extendedHeldOut = EXTENDED_HELD_OUT_SEEDS.map(seed => {
+    const heldAccounts = dashboard.generateHeldOutDataset(seed);
+    const result = scoreWithSdk(dashboard, heldAccounts, DEFAULT_THRESHOLDS);
+    return { seed, accountCount: heldAccounts.length, overall: result.overall };
+  });
+  const aggExtended = aggregateOverall(extendedHeldOut);
 
   const presets = Object.entries(POLICY_PRESETS).map(([key, preset]) => ({
     key,
@@ -331,6 +350,8 @@ export function runSyntheticBenchmark() {
     slices: main.slices,
     heldOut,
     aggregateHeldOut: agg,
+    extendedHeldOutSeeds: [...EXTENDED_HELD_OUT_SEEDS],
+    aggregateExtendedHeldOut: aggExtended,
     presets,
     prevalenceAdjusted: [0.10, 0.05, 0.01, 0.001].map(prevalence => ({
       prevalence,
@@ -365,6 +386,10 @@ function printHuman(r) {
   console.log(`  held-out x3 (${h.accountCount} accounts): precision ${pct(h.precision)}` +
     ` recall ${pct(h.recall)} F1 ${pct(h.f1)} FPR ${pct(h.falsePositiveRate)}` +
     ` negative blocked ${h.negativeBlocked}`);
+  const x = r.aggregateExtendedHeldOut;
+  console.log(`  extended held-out x10 (${x.accountCount} accounts): precision ${pct(x.precision)}` +
+    ` recall ${pct(x.recall)} F1 ${pct(x.f1)} FPR ${pct(x.falsePositiveRate)}` +
+    ` TP ${x.tp} FP ${x.fp} TN ${x.tn} FN ${x.fn} negative blocked ${x.negativeBlocked}`);
   for (const p of r.presets) {
     console.log(`  preset ${p.key}: precision ${pct(p.overall.precision)}` +
       ` recall ${pct(p.overall.recall)} FPR ${pct(p.overall.falsePositiveRate)}` +

@@ -4,7 +4,7 @@ English · [繁體中文](README.zh-TW.md)
 
 <img src="https://raw.githubusercontent.com/Alen1115/veranth/main/assets/logo.svg" alt="VERANTH — Account Trust Infrastructure (logo A: a person inside the network)" width="320">
 
-`Open source · Apache-2.0` `Recommend-only (shadow)` `Offline demo` `Free self-hosted (cloud may cost)` `641 tests passing` `Built with Muse`
+`Open source · Apache-2.0` `Recommend-only (shadow)` `Offline demo` `Free self-hosted (cloud may cost)` `650 tests passing` `Built with Muse`
 
 **For moderators of mid-sized Discord communities: when a raid or a
 fake-account farm floods in, you should not have to review accounts one by
@@ -145,7 +145,7 @@ At 0.1% the precision is about 5.0%. **Synthetic metrics do not represent
 real-world accuracy.** Full math: [BENCHMARK.md](https://github.com/Alen1115/veranth/blob/main/BENCHMARK.md).
 This is why the default is shadow mode: recommend only, never enforce.
 Known-rules floor: a farm that reads the rules and dilutes coordination
-signals to about 0.38 or below, or splits into groups of 5 or fewer, can
+signals to about 0.38 or below, or splits into groups of 3 or fewer, can
 still be allowed through — publishing the rules will reduce detection, so
 never claim it catches every fake account
 (see [BENCHMARK.md](https://github.com/Alen1115/veranth/blob/main/BENCHMARK.md)).
@@ -297,7 +297,7 @@ Developers working from this repository (Node.js 20+, zero external dependencies
 ```powershell
 # Windows PowerShell: Shift+right-click in the project folder -> "Open terminal here", or cd in
 node --version
-npm test            # 641 tests (641/641 passing)
+npm test            # 650 tests (650/650 passing)
 npm run benchmark   # re-run the synthetic benchmark (see BENCHMARK.md)
 npm run examples    # web signup / Discord join (mock) / agent authorization / signal pipeline / VERANTH Pass
 ```
@@ -401,7 +401,7 @@ Recall 100.0%, F1 99.1%, FPR 1.9%, Hard FP 0.0%, zero negative-example blocks
 (TP 172 / FP 3 / TN 155 / FN 0); slow and human-operated farms flagged at 100%
 (mostly challenge). Per-account human review burden 20.6%; batch review needs
 45 units (12.5%, including per-account takeover-recovery reviews). Held-out (different seeds + parameter perturbation,
-1,080 accounts): Precision 97.5%, Recall 98.8%, F1 98.2%, FPR 2.7%. After this weakness-fix round only 3 false positives remain, all soft challenges (dorm/shared-network and sparse-new-user friction dropped sharply); Hard FP is still 0.0%, at the cost of higher human review burden (takeover cases now go to per-account recovery review). Re-run with `npm run benchmark`. Method, slices, calibration, ablation, and error
+1,080 accounts): Precision 97.5%, Recall 99.8%, F1 98.7%, FPR 2.7%; extended held-out x10 (3,600 accounts): Precision 96.0%, Recall 98.3%, FPR 4.4%. After this weakness-fix round only 3 false positives remain, all soft challenges (dorm/shared-network and sparse-new-user friction dropped sharply); Hard FP is still 0.0%, at the cost of higher human review burden (takeover cases now go to per-account recovery review). Re-run with `npm run benchmark`. Method, slices, calibration, ablation, and error
 analysis: [BENCHMARK.md](https://github.com/Alen1115/veranth/blob/main/BENCHMARK.md).
 A risk score is not a probability; it only ranks.
 Scope of these numbers: full-signal synthetic engine only — not the bot

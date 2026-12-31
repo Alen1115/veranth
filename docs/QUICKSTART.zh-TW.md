@@ -31,7 +31,7 @@ Shift+右鍵「在終端機中開啟」，或開 PowerShell `cd` 到專案資料
 
 ```powershell
 node --version      # 應顯示 v20 以上
-npm test            # 預期：tests 641 / pass 641 / fail 0
+npm test            # 預期：tests 650 / pass 650 / fail 0
 npm run examples    # 預期輸出見下方與 ../examples/README.zh-TW.md
 npm run example:pass # VERANTH Pass 示範（只給 bot 帳號；說明：VERANTH_PASS.zh-TW.md）
 ```

@@ -67,11 +67,37 @@ files below for a server-local pass. After `/veranth setup`:
 4. Optionally pick days (default 30, max 90), then send.
 
 The issuing admin is recorded as responsible for that bot in that
-server only. `/veranth pass-list` lists active passes;
-`/veranth pass-revoke` revokes one. Simple Pass does not prove
-official identity, enforce permissions, or change roles, and it is
-not portable to another server. Use the signed flow below when you
-need portable, key-backed proof.
+server only. The pack choices say what each pack means:
+**Public Q&A** — answer in public when asked, no direct messages or
+links; **Community helper** — public replies and links, still no
+direct messages; **Official announcements** — announcements and
+public replies, and only a member with the **Administrator**
+permission can issue it (Manage Server is enough for the other two),
+because it is the pack that can make a bot look like the server's
+official voice.
+
+Day to day:
+
+- **Renew** by running `/veranth pass` again for the same bot with
+  the same pack, as the same responsible admin: the days already
+  left are kept and the new days are added, up to 90 days from
+  today. Renewing early never wastes the remaining time.
+- **Replace** by picking a different pack, or a different admin
+  issuing: the new pass starts from today, and the reply names the
+  pack, responsible admin, and expiry it replaced, so accountability
+  never moves silently.
+- **Check**: `/veranth pass-list` lists active passes soonest-expiry
+  first and flags any expiring within 7 days (so does
+  `/veranth status`); `/veranth pass-list bot:<@bot>` shows one
+  bot's pack, responsible admin, and expiry. There is no proactive
+  reminder message — the flag appears when an admin runs those
+  commands, so check before a pass lapses.
+- **Revoke** with `/veranth pass-revoke`; the reply confirms which
+  pack and whose accountability just ended.
+
+Simple Pass does not prove official identity, enforce permissions,
+or change roles, and it is not portable to another server. Use the
+signed flow below when you need portable, key-backed proof.
 
 ## For AI owners: issue a pass in five plain steps
 

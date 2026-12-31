@@ -4,6 +4,14 @@
 // join stream (all public, no message content, no IP, no private data):
 //   - account age from the snowflake id
 //   - join rates in 1 / 10 / 30 minute windows + inter-join regularity
+//   - 30-minute cohort accumulation (written by Muse): template /
+//     goal / lifecycle evidence is also computed over the full
+//     30-minute cohort, not only the 10-minute burst window, so a
+//     drip raid (1 join / 5 min) accumulates evidence instead of
+//     plateauing at challenge forever. Gated by cohort suspicion
+//     plus self-resemblance, capped at review by join-only evidence;
+//     a legitimate slow class joining over 30 minutes looks the same
+//     and is batch-reviewed, never blocked, on this alone.
 //   - cohort shares: accounts created within 1d/7d of each other, new
 //     accounts (<=1d/7d/30d), no-avatar, no global_name, pending
 //     (membership screening unfinished), bot flag, public_flags,
@@ -574,6 +582,14 @@ function buildCohortContext(records, nowMs) {
     r => [r.avatarKey].filter(k => typeof k === 'string' && k));
   const globalCounts10 = countKeys(w10,
     r => [r.globalNameKey].filter(k => typeof k === 'string' && k));
+  // 30-minute cohort counts (written by Muse): name-template /
+  // avatar / display-name cohorts do not stop existing at minute 11.
+  const templateCounts30 = countKeys(w30, templateKeysOf);
+  const baseCounts30 = countKeys(w30, baseKeysOf);
+  const avatarCounts30 = countKeys(w30,
+    r => [r.avatarKey].filter(k => typeof k === 'string' && k));
+  const globalCounts30 = countKeys(w30,
+    r => [r.globalNameKey].filter(k => typeof k === 'string' && k));
   let anchor10 = nowMs;
   let anchor30 = nowMs;
   for (const r of w10) {
@@ -604,6 +620,7 @@ function buildCohortContext(records, nowMs) {
     s30: cohortStats(w30, nowMs),
     sSlow: cohortStats(slow, nowMs),
     templateCounts10, baseCounts10, avatarCounts10, globalCounts10,
+    templateCounts30, baseCounts30, avatarCounts30, globalCounts30,
     anchor10, anchor30,
     templateCountsSlow, baseCountsSlow, anchorSlow
   };
@@ -698,6 +715,47 @@ function accountFromRecord(self, ctx, nowMs) {
           * (0.5 + 0.5 * clamp01((sameTemplateSlow - 2) / 6))));
     }
   }
+  // 30-minute cohort accumulation (written by Muse). The 10-minute
+  // burst window made a 1-per-5-minutes drip plateau: template count
+  // froze at 3, goal coordination at ~0.29, and the action never
+  // rose past challenge no matter how many identical new accounts
+  // arrived. Evidence that really accumulated over 30 minutes is
+  // now measured over 30 minutes: same suspicion gate (>= 0.55) and
+  // self-resemblance requirement as the slow cross-day cohort, so
+  // diverse orientation/fan crowds (low suspicion) and old friends
+  // who do not resemble the cohort are unaffected. Join-only
+  // evidence still caps the recommendation at review.
+  const sameTemplate30 = maxCountFor(ctx.templateCounts30, templateKeysOf(self));
+  const sameBase30 = maxCountFor(ctx.baseCounts30, baseKeysOf(self));
+  const sameAvatar30 = self.avatarKey
+    ? (ctx.avatarCounts30.get(self.avatarKey) ?? 0) : 0;
+  const sameGlobalName30 = self.globalNameKey
+    ? (ctx.globalCounts30.get(self.globalNameKey) ?? 0) : 0;
+  const resembles30 = Math.max(sameTemplate30, sameBase30) >= 3
+    || self.name.hasKeyword || self.name.patternRisk >= 0.3
+    || accountAgeDays <= 30;
+  const cohort30Score = (w30.length >= 5 && s30.suspicion >= 0.55 && resembles30)
+    ? clamp01((w30.length - 1) / 9) * clamp01(s30.suspicion * 1.15)
+    : 0;
+  if (cohort30Score > 0) {
+    goalCoordinationScore = Math.max(goalCoordinationScore, cohort30Score);
+    networkClustering = Math.max(networkClustering,
+      cohort30Score * (0.35 + 0.65 * s30.suspicion));
+    if (sameTemplate30 >= 3) {
+      const share30 = sameTemplate30 / w30.length;
+      contentSimilarity = Math.max(contentSimilarity, Math.min(0.8, share30));
+      templateFamilyScore = Math.max(templateFamilyScore,
+        share30 * (0.5 + 0.5 * clamp01((sameTemplate30 - 2) / 4)));
+    }
+    if (sameAvatar30 >= 3) {
+      templateFamilyScore = Math.max(templateFamilyScore,
+        (sameAvatar30 / w30.length) * 0.7);
+    }
+    if (sameGlobalName30 >= 3) {
+      templateFamilyScore = Math.max(templateFamilyScore,
+        (sameGlobalName30 / w30.length) * 0.7);
+    }
+  }
   let lifecycleSyncScore = clamp01(
     syncScore
     * clamp01(0.65 * s10.sameDayCreatedShare + 0.35 * s10.sameWeekCreatedShare)
@@ -709,6 +767,12 @@ function accountFromRecord(self, ctx, nowMs) {
       slowScore * clamp01(0.65 * sSlow.sameDayCreatedShare
         + 0.35 * sSlow.sameWeekCreatedShare)
       * clamp01(sSlow.new30dShare * 1.2));
+  }
+  if (cohort30Score > 0) {
+    lifecycleSyncScore = Math.max(lifecycleSyncScore,
+      cohort30Score * clamp01(0.65 * s30.sameDayCreatedShare
+        + 0.35 * s30.sameWeekCreatedShare)
+      * clamp01(s30.new30dShare * 1.2));
   }
 
   const behaviorEntropy = profileEntropyProxy(self, { sameAvatar });
@@ -760,13 +824,17 @@ function accountFromRecord(self, ctx, nowMs) {
     .sort((a, b) => (ctx.templateCounts10.get(b) ?? 0)
       - (ctx.templateCounts10.get(a) ?? 0))[0] ?? templateKeyOf(self);
   const contentGroup = sameTemplate >= 3 || sameTemplateSlow >= 3
+      || sameTemplate30 >= 3
     ? `name-template:${bestTemplateKey}`.slice(0, 120)
-    : sameAvatar >= 3 ? `same-avatar:${self.avatarKey}`.slice(0, 120)
-    : sameGlobalName >= 3
+    : sameAvatar >= 3 || sameAvatar30 >= 3
+      ? `same-avatar:${self.avatarKey}`.slice(0, 120)
+    : sameGlobalName >= 3 || sameGlobalName30 >= 3
       ? `same-display-name:${self.globalNameKey}`.slice(0, 120)
       : null;
   const goalGroup = w10.length >= 4 && s10.suspicion >= 0.55 && goalCoordinationScore >= 0.5
-    ? `join-goal:${guildTag}:${Math.floor(anchor10 / 60000)}` : null;
+    ? `join-goal:${guildTag}:${Math.floor(anchor10 / 60000)}`
+    : cohort30Score >= 0.5
+      ? `join-goal:${guildTag}:${Math.floor(anchor30 / 60000)}` : null;
   const longWindowGroup = slowScore >= 0.4
     ? `join-slow:${guildTag}:${Math.floor(ctx.anchorSlow / DAY_MS)}`
     : w30.length >= 5 && s30.suspicion >= 0.55 && longWindowCoordination >= 0.45
@@ -813,6 +881,12 @@ function accountFromRecord(self, ctx, nowMs) {
         sameDayCreatedShare: s10.sameDayCreatedShare,
         digitTailShare: s10.digitTailShare,
         keywordShare: s10.keywordShare
+      },
+      cohort30: {
+        joins: w30.length,
+        suspicion: s30.suspicion,
+        score: round3(cohort30Score),
+        sameTemplate: sameTemplate30
       },
       slowCohort: {
         joins: slow.length,

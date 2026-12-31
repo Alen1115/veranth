@@ -52,6 +52,8 @@
     "sparseClean",
     "jointCoordination",
     "takeoverRecovery",
+    "takeoverSuspect",
+    "clusterPeerEvidence",
     "agentScopeAnomaly",
     "joinOnlyEvidence",
     "harmEvidence"
@@ -495,6 +497,12 @@
       "type": "boolean"
     },
     "takeoverRecovery": {
+      "type": "boolean"
+    },
+    "takeoverSuspect": {
+      "type": "boolean"
+    },
+    "clusterPeerEvidence": {
       "type": "boolean"
     },
     "agentScopeAnomaly": {

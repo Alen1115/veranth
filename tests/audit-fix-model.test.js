@@ -47,14 +47,19 @@ test('audit4: legitimate collectives are never block-recommended on join traits'
   }
 });
 
-test('audit4: template raid caps at review with join-only reason; drip only challenges', () => {
+test('audit4: template raid caps at review with join-only reason; drip accumulates to review', () => {
   const raid = scenario('template-raid');
   assert.equal(raid.counts.block, 0);
   assert.equal(raid.finalAction, 'review');
   assert.equal(raid.joinOnlyEvidence, true);
+  // 30-minute cohort accumulation (written by Muse): a 1-per-5-min
+  // template drip no longer plateaus at challenge — accumulated
+  // template/goal/lifecycle evidence reaches review (never block)
+  // by join #7, while orientation/fan-event above stay all-allow.
   const drip = scenario('new-drip');
   assert.equal(drip.counts.block, 0);
-  assert.equal(drip.counts.review, 0);
+  assert.ok(drip.counts.review > 0, 'drip cohort evidence must accumulate');
+  assert.equal(drip.firstReviewAtJoin, 7);
   assert.ok(drip.counts.challenge > 0);
 });
 

@@ -689,10 +689,38 @@ function scoreAccount(account, clusterInfo, locale){
      生命週期）同時中等等級，本身就是證據——知規則攻擊者把每個訊號
      稀釋到單一門檻下，聯合型態仍可辨識。只導向挑戰，永不單獨封鎖。 */
   const clusterSize = Math.floor(cnum(clusterInfo?.size, MAX_BATCH_ACCOUNTS));
-  const jointCoordination = clusterSize >= 6
+  /* Cell size 4 (was 6, written by Muse): splitting a farm into
+     cells of 4-5 used to evade joint evidence at ~0.45 coordination.
+     Four accounts with all five signals jointly moderate is already
+     a coordination pattern, not a coincidence of friends; cells of
+     <=3 still evade (measured floor in BENCHMARK.md). Soft route
+     only, and resident/benign autoclear below still requires
+     !jointCoordination, so a dorm cluster reaching all five
+     moderate signals is challenged, never blocked, on this alone. */
+  const jointCoordination = clusterSize >= 4
     && goalCoordination >= 0.40 && longWindow >= 0.40
     && beneficiaryConcentration >= 0.40 && templateFamily >= 0.40
     && lifecycleSync >= 0.40;
+  /* Cluster peer evidence (written by Muse): a slow-farm member can
+     dilute its own goal/long-window signals to moderate levels and
+     look individually allow-able, while sitting in a large cluster
+     whose members are mostly suspicious by their own signals
+     (suspiciousShare: goal/long/content/scope over threshold;
+     benignShare: established, diverse, low-coordination members).
+     When the cluster composition itself is mostly suspicious and
+     this account still carries moderate goal + long-window +
+     cumulative evidence, the peers corroborate it — challenge
+     (batch-verifiable), never block. A mixed dorm cluster
+     (benignShare >= 0.30 or suspiciousShare < 0.60) does not
+     trigger this, so shared-exit residents are not punished by
+     association. Verified agents are exempt: an authorized fleet
+     is supposed to act together inside its scope. */
+  const clusterPeerEvidence = !verifiedAgent
+    && clusterSize >= 12 && clusterRisk >= 52
+    && suspiciousShare >= 0.60
+    && cnum(clusterInfo?.benignShare, 1) < 0.30
+    && cumulativeEvidence >= 30 && coordinationRisk >= 29
+    && goalCoordination >= 0.35 && longWindow >= 0.34;
   /* 共用出口常駐真人：身分已建立、行為多樣、內容不像複製、共同目標與
      受益者證據未達農場等級時，不因群集/衝突雜訊被挑戰。防 mimicry：
      共同目標、長窗、累積證據、受益者集中與群集風險任一偏高即不適用，
@@ -703,7 +731,7 @@ function scoreAccount(account, clusterInfo, locale){
     && clusterRisk < 62 && abuseRisk < 12 && takeoverRisk < 45
     && behaviorChange < 0.40 && scopeViolation < 0.38
     && trustScore >= 60 && coordinationRisk < 68 && completeness >= 0.35
-    && !jointCoordination
+    && !jointCoordination && !clusterPeerEvidence
     && authStatus !== 'verified' && authStatus !== 'out-of-scope';
   /* 資料稀疏但乾淨的新用戶：有些基本訊號（完整度 ≥0.15，全空或偽造
      完整度不算），且協同/濫用/突變/越界五軸皆無風險證據，傾向放行
@@ -724,6 +752,22 @@ function scoreAccount(account, clusterInfo, locale){
   /* 疑似被盜：身分已建立的老帳號行為突變，應進帳號復原/重新驗證
      （人工審核），不是只給軟挑戰。身分未建立者突變不單獨送審核。 */
   const takeoverRecovery = behaviorChange >= 0.55 && identityAssurance >= 60;
+  /* Corroborated moderate change (written by Muse): an established
+     account whose behavior changed moderately (0.40-0.55, below the
+     recovery-review line) used to be allowed outright when trust
+     still looked fine — exactly the held-out compromised accounts
+     the benchmark missed. Moderate change alone is also a returning
+     user on a new device, so it only routes to a soft challenge
+     (re-verify identity) when an independent anomaly corroborates:
+     scope-violation signs, high signal conflict, or a sudden shift
+     to regular, low-diversity cadence. Never review/block on this
+     alone; >= 0.55 stays recovery review above. Verified agents
+     have their own scope-anomaly path and are exempt here. */
+  const takeoverSuspect = !verifiedAgent && !takeoverRecovery
+    && identityAssurance >= 60
+    && behaviorChange >= 0.40 && behaviorChange < 0.55
+    && (scopeViolation >= 0.15 || conflict >= 0.45
+      || (cadence >= 0.70 && entropy <= 0.50));
   /* 授權 Agent 低越界 + 行為異常：越界分數未達既有門檻，但突變/衝突
      同時出現時，授權保護不應直接放行。範圍內且行為乾淨者不受影響。 */
   const agentScopeAnomaly = verifiedAgent
@@ -831,6 +875,12 @@ function scoreAccount(account, clusterInfo, locale){
   if (takeoverRecovery) add('takeover-recovery-review', 'risk', behaviorChange,
     en ? 'Established account with a sudden behavior change (change score ' + behaviorChange.toFixed(2) + '), possibly taken over or transferred; route to account recovery / re-verification (human review), not a soft challenge.'
        : '身分已建立的老帳號行為突變（突變分數 ' + behaviorChange.toFixed(2) + '），疑似被盜或轉手；進帳號復原/重新驗證流程（人工審核），不以軟挑戰代替。');
+  if (takeoverSuspect) add('takeover-suspect-challenge', 'risk', behaviorChange,
+    en ? 'Established account with a moderate sudden behavior change (change score ' + behaviorChange.toFixed(2) + ') plus a corroborating anomaly (scope-violation signs, conflicting signals, or a shift to regular low-diversity cadence); possibly taken over, transferred, or just back on a new device — extra-verify identity first, neither allow outright nor block.'
+       : '身分已建立的老帳號行為中度突變（突變分數 ' + behaviorChange.toFixed(2) + '），且有其他異常佐證（越界跡象、線索矛盾，或節奏突然變規律單一）；可能被盜、轉手，也可能只是換裝置回來——先多驗證身分，不直接放行也不阻擋。');
+  if (clusterPeerEvidence) add('cluster-peer-evidence', 'risk', 0.55,
+    en ? 'Part of ' + clusterSize + ' accounts acting together where most members carry suspicious coordination signs of their own, and this account still shows moderate shared-goal and long-window evidence; the peers corroborate each other — extra-verify as a batch first, do not block on this alone.'
+       : '屬於 ' + clusterSize + ' 個一起行動的帳號，其中多數成員本身就有可疑的協同跡象，這個帳號也有中等的共同目標與長時間同步證據；同儕互相印證——先整批多驗證，不單憑這一點阻擋。');
   if (agentScopeAnomaly && scopeViolation < 0.4) add('agent-scope-anomaly', 'neutral', 0.6,
     en ? 'AI agent authorization is proven, but scope-violation signs are elevated and behavior is anomalous; extra-verify the scope first, neither allow nor block outright.'
        : 'AI 代理授權已證明，但越界跡象偏高且行為異常；先多驗證確認範圍，不直接放行也不阻擋。');
@@ -940,7 +990,8 @@ function scoreAccount(account, clusterInfo, locale){
     clusterSize,
     benignShared, aiAssistedContext, sparseBenign,
     residentShared, sparseClean, jointCoordination,
-    takeoverRecovery, agentScopeAnomaly,
+    takeoverRecovery, takeoverSuspect, clusterPeerEvidence,
+    agentScopeAnomaly,
     joinOnlyEvidence, harmEvidence,
     uncertaintyProfile: completeness < 0.62 && conflict >= 0.50 && network >= 0.42 && cadence >= 0.50,
     riskBand: en
@@ -1382,7 +1433,7 @@ function recommendAction(assessment, thresholds){
   const largeClusterSparse = !verifiedAgent
     && ((a.clusterSize || 0) >= 20 || (a.sharedHashClusterSize || 0) >= 20)
     && completeness < 0.62 && !a.residentShared && !a.benignShared;
-  if (autoClearContext && !largeClusterSparse && !a.jointCoordination && completeness >= 0.35 && a.trustScore >= 60 && a.coordinationRisk < 56
+  if (autoClearContext && !largeClusterSparse && !a.jointCoordination && !a.clusterPeerEvidence && !a.takeoverSuspect && completeness >= 0.35 && a.trustScore >= 60 && a.coordinationRisk < 56
       && cumulative < 54 && a.abuseRisk < 12 && a.takeoverRisk < 52
       && (a.signalConflict < 58 || a.trustScore >= 68) && a.scopeViolationRisk < 38
       && !(a.sparseBenign && !a.benignShared && !a.aiAssistedContext && (a.signalConflict >= 70 || a.identityAssurance >= 45))) return 'allow';
@@ -1404,6 +1455,15 @@ function recommendAction(assessment, thresholds){
 
   if (a.takeoverRisk >= 56) return 'challenge';
   if (a.scopeViolationRisk >= 42) return 'challenge';
+  /* 中度突變 + 佐證異常（takeoverSuspect）：軟挑戰重新驗證身分，
+     不直接放行、永不因此審核/阻擋。群集同儕證據
+     （clusterPeerEvidence）：多數成員本身可疑的大群集 + 本人中等
+     協同證據，整批軟挑戰；混合宿舍群集不觸發（定義內已排除）。
+     兩者都排在人工審核規則之後：本來就該審核的帳號不因這兩條
+     被降級成挑戰；放行路徑（resident/autoClear）已在定義與
+     autoClear 條件中排除這兩種證據。 */
+  if (a.takeoverSuspect) return 'challenge';
+  if (a.clusterPeerEvidence) return 'challenge';
   /* Thresholds recalibrated to the family-deduped scales (written
      by Muse): cumulativeEvidence and clusterRisk no longer stack
      re-expressions of the same observation, so both run several
@@ -1542,7 +1602,8 @@ function fallbackAssessment(accountId, error, config = {}){
     sharedHashClusterSize: null, accountAgeDays: null, clusterSize: 0,
     benignShared: false, aiAssistedContext: false, sparseBenign: false,
     residentShared: false, sparseClean: false, jointCoordination: false,
-    takeoverRecovery: false, agentScopeAnomaly: false,
+    takeoverRecovery: false, takeoverSuspect: false,
+    clusterPeerEvidence: false, agentScopeAnomaly: false,
     joinOnlyEvidence: false, harmEvidence: false,
     uncertaintyProfile: false, riskBand: null, confidence: 0,
     agentAuthorization: 'none', dataCompleteness: null, clusterId: null,

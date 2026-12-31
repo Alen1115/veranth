@@ -133,7 +133,7 @@ An appeal process must at minimum do the following (write it before the trial; d
   always protect them at personal-data grade (restricted access, short retention, protected exports, no public lists).
 - If an AI assistant helps organize trial data, the member notice must say so (scope of processing, storage location);
   if the community does not agree, do it purely by hand.
-- After the source is public, attackers will know the weights and thresholds and probe for bypasses (known-rules attacker floor measured: diluting coordination to about 0.38 or splitting into cells of ≤5 still passes; see `../BENCHMARK.md`);
+- After the source is public, attackers will know the weights and thresholds and probe for bypasses (known-rules attacker floor measured: diluting coordination to about 0.38 or splitting into cells of ≤3 still passes; see `../BENCHMARK.md`);
   licensed under Apache-2.0, see `../LICENSE` and `../NOTICE`.
 - Security reporting process: see `../SECURITY.md`.
 

@@ -503,6 +503,10 @@ function plainReason(reason, meta, locale = 'en') {
       : (sanitize(reason?.text ?? '', 160) || null);
     case 'behavior-change': return en ? 'Behavior pattern changed suddenly; rule out a stolen or handed-over account'
       : (sanitize(reason?.text ?? '', 160) || null);
+    case 'takeover-suspect-challenge': return en ? 'An established old account changed behavior moderately with another anomaly corroborating it; possibly stolen, handed over, or just back on a new device — extra-verify identity first, neither allow outright nor block'
+      : (sanitize(reason?.text ?? '', 160) || null);
+    case 'cluster-peer-evidence': return en ? 'Part of a large group acting together where most members carry suspicious coordination signs, and this account still shows moderate shared-goal evidence; extra-verify as a batch first, do not block on this alone'
+      : (sanitize(reason?.text ?? '', 160) || null);
     case 'takeover-recovery-review': return en ? 'An established old account changed behavior suddenly, possibly stolen or handed over; use account recovery/re-verification (manual review), not a soft challenge instead'
       : (sanitize(reason?.text ?? '', 160) || null);
     case 'agent-verified': return en ? 'AI agent authorization is proven and the action is in scope; automated work inside the authorized scope is not punished extra'

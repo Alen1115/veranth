@@ -126,9 +126,28 @@ in one command:
 
 That is it — no terminal, keys, or files. The admin who ran the command
 is recorded as the responsible admin for that bot **in this server only**.
-Use `/veranth pass-list` to see active passes and
-`/veranth pass-revoke` to revoke one. Running `/veranth pass` again for
-the same bot replaces its pack, responsible admin, and expiry.
+The pack choices state what each pack means (Public Q&A: answer in
+public, no direct messages or links; Community helper: public replies
+and links, no direct messages; Official announcements: announcements
+and public replies). **Official announcements additionally requires
+the Administrator permission** — Manage Server alone is not enough,
+because that pack can make a bot look like the server's official
+voice; the other two packs need only Manage Server.
+
+- **Renew**: run `/veranth pass` again for the same bot, same pack,
+  as the same responsible admin. The days already left are kept and
+  the new days are added, up to 90 days from today — renewing early
+  never wastes remaining time.
+- **Replace**: a different pack, or a different admin issuing, starts
+  a new pass from today; the reply names the pack, responsible
+  admin, and expiry it replaced.
+- **Check**: `/veranth pass-list` lists active passes soonest-expiry
+  first and flags any expiring within 7 days (as does
+  `/veranth status`); `/veranth pass-list bot:<@bot>` shows one
+  bot's pack, responsible admin, and expiry. There is no proactive
+  reminder message — check before a pass lapses.
+- **Revoke**: `/veranth pass-revoke` ends a pass immediately; the
+  reply confirms which pack and whose accountability ended.
 
 Honest limits: Simple Pass is a server-local, admin-issued record bound
 to the exact Discord bot account. It is **not** the portable signed

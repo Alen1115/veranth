@@ -57,6 +57,10 @@ export const SIMPLE_PASS_PACKS = Object.freeze([
 export const SIMPLE_PASS_MAX_PER_GUILD = 100;
 export const SIMPLE_PASS_DEFAULT_DAYS = 30;
 export const SIMPLE_PASS_MAX_DAYS = 90;
+// A pass this close to expiry is flagged wherever passes are
+// listed (written by Muse), so an admin can renew before the
+// bot silently loses its pass instead of finding out afterwards.
+export const SIMPLE_PASS_EXPIRING_SOON_DAYS = 7;
 const SIMPLE_PASS_FIELDS = new Set([
   'botId', 'responsibleAdminId', 'permissionPack',
   'issuedAt', 'expiresAt'
@@ -315,13 +319,37 @@ export function createGuildStore({
       }, nowMs);
     },
 
-    /** Active Simple Passes for one guild (copies). */
+    /**
+     * Active Simple Passes for one guild (copies), soonest expiry
+     * first (written by Muse): the pass that needs renewal first
+     * is the one an admin sees first, and a list too long for one
+     * Discord reply truncates the least urgent passes, not these.
+     */
     listSimplePasses(guildId, nowMs = Date.now()) {
       if (!isSnowflake(guildId)) return [];
       const now = Number.isFinite(nowMs) ? nowMs : Date.now();
       return (guilds.get(guildId)?.simplePasses ?? [])
         .filter(pass => Date.parse(pass.expiresAt) > now)
-        .map(pass => ({ ...pass }));
+        .map(pass => ({ ...pass }))
+        .sort((a, b) => Date.parse(a.expiresAt) - Date.parse(b.expiresAt)
+          || (a.botId < b.botId ? -1 : 1));
+    },
+
+    /**
+     * Counts for status/list headers (written by Muse): how many
+     * active passes, how many expire within the warning window,
+     * and the next expiry. Expired passes never count as active.
+     */
+    simplePassSummary(guildId, nowMs = Date.now()) {
+      const now = Number.isFinite(nowMs) ? nowMs : Date.now();
+      const active = this.listSimplePasses(guildId, now);
+      const soonMs = SIMPLE_PASS_EXPIRING_SOON_DAYS * 86400000;
+      return {
+        active: active.length,
+        expiringSoon: active.filter(
+          pass => Date.parse(pass.expiresAt) - now <= soonMs).length,
+        nextExpiryAt: active[0]?.expiresAt ?? null
+      };
     },
 
     /** One active Simple Pass, or null. Expired never authorizes. */
@@ -332,10 +360,23 @@ export function createGuildStore({
     },
 
     /**
-     * Issue or replace one server-local Simple Pass. The caller
-     * (official.js) proves the selected account is a Discord bot
-     * and the issuer has Manage Server; this store validates ids,
+     * Issue, renew, or replace one server-local Simple Pass. The
+     * caller (official.js) proves the selected account is a
+     * Discord bot and the issuer has Manage Server (Administrator
+     * for official-announcements); this store validates ids,
      * pack, duration, cap, and persistence.
+     *
+     * Renewal (written by Muse): re-issuing the SAME pack by the
+     * SAME responsible admin extends from the current expiry, so
+     * renewing early never throws away the days already left.
+     * The new expiry is still capped at SIMPLE_PASS_MAX_DAYS from
+     * now — renewals cannot stack a pass beyond the maximum
+     * horizon an admin could grant in one command, and `capped`
+     * says when that ceiling trimmed the extension. A different
+     * pack or a different responsible admin is a replacement, not
+     * a renewal: it starts from now, and `previous` carries what
+     * was replaced so the caller can show the change instead of
+     * silently swapping pack or accountability.
      */
     issueSimplePass(guildId, {
       botId, responsibleAdminId, permissionPack,
@@ -354,24 +395,47 @@ export function createGuildStore({
       const now = Number.isFinite(nowMs) ? nowMs : Date.now();
       const active = (existing.simplePasses ?? [])
         .filter(pass => Date.parse(pass.expiresAt) > now);
-      const replaced = active.some(pass => pass.botId === botId);
+      const previous = active.find(pass => pass.botId === botId) ?? null;
+      const replaced = Boolean(previous);
       if (!replaced && active.length >= SIMPLE_PASS_MAX_PER_GUILD) {
         throw new Error(L(
           `This server already has ${SIMPLE_PASS_MAX_PER_GUILD} active Simple Passes; revoke one first. Nothing was saved.`,
           `這個伺服器已有 ${SIMPLE_PASS_MAX_PER_GUILD} 張有效簡單 Pass；請先撤銷一張。沒有儲存任何設定。`));
       }
+      const previousExpiry = previous
+        ? Date.parse(previous.expiresAt) : null;
+      // Renew only a pass whose remaining horizon is itself
+      // inside the maximum: a crafted future-dated record whose
+      // expiry sits beyond now + max is replaced from now, never
+      // extended, so expiresAt - issuedAt stays within the cap
+      // the loader enforces.
+      const renewed = Boolean(previous)
+        && previous.permissionPack === permissionPack
+        && previous.responsibleAdminId === responsibleAdminId
+        && previousExpiry <= now + SIMPLE_PASS_MAX_DAYS * 86400000;
+      const wantedExpiry = renewed
+        ? previousExpiry + days * 86400000
+        : now + days * 86400000;
+      const expiry = Math.min(
+        wantedExpiry, now + SIMPLE_PASS_MAX_DAYS * 86400000);
       const pass = {
         botId,
         responsibleAdminId,
         permissionPack,
         issuedAt: new Date(now).toISOString(),
-        expiresAt: new Date(now + days * 86400000).toISOString()
+        expiresAt: new Date(expiry).toISOString()
       };
       const next = [
         ...active.filter(item => item.botId !== botId), pass
       ];
       replaceSimplePasses(guildId, next, now);
-      return { pass: { ...pass }, replaced };
+      return {
+        pass: { ...pass },
+        replaced,
+        renewed,
+        capped: expiry < wantedExpiry,
+        previous: previous ? { ...previous } : null
+      };
     },
 
     /** Revoke one Simple Pass. Returns true when one was removed. */

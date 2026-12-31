@@ -224,10 +224,16 @@ export interface Assessment {
   residentShared: boolean;
   /** Sparse-data new user with no risk evidence on any axis; allow + observe. */
   sparseClean: boolean;
-  /** Large cluster with five coordination signals jointly moderate; challenge. */
+  /** Cluster of >=4 with five coordination signals jointly moderate; challenge. */
   jointCoordination: boolean;
   /** Established account with sudden behavior change; route to recovery review. */
   takeoverRecovery: boolean;
+  /** Established account, moderate behavior change (0.40-0.55) plus a
+   *  corroborating anomaly; soft challenge to re-verify identity. */
+  takeoverSuspect: boolean;
+  /** Moderate coordination inside a large mostly-suspicious cluster;
+   *  peers corroborate, soft challenge as a batch. */
+  clusterPeerEvidence: boolean;
   /** Verified agent with elevated scope violation plus behavior anomaly. */
   agentScopeAnomaly: boolean;
   /** Only join-time traits measured (no reports/scope/behavior-change/

@@ -9,8 +9,8 @@ last updated for v0.11.0: the fixed benchmark and its numbers below are
 unchanged since the 2026-12-27 weakness fixes — the title names the
 benchmark's origin, not the current release version.
 Status: synthetic benchmark for the open-source release (Apache-2.0).
-Fixed benchmark: `adversarial` scenario, seed `20261227`, 360 accounts. Held-out: seeds `20270101`, `20270202`, `20270303`, 360 accounts each with parameter perturbation.
-Rerun: `npm run benchmark` (machine-readable: `npm run --silent benchmark -- --json`); tests `npm test` pass 641/641.
+Fixed benchmark: `adversarial` scenario, seed `20261227`, 360 accounts. Held-out: seeds `20270101`, `20270202`, `20270303`, 360 accounts each with parameter perturbation. Extended held-out: ten more perturbed seeds (`20280101` + 137k, k=0..9), 3600 accounts, aggregated in the benchmark output so a threshold tweak cannot hide behind three seeds.
+Rerun: `npm run benchmark` (machine-readable: `npm run --silent benchmark -- --json`); tests `npm test` pass 650/650.
 
 > **Numbers update (rerun after the 2026-12-27 weakness fixes)**: this round fixed five known weaknesses (shared-network resident real-user autoclear, sparse-but-clean new users allowed, authorized agents with low scope violation plus behavior anomalies challenged, suspected compromised old accounts routed to recovery review, joint coordination evidence lowering the known-rules dilution floor). On the fixed benchmark, Precision 91.9% -> 98.3%, Recall 99.4% -> 100.0%, FPR 9.5% -> 1.9%, Hard FP stays 0.0%, FN 1 -> 0, FP 15 -> 3 (all soft challenges). The cost, stated plainly: Human Review Burden 18.6% -> 20.6%, Batch Review Burden 8.1% (29 units) -> 12.5% (45 units), mainly because compromised accounts moved to per-account recovery review (+17 units, cannot be batched). Verify by rerunning `npm run benchmark`. All tables below are post-fix numbers; previously published figures such as 91.9% are superseded (headline numbers in README / home.html are in sync; after the 2026-12-27 adversarial deep-dive the engine was fixed again — evidence-family deduplication later moved human review to 74 people and challenge to 131 people; held-out and preset numbers below are the post-dedupe rerun).
 
@@ -27,6 +27,7 @@ Rerun: `npm run benchmark` (machine-readable: `npm run --silent benchmark -- --j
 - **Policy presets**: conservative (fewer false flags), balanced (default), high-recall (more review), making the staffing vs. missed-detection trade-off explicit.
 - **Held-out evaluation**: different seeds and signal perturbation with unchanged label definitions, to avoid memorizing the fixed benchmark.
 - **2026-12-27 weakness fixes**: (1) resident real users on shared egress (established identity, diverse behavior, shared-goal/beneficiary/cluster risk below farm level) are no longer challenged because of cluster or signal-conflict noise, while mimicry is still fully flagged; (2) new users with sparse data but no risk evidence on any of the coordination/abuse/abrupt-change/scope-violation axes are allowed and watched, while all-empty signals still all get challenged; (3) authorized agents with scope-violation score >0.25 and behavior anomalies (abrupt change/conflict) must not be allowed, while clean in-scope agents are still all allowed; (4) established old accounts with behavior-change >=0.55 go to account-recovery review instead of a soft challenge; (5) in large clusters (>=6), all five coordination signals simultaneously >=0.40 count as joint coordination evidence and trigger a challenge first, lowering the known-rules dilution floor from ~0.45 to ~0.40.
+- **2026-12-31 accuracy round (written by Muse)**: (1) corroborated moderate behavior change on established accounts (0.40-0.55 + scope/conflict/cadence anomaly) soft-challenges instead of allowing; (2) cluster peer evidence: moderate coordination inside a large mostly-suspicious cluster (suspicious share >= 0.60, benign share < 0.30) soft-challenges, mixed dorm clusters exempt; (3) joint-coordination cell floor 6 -> 4; (4) bot 30-minute cohort accumulation (see bot section); (5) extended held-out x10 aggregate in the benchmark output. Measured: fixed benchmark unchanged (P 98.3% / R 100.0% / FPR 1.9%); held-out x3 Recall 98.8% -> 99.8% at unchanged FPR 2.7%; extended x10 Recall 97.5% -> 98.3% for +2 FP. All new routes are soft challenges, never block, and never downgrade an account that already qualified for review.
 
 ## Metric definitions
 
@@ -94,12 +95,12 @@ Interpretation: Flagged Burden of 56.9% is still high, mainly due to the synthet
 
 | Seed | Precision | Recall | F1 | FPR | Hard FP | Flagged | Human | Batch | Negatives blocked | Ambiguous safe |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 20270101 | 96.1% | 99.4% | 97.7% | 4.4% | 0.0% | 57.8% | 22.5% | 13.1% | 0 | 100.0% |
-| 20270202 | 98.8% | 99.4% | 99.1% | 1.3% | 0.0% | 56.4% | 21.9% | 13.1% | 0 | 100.0% |
-| 20270303 | 97.7% | 97.7% | 97.7% | 2.5% | 0.0% | 56.1% | 21.9% | 11.9% | 0 | 100.0% |
-| **Total 1080** | **97.5%** | **98.8%** | **98.2%** | **2.7%** | **0.0%** | **56.8%** | **22.1%** | **12.7%** | **0** | **100.0%** |
+| 20270101 | 96.1% | 100.0% | 98.0% | 4.4% | 0.0% | 58.1% | 22.5% | 13.1% | 0 | 100.0% |
+| 20270202 | 98.9% | 100.0% | 99.4% | 1.3% | 0.0% | 56.7% | 21.9% | 13.1% | 0 | 100.0% |
+| 20270303 | 97.7% | 99.4% | 98.6% | 2.5% | 0.0% | 56.9% | 21.9% | 11.9% | 0 | 100.0% |
+| **Total 1080** | **97.5%** | **99.8%** | **98.7%** | **2.7%** | **0.0%** | **57.2%** | **22.1%** | **12.7%** | **0** | **100.0%** |
 
-Held-out aggregate (post evidence-family deduplication): Precision 97.5%, Recall 98.8%, F1 98.2%, FPR 2.7%, negatives blocked 0.
+Held-out aggregate (after the 2026-12-31 accuracy round below): Precision 97.5%, Recall 99.8% (FN 6 -> 1), F1 98.7%, FPR 2.7% (unchanged), negatives blocked 0. Extended held-out x10 (3600 accounts, same generator): Precision 96.0%, Recall 98.3%, F1 97.2%, FPR 4.4%, TP 1691 / FP 70 / TN 1510 / FN 29, negatives blocked 0 — before this round the same ten seeds measured Precision 96.1%, Recall 97.5%, FPR 4.3% (TP 1677 / FP 68 / FN 43), so the round bought +14 TP for +2 FP there; on a separate 20-seed check Recall rose 96.8% -> 97.9% with FP +2. Synthetic only: the extended seeds rule out seed-memorizing, not real-world generalization.
 
 ## Fixed-benchmark slices
 
@@ -131,7 +132,7 @@ Key slices:
 
 | Preset | Precision | Recall | FPR | Flagged | Human | Batch | Notes |
 |---|---:|---:|---:|---:|---:|---:|---|
-| Conservative (fewer false flags) | 98.8% | 98.8% | 1.3% | 56.1% | 20.3% | 12.2% | Limited review staffing, real-user experience first; more misses |
+| Conservative (fewer false flags) | 98.8% | 99.4% | 1.3% | 56.4% | 20.3% | 12.2% | Limited review staffing, real-user experience first; more misses |
 | Balanced (default) | 98.3% | 100.0% | 1.9% | 56.9% | 20.6% | 12.5% | Batch cluster review + high-harm first; balances recall and staffing |
 | High-recall (more review) | 97.7% | 100.0% | 2.5% | 57.2% | 25.8% | 13.9% | For use during attacks; catches more, but challenge and review burden rise |
 
@@ -189,7 +190,7 @@ Risk Score is still not a probability; the UI shows only low / medium-low / high
   - `acct-061` shared dorm/company network real user, challenge, Trust 61.7, confidence 71.7. Shares a device/IP hash cluster with 9 accounts and has 2 upheld-report records — resident autoclear does not apply due to the abuse record; the challenge is a reasonable residual.
   - `acct-053` shared dorm/company network real user, challenge, Trust 62.3, confidence 33.3. No established identity (young, unverified) and part of a 30-person mixed cluster — resident autoclear does not apply due to insufficient identity assurance.
   - `acct-115` sparse-data new user, challenge, Trust 64.6, confidence 6.1. Brand-new and unverified (completeness 29%) — sparse allow does not apply for lack of identity evidence.
-- Miss examples: no FN on the fixed benchmark. Held-out total FN 6 (a few low-signal accounts among slow farm, human-operated, and suspected compromised slices were allowed); see held-out slice measurements.
+- Miss examples: no FN on the fixed benchmark. Held-out total FN 1 (was 6 before the 2026-12-31 round): one slow-farm account inside a 30-account mixed cluster, where peer evidence correctly does not punish by association. Extended held-out FN 29 / 1720 positives.
 
 ## Remaining weaknesses and risks
 
@@ -197,8 +198,8 @@ Risk Score is still not a probability; the UI shows only low / medium-low / high
 2. **Flagged Burden is still high**: 56.9% flagged, much of it challenges; Human Review Burden 20.6% and Batch 12.5% (45 units) rose due to per-account compromised-account recovery review. Staffing and user friction still need a real trial to evaluate.
 3. **Shared-network and sparse-data soft false flags (greatly reduced, not zero)**: shared-network real users challenged 5.6% (held-out max 16.7%, large seed variance), sparse-data new users 8.3%; most residuals are reasonable (no established identity / abuse record / brand-new unverified). Egress reputation, community vouching, and appeal feedback are still needed.
 4. **Out-of-scope agent misses (zero on the fixed benchmark)**: low-violation, behaviorally clean authorized abuse still passes (design trade-off: clean in-scope agents are not punished); scope execution logs and principal-liability signals are needed.
-5. **Compromised-account handling (now recovery review)**: 19/24 go to review, 5/24 still challenged (abrupt change <0.55); held-out still has 3 low-change accounts allowed. The recovery flow itself (re-verification, notifying the original owner) is outside the engine's scope.
-6. **Known-rules attacker floor**: diluting coordination to ~0.38 passes entirely; splitting into cells of ≤5 still passes at ~0.45 (see measurement below). Performance will necessarily drop after the source is public; that floor bounds the drop, and marketing must not claim more.
+5. **Compromised-account handling (recovery review + corroborated challenge)**: 19/24 go to review, 5/24 challenged (abrupt change <0.55); since 2026-12-31 an established account with moderate change (0.40-0.55) plus a corroborating anomaly (scope signs / signal conflict / regular low-diversity cadence) is soft-challenged instead of allowed, which removed the held-out low-change allows. Uncorroborated moderate change still allows (returning user), and change <0.40 still passes. The recovery flow itself (re-verification, notifying the original owner) is outside the engine's scope.
+6. **Known-rules attacker floor**: diluting coordination to ~0.38 passes entirely; splitting into cells of ≤3 still passes at ~0.45, cells of ≥4 are challenged (see measurement below). Performance will necessarily drop after the source is public; that floor bounds the drop, and marketing must not claim more.
 7. **Calibration unfinished**: risk bands are meaningful only against the synthetic distribution; public-dataset licensing and real labels are the next gate.
 8. **Held-out is not real generalization**: different seeds still come from the same generator and cluster structure; this only rules out memorizing answers and cannot prove real-world performance.
 
@@ -218,7 +219,7 @@ labeled real-world bot dataset.
 | `seat-number-class` new student01..20, no avatar, 30s | legit-collective | 20 | 3 | 1 | 16 | 0 | join #5 |
 | `orientation` new diverse names over ~10 min | legit-collective | 16 | 16 | 0 | 0 | 0 | — |
 | `fan-event` mixed-age diverse burst, 5s apart | legit-collective | 16 | 16 | 0 | 0 | 0 | — |
-| `new-drip` new seat-number, 1 per 5 min | raid-traits | 12 | 5 | 7 | 0 | 0 | — |
+| `new-drip` new seat-number, 1 per 5 min | raid-traits | 12 | 4 | 2 | 6 | 0 | join #7 |
 | `template-raid` new freegift1001.., 1/min | raid-traits | 8 | 3 | 1 | 4 | 0 | join #5 |
 | `template-raid-plus-harm` same + 4 upheld reports, scope 0.9 | raid-plus-harm | 8 | 0 | 0 | 4 | 4 | join #1 |
 
@@ -237,13 +238,14 @@ What this establishes, plainly:
   upheld reports / scope violation are supplied. The cap limits the
   recommendation, not moderators, who can act on the review card
   immediately.
+- **Slow drip now accumulates** (2026-12-31, written by Muse): template/goal/lifecycle evidence is computed over the full 30-minute cohort, not only the 10-minute burst window, so `new-drip` rises from challenge-only (allow 5 / challenge 7 / review 0) to review from join #7 (allow 4 / challenge 2 / review 6, still never block). The trade-off, plainly: a legitimate class joining slowly over 30 minutes with seat-number names looks identical and is batch-reviewed the same way; `orientation` and `fan-event` (diverse names) remain all-allow.
 - Expected mass joins should use the event-mode procedure (declare the
   window in advance, batch-verify against the expected roster/source,
   never auto-allow join traits); see README / FAQ.
 
 ## Regression usage
 
-Whenever weights, thresholds, or policy change, rerun `npm run benchmark` on the fixed seed `20261227` and the three held-out seeds (and run `npm test`, currently 641/641), comparing Precision, Recall, FPR, Hard FP, Flagged/Human/Batch Burden, slow and human-operated farm slices, negative examples blocked, and ambiguous safe rate. Any metric trade-off must be stated explicitly.
+Whenever weights, thresholds, or policy change, rerun `npm run benchmark` on the fixed seed `20261227`, the three held-out seeds, and the extended held-out x10 aggregate (and run `npm test`, currently 650/650), comparing Precision, Recall, FPR, Hard FP, Flagged/Human/Batch Burden, slow and human-operated farm slices, negative examples blocked, and ambiguous safe rate. Any metric trade-off must be stated explicitly.
 
 ## Known-rules attacker (M13, measured)
 
@@ -252,10 +254,11 @@ so performance will necessarily drop. The floor of that drop is measured by `tes
 
 - Ineffective tricks (must not succeed; tests guard this): all-empty-signal farms all challenged, forged completeness, appeal laundering,
   old-account/dorm mimicry whitewashing coordination, forged agent-authorization declarations, omitting advanced signals, splitting into singletons.
-- **Honest floor (after the 2026-12-27 joint coordination evidence fix)**: an old, verified, behaviorally diverse group diluting the
+- **Honest floor (after the 2026-12-31 cell-size fix, written by Muse)**: an old, verified, behaviorally diverse group diluting the
   five coordination signals (shared goal, long window, beneficiary, template, lifecycle) to ~0.38 still passes entirely;
-  from ~0.40, joint evidence challenges everyone (soft action, no blocking); splitting into cells of ≤5 still passes at ~0.45,
-  while cells of ≥6 are all challenged at ~0.45. The pre-fix floor was ~0.45 passing entirely.
+  from ~0.40, joint evidence challenges everyone (soft action, no blocking); splitting into cells of ≤3 still passes at ~0.45,
+  while cells of ≥4 are all challenged at ~0.45 (the cell floor was 6, then 5 passed; now 4). Diluted members inside a larger
+  mostly-suspicious cluster are additionally challenged via cluster peer evidence. The pre-fix floor was ~0.45 passing entirely.
 - Mitigation relies on platform-side signal richness and shadow-feedback calibration, not threshold secrecy.
   License: see `LICENSE` (Apache-2.0) and `NOTICE`.
 

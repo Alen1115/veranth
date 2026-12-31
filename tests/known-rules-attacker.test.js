@@ -8,8 +8,9 @@
 //   claim forgery, omitting advanced signals);
 // - the measured evasion boundary (moderate coordination diluted to
 //   ~0.38 in a grouped batch currently passes; ~0.40 is challenged via
-//   joint-coordination evidence; cells of <=5 accounts at ~0.45 also
-//   pass). That boundary is asserted as-is so a future regression — or
+//   joint-coordination evidence; cells of <=3 accounts at ~0.45 also
+//   pass, cells of >=4 are challenged). That boundary is asserted
+//   as-is so a future regression — or
 //   an improvement — is visible, and so nobody markets past it.
 // Invariant throughout: evasion pressure never turns into blocking
 // low-confidence accounts; the failure mode is challenge/review.
@@ -112,11 +113,13 @@ test('forged agent authorization claim earns no protection', () => {
 });
 
 test('measured evasion floor: diluted coordination ~0.38 passes, ~0.40 is challenged', () => {
-  // HONEST LIMIT (updated 2026-12-27): joint-coordination evidence
-  // (cluster >= 6 with goal/longWindow/beneficiary/template/lifecycle
-  // all >= 0.40) lowered the floor from ~0.45 to ~0.40. An attacker who
-  // dilutes every coordination signal to ~0.38 still evades as a grouped
-  // batch, and splitting into cells of <=5 accounts evades at ~0.45.
+  // HONEST LIMIT (updated 2026-12-31, written by Muse): joint-
+  // coordination evidence (cluster >= 4 with goal/longWindow/
+  // beneficiary/template/lifecycle all >= 0.40) lowered the floor
+  // from ~0.45 to ~0.40 and the cell floor from 6 to 4. An attacker
+  // who dilutes every coordination signal to ~0.38 still evades as a
+  // grouped batch, and splitting into cells of <=3 accounts evades
+  // at ~0.45.
   // Publish this floor; do not market past it. Mitigations are
   // platform-side (richer cross-account signals, shadow feedback
   // calibration), not threshold secrecy.
@@ -132,8 +135,40 @@ test('measured evasion floor: diluted coordination ~0.38 passes, ~0.40 is challe
   assert.equal(flagged(diluted(0.40)), 12);
   assert.equal(flagged(diluted(0.45)), 12);
   assert.equal(diluted(0.45).summary.block, 0); // soft route at the boundary
-  assert.equal(flagged(diluted(0.45, 5)), 0); // small-cell split still evades
+  assert.equal(flagged(diluted(0.45, 3)), 0); // tiny-cell split still evades
+  assert.equal(flagged(diluted(0.45, 4)), 4); // cells of >=4 are challenged
+  assert.equal(flagged(diluted(0.45, 5)), 5);
   assert.equal(flagged(diluted(0.45, 6)), 6);
+  // Cluster peer evidence (written by Muse): diluted members
+  // (goal/longWindow ~0.38, below joint evidence) inside a large
+  // mostly-suspicious cluster are challenged via peer corroboration,
+  // while an equally large benign shared cluster is not flagged.
+  const strong = { ...base, contentSimilarity: 0.7,
+    goalCoordinationScore: 0.7, longWindowCoordination: 0.7,
+    beneficiaryConcentration: 0.7, templateFamilyScore: 0.7,
+    lifecycleSyncScore: 0.7 };
+  const dilutedMember = { ...base, contentSimilarity: 0.45,
+    syncScore: 0.52, networkClustering: 0.55, sharedHashClusterSize: 6,
+    behaviorEntropy: 0.45, goalCoordinationScore: 0.38,
+    longWindowCoordination: 0.38, beneficiaryConcentration: 0.38,
+    templateFamilyScore: 0.38, lifecycleSyncScore: 0.38 };
+  const mixed = client.assessBatch([
+    ...Array.from({ length: 8 }, (_, i) => (
+      { id: `strong-${i}`, signals: { ...strong }, ...GROUPS })),
+    ...Array.from({ length: 4 }, (_, i) => (
+      { id: `diluted-${i}`, signals: { ...dilutedMember }, ...GROUPS }))
+  ]);
+  for (const a of mixed.assessments.slice(8)) {
+    assert.equal(a.clusterPeerEvidence, true, a.accountId);
+    assert.equal(a.jointCoordination, false, a.accountId);
+    assert.equal(a.recommendedAction, 'challenge', a.accountId);
+  }
+  const benignCluster = batch({ ...base, contentSimilarity: 0.3,
+    behaviorEntropy: 0.8, goalCoordinationScore: 0.2,
+    longWindowCoordination: 0.2, beneficiaryConcentration: 0.2,
+    templateFamilyScore: 0.2, lifecycleSyncScore: 0.2 }, 12);
+  assert.equal(flagged(benignCluster), 0);
+  assert.equal(benignCluster.assessments[0].clusterPeerEvidence, false);
 });
 
 test('splitting a farm into singletons does not make core farm signals benign', () => {

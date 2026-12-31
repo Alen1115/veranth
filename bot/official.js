@@ -11,7 +11,7 @@
 //   /veranth activity hours:<n> roster:<list> [roster-kind:<kind>]
 //   /veranth activity-clear
 //   /veranth pass bot:<@bot> permission:<pack> [days:<1-90>]
-//   /veranth pass-list
+//   /veranth pass-list [bot:<@bot>]
 //   /veranth pass-revoke bot:<@bot>
 // Feedback buttons on join/audit cards (component interactions) are
 // handled here too, for both modes: Manage Server/Administrator
@@ -41,6 +41,12 @@
 //    summary aggregation. Simple Pass is server-local: a Manage
 //    Server admin binds one Discord bot account to themselves and
 //    one permission pack; it is not the portable signed Pass.
+//    Official announcements additionally requires Administrator
+//    (written by Muse): it is the pack that can make a bot look
+//    like the server's official voice. Renewing the same pack by
+//    the same admin keeps the days already left (capped at 90
+//    days from now); pass-list flags passes expiring within 7
+//    days and can check one bot.
 //  - Setup is the opt-in (written by Muse, red-team route 1):
 //    feedback, feedback-stats, activity and activity-clear require
 //    a guild that is set up AND enabled. A guild that never ran
@@ -67,7 +73,7 @@ import { checkAdminChannelPrivacy } from './channel-privacy.js';
 import { resolveLogger } from './config.js';
 import {
   isSnowflake, SIMPLE_PASS_PACKS, SIMPLE_PASS_DEFAULT_DAYS,
-  SIMPLE_PASS_MAX_DAYS
+  SIMPLE_PASS_MAX_DAYS, SIMPLE_PASS_EXPIRING_SOON_DAYS
 } from './guild-store.js';
 import { normalizeLocale, resolveLocale, t } from './i18n.js';
 import { feedbackLabel, FEEDBACK_LABELS } from './feedback-store.js';
@@ -237,14 +243,22 @@ export const VERANTH_COMMAND = Object.freeze({
           description_localizations: {
             'zh-TW': '這個 AI 在本伺服器可以做什麼'
           },
+          // Choice names carry the plain-language meaning
+          // (written by Muse): the moment of picking is when an
+          // admin needs to know what each pack allows, not after.
           choices: [
-            { name: 'Public Q&A', value: 'public-qa',
-              name_localizations: { 'zh-TW': '公開問答' } },
-            { name: 'Community helper', value: 'community-helper',
-              name_localizations: { 'zh-TW': '社群助手' } },
-            { name: 'Official announcements',
+            { name: 'Public Q&A — answer in public, no DMs or links',
+              value: 'public-qa',
+              name_localizations: {
+                'zh-TW': '公開問答——公開回答，不能私訊或貼連結' } },
+            { name: 'Community helper — public replies and links, no DMs',
+              value: 'community-helper',
+              name_localizations: {
+                'zh-TW': '社群助手——公開回覆與連結，不能私訊' } },
+            { name: 'Official announcements — announcements (Administrator only)',
               value: 'official-announcements',
-              name_localizations: { 'zh-TW': '官方公告' } }
+              name_localizations: {
+                'zh-TW': '官方公告——發布公告（限管理員）' } }
           ]
         },
         {
@@ -259,10 +273,15 @@ export const VERANTH_COMMAND = Object.freeze({
     },
     {
       name: 'pass-list', type: 1,
-      description: 'List this server\'s active Simple Passes',
+      description: 'List active Simple Passes, or check one bot',
       description_localizations: {
-        'zh-TW': '列出這個伺服器有效的簡單 Pass'
-      }
+        'zh-TW': '列出有效簡單 Pass，或查詢單一 bot'
+      },
+      options: [{
+        name: 'bot', type: 6, required: false,
+        description: 'Check only this bot\'s pass',
+        description_localizations: { 'zh-TW': '只查詢這個 bot 的 Pass' }
+      }]
     },
     {
       name: 'pass-revoke', type: 1,
@@ -550,6 +569,48 @@ export function simplePassPackLabel(pack, locale = 'en') {
 }
 
 /**
+ * What a pack means, in plain language (written by Muse),
+ * mirroring the signed Pass pack definitions. Shown at issue
+ * time and on single-bot check so the admin who granted it —
+ * and any admin who looks later — sees the same boundary.
+ * VERANTH records the pack; it does not enforce it.
+ */
+export function simplePassPackDescription(pack, locale = 'en') {
+  const descriptions = {
+    'public-qa': [
+      'may answer in public when asked; no direct messages, ' +
+        'no links, no proactive mentions',
+      '可在公開頻道被問時回答；不能私訊、不能貼連結、不能主動標記別人'],
+    'community-helper': [
+      'may reply in public and post links in public channels; ' +
+        'still no direct messages',
+      '可在公開頻道回覆與貼連結；還是不能私訊'],
+    'official-announcements': [
+      'may post announcements and reply in public with links; ' +
+        'no direct messages; this does not prove official identity',
+      '可發布公告、在公開頻道回覆與貼連結；不能私訊；這不證明官方身分']
+  };
+  const pair = descriptions[pack] ?? ['', ''];
+  return locale === 'zh-TW' ? pair[1] : pair[0];
+}
+
+/** "12d left" / "剩 12 天" for a pass expiry (written by Muse). */
+export function simplePassTimeLeft(expiresAt, nowMs, locale = 'en') {
+  const ms = Date.parse(expiresAt) - nowMs;
+  const zh = locale === 'zh-TW';
+  if (!Number.isFinite(ms) || ms <= 0) return zh ? '已到期' : 'expired';
+  const days = Math.floor(ms / 86400000);
+  if (days >= 1) return zh ? `剩 ${days} 天` : `${days}d left`;
+  const hours = Math.floor(ms / 3600000);
+  if (hours >= 1) return zh ? `剩 ${hours} 小時` : `${hours}h left`;
+  return zh ? '剩不到 1 小時' : 'under 1h left';
+}
+
+const simplePassExpiringSoon = (pass, nowMs) =>
+  Date.parse(pass.expiresAt) - nowMs
+    <= SIMPLE_PASS_EXPIRING_SOON_DAYS * 86400000;
+
+/**
  * Handle one INTERACTION_CREATE payload in official mode.
  * ctx: { token, guildStore, trackers, rateLimiter, locale, deps }
  * deps carries fetchImpl/now/log/errorLog for tests. Never throws;
@@ -737,8 +798,10 @@ export async function handleInteraction(interaction, ctx = {}) {
       const activityCount = ctx.batchContext?.listActivity?.(guildId, now)
         ?.filter(w => w.active).length ?? 0;
       const feedbackOn = Boolean(ctx.feedbackStore);
-      const simplePassCount = guildStore.listSimplePasses?.(guildId, now)
-        .length ?? 0;
+      const simplePassSummary = guildStore.simplePassSummary?.(guildId, now)
+        ?? { active: guildStore.listSimplePasses?.(guildId, now).length ?? 0,
+          expiringSoon: 0 };
+      const simplePassCount = simplePassSummary.active;
       await reply(t(guildLocale,
         `VERANTH is ${existing.enabled ? 'on' : 'paused (disabled)'} in this server. ` +
         `Cards go to <#${existing.channelId}> in ${existing.locale === 'zh-TW' ? 'Traditional Chinese' : 'English'}. ` +
@@ -746,14 +809,24 @@ export async function handleInteraction(interaction, ctx = {}) {
         `Delayed recheck: ${ctx.recheck === false ? 'off' : 'on (10m/1h/24h)'}. ` +
         `Admin feedback labels: ${feedbackOn ? 'on (record only)' : 'off (operator has not enabled the feedback file)'}. ` +
         `Active activity windows: ${activityCount}. ` +
-        `Active Simple Passes: ${simplePassCount}.`,
+        `Active Simple Passes: ${simplePassCount}` +
+        (simplePassSummary.expiringSoon
+          ? ` (${simplePassSummary.expiringSoon} expiring within ` +
+            `${SIMPLE_PASS_EXPIRING_SOON_DAYS} days — renew with ` +
+            '/veranth pass, same bot and pack; remaining days are kept)'
+          : '') + '.',
         `這個伺服器的 VERANTH 目前${existing.enabled ? '開啟' : '暫停（已停用）'}。` +
         `建議卡貼到 <#${existing.channelId}>，語言${existing.locale === 'zh-TW' ? '繁體中文' : '英文'}。` +
         `最後更新 ${existing.updatedAt}。只建議不執行：人做決定。` +
         `延遲複評：${ctx.recheck === false ? '關閉' : '開啟（10 分鐘／1 小時／24 小時）'}。` +
         `管理員回饋標籤：${feedbackOn ? '開啟（只記錄）' : '關閉（營運者未啟用回饋檔）'}。` +
         `進行中的活動時間窗：${activityCount} 個。` +
-        `有效簡單 Pass：${simplePassCount} 張。`),
+        `有效簡單 Pass：${simplePassCount} 張` +
+        (simplePassSummary.expiringSoon
+          ? `（${simplePassSummary.expiringSoon} 張將在 ` +
+            `${SIMPLE_PASS_EXPIRING_SOON_DAYS} 天內到期——用 ` +
+            '/veranth pass 同 bot 同權限包續發，剩餘天數會保留）'
+          : '') + '。'),
         guildLocale);
       return { handled: true, reason: 'status', existing };
     }
@@ -982,6 +1055,29 @@ export async function handleInteraction(interaction, ctx = {}) {
           guildLocale);
         return { handled: true, reason: 'simple-pass-self' };
       }
+      // Security boundary (written by Muse): Official
+      // announcements is the one pack that can make a bot look
+      // like the server's official voice (and quiets the
+      // official-looking-name warning on its join card), so it
+      // needs Administrator — Manage Server alone, which many
+      // servers hand to moderators, is not enough. The signed
+      // Pass likewise reserves this pack for its highest tier.
+      // Existing passes are untouched; only issuing/renewing/
+      // replacing INTO this pack is gated.
+      if (permissionPack === 'official-announcements') {
+        const bits = parsePermissions(interaction.member?.permissions);
+        if (bits === null || (bits & ADMINISTRATOR) === 0n) {
+          await reply(t(guildLocale,
+            'Official announcements needs the Administrator permission, not just Manage Server, so no pass was issued. ' +
+            'Ask a server administrator to run this, or pick Public Q&A / Community helper instead.',
+            '官方公告需要「管理員」權限，只有「管理伺服器」不夠，所以沒有發證。' +
+            '請伺服器管理員來跑這個指令，或改選公開問答／社群助手。'),
+            guildLocale);
+          return {
+            handled: true, reason: 'simple-pass-official-needs-admin'
+          };
+        }
+      }
       const issued = guildStore.issueSimplePass(guildId, {
         botId, responsibleAdminId: userId, permissionPack, days
       }, now);
@@ -993,39 +1089,140 @@ export async function handleInteraction(interaction, ctx = {}) {
         return { handled: true, reason: 'simple-pass-not-enabled' };
       }
       safeLog(t(operatorLocale,
-        `[VERANTH] Simple Pass ${issued.replaced ? 'replaced' : 'issued'} in guild ${guildId} for bot ${botId} (${permissionPack}, ${days} day(s), responsible admin ${userId}).`,
-        `[VERANTH] 伺服器 ${guildId} ${issued.replaced ? '已換發' : '已發出'}簡單 Pass 給 bot ${botId}（${permissionPack}，${days} 天，負責管理員 ${userId}）。`));
+        `[VERANTH] Simple Pass ${issued.renewed ? 'renewed' : issued.replaced ? 'replaced' : 'issued'} in guild ${guildId} for bot ${botId} (${permissionPack}, ${days} day(s), responsible admin ${userId}).`,
+        `[VERANTH] 伺服器 ${guildId} ${issued.renewed ? '已續發' : issued.replaced ? '已換發' : '已發出'}簡單 Pass 給 bot ${botId}（${permissionPack}，${days} 天，負責管理員 ${userId}）。`));
+      // Say exactly what changed (written by Muse): a renewal
+      // keeps the days already left; a replacement names the
+      // pack/admin/expiry it replaced, so accountability never
+      // moves silently.
+      const changeEn = issued.renewed
+        ? `Renewed: the days already left were kept` +
+          (issued.capped
+            ? `, trimmed at the ${SIMPLE_PASS_MAX_DAYS}-day maximum from today`
+            : '') + '. '
+        : issued.previous
+          ? `Replaced the previous pass (${simplePassPackLabel(issued.previous.permissionPack, 'en')}, ` +
+            `responsible admin <@${issued.previous.responsibleAdminId}>, was valid until ${issued.previous.expiresAt}). `
+          : '';
+      const changeZh = issued.renewed
+        ? '已續發：原本剩下的天數有保留' +
+          (issued.capped
+            ? `，但上限是從今天起 ${SIMPLE_PASS_MAX_DAYS} 天，超出的部分已截掉`
+            : '') + '。'
+        : issued.previous
+          ? `已取代上一張（${simplePassPackLabel(issued.previous.permissionPack, 'zh-TW')}，` +
+            `負責管理員 <@${issued.previous.responsibleAdminId}>，原本有效到 ${issued.previous.expiresAt}）。`
+          : '';
       await reply(t(guildLocale,
-        `✅ Simple Pass ${issued.replaced ? 'replaced' : 'issued'} for <@${botId}>: ` +
-        `${simplePassPackLabel(permissionPack, 'en')}, valid until ${issued.pass.expiresAt}. ` +
+        `✅ Simple Pass ${issued.renewed ? 'renewed' : issued.replaced ? 'replaced' : 'issued'} for <@${botId}>: ` +
+        `${simplePassPackLabel(permissionPack, 'en')} — ${simplePassPackDescription(permissionPack, 'en')}. ` +
+        `Valid until ${issued.pass.expiresAt} (${simplePassTimeLeft(issued.pass.expiresAt, now, 'en')}). ` +
+        changeEn +
         `You (<@${userId}>) are recorded as the responsible admin for this server only. ` +
         'VERANTH recommends only and does not enforce the pack or change Discord roles; behavior is still judged. ' +
-        'Use /veranth pass-list to see passes or /veranth pass-revoke to revoke.',
-        `✅ 已${issued.replaced ? '換發' : '發出'}簡單 Pass 給 <@${botId}>：` +
-        `${simplePassPackLabel(permissionPack, 'zh-TW')}，有效到 ${issued.pass.expiresAt}。` +
+        `Renew any time with the same command (remaining days are kept, max ${SIMPLE_PASS_MAX_DAYS} days from today); ` +
+        `/veranth pass-list flags passes expiring within ${SIMPLE_PASS_EXPIRING_SOON_DAYS} days. ` +
+        'Use /veranth pass-revoke to revoke.',
+        `✅ 已${issued.renewed ? '續發' : issued.replaced ? '換發' : '發出'}簡單 Pass 給 <@${botId}>：` +
+        `${simplePassPackLabel(permissionPack, 'zh-TW')}——${simplePassPackDescription(permissionPack, 'zh-TW')}。` +
+        `有效到 ${issued.pass.expiresAt}（${simplePassTimeLeft(issued.pass.expiresAt, now, 'zh-TW')}）。` +
+        changeZh +
         `你（<@${userId}>）被記錄為這個伺服器的負責管理員，只在本伺服器有效。` +
         'VERANTH 只建議、不執行權限包、不改 Discord 身分組；行為仍會被判斷。' +
-        '用 /veranth pass-list 看清單，或 /veranth pass-revoke 撤銷。'),
+        `隨時用同一個指令續發（剩餘天數保留，最多從今天起 ${SIMPLE_PASS_MAX_DAYS} 天）；` +
+        `/veranth pass-list 會標出 ${SIMPLE_PASS_EXPIRING_SOON_DAYS} 天內到期的 Pass。` +
+        '用 /veranth pass-revoke 撤銷。'),
         guildLocale);
       return {
         handled: true, reason: 'simple-pass-issued',
-        pass: issued.pass, replaced: issued.replaced
+        pass: issued.pass, replaced: issued.replaced,
+        renewed: issued.renewed, capped: issued.capped,
+        previous: issued.previous
       };
     }
 
     if (name === 'pass-list') {
+      // Single-bot check (written by Muse): /veranth pass-list
+      // bot:<@bot> answers "does this bot have a pass, whose,
+      // until when" without scrolling the whole list — and is
+      // the way to see a pass the full list had to truncate.
+      const checkBotId = optionValue(options, 'bot');
+      if (checkBotId != null) {
+        const botId = String(checkBotId);
+        if (!isSnowflake(botId)) {
+          await reply(t(guildLocale,
+            'Pick a bot from the list; nothing was changed.',
+            '請從清單選 bot；沒有任何設定被改動。'), guildLocale);
+          return { handled: true, reason: 'bad-simple-pass-check' };
+        }
+        const pass = guildStore.getSimplePass(guildId, botId, now);
+        await reply(t(guildLocale,
+          pass
+            ? `🎫 <@${botId}> has an active Simple Pass in this server: ` +
+              `${simplePassPackLabel(pass.permissionPack, 'en')} — ${simplePassPackDescription(pass.permissionPack, 'en')}. ` +
+              `Responsible admin <@${pass.responsibleAdminId}>. Issued ${pass.issuedAt}, ` +
+              `valid until ${pass.expiresAt} (${simplePassTimeLeft(pass.expiresAt, now, 'en')})` +
+              (simplePassExpiringSoon(pass, now)
+                ? ` — ⚠️ expiring within ${SIMPLE_PASS_EXPIRING_SOON_DAYS} days; renew with /veranth pass (same bot and pack, remaining days are kept).`
+                : '.') +
+              ' Server-local only; it does not prove official identity.'
+            : `No active Simple Pass for <@${botId}> in this server (never issued, already revoked, or expired). ` +
+              'Issue one with /veranth pass: pick the bot and a permission pack.',
+          pass
+            ? `🎫 <@${botId}> 在本伺服器有有效的簡單 Pass：` +
+              `${simplePassPackLabel(pass.permissionPack, 'zh-TW')}——${simplePassPackDescription(pass.permissionPack, 'zh-TW')}。` +
+              `負責管理員 <@${pass.responsibleAdminId}>。發證 ${pass.issuedAt}，` +
+              `有效到 ${pass.expiresAt}（${simplePassTimeLeft(pass.expiresAt, now, 'zh-TW')}）` +
+              (simplePassExpiringSoon(pass, now)
+                ? `——⚠️ ${SIMPLE_PASS_EXPIRING_SOON_DAYS} 天內到期；用 /veranth pass 續發（同 bot 同權限包，剩餘天數保留）。`
+                : '。') +
+              '只在本伺服器有效；不證明官方身分。'
+            : `<@${botId}> 在本伺服器沒有有效的簡單 Pass（從未發過、已撤銷，或已到期）。` +
+              '用 /veranth pass 發一張：選 bot 與權限包就完成。'),
+          guildLocale);
+        return { handled: true, reason: 'simple-pass-check', pass };
+      }
       const passes = guildStore.listSimplePasses(guildId, now);
-      const lines = passes.map(pass =>
-        `• <@${pass.botId}> — ${simplePassPackLabel(pass.permissionPack, guildLocale)}; ` +
-        `${guildLocale === 'zh-TW' ? '負責管理員' : 'responsible admin'} <@${pass.responsibleAdminId}>; ` +
-        `${guildLocale === 'zh-TW' ? '到期' : 'expires'} ${pass.expiresAt}`);
+      const expiringSoon = passes.filter(
+        pass => simplePassExpiringSoon(pass, now)).length;
+      const zh = guildLocale === 'zh-TW';
+      const header = zh
+        ? `這個伺服器有效的簡單 Pass（${passes.length} 張，快到期的在最上面）：` +
+          (expiringSoon
+            ? `\n⚠️ ${expiringSoon} 張將在 ${SIMPLE_PASS_EXPIRING_SOON_DAYS} 天內到期——用 /veranth pass 同 bot 同權限包續發，剩餘天數保留。`
+            : '')
+        : `Active Simple Passes in this server (${passes.length}, soonest expiry first):` +
+          (expiringSoon
+            ? `\n⚠️ ${expiringSoon} expiring within ${SIMPLE_PASS_EXPIRING_SOON_DAYS} days — renew with /veranth pass (same bot and pack; remaining days are kept).`
+            : '');
+      const allLines = passes.map(pass =>
+        `• <@${pass.botId}> — ${simplePassPackLabel(pass.permissionPack, guildLocale)} · ` +
+        `${zh ? '負責' : 'admin'} <@${pass.responsibleAdminId}> · ` +
+        simplePassTimeLeft(pass.expiresAt, now, guildLocale) +
+        (simplePassExpiringSoon(pass, now) ? ' ⚠️' : ''));
+      // Fit one Discord reply honestly (written by Muse): the
+      // reply cap is 2000 characters, so show the soonest-
+      // expiring passes and say how many were left out instead
+      // of letting the reply be cut mid-line.
+      const footerFor = hidden => zh
+        ? `\n…還有 ${hidden} 張沒顯示（快到期的先顯示）。查單一 bot：/veranth pass-list bot:<@bot>。`
+        : `\n…and ${hidden} more not shown (soonest expiry first). Check one bot: /veranth pass-list bot:<@bot>.`;
+      const lines = [];
+      let used = header.length;
+      for (const line of allLines) {
+        const hiddenAfter = allLines.length - lines.length - 1;
+        const reserve = hiddenAfter > 0 ? footerFor(hiddenAfter).length : 0;
+        if (used + 1 + line.length + reserve > 1950) break;
+        lines.push(line);
+        used += 1 + line.length;
+      }
+      const hidden = allLines.length - lines.length;
+      const listText = passes.length
+        ? header + '\n' + lines.join('\n') + (hidden ? footerFor(hidden) : '')
+        : null;
       await reply(t(guildLocale,
-        passes.length
-          ? `Active Simple Passes in this server (${passes.length}):\n${lines.join('\n')}`
-          : 'No active Simple Passes in this server. Issue one with /veranth pass: pick a bot and a permission pack.',
-        passes.length
-          ? `這個伺服器有效的簡單 Pass（${passes.length} 張）：\n${lines.join('\n')}`
-          : '這個伺服器沒有有效的簡單 Pass。用 /veranth pass 發一張：選 bot 與權限包就完成。'),
+        listText ?? 'No active Simple Passes in this server. Issue one with /veranth pass: pick a bot and a permission pack.',
+        listText ?? '這個伺服器沒有有效的簡單 Pass。用 /veranth pass 發一張：選 bot 與權限包就完成。'),
         guildLocale);
       return { handled: true, reason: 'simple-pass-list', passes };
     }
@@ -1038,16 +1235,31 @@ export async function handleInteraction(interaction, ctx = {}) {
           '請從清單選 bot；沒有任何設定被改動。'), guildLocale);
         return { handled: true, reason: 'bad-simple-pass-revoke' };
       }
+      // Read what is about to be revoked first (written by
+      // Muse) so the reply confirms exactly which pack, whose
+      // accountability, and what expiry just ended.
+      const before = guildStore.getSimplePass(guildId, botId, now);
       const revoked = guildStore.revokeSimplePass(guildId, botId, now);
       await reply(t(guildLocale,
         revoked
-          ? `✅ Revoked the Simple Pass for <@${botId}> in this server. Its next join is judged without a pass.`
-          : `No active Simple Pass for <@${botId}> in this server; nothing was changed.`,
+          ? `✅ Revoked the Simple Pass for <@${botId}> in this server` +
+            (before
+              ? ` (${simplePassPackLabel(before.permissionPack, 'en')}, responsible admin <@${before.responsibleAdminId}>, was valid until ${before.expiresAt})`
+              : '') +
+            '. Its next join is judged without a pass. Re-issue any time with /veranth pass.'
+          : `No active Simple Pass for <@${botId}> in this server (never issued, already revoked, or expired); nothing was changed.`,
         revoked
-          ? `✅ 已撤銷 <@${botId}> 在本伺服器的簡單 Pass。下次加入會以無 Pass 判斷。`
-          : `<@${botId}> 在本伺服器沒有有效的簡單 Pass；沒有任何設定被改動。`),
+          ? `✅ 已撤銷 <@${botId}> 在本伺服器的簡單 Pass` +
+            (before
+              ? `（${simplePassPackLabel(before.permissionPack, 'zh-TW')}，負責管理員 <@${before.responsibleAdminId}>，原本有效到 ${before.expiresAt}）`
+              : '') +
+            '。下次加入會以無 Pass 判斷。隨時可用 /veranth pass 重新發證。'
+          : `<@${botId}> 在本伺服器沒有有效的簡單 Pass（從未發過、已撤銷，或已到期）；沒有任何設定被改動。`),
         guildLocale);
-      return { handled: true, reason: 'simple-pass-revoked', revoked };
+      return {
+        handled: true, reason: 'simple-pass-revoked', revoked,
+        pass: before
+      };
     }
 
     await reply(bilingual(

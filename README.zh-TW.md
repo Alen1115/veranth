@@ -4,7 +4,7 @@
 
 <img src="https://raw.githubusercontent.com/Alen1115/veranth/main/assets/logo.svg" alt="VERANTH — Account Trust Infrastructure（logo A：人，在網絡裡）" width="320">
 
-`開源 · Apache-2.0` `只建議模式（shadow）` `離線示範` `免費自架（雲端可能付費）` `641 個測試全過` `Built with Muse`
+`開源 · Apache-2.0` `只建議模式（shadow）` `離線示範` `免費自架（雲端可能付費）` `650 個測試全過` `Built with Muse`
 
 **給中型 Discord 社群的管理員：raid／假帳號農場灌進來時，不用再一個
 一個看帳號。** VERANTH 把一批新帳號先分群，**14 個帳號變成只要看
@@ -119,7 +119,7 @@ bot 只看加入當下公開訊號（見下方「bot 訊號範圍」），不能
 佔 0.1% 時精確率約 5.0%。**合成指標不代表真實世界準確率**，
 完整換算見 [BENCHMARK.zh-TW.md](https://github.com/Alen1115/veranth/blob/main/BENCHMARK.zh-TW.md)「先講比例」。這也是為什麼預設是
 shadow mode（只建議模式：只給建議、不執行）。還有知規則底線：農場若讀懂規則、把協同訊號
-壓到約 0.38 以下或拆成 5 人以下小群，仍可能被放行——公開後效果會下降，
+壓到約 0.38 以下或拆成 3 人以下小群，仍可能被放行——公開後效果會下降，
 不能宣傳成「抓得到所有假帳號」（見 [BENCHMARK.zh-TW.md](https://github.com/Alen1115/veranth/blob/main/BENCHMARK.zh-TW.md) 與 [docs/FAQ.zh-TW.md](https://github.com/Alen1115/veranth/blob/main/docs/FAQ.zh-TW.md)）。
 
 ## 你是誰？從這裡進去
@@ -243,7 +243,7 @@ Agent 憑證見 [docs/DEVELOPER.zh-TW.md](https://github.com/Alen1115/veranth/bl
 ```powershell
 # Windows PowerShell：在專案資料夾空白處 Shift+右鍵「在終端機中開啟」，或 cd 進來
 node --version
-npm test            # 641 個測試（641/641 全過）
+npm test            # 650 個測試（650/650 全過）
 npm run benchmark   # 重跑合成基準（數字見 BENCHMARK.md）
 npm run examples    # 網站註冊 / Discord 加入（mock）/ Agent 授權 / 訊號管線 / VERANTH Pass
 ```
@@ -317,7 +317,7 @@ Recall，而且 30 個全部被標記為軟挑戰、不是默默放行）：Prec
 F1 99.1%、FPR 1.9%、Hard FP 0.0%、負例零阻擋（TP 172 / FP 3 / TN 155 / FN 0）；
 慢速與真人代操農場標記率皆 100%（多為挑戰）。人工逐帳號審核負擔 20.6%，
 批次審核 45 單位（12.5%，含被盜帳號逐帳號復原審核）。Held-out（換種子＋參數擾動，1080 帳號）：
-Precision 97.5%、Recall 98.8%、F1 98.2%、FPR 2.7%。本輪弱點修復後誤標只剩 3 人軟挑戰（宿舍真人、稀疏新用戶摩擦大幅下降），Hard FP 仍 0.0%；代價是人工審核負擔上升（被盜帳號改逐帳號復原審核）。可用 `npm run benchmark` 重跑驗證。
+Precision 97.5%、Recall 99.8%、F1 98.7%、FPR 2.7%；extended held-out x10（3,600 帳號）：Precision 96.0%、Recall 98.3%、FPR 4.4%。本輪弱點修復後誤標只剩 3 人軟挑戰（宿舍真人、稀疏新用戶摩擦大幅下降），Hard FP 仍 0.0%；代價是人工審核負擔上升（被盜帳號改逐帳號復原審核）。可用 `npm run benchmark` 重跑驗證。
 方法、分片、校準、消融與錯誤分析見 [BENCHMARK.zh-TW.md](https://github.com/Alen1115/veranth/blob/main/BENCHMARK.zh-TW.md)。
 Risk Score 不是機率，只能排序，不能講成「幾 % 是假帳號」。
 這些數字的適用範圍：只有完整訊號合成引擎——不是 bot（bot 只看加入
