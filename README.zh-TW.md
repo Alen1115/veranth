@@ -4,7 +4,7 @@
 
 <img src="https://raw.githubusercontent.com/Alen1115/veranth/main/assets/logo.svg" alt="VERANTH — Account Trust Infrastructure（logo A：人，在網絡裡）" width="320">
 
-`開源 · Apache-2.0` `只建議模式（shadow）` `離線示範` `免費自架（雲端可能付費）` `634 個測試全過` `Built with Muse`
+`開源 · Apache-2.0` `只建議模式（shadow）` `離線示範` `免費自架（雲端可能付費）` `641 個測試全過` `Built with Muse`
 
 **給中型 Discord 社群的管理員：raid／假帳號農場灌進來時，不用再一個
 一個看帳號。** VERANTH 把一批新帳號先分群，**14 個帳號變成只要看
@@ -26,7 +26,7 @@
 - 👩‍💻 **開發者：**[快速開始](docs/QUICKSTART.zh-TW.md)——SDK（給開發者接進自己程式的工具包）已上 npm，零依賴。
 - 💬 **社群：**[加入 VERANTH Discord 社群](https://discord.gg/54aWSUnhWD)——最新更新、提問與討論。（這是社群伺服器邀請，不是上面的官方 bot 邀請。）
 
-**VERANTH Pass** 讓經授權的 AI 帶著責任進社群，出事知道找哪位主人——[教學](docs/VERANTH_PASS.zh-TW.md)。
+**VERANTH Pass** 讓經授權的 AI 帶著責任進社群，出事知道找哪位主人——[教學](docs/VERANTH_PASS.zh-TW.md)。官方 bot 的**簡單 Pass** 一個指令完成：`/veranth pass`，選 bot 與權限包就好（只限本伺服器，預設 30 天）。
 
 > **誠實範圍，先講在第一屏（看下面賣點之前先讀）：**
 > - **批次賣點與真 bot 的落差：**「14 個帳號 → 看 1 個單位」是
@@ -38,7 +38,7 @@
 >   多樣，可能**全部被放行**（bot 加入基準 12/12）——只看加入特徵
 >   跟老朋友分不出來。加入證據單獨最高只建議管理員親自看（review），
 >   沒有加入之後的危害證據就**不建議封鎖**。
-> - **VERANTH Pass 尚未在真 Discord 端到端驗證**（只有單元測試＋
+> - **可攜式簽章 VERANTH Pass 尚未在真 Discord 端到端驗證**（只有單元測試＋
 >   假測試）——先在你自己的私人伺服器試，不要直接用在正式社群。
 > - **npm 套件只有 SDK——沒有 bot、沒有範例、沒有示範頁。**要跑
 >   Discord bot（或範例／示範頁）必須下載整個倉庫（從 GitHub clone
@@ -243,7 +243,7 @@ Agent 憑證見 [docs/DEVELOPER.zh-TW.md](https://github.com/Alen1115/veranth/bl
 ```powershell
 # Windows PowerShell：在專案資料夾空白處 Shift+右鍵「在終端機中開啟」，或 cd 進來
 node --version
-npm test            # 634 個測試（634/634 全過）
+npm test            # 641 個測試（641/641 全過）
 npm run benchmark   # 重跑合成基準（數字見 BENCHMARK.md）
 npm run examples    # 網站註冊 / Discord 加入（mock）/ Agent 授權 / 訊號管線 / VERANTH Pass
 ```

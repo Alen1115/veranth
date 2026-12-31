@@ -408,27 +408,30 @@ test('persistence: per-guild isolation, reload, delete one guild only', () => {
   const ctx = createBatchContext({
     baselineFile, activityFile, locale: 'en', ...silent
   });
+  // Reload pruning uses the real clock, so this persistence case
+  // must use a current window instead of the fixed NOW fixture.
+  const persistNow = Date.now();
   for (const guildId of [GUILD, GUILD_B]) {
     ctx.assessJoin({
       guildId, member: member('someone', 400, { guildId }),
-      joins: [], nowMs: NOW
+      joins: [], nowMs: persistNow
     });
     ctx.declareActivity(guildId, {
-      startsAtMs: NOW, endsAtMs: NOW + 3600000, roster: ['A-01'],
-      rosterKind: 'seat'
+      startsAtMs: persistNow, endsAtMs: persistNow + 3600000,
+      roster: ['A-01'], rosterKind: 'seat'
     });
   }
-  ctx.flush(NOW);
+  ctx.flush(persistNow);
   const activityText = readFileSync(activityFile, 'utf8');
   assert.doesNotMatch(activityText, /A-01/, 'roster plaintext never stored');
   const reloaded = createBatchContext({
     baselineFile, activityFile, locale: 'en', ...silent
   });
   assert.equal(reloaded.baselineStatus(GUILD).joins, 1);
-  assert.equal(reloaded.listActivity(GUILD_B, NOW).length, 1);
+  assert.equal(reloaded.listActivity(GUILD_B, persistNow).length, 1);
   reloaded.deleteGuild(GUILD);
   assert.equal(reloaded.baselineStatus(GUILD), null);
-  assert.equal(reloaded.listActivity(GUILD, NOW).length, 0);
+  assert.equal(reloaded.listActivity(GUILD, persistNow).length, 0);
   assert.equal(reloaded.baselineStatus(GUILD_B).joins, 1,
     'other guild untouched');
 });

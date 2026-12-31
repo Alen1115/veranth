@@ -21,8 +21,8 @@
 3. [CHALLENGE_MENU.zh-TW.md](CHALLENGE_MENU.zh-TW.md) — 「挑戰」到底做什麼：軟性處置選單
 4. [../bot/README.zh-TW.md](../bot/README.zh-TW.md) — Discord bot（自架、只建議不執行）
 5. [CLOUD_DEPLOY.zh-TW.md](CLOUD_DEPLOY.zh-TW.md) — 把 bot 放到雲端 24 小時跑（正式用推薦；本機終端機只適合測試）
-6. [VERANTH_PASS.zh-TW.md](VERANTH_PASS.zh-TW.md) — VERANTH Pass：主人五步發證、管理員讀卡片選模式
-7. [OFFICIAL_BOT.zh-TW.md](OFFICIAL_BOT.zh-TW.md) — 官方託管 bot：邀請連結、3 步設定、權限（Pass 不在第一版）
+6. [VERANTH_PASS.zh-TW.md](VERANTH_PASS.zh-TW.md) — VERANTH Pass：簡單 Pass 一個指令，加可攜式簽章五步發證
+7. [OFFICIAL_BOT.zh-TW.md](OFFICIAL_BOT.zh-TW.md) — 官方託管 bot：邀請連結、3 步設定、權限（簡單 Pass：選 bot 與權限包）
 8. [PRIVACY.zh-TW.md](PRIVACY.zh-TW.md)／[TERMS.zh-TW.md](TERMS.zh-TW.md) — 官方 bot 隱私政策與服務條款
 9. [FAQ.zh-TW.md](FAQ.zh-TW.md) — 管理員最常問的：誤封、隱私、申訴怎麼辦（白話問答）
 
@@ -75,7 +75,7 @@
 12. **官方 bot 已上線，免費主機**：託管官方版**已上線、免費**，跑在
     Bot-Hosting.net 免費方案（邀請與設定見 [OFFICIAL_BOT.zh-TW.md](OFFICIAL_BOT.zh-TW.md)；
     [PRIVACY.zh-TW.md](PRIVACY.zh-TW.md) 與 [TERMS.zh-TW.md](TERMS.zh-TW.md) 管它）。
-    免費主機可能中斷服務，Pass 不在第一版。自架也還能用。
+    免費主機可能中斷服務。簡單 Pass 只限本伺服器；可攜式簽章 Pass 仍是自架。
 
 ## 文件維護規則（防雙語與文件量爆炸）
 

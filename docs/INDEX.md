@@ -21,8 +21,8 @@
 3. [CHALLENGE_MENU.md](CHALLENGE_MENU.md) — what a "challenge" actually does: the soft-action menu
 4. [../bot/README.md](../bot/README.md) — the Discord bot (self-hosted, recommends only, enforces nothing)
 5. [CLOUD_DEPLOY.md](CLOUD_DEPLOY.md) — run the bot in the cloud 24/7 (recommended for real use; a local terminal is for testing only)
-6. [VERANTH_PASS.md](VERANTH_PASS.md) — VERANTH Pass: owners issue a pass in five steps, admins read the card and pick a preset
-7. [OFFICIAL_BOT.md](OFFICIAL_BOT.md) — official hosted bot: invite link, 3 setup steps, permissions (Pass not in its first version)
+6. [VERANTH_PASS.md](VERANTH_PASS.md) — VERANTH Pass: Simple Pass in one command, plus the portable signed pass in five steps
+7. [OFFICIAL_BOT.md](OFFICIAL_BOT.md) — official hosted bot: invite link, 3 setup steps, permissions (Simple Pass: pick a bot and a permission pack)
 8. [PRIVACY.md](PRIVACY.md) / [TERMS.md](TERMS.md) — official bot privacy policy and terms
 9. [FAQ.md](FAQ.md) — plain-language Q&A admins ask most: false bans, privacy, appeals
 
@@ -76,7 +76,7 @@
 12. **Official bot live, free host**: the hosted official bot is **live and free** on
     Bot-Hosting.net's free plan (invite and setup in [OFFICIAL_BOT.md](OFFICIAL_BOT.md);
     [PRIVACY.md](PRIVACY.md) and [TERMS.md](TERMS.md) govern it). Free hosting may interrupt
-    service, and Pass is not in its first version. Self-hosting remains available.
+    service. Simple Pass is server-local; the portable signed Pass remains self-hosted.
 
 ## Documentation maintenance rules (avoid bilingual and volume blow-up)
 

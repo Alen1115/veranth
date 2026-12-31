@@ -30,6 +30,11 @@ Only public join-time signals and the settings needed to run in your server
   setup, the card language you choose (English or Traditional Chinese),
   whether cards are enabled, the Discord user ID of the admin who last
   configured it (`configuredBy`), and when it was created/last updated.
+- **Simple Pass records** (only when an admin issues one): the Discord
+  bot account ID, the responsible admin's Discord user ID, the permission
+  pack, and issue/expiry times, stored per guild in the guild settings
+  file. Revoking removes the record; `/veranth delete-data` deletes all
+  of that guild's Simple Passes. Expired passes never authorize.
 - **Join signals for people who join after setup**: Discord user ID,
   username / display name (and server nickname if one is set — all presented
   names are checked for scam-lure words and name templates), whether the

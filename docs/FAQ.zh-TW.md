@@ -206,7 +206,10 @@ not the bot.*
   Pass、卡片沒有 Pass 區塊，這不證明任何事；查不到
   Pass 的 bot 帳號也會明講未登記。只有回答社群發出並登記的
   挑戰（`pass-cli challenge --registry --agent-id`）的證明才
-  可能放行；自己鑄的／預先簽好的證明會被限制。老實說，Pass
+  可能放行；自己鑄的／預先簽好的證明會被限制。官方 bot 的
+  **簡單 Pass** 更簡單：setup 後打 `/veranth pass`，選 bot 與
+  權限包送出（預設 30 天）；只限本伺服器，發證管理員是負責人，
+  不證明官方身分、不執行權限包。老實說，可攜式簽章 Pass
   加入流程尚未在真 Discord 端到端驗證（只有單元＋假測試）；
   先在自己的私人伺服器試。說明見
   [VERANTH_PASS.zh-TW.md](VERANTH_PASS.zh-TW.md)。

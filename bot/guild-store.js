@@ -3,11 +3,13 @@
 // Official multi-guild mode keeps exactly one small settings record
 // per guild that ran /veranth setup:
 //   { channelId, locale: 'en'|'zh-TW', enabled, configuredBy,
-//     createdAt, updatedAt }
-// No member data, no join history, no message content ever lands in
-// this file — join memory stays in RAM (30 minutes) and the memory
-// file / Pass registry do not exist in official mode (bot/config.js
-// refuses those settings there).
+//     createdAt, updatedAt, simplePasses?: [...] }
+// Simple Pass (written by Muse): an admin may issue a server-local
+// pass to one Discord bot account with one permission pack. Only
+// the bot id, responsible admin id, pack, and issue/expiry times
+// are stored. No join history or message content lands in this
+// file — join memory stays in RAM (30 minutes), and the portable
+// signed Pass registry does not exist in official mode.
 //
 // Safety rules, mirroring the rest of the bot:
 //  - Guild/channel/user ids must be Discord snowflakes before they
@@ -47,7 +49,17 @@ const MAX_FILE_BYTES = 8 * 1024 * 1024;
 const SNOWFLAKE_RE = /^[1-9]\d{16,19}$/;
 const RECORD_FIELDS = new Set([
   'channelId', 'locale', 'enabled', 'configuredBy',
-  'createdAt', 'updatedAt'
+  'createdAt', 'updatedAt', 'simplePasses'
+]);
+export const SIMPLE_PASS_PACKS = Object.freeze([
+  'public-qa', 'community-helper', 'official-announcements'
+]);
+export const SIMPLE_PASS_MAX_PER_GUILD = 100;
+export const SIMPLE_PASS_DEFAULT_DAYS = 30;
+export const SIMPLE_PASS_MAX_DAYS = 90;
+const SIMPLE_PASS_FIELDS = new Set([
+  'botId', 'responsibleAdminId', 'permissionPack',
+  'issuedAt', 'expiresAt'
 ]);
 
 export const isSnowflake = value =>
@@ -59,6 +71,39 @@ function corruptError(locale, detail) {
   return new Error(t(locale,
     `The guild settings file is corrupted or unreadable (${detail}), so the official bot refuses to start instead of forgetting every server's setup. The file was not changed. Fix it, or move it aside and let guild admins run /veranth setup again.`,
     `guild 設定檔損壞或讀不到（${detail}），官方 bot 拒絕啟動，不會默默忘掉每個伺服器的設定。檔案沒有被改動。請修好它，或先移到旁邊、讓各伺服器管理員重新跑 /veranth setup。`));
+}
+
+function validateSimplePasses(raw) {
+  if (raw === undefined) return [];
+  if (!Array.isArray(raw) || raw.length > SIMPLE_PASS_MAX_PER_GUILD) {
+    return null;
+  }
+  const seen = new Set();
+  const out = [];
+  for (const pass of raw) {
+    if (!isPlainObject(pass)) return null;
+    for (const key of Object.keys(pass)) {
+      if (!SIMPLE_PASS_FIELDS.has(key)) return null;
+    }
+    if (!isSnowflake(pass.botId)
+      || !isSnowflake(pass.responsibleAdminId)
+      || !SIMPLE_PASS_PACKS.includes(pass.permissionPack)
+      || seen.has(pass.botId)) return null;
+    const issued = Date.parse(pass.issuedAt);
+    const expires = Date.parse(pass.expiresAt);
+    if (!Number.isFinite(issued) || !Number.isFinite(expires)
+      || expires <= issued
+      || expires - issued > SIMPLE_PASS_MAX_DAYS * 86400000) return null;
+    seen.add(pass.botId);
+    out.push({
+      botId: pass.botId,
+      responsibleAdminId: pass.responsibleAdminId,
+      permissionPack: pass.permissionPack,
+      issuedAt: new Date(issued).toISOString(),
+      expiresAt: new Date(expires).toISOString()
+    });
+  }
+  return out;
 }
 
 /** Validate one stored record strictly -> normalized copy or null. */
@@ -73,13 +118,16 @@ function validateRecord(raw) {
   const created = Date.parse(raw.createdAt);
   const updated = Date.parse(raw.updatedAt);
   if (!Number.isFinite(created) || !Number.isFinite(updated)) return null;
+  const simplePasses = validateSimplePasses(raw.simplePasses);
+  if (!simplePasses) return null;
   return {
     channelId: raw.channelId,
     locale: raw.locale,
     enabled: raw.enabled,
     configuredBy: raw.configuredBy,
     createdAt: new Date(created).toISOString(),
-    updatedAt: new Date(updated).toISOString()
+    updatedAt: new Date(updated).toISOString(),
+    simplePasses
   };
 }
 
@@ -165,7 +213,10 @@ export function createGuildStore({
     }
   }
 
-  const copy = record => (record ? { ...record } : null);
+  const copy = record => (record ? {
+    ...record,
+    simplePasses: (record.simplePasses ?? []).map(pass => ({ ...pass }))
+  } : null);
 
   function setGuild(guildId, { channelId, locale: guildLocale,
     enabled = true, configuredBy } = {}, nowMs = Date.now()) {
@@ -196,7 +247,8 @@ export function createGuildStore({
       enabled: enabled === true,
       configuredBy,
       createdAt: existing?.createdAt ?? now,
-      updatedAt: now
+      updatedAt: now,
+      simplePasses: existing?.simplePasses ?? []
     };
     guilds.set(guildId, record);
     try {
@@ -208,6 +260,24 @@ export function createGuildStore({
       throw new Error(L(
         'The guild settings file could not be written, so nothing was saved. The bot operator should check the file path and permissions.',
         'guild 設定檔寫不進去，所以沒有儲存任何設定。請 bot 營運者檢查檔案路徑與權限。'));
+    }
+    return copy(record);
+  }
+
+  function replaceSimplePasses(guildId, simplePasses, nowMs) {
+    const existing = guilds.get(guildId);
+    if (!existing) return null;
+    const now = new Date(
+      Number.isFinite(nowMs) ? nowMs : Date.now()).toISOString();
+    const record = { ...existing, simplePasses, updatedAt: now };
+    guilds.set(guildId, record);
+    try {
+      persist();
+    } catch {
+      guilds.set(guildId, existing);
+      throw new Error(L(
+        'The guild settings file could not be written, so the Simple Pass change was not saved. The bot operator should check the file path and permissions.',
+        'guild 設定檔寫不進去，所以簡單 Pass 變更沒有儲存。請 bot 營運者檢查檔案路徑與權限。'));
     }
     return copy(record);
   }
@@ -243,6 +313,85 @@ export function createGuildStore({
         enabled: patch.enabled ?? existing.enabled,
         configuredBy: patch.configuredBy ?? existing.configuredBy
       }, nowMs);
+    },
+
+    /** Active Simple Passes for one guild (copies). */
+    listSimplePasses(guildId, nowMs = Date.now()) {
+      if (!isSnowflake(guildId)) return [];
+      const now = Number.isFinite(nowMs) ? nowMs : Date.now();
+      return (guilds.get(guildId)?.simplePasses ?? [])
+        .filter(pass => Date.parse(pass.expiresAt) > now)
+        .map(pass => ({ ...pass }));
+    },
+
+    /** One active Simple Pass, or null. Expired never authorizes. */
+    getSimplePass(guildId, botId, nowMs = Date.now()) {
+      if (!isSnowflake(botId)) return null;
+      return this.listSimplePasses(guildId, nowMs)
+        .find(pass => pass.botId === botId) ?? null;
+    },
+
+    /**
+     * Issue or replace one server-local Simple Pass. The caller
+     * (official.js) proves the selected account is a Discord bot
+     * and the issuer has Manage Server; this store validates ids,
+     * pack, duration, cap, and persistence.
+     */
+    issueSimplePass(guildId, {
+      botId, responsibleAdminId, permissionPack,
+      days = SIMPLE_PASS_DEFAULT_DAYS
+    } = {}, nowMs = Date.now()) {
+      const existing = isSnowflake(guildId) ? guilds.get(guildId) : null;
+      if (!existing?.enabled) return null;
+      if (!isSnowflake(botId) || !isSnowflake(responsibleAdminId)
+        || !SIMPLE_PASS_PACKS.includes(permissionPack)
+        || !Number.isInteger(days) || days < 1
+        || days > SIMPLE_PASS_MAX_DAYS) {
+        throw new Error(L(
+          'Pick a bot account, a permission pack, and 1–90 days; nothing was saved.',
+          '請選 bot 帳號、權限包與 1–90 天；沒有儲存任何設定。'));
+      }
+      const now = Number.isFinite(nowMs) ? nowMs : Date.now();
+      const active = (existing.simplePasses ?? [])
+        .filter(pass => Date.parse(pass.expiresAt) > now);
+      const replaced = active.some(pass => pass.botId === botId);
+      if (!replaced && active.length >= SIMPLE_PASS_MAX_PER_GUILD) {
+        throw new Error(L(
+          `This server already has ${SIMPLE_PASS_MAX_PER_GUILD} active Simple Passes; revoke one first. Nothing was saved.`,
+          `這個伺服器已有 ${SIMPLE_PASS_MAX_PER_GUILD} 張有效簡單 Pass；請先撤銷一張。沒有儲存任何設定。`));
+      }
+      const pass = {
+        botId,
+        responsibleAdminId,
+        permissionPack,
+        issuedAt: new Date(now).toISOString(),
+        expiresAt: new Date(now + days * 86400000).toISOString()
+      };
+      const next = [
+        ...active.filter(item => item.botId !== botId), pass
+      ];
+      replaceSimplePasses(guildId, next, now);
+      return { pass: { ...pass }, replaced };
+    },
+
+    /** Revoke one Simple Pass. Returns true when one was removed. */
+    revokeSimplePass(guildId, botId, nowMs = Date.now()) {
+      const existing = isSnowflake(guildId) ? guilds.get(guildId) : null;
+      if (!existing || !isSnowflake(botId)) return false;
+      const now = Number.isFinite(nowMs) ? nowMs : Date.now();
+      const active = (existing.simplePasses ?? [])
+        .filter(pass => Date.parse(pass.expiresAt) > now);
+      if (!active.some(pass => pass.botId === botId)) {
+        // Still prune expired records opportunistically, but do not
+        // claim a revocation that did not happen.
+        if (active.length !== (existing.simplePasses ?? []).length) {
+          replaceSimplePasses(guildId, active, now);
+        }
+        return false;
+      }
+      replaceSimplePasses(
+        guildId, active.filter(pass => pass.botId !== botId), now);
+      return true;
     },
 
     /**

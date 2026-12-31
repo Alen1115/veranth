@@ -90,14 +90,15 @@ three permissions above, stop — that is not the intended official bot.
   [privacy policy](PRIVACY.md) for exactly what is kept and deleted.
 - **Delete stored data but keep the bot:** run
   `/veranth delete-data` (Manage Server permission required). It deletes
-  this guild's settings, in-memory join records, baseline aggregates,
+  this guild's settings, Simple Passes, in-memory join records, baseline aggregates,
   activity windows, and feedback labels (a hashed deletion marker is
   kept so old feedback buttons cannot resurrect labels; a fresh
   `/veranth setup` clears it). You would need to run `/veranth setup`
   again before cards resume. `/veranth disable` pauses cards without
   deleting settings; `/veranth status` shows the current setup.
 - **Setup is the opt-in** (written by Muse): `/veranth feedback`,
-  `feedback-stats`, `activity` and `activity-clear` only work after
+  `feedback-stats`, `activity`, `activity-clear`, `pass`, `pass-list`
+  and `pass-revoke` only work after
   `/veranth setup` and while the server is not disabled. Before setup,
   while paused, or after `delete-data`, they store and read nothing.
 - **Cards already posted** stay in your admin channel until a moderator
@@ -112,14 +113,31 @@ three permissions above, stop — that is not the intended official bot.
   server is set up again in between. Only a request already sent to
   Discord at that exact moment cannot be recalled.
 
-## VERANTH Pass is not in the official bot's first version
+## Simple Pass: pick a bot, pick a permission pack, done
 
-The official bot's first version covers join recommendations only.
-**VERANTH Pass** (letting an authorized AI agent enter with a named human
-accountable for it) is **not** included. If you need Pass, self-host the
-bot and follow [VERANTH_PASS.md](VERANTH_PASS.md). Pass is also not yet
-validated end to end on real Discord — try it in your own private server
-first, not in a live community.
+After `/veranth setup`, a Manage Server admin can issue a **Simple Pass**
+in one command:
+
+1. Invite the AI bot account to your server.
+2. Run `/veranth pass`.
+3. Pick the **bot** and one **permission pack**:
+   **Public Q&A**, **Community helper**, or **Official announcements**.
+4. Optionally pick **days** (default 30, max 90), then send the command.
+
+That is it — no terminal, keys, or files. The admin who ran the command
+is recorded as the responsible admin for that bot **in this server only**.
+Use `/veranth pass-list` to see active passes and
+`/veranth pass-revoke` to revoke one. Running `/veranth pass` again for
+the same bot replaces its pack, responsible admin, and expiry.
+
+Honest limits: Simple Pass is a server-local, admin-issued record bound
+to the exact Discord bot account. It is **not** the portable signed
+[VERANTH Pass](VERANTH_PASS.md), does not prove official identity, and
+does not enforce the permission pack or change Discord roles. VERANTH
+only recommends; behavior is still judged, and an official-looking name
+still warns unless the admin deliberately chose Official announcements.
+The portable signed Pass remains self-hosted and is not yet validated
+end to end on real Discord.
 
 ## Official bot vs. self-hosted bot
 
@@ -131,7 +149,7 @@ first, not in a live community.
 | Cost | Free; free hosting may be interrupted, changed, or ended | Free software; you pay any hosting you choose |
 | Where join data goes | Operator's host, per [PRIVACY.md](PRIVACY.md) | Stays with you; nothing is sent to the operator |
 | Language | Per guild, chosen in setup (English default / Traditional Chinese) | `VERANTH_LOCALE` setting (English default / `zh-TW`) |
-| VERANTH Pass | Not in the first version | Available (not yet real-Discord validated) |
+| VERANTH Pass | Simple Pass: `/veranth pass`, pick bot + pack | Portable signed Pass (not yet real-Discord validated) |
 | Permissions | View Channels / Send Messages / Embed Links only | Same three; never Administrator / Kick / Ban |
 | Behavior | Recommends only; never kicks or bans | Recommends only; never kicks or bans |
 
@@ -165,7 +183,7 @@ VERANTH_GUILD_STORE_FILE=./veranth-guilds.json
 
 - Do **not** set `VERANTH_GUILD_ID` / `VERANTH_ADMIN_CHANNEL_ID`, the Pass
   registry/preset, or the memory file in official mode — the bot refuses
-  to start if they are set (Pass is not in the official bot's first version).
+  to start if they are set (Simple Pass lives in the guild store; the portable signed registry is self-hosted only).
 - Optional operator stores, all off unless their file variable is set:
   `VERANTH_BASELINE_FILE`, `VERANTH_FEEDBACK_FILE` (plus
   `VERANTH_FEEDBACK_AUDIT_RATE`), and `VERANTH_ACTIVITY_FILE`; without

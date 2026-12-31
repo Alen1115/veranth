@@ -225,7 +225,11 @@ path and its card has no Pass section, which proves nothing either
 way; a bot account with no registered pass is stated as such. Only a proof answering a challenge the
 community issued and recorded (`pass-cli challenge --registry
 --agent-id`) can earn allow; self-minted/pre-signed proofs
-restrict. Honestly, the Pass join flow is not yet validated end
+restrict. On the official bot, **Simple Pass** is simpler: after setup,
+run `/veranth pass`, pick the bot and a permission pack, and send
+(default 30 days). It is server-local, records the issuing admin as
+responsible, and does not prove official identity or enforce the pack.
+Honestly, the portable signed Pass join flow is not yet validated end
 to end on real Discord (unit tests + mock test only); try it in
 your own private server first. Guide: [VERANTH_PASS.md](VERANTH_PASS.md).
 

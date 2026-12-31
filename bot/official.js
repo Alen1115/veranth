@@ -10,6 +10,9 @@
 //   /veranth feedback-stats
 //   /veranth activity hours:<n> roster:<list> [roster-kind:<kind>]
 //   /veranth activity-clear
+//   /veranth pass bot:<@bot> permission:<pack> [days:<1-90>]
+//   /veranth pass-list
+//   /veranth pass-revoke bot:<@bot>
 // Feedback buttons on join/audit cards (component interactions) are
 // handled here too, for both modes: Manage Server/Administrator
 // only, record-only, never a moderation action (written by Muse).
@@ -35,7 +38,9 @@
 //  - Commands are rate-limited per guild+user so a compromised or
 //    careless admin account cannot spin the privacy GETs or the
 //    settings file. Join bursts keep the tracker's existing burst
-//    summary aggregation; there is no Pass path in official mode.
+//    summary aggregation. Simple Pass is server-local: a Manage
+//    Server admin binds one Discord bot account to themselves and
+//    one permission pack; it is not the portable signed Pass.
 //  - Setup is the opt-in (written by Muse, red-team route 1):
 //    feedback, feedback-stats, activity and activity-clear require
 //    a guild that is set up AND enabled. A guild that never ran
@@ -60,7 +65,10 @@
 //    callback URL Discord issued it for, and is never logged.
 import { checkAdminChannelPrivacy } from './channel-privacy.js';
 import { resolveLogger } from './config.js';
-import { isSnowflake } from './guild-store.js';
+import {
+  isSnowflake, SIMPLE_PASS_PACKS, SIMPLE_PASS_DEFAULT_DAYS,
+  SIMPLE_PASS_MAX_DAYS
+} from './guild-store.js';
 import { normalizeLocale, resolveLocale, t } from './i18n.js';
 import { feedbackLabel, FEEDBACK_LABELS } from './feedback-store.js';
 
@@ -208,6 +216,65 @@ export const VERANTH_COMMAND = Object.freeze({
       description_localizations: {
         'zh-TW': '清除這個伺服器已宣告的活動時間窗'
       }
+    },
+    {
+      name: 'pass', type: 1,
+      description: 'Issue a Simple Pass: pick a bot and a permission pack',
+      description_localizations: {
+        'zh-TW': '發簡單 Pass：選 bot 與權限包就完成'
+      },
+      options: [
+        {
+          name: 'bot', type: 6, required: true,
+          description: 'The AI bot account receiving the pass',
+          description_localizations: {
+            'zh-TW': '要拿到 Pass 的 AI bot 帳號'
+          }
+        },
+        {
+          name: 'permission', type: 3, required: true,
+          description: 'What this AI may do in this server',
+          description_localizations: {
+            'zh-TW': '這個 AI 在本伺服器可以做什麼'
+          },
+          choices: [
+            { name: 'Public Q&A', value: 'public-qa',
+              name_localizations: { 'zh-TW': '公開問答' } },
+            { name: 'Community helper', value: 'community-helper',
+              name_localizations: { 'zh-TW': '社群助手' } },
+            { name: 'Official announcements',
+              value: 'official-announcements',
+              name_localizations: { 'zh-TW': '官方公告' } }
+          ]
+        },
+        {
+          name: 'days', type: 4, required: false,
+          description: 'Valid days (default 30, max 90)',
+          description_localizations: {
+            'zh-TW': '有效天數（預設 30，最多 90）'
+          },
+          min_value: 1, max_value: SIMPLE_PASS_MAX_DAYS
+        }
+      ]
+    },
+    {
+      name: 'pass-list', type: 1,
+      description: 'List this server\'s active Simple Passes',
+      description_localizations: {
+        'zh-TW': '列出這個伺服器有效的簡單 Pass'
+      }
+    },
+    {
+      name: 'pass-revoke', type: 1,
+      description: 'Revoke a bot\'s Simple Pass in this server',
+      description_localizations: {
+        'zh-TW': '撤銷某個 bot 在本伺服器的簡單 Pass'
+      },
+      options: [{
+        name: 'bot', type: 6, required: true,
+        description: 'The AI bot account to revoke',
+        description_localizations: { 'zh-TW': '要撤銷的 AI bot 帳號' }
+      }]
     }
   ]
 });
@@ -472,6 +539,16 @@ function subcommandOf(interaction) {
 const optionValue = (options, name) =>
   options.find(o => o && o.name === name)?.value;
 
+export function simplePassPackLabel(pack, locale = 'en') {
+  const labels = {
+    'public-qa': ['Public Q&A', '公開問答'],
+    'community-helper': ['Community helper', '社群助手'],
+    'official-announcements': ['Official announcements', '官方公告']
+  };
+  const pair = labels[pack] ?? [String(pack), String(pack)];
+  return locale === 'zh-TW' ? pair[1] : pair[0];
+}
+
 /**
  * Handle one INTERACTION_CREATE payload in official mode.
  * ctx: { token, guildStore, trackers, rateLimiter, locale, deps }
@@ -534,7 +611,8 @@ export async function handleInteraction(interaction, ctx = {}) {
     // and every branch below writes synchronously before its
     // first await, so this cannot race a disable/delete-data.
     const DATA_COMMANDS = ['feedback', 'feedback-stats',
-      'activity', 'activity-clear'];
+      'activity', 'activity-clear', 'pass', 'pass-list',
+      'pass-revoke'];
     if (DATA_COMMANDS.includes(name)
       && (!existing || !existing.enabled)) {
       await reply(t(guildLocale,
@@ -659,19 +737,23 @@ export async function handleInteraction(interaction, ctx = {}) {
       const activityCount = ctx.batchContext?.listActivity?.(guildId, now)
         ?.filter(w => w.active).length ?? 0;
       const feedbackOn = Boolean(ctx.feedbackStore);
+      const simplePassCount = guildStore.listSimplePasses?.(guildId, now)
+        .length ?? 0;
       await reply(t(guildLocale,
         `VERANTH is ${existing.enabled ? 'on' : 'paused (disabled)'} in this server. ` +
         `Cards go to <#${existing.channelId}> in ${existing.locale === 'zh-TW' ? 'Traditional Chinese' : 'English'}. ` +
         `Last updated ${existing.updatedAt}. Shadow only: a human decides. ` +
         `Delayed recheck: ${ctx.recheck === false ? 'off' : 'on (10m/1h/24h)'}. ` +
         `Admin feedback labels: ${feedbackOn ? 'on (record only)' : 'off (operator has not enabled the feedback file)'}. ` +
-        `Active activity windows: ${activityCount}.`,
+        `Active activity windows: ${activityCount}. ` +
+        `Active Simple Passes: ${simplePassCount}.`,
         `這個伺服器的 VERANTH 目前${existing.enabled ? '開啟' : '暫停（已停用）'}。` +
         `建議卡貼到 <#${existing.channelId}>，語言${existing.locale === 'zh-TW' ? '繁體中文' : '英文'}。` +
         `最後更新 ${existing.updatedAt}。只建議不執行：人做決定。` +
         `延遲複評：${ctx.recheck === false ? '關閉' : '開啟（10 分鐘／1 小時／24 小時）'}。` +
         `管理員回饋標籤：${feedbackOn ? '開啟（只記錄）' : '關閉（營運者未啟用回饋檔）'}。` +
-        `進行中的活動時間窗：${activityCount} 個。`),
+        `進行中的活動時間窗：${activityCount} 個。` +
+        `有效簡單 Pass：${simplePassCount} 張。`),
         guildLocale);
       return { handled: true, reason: 'status', existing };
     }
@@ -742,7 +824,7 @@ export async function handleInteraction(interaction, ctx = {}) {
           ? '⚠️ Deletion is NOT complete: part of this server\'s data could not be removed from disk. ' +
             'Run /veranth delete-data again; if it keeps failing, contact the bot operator. Nothing was claimed deleted.'
           : deleted
-          ? '🗑️ Deleted: this server\'s VERANTH settings, in-memory join records, baseline aggregates, activity windows and feedback labels are gone. ' +
+          ? '🗑️ Deleted: this server\'s VERANTH settings, Simple Passes, in-memory join records, baseline aggregates, activity windows and feedback labels are gone. ' +
             'No suggestion cards will post until an admin runs /veranth setup again.'
           : 'There was no VERANTH setup for this server; its in-memory join records (if any) were cleared. ' +
             'Run /veranth setup to start.',
@@ -750,7 +832,7 @@ export async function handleInteraction(interaction, ctx = {}) {
           ? '⚠️ 刪除尚未完成：這個伺服器的部分資料無法從磁碟移除。' +
             '請再跑一次 /veranth delete-data；若持續失敗，聯絡 bot 營運者。沒有宣稱已刪除。'
           : deleted
-          ? '🗑️ 已刪除：這個伺服器的 VERANTH 設定、記憶體加入紀錄、基準線彙總、活動時間窗與回饋標籤都清掉了。' +
+          ? '🗑️ 已刪除：這個伺服器的 VERANTH 設定、簡單 Pass、記憶體加入紀錄、基準線彙總、活動時間窗與回饋標籤都清掉了。' +
             '管理員重新跑 /veranth setup 之前，不會再貼建議卡。'
           : '這個伺服器原本沒有 VERANTH 設定；記憶體中的加入紀錄（如果有）已清除。' +
             '跑 /veranth setup 開始使用。'),
@@ -869,9 +951,108 @@ export async function handleInteraction(interaction, ctx = {}) {
       return { handled: true, reason: 'activity-clear', removed };
     }
 
+    if (name === 'pass') {
+      const botId = String(optionValue(options, 'bot') ?? '');
+      const permissionPack = String(
+        optionValue(options, 'permission') ?? '');
+      const rawDays = optionValue(options, 'days');
+      const days = rawDays == null ? SIMPLE_PASS_DEFAULT_DAYS : rawDays;
+      const resolved = interaction.data?.resolved?.users?.[botId];
+      if (!isSnowflake(botId)
+        || !SIMPLE_PASS_PACKS.includes(permissionPack)
+        || !Number.isInteger(days) || days < 1
+        || days > SIMPLE_PASS_MAX_DAYS) {
+        await reply(t(guildLocale,
+          'Pick a bot, a permission pack, and 1–90 days from the lists; nothing was saved.',
+          '請從清單選 bot、權限包與 1–90 天；沒有儲存任何設定。'),
+          guildLocale);
+        return { handled: true, reason: 'bad-simple-pass' };
+      }
+      if (!resolved || resolved.bot !== true) {
+        await reply(t(guildLocale,
+          'That account is not confirmed as a Discord bot account, so no pass was issued. Pick the AI bot account itself, not a human account.',
+          '那個帳號無法確認是 Discord bot 帳號，所以沒有發證。請選 AI bot 帳號本身，不要選真人帳號。'),
+          guildLocale);
+        return { handled: true, reason: 'simple-pass-not-bot' };
+      }
+      if (String(interaction.application_id ?? '') === botId) {
+        await reply(t(guildLocale,
+          'VERANTH cannot issue a Simple Pass to itself; nothing was saved.',
+          'VERANTH 不能發簡單 Pass 給自己；沒有儲存任何設定。'),
+          guildLocale);
+        return { handled: true, reason: 'simple-pass-self' };
+      }
+      const issued = guildStore.issueSimplePass(guildId, {
+        botId, responsibleAdminId: userId, permissionPack, days
+      }, now);
+      if (!issued) {
+        await reply(t(guildLocale,
+          'VERANTH is not enabled in this server, so no pass was issued. Run /veranth setup first.',
+          '這個伺服器的 VERANTH 尚未開啟，所以沒有發證。請先跑 /veranth setup。'),
+          guildLocale);
+        return { handled: true, reason: 'simple-pass-not-enabled' };
+      }
+      safeLog(t(operatorLocale,
+        `[VERANTH] Simple Pass ${issued.replaced ? 'replaced' : 'issued'} in guild ${guildId} for bot ${botId} (${permissionPack}, ${days} day(s), responsible admin ${userId}).`,
+        `[VERANTH] 伺服器 ${guildId} ${issued.replaced ? '已換發' : '已發出'}簡單 Pass 給 bot ${botId}（${permissionPack}，${days} 天，負責管理員 ${userId}）。`));
+      await reply(t(guildLocale,
+        `✅ Simple Pass ${issued.replaced ? 'replaced' : 'issued'} for <@${botId}>: ` +
+        `${simplePassPackLabel(permissionPack, 'en')}, valid until ${issued.pass.expiresAt}. ` +
+        `You (<@${userId}>) are recorded as the responsible admin for this server only. ` +
+        'VERANTH recommends only and does not enforce the pack or change Discord roles; behavior is still judged. ' +
+        'Use /veranth pass-list to see passes or /veranth pass-revoke to revoke.',
+        `✅ 已${issued.replaced ? '換發' : '發出'}簡單 Pass 給 <@${botId}>：` +
+        `${simplePassPackLabel(permissionPack, 'zh-TW')}，有效到 ${issued.pass.expiresAt}。` +
+        `你（<@${userId}>）被記錄為這個伺服器的負責管理員，只在本伺服器有效。` +
+        'VERANTH 只建議、不執行權限包、不改 Discord 身分組；行為仍會被判斷。' +
+        '用 /veranth pass-list 看清單，或 /veranth pass-revoke 撤銷。'),
+        guildLocale);
+      return {
+        handled: true, reason: 'simple-pass-issued',
+        pass: issued.pass, replaced: issued.replaced
+      };
+    }
+
+    if (name === 'pass-list') {
+      const passes = guildStore.listSimplePasses(guildId, now);
+      const lines = passes.map(pass =>
+        `• <@${pass.botId}> — ${simplePassPackLabel(pass.permissionPack, guildLocale)}; ` +
+        `${guildLocale === 'zh-TW' ? '負責管理員' : 'responsible admin'} <@${pass.responsibleAdminId}>; ` +
+        `${guildLocale === 'zh-TW' ? '到期' : 'expires'} ${pass.expiresAt}`);
+      await reply(t(guildLocale,
+        passes.length
+          ? `Active Simple Passes in this server (${passes.length}):\n${lines.join('\n')}`
+          : 'No active Simple Passes in this server. Issue one with /veranth pass: pick a bot and a permission pack.',
+        passes.length
+          ? `這個伺服器有效的簡單 Pass（${passes.length} 張）：\n${lines.join('\n')}`
+          : '這個伺服器沒有有效的簡單 Pass。用 /veranth pass 發一張：選 bot 與權限包就完成。'),
+        guildLocale);
+      return { handled: true, reason: 'simple-pass-list', passes };
+    }
+
+    if (name === 'pass-revoke') {
+      const botId = String(optionValue(options, 'bot') ?? '');
+      if (!isSnowflake(botId)) {
+        await reply(t(guildLocale,
+          'Pick a bot from the list; nothing was changed.',
+          '請從清單選 bot；沒有任何設定被改動。'), guildLocale);
+        return { handled: true, reason: 'bad-simple-pass-revoke' };
+      }
+      const revoked = guildStore.revokeSimplePass(guildId, botId, now);
+      await reply(t(guildLocale,
+        revoked
+          ? `✅ Revoked the Simple Pass for <@${botId}> in this server. Its next join is judged without a pass.`
+          : `No active Simple Pass for <@${botId}> in this server; nothing was changed.`,
+        revoked
+          ? `✅ 已撤銷 <@${botId}> 在本伺服器的簡單 Pass。下次加入會以無 Pass 判斷。`
+          : `<@${botId}> 在本伺服器沒有有效的簡單 Pass；沒有任何設定被改動。`),
+        guildLocale);
+      return { handled: true, reason: 'simple-pass-revoked', revoked };
+    }
+
     await reply(bilingual(
-      'Unknown /veranth subcommand. Use setup, status, disable, delete-data, feedback, feedback-stats, activity, or activity-clear.',
-      '不認識的 /veranth 子指令。請用 setup、status、disable、delete-data、feedback、feedback-stats、activity 或 activity-clear。'));
+      'Unknown /veranth subcommand. Use setup, status, disable, delete-data, feedback, feedback-stats, activity, activity-clear, pass, pass-list, or pass-revoke.',
+      '不認識的 /veranth 子指令。請用 setup、status、disable、delete-data、feedback、feedback-stats、activity、activity-clear、pass、pass-list 或 pass-revoke。'));
     return { handled: true, reason: 'unknown-subcommand' };
   } catch (err) {
     // Store write failures land here with a plain-language message;

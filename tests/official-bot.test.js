@@ -311,19 +311,22 @@ function officialHarness({ registerStatus = 200 } = {}) {
     if (guildMatch) return json(200, { id: guildMatch[1], name: 'server' });
     return json(404, {});
   };
+  const storePath = tmpStorePath();
+  const guildStore = createGuildStore({ filePath: storePath, log: () => {} });
+  const simplePassLookup = (guildId, botId, now) =>
+    guildStore.getSimplePass(guildId, botId, now);
   const trackers = {
     en: createJoinTracker({
-      log: () => {}, locale: 'en',
+      log: () => {}, locale: 'en', simplePassLookup,
       setTimeoutImpl: () => ({ unref() {} }), clearTimeoutImpl: () => {}
     }),
     'zh-TW': createJoinTracker({
-      log: () => {}, locale: 'zh-TW',
+      log: () => {}, locale: 'zh-TW', simplePassLookup,
       setTimeoutImpl: () => ({ unref() {} }), clearTimeoutImpl: () => {}
     })
   };
-  const storePath = tmpStorePath();
   const deps = {
-    WebSocketImpl: FakeWS, fetchImpl, trackers,
+    WebSocketImpl: FakeWS, fetchImpl, trackers, guildStore,
     setTimeoutImpl: (fn, ms) => { const t = { fn, ms, cleared: false }; timers.push(t); return t; },
     clearTimeoutImpl: t => { if (t) t.cleared = true; },
     setIntervalImpl: (fn, ms) => ({ fn, ms, cleared: false }),
@@ -409,7 +412,8 @@ test('READY registers /veranth once; identify keeps minimal intents', async () =
   assert.equal(cmd.default_member_permissions, '40'); // ManageGuild|Administrator
   assert.deepEqual(cmd.options.map(o => o.name),
     ['setup', 'status', 'disable', 'delete-data',
-      'feedback', 'feedback-stats', 'activity', 'activity-clear']);
+      'feedback', 'feedback-stats', 'activity', 'activity-clear',
+      'pass', 'pass-list', 'pass-revoke']);
   assert.equal(h.bot.getState().mode, 'official');
   assert.equal(h.bot.getState().commandsRegistered, true);
   h.bot.stop();
@@ -531,13 +535,14 @@ test('channel turned public after setup stops cards (privacy re-check)', async (
   h.bot.stop();
 });
 
-test('official mode has no Pass path for bot accounts', async () => {
+test('official mode: unissued bot is labelled no active Pass', async () => {
   const h = officialHarness();
   const socket = await h.start();
   await h.setup(socket, GUILD_A, CHAN_A, 'en');
   await h.joinGuild(socket, GUILD_A, 'somebot', { bot: true });
   assert.equal(h.calls.messages.length, 1);
-  assert.doesNotMatch(JSON.stringify(h.calls.messages[0].body), /Pass/);
+  assert.match(JSON.stringify(h.calls.messages[0].body),
+    /no active Pass/);
   assert.equal(h.bot.getState().passRegistryEnabled, false);
   assert.equal(h.bot.getState().memoryEnabled, false);
   h.bot.stop();

@@ -26,4 +26,4 @@
   `VERANTH_ADMIN_CHANNEL_ID`、`VERANTH_GUILD_ID`
   （見 [docs/CLOUD_DEPLOY.zh-TW.md](docs/CLOUD_DEPLOY.zh-TW.md)）。
 
-用 `npm test` 驗證 clone（634 個測試，634/634 通過）。
+用 `npm test` 驗證 clone（641 個測試，641/641 通過）。

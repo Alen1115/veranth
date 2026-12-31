@@ -4,7 +4,7 @@ English · [繁體中文](README.zh-TW.md)
 
 <img src="https://raw.githubusercontent.com/Alen1115/veranth/main/assets/logo.svg" alt="VERANTH — Account Trust Infrastructure (logo A: a person inside the network)" width="320">
 
-`Open source · Apache-2.0` `Recommend-only (shadow)` `Offline demo` `Free self-hosted (cloud may cost)` `634 tests passing` `Built with Muse`
+`Open source · Apache-2.0` `Recommend-only (shadow)` `Offline demo` `Free self-hosted (cloud may cost)` `641 tests passing` `Built with Muse`
 
 **For moderators of mid-sized Discord communities: when a raid or a
 fake-account farm floods in, you should not have to review accounts one by
@@ -28,7 +28,9 @@ always makes the final call.
 - 💬 **Community:** [Join the VERANTH Discord community](https://discord.gg/54aWSUnhWD) — latest updates, questions, and discussion. (This is the community server invite, not the official-bot invite above.)
 
 **VERANTH Pass** lets an authorized AI agent enter a community with a named
-human accountable for it — [guide](docs/VERANTH_PASS.md).
+human accountable for it — [guide](docs/VERANTH_PASS.md). On the official
+bot, **Simple Pass** is one command: `/veranth pass`, pick the bot and a
+permission pack, done (server-local, default 30 days).
 
 > **Honest scope, up front (read before the pitch below):**
 > - **Batch vs. real bot:** "14 accounts → 1 unit to review" is the
@@ -42,7 +44,7 @@ human accountable for it — [guide](docs/VERANTH_PASS.md).
 >   bot join benchmark) — on join traits they look like old friends.
 >   Join-time evidence alone caps the recommendation at review; it
 >   **never recommends block** without beyond-join harm evidence.
-> - **VERANTH Pass is not yet validated end to end on real Discord**
+> - **The portable signed VERANTH Pass is not yet validated end to end on real Discord**
 >   (unit tests + mock test only) — try it in your own private server
 >   first, not in a live community.
 > - **The npm package contains the SDK only — no bot, no examples, no
@@ -295,7 +297,7 @@ Developers working from this repository (Node.js 20+, zero external dependencies
 ```powershell
 # Windows PowerShell: Shift+right-click in the project folder -> "Open terminal here", or cd in
 node --version
-npm test            # 634 tests (634/634 passing)
+npm test            # 641 tests (641/641 passing)
 npm run benchmark   # re-run the synthetic benchmark (see BENCHMARK.md)
 npm run examples    # web signup / Discord join (mock) / agent authorization / signal pipeline / VERANTH Pass
 ```

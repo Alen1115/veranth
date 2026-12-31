@@ -27,6 +27,10 @@
 - **Guild 設定**：guild ID、你在設定時選的私人管理員頻道、你選的卡片
   語言（英文或繁體中文）、卡片是否啟用、最後設定它的管理員 Discord
   使用者 ID（`configuredBy`），以及建立／最後更新時間。
+- **簡單 Pass 紀錄**（只有管理員發證時）：Discord bot 帳號 ID、
+  負責管理員 Discord 使用者 ID、權限包、發證／到期時間，依 guild
+  存在 guild 設定檔。撤銷會移除紀錄；`/veranth delete-data` 會刪除
+  該 guild 全部簡單 Pass。過期 Pass 永不授權。
 - **設定完成後新加入者的加入訊號**：Discord 使用者 ID、使用者名稱／
   顯示名稱（有伺服器暱稱也會看——所有呈現的名字都會檢查詐騙字眼與
   名字模板）、帳號有沒有頭像（以及 Discord 提供的頭像參照；同一波

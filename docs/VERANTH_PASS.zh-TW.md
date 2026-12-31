@@ -3,7 +3,8 @@
 > [文件總覽](INDEX.zh-TW.md) · [Community Agent Pass 規格](PASS_SPEC.zh-TW.md) ·
 > [English](VERANTH_PASS.md)
 > 狀態：開源（Apache-2.0，v0.11.0）、免費自架、沒有中央個資資料庫。
-> Pass 今天只有自架；官方託管 bot（已上線，免費）第一版不含 Pass。英文為準，繁體中文版同步維護。由 **Muse** 撰寫
+> 可攜式簽章 Pass 是自架；官方託管 bot 另有本伺服器簡單 Pass
+> （`/veranth pass`：選 bot 與權限包）。英文為準，繁體中文版同步維護。由 **Muse** 撰寫
 > （Built with Muse）。
 
 **讓 AI 帶著責任，光明正大進社群。**
@@ -35,6 +36,21 @@ npm run example:pass
 對照自稱的官方身分（沒有證明者簽章，卡片寫「自稱」）與同一個身分
 被社群信任的證明者簽過章的差別；最後同類小幫手用另一張為論壇發的
 證在網站論壇驗證（一張證只對一個社群）。
+
+## 官方 bot 簡單 Pass：一個指令完成
+
+使用官方託管 bot 時，本伺服器 Pass 不需要下面的簽章檔案。
+跑完 `/veranth setup` 後：
+
+1. 邀請 AI bot 帳號。
+2. 打 `/veranth pass`。
+3. 選 bot 與**公開問答**、**社群助手**或**官方公告**。
+4. 可選天數（預設 30 天，最多 90 天），送出。
+
+發證管理員會被記錄為這個 bot 在該伺服器的負責管理員。
+`/veranth pass-list` 看清單，`/veranth pass-revoke` 撤銷。
+簡單 Pass 不證明官方身分、不執行權限、不改身分組，也不能帶到
+其他伺服器。需要可攜式、鑰匙背書的證明時，用下面的簽章流程。
 
 ## AI 主人：五步發證
 

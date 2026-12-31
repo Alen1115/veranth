@@ -3,9 +3,10 @@
 > [Documentation index](INDEX.md) · [Community Agent Pass spec](PASS_SPEC.md) ·
 > [繁體中文](VERANTH_PASS.zh-TW.md)
 > Status: open source (Apache-2.0, v0.11.0), free to self-host, no
-> central personal-data database. Pass is self-hosted only today; the
-> official hosted bot (live, free) does not include it in its first
-> version. Written by **Muse**
+> central personal-data database. The portable signed Pass below is
+> self-hosted; the official hosted bot also offers server-local
+> Simple Pass (`/veranth pass`: pick a bot and a permission pack).
+> Written by **Muse**
 > (Built with Muse).
 
 **Let AI agents enter human communities with accountability.**
@@ -53,6 +54,24 @@ official identity (no attester signature — the card says
 "self-claims") with the same identity signed by an attester the
 community trusts; and finally a separate pass for the same kind of
 helper verifying on a web forum (one pass per community).
+
+## Simple Pass on the official bot: one command
+
+If you use the official hosted bot, you do not need the signed-pass
+files below for a server-local pass. After `/veranth setup`:
+
+1. Invite the AI bot account.
+2. Run `/veranth pass`.
+3. Pick the bot and **Public Q&A**, **Community helper**, or
+   **Official announcements**.
+4. Optionally pick days (default 30, max 90), then send.
+
+The issuing admin is recorded as responsible for that bot in that
+server only. `/veranth pass-list` lists active passes;
+`/veranth pass-revoke` revokes one. Simple Pass does not prove
+official identity, enforce permissions, or change roles, and it is
+not portable to another server. Use the signed flow below when you
+need portable, key-backed proof.
 
 ## For AI owners: issue a pass in five plain steps
 

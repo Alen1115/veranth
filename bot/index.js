@@ -7,7 +7,8 @@
 // Two modes (bot/config.js): self-hosted (default, one guild from
 // bot/.env) and official (VERANTH_MODE=official, many guilds, each
 // admin runs /veranth setup — bot/official.js + bot/guild-store.js;
-// no Pass, no memory file in official mode). Shadow only in both.
+// Simple Pass is server-local, no memory file in official mode).
+// Shadow only in both.
 //
 // Run: node bot/index.js   (after filling bot/.env — see bot/SETUP.md)
 // Stop: Ctrl+C. Closing this program takes the bot offline; that is fine.
@@ -244,7 +245,8 @@ const MAX_POST_BREAKERS = 1000;
 
 export function createJoinTracker({
   log, locale = 'en', memoryStore = null, memorySaveIntervalMs = 2000,
-  passRegistry = null, assessBatch = null, getQueueDepth = null,
+  passRegistry = null, simplePassLookup = null,
+  assessBatch = null, getQueueDepth = null,
   burstThresholdJoins = BURST_THRESHOLD_JOINS,
   burstBatchSize = BURST_BATCH_SIZE, burstFlushMs = BURST_FLUSH_MS,
   setTimeoutImpl = setTimeout, clearTimeoutImpl = clearTimeout,
@@ -468,14 +470,15 @@ export function createJoinTracker({
           memberLabelEn: '⚠️ Official-looking name, authorization not proven — do not treat as official'
         } : {})
       };
-    } else if (passRegistry && isBot && !passResult) {
+    } else if ((passRegistry || simplePassLookup) && isBot && !passResult) {
       passNotice = {
         code: 'bot-unregistered',
-        textZh: '這是 bot 帳號，但登記檔裡查不到它的 Pass，所以沒有 Pass ' +
-          '放行依據；bot 標記本身不等於經過授權。',
-        textEn: 'This is a bot account, but no Pass for it is in the ' +
-          'registry, so there is no Pass basis to allow it; the bot flag ' +
-          'itself does not mean it is authorized.',
+        textZh: '這是 bot 帳號，但這個伺服器查不到它的 Pass（沒有有效紀錄），所以沒有 Pass ' +
+          '放行依據；bot 標記本身不等於經過授權。管理員可用 /veranth pass 選 bot 與權限包發證。',
+        textEn: 'This is a bot account, but no active Pass for it is recorded ' +
+          'in this server, so there is no Pass basis to allow it; the bot flag ' +
+          'itself does not mean it is authorized. An admin can issue one with ' +
+          '/veranth pass by picking the bot and a permission pack.',
         ...(officialNameWarning ? {
           memberLabelZh: 'AI（授權未證明）⚠️ 名字像官方，不要當官方帳號',
           memberLabelEn: 'AI (authorization not proven) ⚠️ Official-looking name — do not treat as official'
@@ -950,7 +953,47 @@ export function createJoinTracker({
   // never earns allow. Only verified-proof joins are flagged for
   // the coordination window.
   function evaluatePass(member, userId, guildKey, now, joins) {
-    if (!passRegistry || member?.user?.bot !== true) return null;
+    if (member?.user?.bot !== true) return null;
+    if (!passRegistry && simplePassLookup) {
+      let pass = null;
+      try { pass = simplePassLookup(guildKey, userId, now); }
+      catch { pass = null; }
+      if (!pass) return null;
+      const packEn = {
+        'public-qa': 'Public Q&A',
+        'community-helper': 'Community helper',
+        'official-announcements': 'Official announcements'
+      }[pass.permissionPack] ?? pass.permissionPack;
+      const packZh = {
+        'public-qa': '公開問答',
+        'community-helper': '社群助手',
+        'official-announcements': '官方公告'
+      }[pass.permissionPack] ?? pass.permissionPack;
+      return {
+        status: 'verified',
+        recommendation: 'allow',
+        proofVerified: true,
+        degraded: false,
+        identityAttested: false,
+        verification: {
+          communityApprovedOfficial:
+            pass.permissionPack === 'official-announcements'
+        },
+        ownerMemberId: pass.responsibleAdminId,
+        memberLabelEn: 'Authorized AI (Simple Pass, this server)',
+        memberLabelZh: '授權 AI（簡單 Pass，只限本伺服器）',
+        cardTextEn: `Simple Pass verified for this server: ${packEn}. ` +
+          `Responsible admin: <@${pass.responsibleAdminId}>. ` +
+          `Expires ${pass.expiresAt}. This is a server-local admin-issued ` +
+          'pass bound to this Discord bot account, not a portable signed ' +
+          'Pass and not proof of official identity. Behavior is still judged.',
+        cardTextZh: `本伺服器簡單 Pass 已確認：${packZh}。` +
+          `負責管理員：<@${pass.responsibleAdminId}>。` +
+          `到期 ${pass.expiresAt}。這是管理員發給這個 Discord bot 帳號的` +
+          '本伺服器 Pass，不是可攜式簽章 Pass，也不是官方身分證明。行為仍會被判斷。'
+      };
+    }
+    if (!passRegistry) return null;
     return passRegistry.evaluateJoin({
       agentId: userId, guildId: guildKey, now, isBot: true,
       recentJoins: joins.map(j => ({
@@ -2549,11 +2592,15 @@ export function createBot(config, deps = {}) {
     guildStore = deps.guildStore ?? createGuildStore({
       filePath: cfg.guildStoreFile, log, errorLog, locale: cfg.locale
     });
+    const simplePassLookup = (guildId, botId, nowMs) =>
+      guildStore.getSimplePass?.(guildId, botId, nowMs) ?? null;
     trackers = deps.trackers ?? {
       en: createJoinTracker(
-        { log, locale: 'en', ...sTierTrackerDeps, guildEpochs }),
+        { log, locale: 'en', ...sTierTrackerDeps, guildEpochs,
+          simplePassLookup }),
       'zh-TW': createJoinTracker(
-        { log, locale: 'zh-TW', ...sTierTrackerDeps, guildEpochs })
+        { log, locale: 'zh-TW', ...sTierTrackerDeps, guildEpochs,
+          simplePassLookup })
     };
     for (const lang of ['en', 'zh-TW']) {
       if (typeof trackers[lang]?.handle !== 'function'

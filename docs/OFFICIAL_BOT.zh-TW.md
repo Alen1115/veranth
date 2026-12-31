@@ -82,13 +82,14 @@ Members）或封鎖成員（Ban Members），你也不要給。如果邀請頁�
   你的 guild 設定會被刪除——確切保留與刪除什麼見
   [隱私政策](PRIVACY.zh-TW.md)。
 - **刪已存資料但保留 bot：** 執行 `/veranth delete-data` 指令
-  （需要「管理伺服器」權限）。它會刪除這個 guild 的設定、記憶體
+  （需要「管理伺服器」權限）。它會刪除這個 guild 的設定、簡單 Pass、記憶體
   加入紀錄、基準彙總、活動窗與回饋標籤（會留一個雜湊刪除標記，
   避免舊回饋按鈕讓標籤復活；重新 `/veranth setup` 會清掉它）。
   之後要重跑 `/veranth setup`，卡片才會恢復。`/veranth disable`
   是暫停不刪設定；`/veranth status` 看目前設定。
 - **setup 是加入開關**（由 Muse 撰寫）：`/veranth feedback`、
-  `feedback-stats`、`activity`、`activity-clear` 只在跑過
+  `feedback-stats`、`activity`、`activity-clear`、`pass`、`pass-list`、
+  `pass-revoke` 只在跑過
   `/veranth setup` 且伺服器未停用時能用。未設定、暫停中或
   `delete-data` 之後，它們不儲存也不讀取任何資料。
 - **已貼出的卡**會留在管理員頻道，直到管理員刪除；移出 bot
@@ -102,13 +103,27 @@ Members）或封鎖成員（Ban Members），你也不要給。如果邀請頁�
   就算中間又重新 setup 也一樣。只有在那一刻已經送到 Discord 的
   請求無法收回。
 
-## VERANTH Pass 不在官方版第一版裡
+## 簡單 Pass：選 bot、選權限包，完成
 
-官方版第一版只做加入建議。**VERANTH Pass**（讓經授權的 AI 帶著
-責任進社群、出事知道找哪位主人）**不包含**在內。需要 Pass 請
-自架 bot，並看 [VERANTH_PASS.zh-TW.md](VERANTH_PASS.zh-TW.md)。
-Pass 也尚未在真 Discord 端到端驗證——先在你自己的私人伺服器試，
-不要直接用在正式社群。
+跑完 `/veranth setup` 後，有「管理伺服器」權限的管理員可用一個指令
+發**簡單 Pass**：
+
+1. 先把 AI bot 帳號邀請進伺服器。
+2. 打 `/veranth pass`。
+3. 選 **bot** 與一個**權限包**：**公開問答**、**社群助手**或
+   **官方公告**。
+4. 可選**天數**（預設 30 天，最多 90 天），送出指令。
+
+就這樣——不用終端機、鑰匙或檔案。執行指令的管理員會被記錄為這個
+bot 在**本伺服器**的負責管理員。用 `/veranth pass-list` 看有效清單，
+用 `/veranth pass-revoke` 撤銷；對同一個 bot 再跑 `/veranth pass`
+會換發權限包、負責管理員與到期日。
+
+誠實限制：簡單 Pass 是綁定確切 Discord bot 帳號的本伺服器管理員
+發證紀錄，**不是**可攜式簽章 [VERANTH Pass](VERANTH_PASS.zh-TW.md)，
+不證明官方身分，不執行權限包、不改 Discord 身分組。VERANTH 只建議；
+行為仍會被判斷，名字像官方仍會警告，除非管理員刻意選官方公告。
+可攜式簽章 Pass 仍是自架，且尚未在真 Discord 端到端驗證。
 
 ## 官方版 vs. 自架版
 
@@ -120,7 +135,7 @@ Pass 也尚未在真 Discord 端到端驗證——先在你自己的私人伺服
 | 費用 | 免費；免費主機可能中斷、改版或結束 | 軟體免費；你選的主機費用你自己付 |
 | 加入資料去哪 | 營運者主機，依 [PRIVACY.zh-TW.md](PRIVACY.zh-TW.md) | 留在你手上；什麼都不送到營運者那裡 |
 | 語言 | 每個 guild 在 setup 選（預設英文／繁體中文） | `VERANTH_LOCALE` 設定（預設英文／`zh-TW`） |
-| VERANTH Pass | 第一版沒有 | 有（尚未真 Discord 驗證） |
+| VERANTH Pass | 簡單 Pass：`/veranth pass` 選 bot＋權限包 | 可攜式簽章 Pass（尚未真 Discord 驗證） |
 | 權限 | 只看頻道／傳送訊息／嵌入連結 | 同樣三個；永遠不要系統管理員／踢人／封鎖 |
 | 行為 | 只給建議；永遠不踢人不封鎖 | 只給建議；永遠不踢人不封鎖 |
 
@@ -151,7 +166,7 @@ VERANTH_GUILD_STORE_FILE=./veranth-guilds.json
 ```
 
 - 官方模式不要設 `VERANTH_GUILD_ID`／`VERANTH_ADMIN_CHANNEL_ID`、Pass
-  登記檔／模式或記憶檔——設了 bot 會拒絕啟動（Pass 不在官方版第一版）。
+  登記檔／模式或記憶檔——設了 bot 會拒絕啟動（簡單 Pass 存在 guild 設定檔；可攜式簽章登記檔只供自架）。
 - 營運者選配儲存，沒設檔案變數就關閉：`VERANTH_BASELINE_FILE`、
   `VERANTH_FEEDBACK_FILE`（加 `VERANTH_FEEDBACK_AUDIT_RATE`）、
   `VERANTH_ACTIVITY_FILE`；沒設時基準／活動只放記憶體、回饋標籤關閉。

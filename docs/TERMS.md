@@ -35,9 +35,10 @@ help a moderator decide. That is all it does.
   guarantee. It may be slow, down, changed, paused, or ended entirely
   without compensation. Do not make it your community's only line of defense; keep
   your existing moderation practices.
-- Features may change between versions. In particular, **VERANTH Pass is not
-  part of the official bot's first version**; if you need Pass, self-host
-  (see [OFFICIAL_BOT.md](OFFICIAL_BOT.md) for the comparison).
+- Features may change between versions. **Simple Pass** on the official
+  bot is a server-local, admin-issued record; it does not prove official
+  identity, enforce a permission pack, or change Discord roles. The
+  portable signed Pass is self-hosted (see [OFFICIAL_BOT.md](OFFICIAL_BOT.md)).
 
 ## Permissions — least privilege, on purpose
 

@@ -72,8 +72,8 @@ const KNOWN_SHAPED_KEYS = new Set([
  *  guild admin runs /veranth setup and the per-guild settings live
  *  in VERANTH_GUILD_STORE_FILE (bot/guild-store.js). The two modes
  *  never mix: single-guild settings, the Pass registry, and the
- *  memory file are refused loudly in official mode (Pass is not in
- *  the official bot's first version), and the guild store file is
+ *  memory file are refused loudly in official mode (Simple Pass
+ *  lives in the guild store; the signed registry is self-hosted),
  *  refused in self-hosted mode, so a leftover line can never
  *  silently change what the bot does. */
 export const BOT_MODES = Object.freeze(['self-hosted', 'official']);
@@ -305,7 +305,7 @@ function rejectOfficialOnlySettings(mode, entries) {
   const present = entries.filter(([, raw]) => isSet(raw))
     .map(([name]) => name);
   if (present.length) {
-    throw new Error(`官方模式（VERANTH_MODE=official）不能同時設定 ${present.join('、')}：官方版每個伺服器用 /veranth setup 各自設定頻道與語言，第一版沒有 Pass、也沒有記憶檔。請刪掉這些行，或改回 VERANTH_MODE=self-hosted。(EN: official mode (VERANTH_MODE=official) cannot be combined with ${present.join(', ')} — each guild configures its own channel and language with /veranth setup, and the official bot's first version has no Pass and no memory file. Remove those lines, or switch back to VERANTH_MODE=self-hosted.)`);
+    throw new Error(`官方模式（VERANTH_MODE=official）不能同時設定 ${present.join('、')}：官方版每個伺服器用 /veranth setup 各自設定頻道與語言，簡單 Pass 存在 guild 設定檔、沒有記憶檔。請刪掉這些行，或改回 VERANTH_MODE=self-hosted。(EN: official mode (VERANTH_MODE=official) cannot be combined with ${present.join(', ')} — each guild configures its own channel and language with /veranth setup, Simple Pass lives in the guild store, and there is no memory file. Remove those lines, or switch back to VERANTH_MODE=self-hosted.)`);
   }
 }
 
