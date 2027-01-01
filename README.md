@@ -4,7 +4,7 @@ English · [繁體中文](README.zh-TW.md)
 
 <img src="https://raw.githubusercontent.com/Alen1115/veranth/main/assets/logo.svg" alt="VERANTH — Account Trust Infrastructure (logo A: a person inside the network)" width="320">
 
-`Open source · Apache-2.0` `Recommend-only (shadow)` `Offline demo` `Free self-hosted (cloud may cost)` `650 tests passing` `Built with Muse`
+`Open source · Apache-2.0` `Recommend-only (shadow)` `Offline demo` `Free self-hosted (cloud may cost)` `705 tests passing` `Built with Muse`
 
 **For moderators of mid-sized Discord communities: when a raid or a
 fake-account farm floods in, you should not have to review accounts one by
@@ -61,7 +61,7 @@ permission pack, done (server-local, default 30 days).
 
 *The image above is an **illustration drawn from the example run below, not a
 screenshot**, and the data is synthetic practice data. Synthetic metrics do not
-represent real-world accuracy (about 34.7% precision at a 1% problem rate; see
+represent real-world accuracy (about 21.0% precision at a 1% problem rate; see
 the base-rate warning below). Brand assets and logo rules:
 [assets/README.md](https://github.com/Alen1115/veranth/blob/main/assets/README.md). FAQ:
 [docs/FAQ.md](https://github.com/Alen1115/veranth/blob/main/docs/FAQ.md).*
@@ -119,9 +119,9 @@ means it worked) (expected output:
 
 ## Status and honest limits
 
-> Status: **open source (Apache-2.0), free to self-host** (v0.13.0; running
+> Status: **open source (Apache-2.0), free to self-host** (v0.14.0; running
 > the bot on a cloud platform may cost money — see [docs/CLOUD_DEPLOY.md](https://github.com/Alen1115/veranth/blob/main/docs/CLOUD_DEPLOY.md)).
-> Practice data is synthetic, the demo pages run offline, and there is no
+> Practice data is synthetic, the demo pages run offline, and the
 > official hosted bot is live and free on a free host (brief interruptions
 > possible; setup: [docs/OFFICIAL_BOT.md](docs/OFFICIAL_BOT.md));
 > self-hosting remains available for full control. No payment and no contracts. See [LICENSE](LICENSE) and [NOTICE](NOTICE). Traditional Chinese: [README.zh-TW.md](README.zh-TW.md)
@@ -135,8 +135,8 @@ beneficiary, shared device/IP hash, upheld reports, behavior change, and
 other signals a real platform may not have). They are **not** Discord-bot
 numbers: the bot sees join-time public signals only (see "Bot signal scope"
 below), so never quote synthetic recall as bot recall.
-Using the synthetic recall (100.0%) and false-positive rate (1.9%) illustratively:
-at a **1%** problem rate, only about **34.7%** of flagged accounts are actually
+Using the synthetic recall (100.0%) and false-positive rate (3.8%) illustratively:
+at a **1%** problem rate, only about **21.0%** of flagged accounts are actually
 problem accounts, and about **19 of every 1,000 normal newcomers get challenged**
 (a soft action — delayed permissions / extra verification / rate limit /
 observation; not a ban, not a CAPTCHA; see
@@ -144,9 +144,11 @@ observation; not a ban, not a CAPTCHA; see
 At 0.1% the precision is about 5.0%. **Synthetic metrics do not represent
 real-world accuracy.** Full math: [BENCHMARK.md](https://github.com/Alen1115/veranth/blob/main/BENCHMARK.md).
 This is why the default is shadow mode: recommend only, never enforce.
-Known-rules floor: a farm that reads the rules and dilutes coordination
-signals to about 0.38 or below, or splits into groups of 3 or fewer, can
-still be allowed through — publishing the rules will reduce detection, so
+Known-rules floor (measured setup: old, verified, behaviorally diverse
+accounts with the five coordination signals moved together): diluting
+those signals to about 0.38 or below still passes entirely, and at
+about 0.45 splitting into cells of 3 or fewer still passes while cells
+of 4 or more are challenged — other signal combinations differ, so
 never claim it catches every fake account
 (see [BENCHMARK.md](https://github.com/Alen1115/veranth/blob/main/BENCHMARK.md)).
 
@@ -297,7 +299,7 @@ Developers working from this repository (Node.js 20+, zero external dependencies
 ```powershell
 # Windows PowerShell: Shift+right-click in the project folder -> "Open terminal here", or cd in
 node --version
-npm test            # 650 tests (650/650 passing)
+npm test            # 705 tests (705/705 passing)
 npm run benchmark   # re-run the synthetic benchmark (see BENCHMARK.md)
 npm run examples    # web signup / Discord join (mock) / agent authorization / signal pipeline / VERANTH Pass
 ```
@@ -312,8 +314,8 @@ The first wedge is **batch-review time savings for mid-sized Discord communities
 easiest to obtain, and moderators already have a review workflow to compare
 against. Distinguishing authorized AI agents is a capability of the same engine,
 not today's headline pain. Explicitly not: CAPTCHA, KYC, biometrics, anti-AI,
-a cloud API, or payments. The one hosting exception is the official bot
-hosted official bot, now live free on a free host
+a cloud API, or payments. The one hosting exception is the official
+hosted bot, now live free on a free host
 ([docs/OFFICIAL_BOT.md](docs/OFFICIAL_BOT.md)); everything else stays
 self-hosted, which is what keeps this maintainable by one person.
 
@@ -396,12 +398,12 @@ v0.3 fixed benchmark (360 accounts total; 330 labeled — 172 problem
 accounts, i.e. 52% **of labeled accounts** — plus 30 ambiguous
 accounts excluded from Precision/Recall; all 30 ambiguous accounts
 are flagged as soft challenges, so they are not silently allowed):
-Precision 98.3%,
-Recall 100.0%, F1 99.1%, FPR 1.9%, Hard FP 0.0%, zero negative-example blocks
-(TP 172 / FP 3 / TN 155 / FN 0); slow and human-operated farms flagged at 100%
-(mostly challenge). Per-account human review burden 20.6%; batch review needs
-45 units (12.5%, including per-account takeover-recovery reviews). Held-out (different seeds + parameter perturbation,
-1,080 accounts): Precision 97.5%, Recall 99.8%, F1 98.7%, FPR 2.7%; extended held-out x10 (3,600 accounts): Precision 96.0%, Recall 98.3%, FPR 4.4%. After this weakness-fix round only 3 false positives remain, all soft challenges (dorm/shared-network and sparse-new-user friction dropped sharply); Hard FP is still 0.0%, at the cost of higher human review burden (takeover cases now go to per-account recovery review). Re-run with `npm run benchmark`. Method, slices, calibration, ablation, and error
+Precision 96.6%,
+Recall 100.0%, F1 98.3%, FPR 3.8%, Hard FP 0.0%, zero negative-example blocks
+(TP 172 / FP 6 / TN 152 / FN 0); slow and human-operated farms flagged at 100%
+(mostly challenge). Per-account human review burden 23.6%; batch review needs
+51 units (14.2%, including per-account takeover-recovery reviews). Held-out (different seeds + parameter perturbation,
+1,080 accounts): Precision 95.6%, Recall 100.0%, F1 97.7%, FPR 5.1%; extended held-out x10 (3,600 accounts): Precision 96.0%, Recall 96.6%, FPR 4.4%. After this weakness-fix round only 6 false positives remain, all soft challenges (dorm/shared-network and sparse-new-user friction dropped sharply); Hard FP is still 0.0%, at the cost of higher human review burden (takeover cases now go to per-account recovery review). Re-run with `npm run benchmark`. Method, slices, calibration, ablation, and error
 analysis: [BENCHMARK.md](https://github.com/Alen1115/veranth/blob/main/BENCHMARK.md).
 A risk score is not a probability; it only ranks.
 Scope of these numbers: full-signal synthetic engine only — not the bot
@@ -568,9 +570,9 @@ AI agents, appeals, cloud, open-source status): [docs/FAQ.md](https://github.com
 - **Does it ban people automatically?** No. Shadow mode only posts
   recommendation cards with reasons; there is no kick/ban code path.
   A moderator always decides.
-- **Is 98.3% the real-world accuracy?** No — that is a synthetic benchmark
+- **Is 96.6% the real-world accuracy?** No — that is a synthetic benchmark
   at a 52% problem-account rate among labeled accounts; at a realistic 1% rate the same figures
-  imply about 34.7% precision (see the base-rate warning above).
+  imply about 21.0% precision (see the base-rate warning above).
 - **Does it cost money / need installs?** Viewing is free (open the HTML
   files). Examples need Node.js 20+ (the bot needs 22+), zero external
   dependencies, and no `npm install` when running from a cloned copy of this repository (installing the SDK into your own project is `npm install veranth`, above). Self-hosting is free on your own machine;
@@ -592,7 +594,7 @@ AI agents, appeals, cloud, open-source status): [docs/FAQ.md](https://github.com
 |---|---|
 | Precision | Share of flagged accounts that are actually problem accounts; drops as fakes get rarer |
 | Recall | Share of actual problem accounts that get flagged |
-| FPR | Share of normal users wrongly flagged; 1.9% ≈ 19 of 1,000 normal newcomers challenged |
+| FPR | Share of normal users wrongly flagged; 3.8% ≈ 38 of 1,000 normal newcomers challenged |
 | Hard FP | Share of normal users recommended review/block (challenge excluded) |
 | Flagged / Human Review / Batch Review Burden | Flagged share / per-account human review share / cluster units actually reviewed |
 | Shadow mode | Recommend only, enforce nothing; the moderator decides |

@@ -112,8 +112,8 @@ export const PASS_JOIN_ACTION = 'public-reply';
 export const REGISTRY_GRACE_MS = 10 * 60000;
 export const COORDINATED_MIN = 3;
 export const COORDINATED_WINDOW_MS = 10 * 60000;
-const MAX_REGISTRY_BYTES = 1024 * 1024;
-const MAX_STATE_BYTES = 4 * 1024 * 1024;
+export const MAX_REGISTRY_BYTES = 1024 * 1024;
+export const MAX_STATE_BYTES = 4 * 1024 * 1024;
 const MAX_ENTRIES = 1000;
 const MAX_TRUSTED_ATTESTERS = 32;
 const MAX_NAME_LENGTH = 128;
@@ -623,14 +623,26 @@ export function loadPassRegistryFile(filePath, options = {}) {
 /** Atomic JSON write: tmp file in the same directory + rename, so a
  *  crash never halves the file. Mode 0600 where the OS supports it
  *  (Windows largely ignores POSIX modes; the CLI warns there). */
-export function writePassJsonAtomic(filePath, value, { compact = false } = {}) {
+export function writePassJsonAtomic(filePath, value, {
+  compact = false, maxBytes = null
+} = {}) {
+  // Persist-time byte budget (audit 2027-01-01): the registry
+  // entry file has a 1 MiB / 1000-entry load cap, so writing a
+  // larger file would brick it on next load. Refuse before
+  // touching disk; compact JSON keeps entries inside the cap.
+  const budget = Number.isInteger(maxBytes) && maxBytes > 0
+    ? maxBytes : compact ? MAX_STATE_BYTES : MAX_REGISTRY_BYTES;
+  const text = (compact ? JSON.stringify(value)
+    : JSON.stringify(value, null, 2)) + '\n';
+  if (Buffer.byteLength(text, 'utf8') > budget) {
+    const err = new Error(
+      `Pass file byte budget exceeded (${budget} bytes); refusing to write a file the loader would reject. Remove old entries/revocations first.`);
+    err.code = 'byte-budget';
+    throw err;
+  }
   const tmp = `${filePath}.tmp-${process.pid}-${randomBytes(6).toString('hex')}`;
   try {
-    // State files are machine-read and can hold tens of thousands of
-    // records: pretty-printing inflated them past the loader's own
-    // byte cap (v0.7.6, Built with Muse). Registries stay pretty.
-    writeFileSync(tmp, (compact ? JSON.stringify(value)
-      : JSON.stringify(value, null, 2)) + '\n',
+    writeFileSync(tmp, text,
       { encoding: 'utf8', mode: 0o600, flag: 'wx' });
     renameSync(tmp, filePath);
     try { chmodSync(filePath, 0o600); } catch { /* Windows: best effort */ }
@@ -1160,7 +1172,7 @@ export function recordIssuedChallenge(state, {
   if (!state || typeof nonce !== 'string' || !NONCE_RE.test(nonce) ||
       typeof communityId !== 'string' || !SAFE_ID_RE.test(communityId) ||
       typeof action !== 'string' || !SAFE_ID_RE.test(action) ||
-      (agentId !== undefined && !/^\d{1,20}$/.test(String(agentId))) ||
+      !/^\d{1,20}$/.test(String(agentId ?? '')) ||
       !validTimeMs(issuedAtMs) || !validTimeMs(expiresAtMs) ||
       expiresAtMs <= issuedAtMs ||
       expiresAtMs - issuedAtMs > 5 * 60000 + 1000) return false;
@@ -1170,8 +1182,7 @@ export function recordIssuedChallenge(state, {
   if (state.issuedChallenges.some(c => c.nonce === nonce)) return false;
   state.issuedChallenges.push({
     nonce, communityId, action,
-    ...(agentId !== undefined ? { agentId: String(agentId) } : {}),
-    issuedAtMs, expiresAtMs
+    agentId: String(agentId), issuedAtMs, expiresAtMs
   });
   return true;
 }
@@ -1184,7 +1195,7 @@ export function hasIssuedChallenge(state, {
   return (state?.issuedChallenges ?? []).some(c =>
     c.nonce === nonce && c.communityId === String(communityId) &&
     c.action === action &&
-    (c.agentId === undefined || c.agentId === String(agentId)) &&
+    c.agentId === String(agentId) &&
     c.issuedAtMs <= now + NONCE_SKEW_MS && c.expiresAtMs > now);
 }
 
@@ -1589,7 +1600,11 @@ export function evaluateJoinPass(registry, {
       .filter(c => c.nonce === proofNonce)
       .map(c => ({
         nonce: c.nonce, communityId: c.communityId,
-        action: c.action, agentId: c.agentId
+        action: c.action, agentId: c.agentId,
+        // Full bound record (audit 2027-01-01): core fail-closed
+        // check requires issued/expires too, or a legitimate
+        // community-issued proof reads as unbound.
+        issuedAtMs: c.issuedAtMs, expiresAtMs: c.expiresAtMs
       })),
     trustedAttesters: registry.trustedAttesters ?? [],
     communityApprovedOfficial: entry.communityApprovedOfficial === true,

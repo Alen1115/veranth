@@ -135,18 +135,18 @@ test('headline numbers in docs match BENCHMARK.md and the real test count', () =
   }
   const all = [...DOCS, ...PAGES].map((f) => [f, read(f)]);
   for (const [file, text] of all) {
-    assert.doesNotMatch(text, /91\.9%|9\.6%|94\.5%|95\.6%/, `${file} resurrects a superseded benchmark number`);
+    assert.doesNotMatch(text, /91\.9%|94\.5%/, `${file} resurrects a superseded benchmark number`);
   }
-  assert.match(read('README.md'), /FPR \|[^|]*1\.9%/, 'README glossary FPR example must be the current 1.9%');
+  assert.match(read('README.md'), /FPR \|[^|]*3\.8%/, 'README glossary FPR example must be the current 3.8%');
   assert.doesNotMatch(read('README.md'), /9\.5%/, 'README still quotes the old 9.5% FPR');
   const api = read('docs/API.md');
-  assert.match(api, /conservative.*98\.8%.*98\.8%.*12\.2%/, 'API conservative preset numbers must match BENCHMARK.md');
-  assert.match(api, /high-recall.*97\.7%.*100\.0%.*2\.5%/, 'API high-recall preset numbers must match BENCHMARK.md');
+  assert.match(api, /conservative.*97\.2%.*99\.4%.*13\.9%/, 'API conservative preset numbers must match BENCHMARK.md');
+  assert.match(api, /high-recall.*95\.6%.*100\.0%.*5\.1%/, 'API high-recall preset numbers must match BENCHMARK.md');
   const pilot = readOpt('internal/pilot-viewer.html');
-  matchIf(pilot, /conservative Batch 12\.2%/, 'pilot-viewer conservative Batch must match BENCHMARK.md');
-  matchIf(pilot, /high-recall Batch 13\.9%/, 'pilot-viewer high-recall Batch must match BENCHMARK.md');
-  assert.match(read('docs/CHALLENGE_MENU.md'), /131 of 360 accounts land in/, 'challenge count must match the rerun benchmark (131)');
-  assert.match(read('docs/CHALLENGE_MENU.zh-TW.md'), /131 個進 challenge/);
+  matchIf(pilot, /conservative Batch 13\.9%/, 'pilot-viewer conservative Batch must match BENCHMARK.md');
+  matchIf(pilot, /high-recall Batch 15\.6%/, 'pilot-viewer high-recall Batch must match BENCHMARK.md');
+  assert.match(read('docs/CHALLENGE_MENU.md'), /123 of 360 accounts land in/, 'challenge count must match the rerun benchmark (123)');
+  assert.match(read('docs/CHALLENGE_MENU.zh-TW.md'), /123 個進 challenge/);
 });
 
 test('cloud and bot setup steps can actually be followed in order', () => {
@@ -295,7 +295,7 @@ test('layout does not jump and copy stays plain-language', () => {
   }
   assert.match(home, /bot\/SETUP\.md/, 'home: install entry for moderators');
   assert.match(home, /real-card-en\.svg/, 'home: real card on the first screen');
-  assert.match(home, /v0\.11\.0/, 'home: current version stated');
+  assert.match(home, /v0\.14\.0/, 'home: current version stated');
   assert.match(home, /class="skip" href="#main"/, 'home: skip link for keyboard users');
   assert.match(home, /<main id="main">/, 'home: skip link target exists');
   assert.match(home, /render\("human", false\)/, 'home: first render must not replay the fade animation');
@@ -332,7 +332,7 @@ test('layout does not jump and copy stays plain-language', () => {
 test('dashboard drawer, graph nodes and account grid keep their a11y contracts', () => {
   const html = read('index.html');
   // prevalence warning must use the prevalence-adjusted 34.7%, not a stale ~10%
-  assert.match(html, /只剩約 34\.7%/, 'ratio warning must state 34.7% at 1% prevalence');
+  assert.match(html, /只剩約 21\.0%/, 'ratio warning must state 21.0% at 1% prevalence');
   assert.doesNotMatch(html, /只剩約 10%/, 'stale ~10% prevalence claim must not resurface');
   // mobile drawer is modal only while open, with a Tab focus trap
   assert.match(html, /setAttribute\('aria-modal', 'true'\)/, 'drawer: aria-modal set on open');

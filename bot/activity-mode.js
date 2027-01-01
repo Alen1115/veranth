@@ -88,8 +88,12 @@ const LABELS = Object.freeze({
     '活動時間窗屬於另一個伺服器，照常判斷。'],
   'key-required': ['This roster was hashed with an operator key that was not supplied; no dampening.',
     '這份名單用了營運者金鑰雜湊，未提供金鑰，不降低警戒。'],
-  'roster-entry-reused': ['This roster entry was already used by an earlier join; no dampening for the repeat.',
-    '這個名單項目已被先前的加入使用，重複者不降低警戒。'],
+  'roster-entry-reused': ['This roster entry was already used by an earlier join; no dampening for the repeat. If this is the real roster member, an earlier join may have claimed their seat/name — an admin can reset used roster entries (/veranth activity-clear roster-only) or redeclare with account ids.',
+    '這個名單項目已被先前的加入使用，重複者不降低警戒。如果這位才是名單本人，可能是先前的加入冒用了他的座號／名字——管理員可重置已用名單（/veranth activity-clear roster-only），或改用帳號 ID 重新宣告。'],
+  'seat-name-claim-warning': ['Matched by seat/name claim, not by account id: anyone can present a seat number or name, so this match is weaker than an account-id roster. Prefer account-id rosters when possible.',
+    '以座號／名字主張比對，不是帳號 ID：任何人都能呈現座號或名字，所以這種符合比帳號 ID 名單弱。可能的話請優先用帳號 ID 名單。'],
+  'roster-entry-contested': ['This roster entry was first claimed by a suspicious-looking join, so this repeat match is allowed with a warning instead of permanently denying the real roster member. Admins: check both joins.',
+    '這個名單項目先被一個看起來可疑的加入冒用，所以這次重複符合以警告方式允許，不永久拒絕名單本人。管理員請檢查這兩次加入。'],
   seat: ['Seat number', '座號'],
   invite: ['Invite code', '邀請碼'],
   account: ['Account id', '帳號 ID'],
@@ -493,7 +497,12 @@ export function matchActivityJoin(state, join, {
     matchedRosterHash: null,
     effect: 'none',
     batchFactor: 1,
-    disposition: 'normal-judgement'
+    disposition: 'normal-judgement',
+    // Alert-visible warnings (audit 2027-01-01): seat/name
+    // matches are claims anyone can present, not identity.
+    warnings: [],
+    rosterReused: false,
+    rosterContested: false
   };
   const finish = () => ({ ...base, reasons });
 
@@ -607,6 +616,12 @@ export function matchActivityJoin(state, join, {
   }
   base.matched = true;
   base.effect = 'dampen-batch';
+  if (base.matchedBy.some(m => m === 'roster:seat'
+    || m === 'roster:name' || m === 'roster:roster'
+    || m === 'seat-presented-name')) {
+    base.warnings.push('seat-name-claim');
+    addReason('seat-name-claim-warning');
+  }
   // Roster+source is the strongest declaration; source-only (an
   // invite can leak) dampens less. Floored either way.
   base.batchFactor = base.rosterMatched === true
@@ -624,40 +639,64 @@ export function matchActivityJoin(state, join, {
  * of one roster entry loses dampening after the first join.
  * `disposition` is always 'normal-judgement' for every join.
  */
+export const ACTIVITY_MAX_BATCH_JOINS = 1000;
 export function assessActivityBatch(state, joins, {
   nowMs = Date.now(), rosterKey = null, locale = 'en'
 } = {}) {
   const valid = assertState(state, locale);
   const loc = resolveLocale(locale);
   const now = Number.isFinite(nowMs) ? nowMs : Date.now();
-  const list = (Array.isArray(joins) ? joins : [])
+  // Join cap (audit 2027-01-01): 100k joins must not buy 100k
+  // HMAC candidate sets. Excess joins are reported truncated,
+  // never silently assessed.
+  const input = Array.isArray(joins) ? joins : [];
+  const truncated = Math.max(0, input.length - ACTIVITY_MAX_BATCH_JOINS);
+  const list = input.slice(0, ACTIVITY_MAX_BATCH_JOINS)
     .map((join, index) => ({ join, index }))
     .sort((a, b) => {
       const at = Number.isFinite(a.join?.joinedAtMs) ? a.join.joinedAtMs : now;
       const bt = Number.isFinite(b.join?.joinedAtMs) ? b.join.joinedAtMs : now;
       return at - bt || a.index - b.index;
     });
-  const usedRosterHashes = new Set();
+  const usedRosterHashes = new Map(); // hash -> {count, suspicious}
   const results = new Array(list.length);
   let matched = 0;
   let reused = 0;
+  let contested = 0;
   let factorSum = 0;
   for (const { join, index } of list) {
     const result = matchActivityJoin(
       valid, join, { nowMs: now, rosterKey, locale: loc });
     if (result.matched && result.matchedRosterHash) {
-      if (usedRosterHashes.has(result.matchedRosterHash)) {
+      const prior = usedRosterHashes.get(result.matchedRosterHash);
+      if (prior && prior.suspicious && prior.count === 1) {
+        // Seat stealing (audit 2027-01-01): a suspicious first
+        // claim must not permanently deny the real member. The
+        // second match is allowed WITH a warning; a third is not.
+        prior.count += 1;
+        contested += 1;
+        result.rosterContested = true;
+        result.warnings = [...(result.warnings ?? []),
+          'roster-entry-contested'];
+        result.reasons.push(
+          { code: 'roster-entry-contested', label: activityLabel('roster-entry-contested', loc) });
+      } else if (prior) {
         reused += 1;
         result.matched = false;
         result.effect = 'none';
         result.batchFactor = 1;
+        result.rosterReused = true;
+        result.warnings = [...(result.warnings ?? []),
+          'roster-entry-reused'];
         result.reasons = result.reasons
           .filter(r => r.code !== 'batch-dampened');
         result.reasons.push(
           { code: 'roster-entry-reused', label: activityLabel('roster-entry-reused', loc) },
           { code: 'normal-judgement', label: activityLabel('normal-judgement', loc) });
       } else {
-        usedRosterHashes.add(result.matchedRosterHash);
+        usedRosterHashes.set(result.matchedRosterHash, {
+          count: 1, suspicious: join?.suspicious === true
+        });
       }
     }
     if (result.matched) matched += 1;
@@ -672,6 +711,9 @@ export function assessActivityBatch(state, joins, {
     matched,
     unmatched: total - matched,
     reusedRosterEntries: reused,
+    contestedRosterEntries: contested,
+    inputTotal: input.length,
+    truncated,
     matchedShare: total ? round3(matched / total) : 0,
     // Share-weighted: all matched -> the floored factor, none -> 1,
     // half matched -> halfway. Never a whole-batch wave-through.

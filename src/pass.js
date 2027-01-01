@@ -179,7 +179,7 @@ export const PASS_REASON_CODES = Object.freeze([
   'pass-attester-key-invalid', 'pass-behavior-malformed',
   'pass-official-name-unattested', 'pass-challenge-not-issued',
   'pass-attestation-scope-unbound', 'pass-revocations-missing',
-  'pass-issued-nonces-missing'
+  'pass-issued-nonces-missing', 'pass-issued-challenge-unbound'
 ]);
 
 const ACTION_LABELS = {
@@ -206,7 +206,7 @@ function payloadHash(payload) {
 // Unicode tag characters can visually forge names and split one
 // identity into two look-alikes; they never belong in pass text.
 const EXTRA_UNSAFE_RE =
-  /[\u061c\u202a-\u202e\u2066-\u2069\ufe00-\ufe0f\u{e0000}-\u{e007f}\u{e0100}-\u{e01ef}]/u;
+  /[\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180e\u202a-\u202e\u2060-\u206f\u2800\u3164\ufe00-\ufe0f\uffa0\ufff0-\ufffb\u{e0000}-\u{e007f}\u{e0100}-\u{e01ef}]/u;
 const EMAIL_RE = /[^\s@]+@[^\s@]+\.[^\s@]+/;
 // Obfuscated email / contact leaks (audit round 4, written by
 // Muse): bob [at] example, bob (at) example, and the spelled-out
@@ -2114,6 +2114,64 @@ const VERIFY_OPTION_FIELDS = [
   'issuedNonces', 'allowSelfMintedUnsafe'
 ];
 
+/** Bound community-issued challenge check (audit 2027-01-01, written
+ *  by Muse). A bare nonce proves almost nothing: whoever received
+ *  the challenge knows the nonce and can re-sign it later with fresh
+ *  agent-chosen timestamps, so a Set of nonce strings — or a record
+ *  missing fields — must never silently count as a bound challenge.
+ *  A record binds only when it carries the FULL challenge the
+ *  community issued and every field equals the signed proof:
+ *  {nonce, communityId, action, agentId, issuedAt, expiresAt}
+ *  (issuedAtMs/expiresAtMs millisecond numbers are accepted instead
+ *  of the ISO strings, which is how the bot registry stores them).
+ *  The proof already signs nonce+community+action+issued+expires,
+ *  so field-for-field equality with the community's record binds
+ *  the proof to that exact challenge as tightly as a challenge
+ *  hash would, without a proof-format break.
+ *  Returns 'bound' | 'unbound' (a record/set names this nonce but
+ *  does not bind it — caller error, fix the record) | 'not-issued'
+ *  (nothing names this nonce). */
+function checkIssuedChallenge(issued, proof) {
+  const recordTimeMs = (record, isoField, msField) => {
+    if (typeof record[msField] === 'number' &&
+        Number.isFinite(record[msField])) return record[msField];
+    if (typeof record[isoField] === 'string' &&
+        isStrictIsoTimestamp(record[isoField])) {
+      return Date.parse(record[isoField]);
+    }
+    return NaN;
+  };
+  let sawNonce = false;
+  for (const raw of issued) {
+    if (typeof raw === 'string') {
+      if (raw === proof.nonce) sawNonce = true;
+      continue;
+    }
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue;
+    let record;
+    try {
+      record = snapshotObject(raw, 16,
+        ['type', 'nonce', 'communityId', 'action', 'agentId',
+         'issuedAt', 'expiresAt', 'issuedAtMs', 'expiresAtMs'],
+        { knownOnly: true });
+    } catch { continue; }
+    if (!record || record.nonce !== proof.nonce) continue;
+    sawNonce = true;
+    const issuedMs = recordTimeMs(record, 'issuedAt', 'issuedAtMs');
+    const expiresMs = recordTimeMs(record, 'expiresAt', 'expiresAtMs');
+    if (record.communityId === proof.communityId &&
+        record.action === proof.action &&
+        (typeof record.agentId === 'string' ||
+         typeof record.agentId === 'number') &&
+        String(record.agentId) === proof.agentId &&
+        issuedMs === Date.parse(proof.challengeIssuedAt) &&
+        expiresMs === Date.parse(proof.challengeExpiresAt)) {
+      return 'bound';
+    }
+  }
+  return sawNonce ? 'unbound' : 'not-issued';
+}
+
 /**
  * Verify one presentation: pass + real-time proof, for one expected
  * agent, the pass's one community, one action. Fail closed with
@@ -2127,17 +2185,23 @@ const VERIFY_OPTION_FIELDS = [
  * - consumedNonces (required Set kept until challenges expire, so
  *   each proof is single-use) — or allowReplayUnsafe:true to
  *   explicitly accept replay inside the 5-minute window
- * - issuedNonces (REQUIRED Set of nonce strings, or array of
- *   {nonce, communityId?, action?, agentId?} records the COMMUNITY
- *   issued): a proof answering a self-minted / pre-signed
- *   challenge the community never issued is refused
- *   (pass-challenge-not-issued) and its nonce is not consumed.
- *   Omitting it fails closed (pass-issued-nonces-missing, never
- *   verified) unless the caller explicitly passes
- *   allowSelfMintedUnsafe:true and accepts that any fresh proof
- *   from the agent key holder verifies — the community then
- *   cannot tell who minted the challenge. (Audit round 4,
- *   written by Muse.)
+ * - issuedNonces (REQUIRED array of FULL challenge records the
+ *   COMMUNITY issued: {nonce, communityId, action, agentId,
+ *   issuedAt, expiresAt}, with issuedAtMs/expiresAtMs accepted
+ *   instead of the ISO strings): a proof answering a self-minted /
+ *   pre-signed challenge the community never issued is refused
+ *   (pass-challenge-not-issued) and its nonce is not consumed. A
+ *   bare Set/array of nonce strings, or a record missing any bound
+ *   field, fails closed as pass-issued-challenge-unbound — a nonce
+ *   alone does not bind expiry/community/action/agent, because the
+ *   agent who received it could re-sign it later with fresh
+ *   timestamps (audit 2027-01-01). An empty array (or empty Set)
+ *   is the explicit "none issued". Omitting it fails closed
+ *   (pass-issued-nonces-missing, never verified) unless the caller
+ *   explicitly passes allowSelfMintedUnsafe:true and accepts that
+ *   any fresh proof from the agent key holder verifies — the
+ *   community then cannot tell who minted the challenge. (Audit
+ *   round 4, written by Muse.)
  * - revocations (REQUIRED, may be an empty array): array of
  *   passId strings or {passId, ownerFingerprint?, revokedAt?,
  *   reason?}. Omitting it fails closed
@@ -2283,30 +2347,32 @@ export function verifyPassPresentation(pass, proof, rawOptions = {}) {
         'the community keeps until challenges expire, or explicitly accept ' +
         'replay with allowReplayUnsafe:true.');
     }
-    // Community-issued challenge binding (written by Muse).
+    // Community-issued challenge binding (written by Muse). Only
+    // full challenge records bind (see checkIssuedChallenge); a
+    // non-empty bare Set is kept readable so it can fail with the
+    // precise unbound error instead of a generic malformed one.
     let issuedNonceCheck = null;
     if (options.issuedNonces !== undefined) {
       const issued = options.issuedNonces;
       if (issued instanceof Set) {
-        issuedNonceCheck = proof => issued.has(proof.nonce);
+        const nonces = [...issued];
+        if (nonces.length > 100000) {
+          return fail('invalid', 'pass-options-malformed',
+            'issuedNonces has too many entries.');
+        }
+        issuedNonceCheck = proof => checkIssuedChallenge(nonces, proof);
       } else if (Array.isArray(issued) && issued.length <= 100000) {
         const records = snapshotArray(issued, 100000);
         if (!records) {
           return fail('invalid', 'pass-options-malformed',
             'issuedNonces array could not be read.');
         }
-        issuedNonceCheck = proof => records.some(record =>
-          record && typeof record === 'object' &&
-          record.nonce === proof.nonce &&
-          (record.communityId === undefined ||
-            record.communityId === proof.communityId) &&
-          (record.action === undefined || record.action === proof.action) &&
-          (record.agentId === undefined ||
-            String(record.agentId) === proof.agentId));
+        issuedNonceCheck = proof => checkIssuedChallenge(records, proof);
       } else {
         return fail('invalid', 'pass-options-malformed',
-          'issuedNonces must be a Set of nonce strings or an array of ' +
-          '{nonce, communityId?, action?, agentId?} records the community issued.');
+          'issuedNonces must be an array of full challenge records ' +
+          '{nonce, communityId, action, agentId, issuedAt, expiresAt} ' +
+          'the community issued (an empty array means none).');
       }
     }
     const revoked = revocationsMissing
@@ -2503,7 +2569,21 @@ export function verifyPassPresentation(pass, proof, rawOptions = {}) {
       return fail('invalid', 'pass-challenge-replayed',
         '這個即時證明已經用過了，不能重播。(Proof already used; replay refused.)', payload);
     }
-    if (issuedNonceCheck && !issuedNonceCheck(proofSnap)) {
+    const issuedState = issuedNonceCheck
+      ? issuedNonceCheck(proofSnap) : 'bound';
+    if (issuedState === 'unbound') {
+      return fail('invalid', 'pass-issued-challenge-unbound',
+        '社群給的挑戰紀錄不完整，無法綁定這個證明：只給 nonce 字串' +
+        '（或缺 communityId／action／agentId／issuedAt／expiresAt）' +
+        '不算綁定挑戰，驗證失敗關閉。請傳入社群發出挑戰時保存的完整' +
+        '紀錄 {nonce, communityId, action, agentId, issuedAt, expiresAt}。' +
+        ' (The issued-challenge record does not bind this proof: a bare ' +
+        'nonce, or a record missing communityId/action/agentId/' +
+        'issuedAt/expiresAt, is not a bound challenge. Pass the full ' +
+        'record the community stored when it issued the challenge; ' +
+        'verification fails closed until then.)', payload);
+    }
+    if (issuedState !== 'bound') {
       return fail('invalid', 'pass-challenge-not-issued',
         '這個即時證明回答的不是社群發出的挑戰（可能是自己鑄的或預先簽好的），' +
         '不算數。請管理員重新出挑戰。' +

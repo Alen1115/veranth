@@ -210,7 +210,7 @@ test('audit4-5: sparseClean does not apply inside a large cluster', () => {
   assert.equal(hashOnly.recommendedAction, 'challenge');
 });
 
-test('audit4-6: join-only cap semantics pinned (measured 0 unlocks)', () => {
+test('audit4-6: join-only cap semantics pinned (measured 0 does NOT unlock)', () => {
   // Join traits only: extreme coordination caps at review.
   const joinSignals = {
     accountAgeDays: 0, activeDays: 1, cadenceRegularity: 0.95,
@@ -229,12 +229,12 @@ test('audit4-6: join-only cap semantics pinned (measured 0 unlocks)', () => {
   const joinOnly = mkBatch({});
   assert.ok(joinOnly.every(a => a.joinOnlyEvidence));
   assert.ok(joinOnly.every(a => a.recommendedAction !== 'block'));
-  // A single measured axis (even measured 0) means the platform
-  // measured beyond join traits: joinOnlyEvidence turns off. This
-  // is the documented semantics — supplying unmeasured fields to
-  // unlock block is fabricating completeness.
+  // Audit 2027 reversal: a measured zero is not harm evidence and
+  // must not unlock block; joinOnlyEvidence stays on and the cap
+  // holds. Positive harm is what unlocks (covered elsewhere).
   const measured = mkBatch({ reportsUpheld: 0 });
-  assert.ok(measured.every(a => !a.joinOnlyEvidence));
+  assert.ok(measured.every(a => a.joinOnlyEvidence));
+  assert.ok(measured.every(a => a.recommendedAction !== 'block'));
 });
 
 test('audit4-7: no-id decided appeals dedupe; appeal outcome syncs effectiveAction', () => {
@@ -246,10 +246,11 @@ test('audit4-7: no-id decided appeals dedupe; appeal outcome syncs effectiveActi
     /duplicate feedback/);
   assert.throws(() => feedbackToEvents([record, { ...record }]),
     /duplicate feedback/);
-  // Distinct caller ids are distinct decisions: allowed.
+  // Audit 2027 reversal: distinct caller ids replaying the same
+  // decision (account+outcome+day) dedupe to one approval.
   assert.equal(summarizeFeedback([
     { ...record, id: 'f1' }, { ...record, id: 'f2' }
-  ]).appeals.approved, 2);
+  ]).appeals.approved, 1);
   // Store: replaying the same no-id appeal cannot mint a fresh id.
   const store = createFeedbackStore();
   store.record(record);

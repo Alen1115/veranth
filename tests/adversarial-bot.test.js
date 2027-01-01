@@ -242,7 +242,7 @@ test('adv: toJoinRecord strict types (bot "false" is not a bot)', () => {
 test('adv: future-dated joins do not inflate the cohort; huge cohort is capped', () => {
   const futureJoins = Array.from({ length: 10 }, (_, i) => ({
     member: member(`future${i}`, 0.5, { avatar: null, global: null }),
-    joinedAtMs: BASE + 3600000
+    joinedAtMs: BASE + 7200001
   }));
   const account = memberToAccount(member('friend', 900), futureJoins, BASE);
   assert.equal(account._meta.joins10m, 1);
@@ -331,7 +331,7 @@ test('adv: guild memory is swept after the window and capped across guilds', asy
   for (let i = 0; i < 50; i++) {
     await tracker.handle(member(`u${i}`, 900, { guildId: String(1000 + i) }), post, BASE);
   }
-  await tracker.handle(member('later', 900, { guildId: '1000' }), post, BASE + 3600000);
+  await tracker.handle(member('later', 900, { guildId: '1000' }), post, BASE + 7200001); // audit 2027: 2h retention
   assert.equal(tracker.size('1049'), 0); // stale guild evicted, not retained forever
   const capped = createJoinTracker({ locale: 'zh-TW', log: () => {} });
   for (let i = 0; i < 205; i++) {

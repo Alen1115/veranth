@@ -699,7 +699,7 @@ test('red-team: delete-data write failure replies failure, not deleted', async (
   const command = sub => ({
     id: '456789012345678901', token: 'a'.repeat(40), type: 2,
     guild_id: GUILD,
-    member: { user: { id: ADMIN }, permissions: String(1n << 5n) },
+    member: { user: { id: ADMIN }, permissions: String((1n << 5n) | (1n << 3n)) }, // Manage Server + Administrator (delete-data requires Administrator since v0.14.0)
     data: { name: 'veranth', options: [{ name: sub, type: 1, options: [] }] }
   });
   const ctx = {

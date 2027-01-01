@@ -58,7 +58,8 @@
 // The registry file holds public material only — treat it as private
 // config anyway: do not upload it or commit it.
 import {
-  readFileSync, writeFileSync, existsSync, lstatSync, chmodSync
+  readFileSync, writeFileSync, existsSync, lstatSync, chmodSync,
+  statSync
 } from 'node:fs';
 import {
   generateKeyPairSync, createPrivateKey, createPublicKey, createHash
@@ -75,7 +76,7 @@ import {
   passStateFilePath, loadPassStateFile, savePassStateFile,
   stampFirstSeen, lookupFirstSeen, recordIssuedChallenge,
   hasIssuedChallenge, prunePassState, writePassJsonAtomic,
-  duplicateJsonKey
+  duplicateJsonKey, MAX_REGISTRY_BYTES
 } from './pass-registry.js';
 import { resolvePassRegistryPath } from './config.js';
 import {
@@ -436,6 +437,16 @@ function assertNoDuplicateJsonKeys(text, path) {
 }
 
 const readJson = path => {
+  // Size check BEFORE reading the whole file (audit
+  // 2027-01-01): stat first, so a huge file is refused without
+  // loading it into memory.
+  let stat = null;
+  try { stat = statSync(path); } catch { stat = null; }
+  if (stat && (!stat.isFile() || stat.size > MAX_JSON_BYTES)) {
+    throw cliError(
+      `檔案 ${sanitizeEcho(path)} 太大（超過 ${MAX_JSON_BYTES / 1024 / 1024} MB）或不是檔案，拒絕讀取。`,
+      `file ${sanitizeEcho(path)} is too large (over ${MAX_JSON_BYTES / 1024 / 1024} MB) or not a file; refusing to read it.`);
+  }
   let text;
   try { text = readFileSync(path, 'utf8'); } catch {
     throw cliError(`讀不到檔案：${sanitizeEcho(path)}（檢查路徑存在）。`,
@@ -458,6 +469,16 @@ const readJson = path => {
 };
 
 function readPrivateKey(path, labelZh, labelEn) {
+  try {
+    const stat = statSync(path);
+    if (!stat.isFile() || stat.size > 1024 * 1024) {
+      throw cliError(`讀不到${labelZh}鑰匙檔：${sanitizeEcho(path)}（太大或不是檔案）。`,
+        `cannot read the ${labelEn} key file: ${sanitizeEcho(path)} (too large or not a file).`);
+    }
+  } catch (err) {
+    if (err?.message?.includes('鑰匙檔')) throw err;
+    // Missing file falls through to the read error below.
+  }
   let text;
   try { text = readFileSync(path, 'utf8'); } catch {
     throw cliError(`讀不到${labelZh}鑰匙檔：${sanitizeEcho(path)}（檢查路徑存在）。`,
@@ -535,7 +556,12 @@ function writeOut(flags, value, log) {
   }
   preflightWriteOut(flags.out, flags.force);
   try {
-    writeFileSync(flags.out, text, { flag: flags.force ? 'w' : 'wx' });
+    // Output files can carry pass/proof material: owner-only
+    // 0600 where the OS supports it (audit 2027-01-01). With
+    // --force over an existing file, chmod after writing too.
+    writeFileSync(flags.out, text,
+      { flag: flags.force ? 'w' : 'wx', mode: 0o600 });
+    try { chmodSync(flags.out, 0o600); } catch { /* Windows */ }
   } catch (err) {
     throw cliError(`寫不進 ${sanitizeEcho(flags.out)}：${sanitizeEcho(err.message)}（檢查資料夾存在、有寫入權限）。`,
       `cannot write ${sanitizeEcho(flags.out)}: ${sanitizeEcho(err.message)}`);
@@ -712,7 +738,19 @@ function resolveAttestation(flags, expected, now) {
 
 /** Registry writes: atomic + 0600 where supported; Windows warning. */
 function writeRegistryFile(registryPath, data, log, platform) {
-  writePassJsonAtomic(registryPath, data);
+  // Compact + byte budget (audit 2027-01-01): never write a
+  // registry the 1 MiB loader would refuse on next start.
+  try {
+    writePassJsonAtomic(registryPath, data,
+      { compact: true, maxBytes: MAX_REGISTRY_BYTES });
+  } catch (err) {
+    if (err?.code === 'byte-budget') {
+      throw cliError(
+        '登記檔會超過大小上限（1 MB），沒有寫入。請先移除舊登記／撤銷紀錄，再重新 register。',
+        'the registry would exceed its size limit (1 MB); nothing was written. Remove old entries/revocations first, then register again.');
+    }
+    throw err;
+  }
   if (platform === 'win32') {
     log(L(
       '⚠️ Windows largely ignores 0600 file permissions; keep the registry in a folder only you can read. Do not upload it or push it to GitHub.',

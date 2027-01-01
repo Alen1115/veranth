@@ -218,7 +218,7 @@ function commandHarness() {
   const command = (sub, options = []) => handleInteraction({
     id: nextId('923456789012345678'), token: 'a'.repeat(40), type: 2,
     guild_id: GUILD,
-    member: { user: { id: ADMIN }, permissions: '32' },
+    member: { user: { id: ADMIN }, permissions: '40' },
     data: { name: 'veranth', options: [{ name: sub, type: 1, options }] }
   }, ctx);
   return { guildStore, feedbackStore, batchContext, command, replies };
@@ -296,7 +296,7 @@ test('route1: feedback button records nothing when guild not enabled', async () 
   const interaction = () => ({
     id: nextId('923456789012345678'), token: 'a'.repeat(40), type: 3,
     guild_id: GUILD, channel_id: CHAN,
-    member: { user: { id: ADMIN }, permissions: '32' },
+    member: { user: { id: ADMIN }, permissions: '40' },
     data: {
       custom_id:
         `veranth:fb:v1:confirmed-human:${GUILD}:${accountId}:allow:500`

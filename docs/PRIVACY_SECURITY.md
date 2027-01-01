@@ -133,11 +133,11 @@ An appeal process must at minimum do the following (write it before the trial; d
   always protect them at personal-data grade (restricted access, short retention, protected exports, no public lists).
 - If an AI assistant helps organize trial data, the member notice must say so (scope of processing, storage location);
   if the community does not agree, do it purely by hand.
-- After the source is public, attackers will know the weights and thresholds and probe for bypasses (known-rules attacker floor measured: diluting coordination to about 0.38 or splitting into cells of ≤3 still passes; see `../BENCHMARK.md`);
+- After the source is public, attackers will know the weights and thresholds and probe for bypasses (known-rules attacker floor measured: diluting the five coordination signals to about 0.38 still passes, and at about 0.45 cells of ≤3 still pass while cells of ≥4 are challenged, for old/verified/diverse accounts; see `../BENCHMARK.md`);
   licensed under Apache-2.0, see `../LICENSE` and `../NOTICE`.
 - Security reporting process: see `../SECURITY.md`.
 
-Current-state reminder (v0.13.0): "memory only" needs correcting —
+Current-state reminder (v0.14.0): "memory only" needs correcting —
 by default the join cohort lives in RAM and is forgotten on restart,
 but suggestion cards stay in your Discord admin channel until you
 delete them, logs keep what was printed, and the optional memory

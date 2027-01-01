@@ -2,7 +2,7 @@
 
 > [Documentation index](INDEX.md) · [VERANTH Pass guide](VERANTH_PASS.md) ·
 > [繁體中文](PASS_SPEC.zh-TW.md)
-> Status: open specification draft implemented by VERANTH Pass v0.13.0
+> Status: open specification draft implemented by VERANTH Pass v0.14.0
 > (Apache-2.0). English is the primary version. Written by **Muse**
 > (Built with Muse).
 
@@ -241,11 +241,19 @@ each community and each action:
    issuedAt, expiresAt }` with a five-minute window. The nonce is
    always a fresh 32-byte random value minted by the community —
    never caller-chosen, so a proof cannot be pre-signed for a
-   self-chosen nonce. The community **records the challenges it
-   issued** and verifies against that set (`issuedNonces` in the
-   reference implementation; `pass-cli challenge --registry
-   --agent-id` in the bot flow): a proof answering a self-minted
-   or pre-signed challenge the community never issued is refused
+   self-chosen nonce. The community **records the full challenges
+   it issued** — nonce, community, action, the agent each was
+   issued for, and the issued/expiry window — and verifies the
+   signed proof field-for-field against that record
+   (`issuedNonces` in the reference implementation;
+   `pass-cli challenge --registry --agent-id` in the bot flow).
+   Recording only the nonce does **not** bind a challenge: whoever
+   received it knows the nonce and could re-sign it later with
+   fresh timestamps, so an implementation given a bare nonce set
+   or an incomplete record must fail closed
+   (`pass-issued-challenge-unbound` in the reference
+   implementation). A proof answering a self-minted or pre-signed
+   challenge the community never issued is refused
    (`pass-challenge-not-issued`), earns no allow, no label, and no
    observation stamp, and its nonce is not consumed.
 2. The agent signs the proof fields `{ passId, agentId, communityId,
@@ -280,13 +288,15 @@ reason codes (`pass-verified`, `pass-proof-missing`,
 Required verification inputs: `revocations` and `issuedNonces` are
 **required** on every verification, together with `consumedNonces`.
 An implementation that is not given the community's current revocation
-list and issued-challenge set must fail closed (never allow): without
-them, a revoked pass and a self-minted/pre-signed proof are
-indistinguishable from genuine ones. Passing an empty list/set is the
-explicit "none"; omitting the input is an error, not a shortcut.
+list and full issued-challenge records must fail closed (never
+allow): without them, a revoked pass and a self-minted/pre-signed
+proof are indistinguishable from genuine ones. Passing an empty list
+is the explicit "none issued"; omitting the input — or passing bare
+nonces instead of full records — is an error, not a shortcut.
 The reference implementation returns `pass-revocations-missing` /
-`pass-issued-nonces-missing`; `allowSelfMintedUnsafe:true` is the
-explicit unsafe opt-out for `issuedNonces` only.
+`pass-issued-nonces-missing` / `pass-issued-challenge-unbound`;
+`allowSelfMintedUnsafe:true` is the explicit unsafe opt-out for
+`issuedNonces` only.
 Clock skew: a pass `issuedAt` up to 5 minutes in the future is
 tolerated as clock skew between issuer and verifier; further in the
 future is invalid. Sync clocks (NTP) instead of widening the window.

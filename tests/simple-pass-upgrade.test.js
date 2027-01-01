@@ -179,7 +179,7 @@ test('handler: issue reply explains pack; renewal/replacement say so', async () 
   assert.equal(renewed.renewed, true);
   assert.match(replies.at(-1), /Renewed: the days already left were kept/);
   assert.equal(
-    Date.parse(store.getSimplePass(GUILD, BOT, NOW).expiresAt),
+    Date.parse(store.getSimplePass(GUILD, BOT, NOW + 10 * DAY).expiresAt),
     NOW + 60 * DAY);
   const replaced = await handleInteraction(
     interaction('pass', passOpts('community-helper', 7),

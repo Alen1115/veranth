@@ -1,14 +1,16 @@
 # VERANTH 快速開始（10 分鐘）
 
 > [文件總覽](INDEX.zh-TW.md) · [README（繁中）](../README.zh-TW.md) · English: [QUICKSTART.md](QUICKSTART.md)
-> 狀態：開源（Apache-2.0，v0.13.0）、合成練習資料。預設 shadow mode：只建議、不執行。
+> 狀態：開源（Apache-2.0，v0.14.0）、合成練習資料。預設 shadow mode：只建議、不執行。
 > 署名：本專案由 Muse 撰寫（Built with Muse）。
 > 語言：所有地方**預設英文**——SDK 理由行（`createVeranthClient({ locale: 'en' })` 或不填）、範例／假測試（`VERANTH_LOCALE=en` 或不設）、bot 卡片、示範網頁（頁面上的語言切換）。要繁體中文用 `locale: 'zh-TW'`／`VERANTH_LOCALE=zh-TW`／示範頁切換。
 >
-> **誠實限制（跑之前先懂）**：合成指標不代表真實準確率。合成精確率 98.3%
-> 是問題帳號佔**有標籤帳號** 52% 時的數字（模稜 30 個不進精確率／召回、全部被標記為挑戰）；真實比例 1% 時換算約 34.7%，每 1000 名正常
+> **誠實限制（跑之前先懂）**：合成指標不代表真實準確率。合成精確率 96.6%
+> 是問題帳號佔**有標籤帳號** 52% 時的數字（模稜 30 個不進精確率／召回、全部被標記為挑戰）；真實比例 1% 時換算約 21.0%，每 1000 名正常
 > 新成員約 19 人會被軟挑戰（不是封鎖）。農場讀懂規則、把協同訊號壓到約
-> 0.38 以下或拆成 5 人以下小群，仍可能被放行（知規則底線）。所以一律先
+> 0.38 以下仍會放行；約 0.45 時拆成 3 人以下小格仍放行、4 人以上
+> 小格全挑戰（老帳號、已驗證、行為多樣的量測條件；其他組合不同），
+> 仍可能被放行（知規則底線）。所以一律先
 > shadow（只建議）、只看建議，不要直接 enforce（真的執行處置）封人。完整換算見 `../BENCHMARK.zh-TW.md`。
 
 先取得程式碼：`git clone https://github.com/Alen1115/veranth.git`（專案頁面：https://github.com/Alen1115/veranth），
@@ -31,7 +33,7 @@ Shift+右鍵「在終端機中開啟」，或開 PowerShell `cd` 到專案資料
 
 ```powershell
 node --version      # 應顯示 v20 以上
-npm test            # 預期：tests 650 / pass 650 / fail 0
+npm test            # 預期：tests 705 / pass 705 / fail 0
 npm run examples    # 預期輸出見下方與 ../examples/README.zh-TW.md
 npm run example:pass # VERANTH Pass 示範（只給 bot 帳號；說明：VERANTH_PASS.zh-TW.md）
 ```

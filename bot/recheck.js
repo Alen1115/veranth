@@ -173,6 +173,15 @@ export function createRecheckScheduler({
   const cap = Number.isInteger(maxRecords) && maxRecords >= 1
     ? maxRecords : RECHECK_MAX_RECORDS;
   const records = new Map(); // key -> record (insertion order = LRU)
+  // Min-heap of {key, due, version} (audit 2027-01-01): arm()
+  // used to scan every record on every schedule (20k schedules
+  // at cap = seconds of blocked event loop). Lazy deletion via
+  // per-record version; stale entries are dropped at the top.
+  const heap = [];
+  // Low-risk keys in insertion order, for O(1) eviction that
+  // never evicts a high-risk recheck to make room for a flood
+  // of low-risk joins (audit 2027-01-01).
+  const lowRiskKeys = new Set();
   let timer = null;
   let running = null;
   let stopped = false;
@@ -183,15 +192,71 @@ export function createRecheckScheduler({
     } catch { return Date.now(); }
   };
   const dueAt = record => record.joinedAtMs + stages[record.stageIndex];
+  const isHighRisk = record => {
+    const initial = record.initial ?? record.last ?? record;
+    return rank(initial?.action) >= 2 || initial?.cluster === true
+      || (Number.isFinite(initial?.coordinationRisk)
+        && initial.coordinationRisk >= 68);
+  };
+  function heapPush(record) {
+    record._heapVersion = (record._heapVersion ?? 0) + 1;
+    const entry = {
+      key: record.key, due: dueAt(record), version: record._heapVersion
+    };
+    heap.push(entry);
+    let i = heap.length - 1;
+    while (i > 0) {
+      const parent = (i - 1) >> 1;
+      if (heap[parent].due <= heap[i].due) break;
+      [heap[parent], heap[i]] = [heap[i], heap[parent]];
+      i = parent;
+    }
+  }
+  function heapPop() {
+    const top = heap[0];
+    const last = heap.pop();
+    if (heap.length && last !== top) {
+      heap[0] = last;
+      let i = 0;
+      for (;;) {
+        const left = i * 2 + 1;
+        const right = left + 1;
+        let smallest = i;
+        if (left < heap.length && heap[left].due < heap[smallest].due) {
+          smallest = left;
+        }
+        if (right < heap.length && heap[right].due < heap[smallest].due) {
+          smallest = right;
+        }
+        if (smallest === i) break;
+        [heap[smallest], heap[i]] = [heap[i], heap[smallest]];
+        i = smallest;
+      }
+    }
+    return top;
+  }
+  function heapPeekDue() {
+    while (heap.length) {
+      const top = heap[0];
+      const record = records.get(top.key);
+      if (record && record._heapVersion === top.version
+        && dueAt(record) === top.due) return top.due;
+      heapPop(); // stale entry
+    }
+    return null;
+  }
+  function dropRecord(key) {
+    const had = records.delete(key);
+    if (had) lowRiskKeys.delete(key);
+    return had;
+  }
 
   function arm() {
     if (!enabled || stopped || timer || !records.size || !stages.length) {
       return;
     }
-    let next = Infinity;
-    for (const record of records.values()) {
-      next = Math.min(next, dueAt(record));
-    }
+    const next = heapPeekDue();
+    if (next === null) return;
     const delay = Math.max(0, Math.min(next - nowMs(), 2 ** 31 - 1));
     timer = setTimeoutImpl(() => {
       timer = null;
@@ -216,9 +281,14 @@ export function createRecheckScheduler({
       // advances one stage per pass and stages are finite, so this
       // terminates.
       for (;;) {
-      const due = [...records.values()]
-        .filter(r => dueAt(r) <= at)
-        .sort((a, b) => dueAt(a) - dueAt(b));
+      const due = [];
+      while (heapPeekDue() !== null && heapPeekDue() <= at) {
+        const entry = heapPop();
+        const record = records.get(entry.key);
+        if (record && record._heapVersion === entry.version) {
+          due.push(record);
+        }
+      }
       if (!due.length) break;
       for (const record of due) {
         if (!records.has(record.key)) continue; // cancelled mid-run
@@ -238,7 +308,9 @@ export function createRecheckScheduler({
         if (!records.has(record.key)) continue;
         record.stageIndex += 1;
         if (record.stageIndex >= stages.length) {
-          records.delete(record.key);
+          dropRecord(record.key);
+        } else {
+          heapPush(record);
         }
       }
       }
@@ -258,17 +330,32 @@ export function createRecheckScheduler({
     schedule(record) {
       if (!enabled || stopped || !stages.length || !record?.key
         || !Number.isFinite(record.joinedAtMs)) return false;
-      if (records.has(record.key)) records.delete(record.key);
+      if (records.has(record.key)) dropRecord(record.key);
+      const incoming = { ...record, stageIndex: 0 };
       while (records.size >= cap) {
-        records.delete(records.keys().next().value); // evict oldest
+        // High-risk rechecks are protected from flood eviction:
+        // evict the oldest LOW-risk record; a low-risk join
+        // never evicts a high-risk one (it is refused instead);
+        // a high-risk join may evict the oldest high-risk only
+        // when no low-risk record exists.
+        const victim = lowRiskKeys.values().next().value;
+        if (victim !== undefined) {
+          dropRecord(victim);
+        } else if (isHighRisk(incoming)) {
+          dropRecord(records.keys().next().value);
+        } else {
+          return false;
+        }
       }
-      records.set(record.key, { ...record, stageIndex: 0 });
+      records.set(record.key, incoming);
+      if (!isHighRisk(incoming)) lowRiskKeys.add(record.key);
+      heapPush(incoming);
       disarm();
       arm();
       return true;
     },
     cancel(key) {
-      const had = records.delete(key);
+      const had = dropRecord(key);
       if (had) { disarm(); arm(); }
       return had;
     },
@@ -276,7 +363,7 @@ export function createRecheckScheduler({
       let removed = 0;
       for (const [key, record] of records) {
         if (String(record.guildId ?? '') === String(guildId ?? '')) {
-          records.delete(key);
+          dropRecord(key);
           removed++;
         }
       }
@@ -287,7 +374,7 @@ export function createRecheckScheduler({
     pendingCount() { return records.size; },
     nextDueMs() {
       if (!records.size || !stages.length) return null;
-      return Math.min(...[...records.values()].map(dueAt));
+      return heapPeekDue();
     },
     stop() {
       stopped = true;
@@ -296,6 +383,8 @@ export function createRecheckScheduler({
     reset() {
       disarm();
       records.clear();
+      heap.length = 0;
+      lowRiskKeys.clear();
       stopped = false;
     }
   };
@@ -318,6 +407,9 @@ export function createSummaryDeduper({ windowMs = 60 * 60 * 1000 } = {}) {
       if (seen.size > 1000) {
         for (const [key, value] of seen) {
           if (now - value >= windowMs) seen.delete(key);
+        }
+        while (seen.size > 1000) {
+          seen.delete(seen.keys().next().value);
         }
       }
       return true;

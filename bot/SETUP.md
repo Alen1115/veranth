@@ -830,9 +830,9 @@ Only **public data at join time** is used; message content is never read:
 - Synthetic calibration is not real-world accuracy. The first few raid
   accounts may be suggested for allow before evidence accumulates; the
   card's "this wave of joins" context lets you spot the pattern yourself.
-  The synthetic precision of 98.3% is measured when problem accounts make up
+  The synthetic precision of 96.6% is measured when problem accounts make up
   52% of **labeled** accounts (30 ambiguous accounts excluded from
-  precision/recall, all flagged as challenges); at a realistic 1% share the conversion gives about 34.7%, so
+  precision/recall, all flagged as challenges); at a realistic 1% share the conversion gives about 21.0%, so
   most flagged accounts are normal people — hence soft suggestions only and
   never an automatic ban. A farm that suppresses coordination signals or
   trickles in as groups of 5 or fewer can still slip through (the

@@ -4,13 +4,13 @@
 
 > [Documentation index](INDEX.md) · [README (English)](../README.md) · [Quickstart](QUICKSTART.md) · [Traditional Chinese](DEVELOPER.zh-TW.md)
 
-> Open source (Apache-2.0, v0.13.0): published on npm as `veranth` (`npm install veranth`), no hosted API, calibrated on synthetic data.
+> Open source (Apache-2.0, v0.14.0): published on npm as `veranth` (`npm install veranth`), no hosted API, calibrated on synthetic data.
 > The goal is to prove that "an external developer can integrate locally in 10 minutes and get explainable scores",
 > not to claim production readiness. Start with **shadow mode (recommendations only: record them, enforce nothing)**; do not start by banning people.
 >
-> **Honest limits**: synthetic metrics are not real-world accuracy (98.3% is the
-> synthetic figure at a 52% problem-account rate among labeled accounts; at a realistic 1% rate it converts to about 34.7%, and about 19 of every 1000
-> normal newcomers get a soft challenge). A farm that dilutes coordination signals (to about 0.38 or below) or splits into groups of 5 or fewer can still
+> **Honest limits**: synthetic metrics are not real-world accuracy (96.6% is the
+> synthetic figure at a 52% problem-account rate among labeled accounts; at a realistic 1% rate it converts to about 21.0%, and about 19 of every 1000
+> normal newcomers get a soft challenge). A farm that dilutes the five coordination signals (to about 0.38 or below) still passes, and at about 0.45 cells of 3 or fewer still pass while cells of 4 or more are challenged (old, verified, diverse accounts; other combinations differ) — it can still
 > slip through (known-rules floor). Integration order: shadow recording -> `recordFeedback` against
 > admin decisions -> inspect false-flag slices (which normal people get flagged) -> only then discuss enforce (actually applying actions).
 
@@ -43,8 +43,10 @@ bind the exact agent name and permission pack (`agentDisplayName`
 + `permissionPack` required when signing — no transplanting to a
 bigger pack or a renamed agent); challenges are community-issued
 with fresh random nonces (never caller-chosen) and verifiers
-should pass `issuedNonces` so self-minted/pre-signed proofs are
-refused; names matching the official-name word list (English,
+must pass `issuedNonces` as full challenge records
+(`{nonce, communityId, action, agentId, issuedAt, expiresAt}` —
+a bare nonce Set fails closed as `pass-issued-challenge-unbound`)
+so self-minted/pre-signed proofs are refused; names matching the official-name word list (English,
 Traditional/Simplified Chinese, some Japanese terms — scope in
 PASS_SPEC.md) anywhere never allow unattested, and a non-match is
 not a guarantee against impersonation.

@@ -401,6 +401,33 @@ let cacheGeneration = 0;
 // per card and deepening the limit.
 const rateLimitCooldowns = new Map(); // key -> { untilMs }
 export const PRIVACY_429_DEFAULT_COOLDOWN_MS = 5000;
+// Map caps (audit 2027-01-01): keyed by guild/channel/locale,
+// these grew without bound on a long-lived multi-guild bot.
+// Oldest entries evict first; an evicted cache entry only costs
+// a fresh check, and sequence entries for in-flight checks are
+// never evicted (the sequence guard depends on them).
+export const PRIVACY_MAP_CAP = 5000;
+function capMap(map, protectKey = null) {
+  while (map.size > PRIVACY_MAP_CAP) {
+    let evicted = false;
+    for (const key of map.keys()) {
+      if (key === protectKey) continue;
+      if (map === latestSequence && inFlight.has(key)) continue;
+      map.delete(key);
+      evicted = true;
+      break;
+    }
+    if (!evicted) break;
+  }
+}
+/** Test/maintenance hook: current map sizes. */
+export function channelPrivacyCacheSizes() {
+  return {
+    cache: cache.size, inFlight: inFlight.size,
+    latestSequence: latestSequence.size,
+    rateLimitCooldowns: rateLimitCooldowns.size
+  };
+}
 
 /** Test/maintenance hook: forget cached privacy results. */
 export function resetChannelPrivacyCache() {
@@ -486,6 +513,9 @@ export async function checkAdminChannelPrivacy(config, deps = {}) {
     }
   }
   const cooldown = rateLimitCooldowns.get(cooldownKey);
+  if (cooldown && cooldown.untilMs <= nowMs) {
+    rateLimitCooldowns.delete(cooldownKey);
+  }
   if (cooldown && cooldown.untilMs > nowMs) {
     return {
       ...failure('rate-limited', L(
@@ -502,7 +532,9 @@ export async function checkAdminChannelPrivacy(config, deps = {}) {
   }
   const generation = cacheGeneration;
   const sequence = (latestSequence.get(key) ?? 0) + 1;
+  latestSequence.delete(key); // LRU refresh
   latestSequence.set(key, sequence);
+  capMap(latestSequence, key);
   const run = (async () => {
     let result;
     if (typeof fetchImpl !== 'function') {
@@ -525,9 +557,15 @@ export async function checkAdminChannelPrivacy(config, deps = {}) {
       if (limited) {
         const waitMs = clampMs(limited.reason.retryAfterMs,
           1000, 60000, PRIVACY_429_DEFAULT_COOLDOWN_MS);
+        const cooldownNowMs = resolveNow(deps);
+        for (const [k, v] of rateLimitCooldowns) {
+          if (v.untilMs <= cooldownNowMs) rateLimitCooldowns.delete(k);
+        }
+        rateLimitCooldowns.delete(cooldownKey);
         rateLimitCooldowns.set(cooldownKey, {
-          untilMs: resolveNow(deps) + waitMs
+          untilMs: cooldownNowMs + waitMs
         });
+        capMap(rateLimitCooldowns, cooldownKey);
       }
       const [channelQ, guildQ, rolesQ] = settled;
       if (settled.every(q => q.status === 'fulfilled')) {
@@ -601,13 +639,17 @@ export async function checkAdminChannelPrivacy(config, deps = {}) {
         };
     // Sequence guard: a stale result never overwrites a newer one.
     if (!superseded && ttlMs > 0) {
+      cache.delete(key); // LRU refresh
       cache.set(key, { result: finalResult, checkedAtMs, sequence });
+      capMap(cache, key);
     }
     return finalResult;
   })();
   if (generation === cacheGeneration) {
     const entry = { sequence, promise: run };
+    inFlight.delete(key);
     inFlight.set(key, entry);
+    capMap(inFlight, key);
     run.finally(() => {
       if (inFlight.get(key) === entry) inFlight.delete(key);
     }).catch(() => {});

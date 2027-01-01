@@ -42,7 +42,7 @@ Switching the run mode (only affects the examples' mock actions; still fake data
 PowerShell `$env:VERANTH_MODE="enforce"; npm run example:web`;
 bash `VERANTH_MODE=enforce npm run example:web`.
 
-## Expected output (excerpted from a real run of v0.11.0, 2026-12-30)
+## Expected output (excerpted from a real run; re-verified on v0.14.0, 2027-01-01)
 
 Numbers may differ slightly with random salts/timestamps; the **direction of
 each recommendation** should match. Seeing "suggested block suggestion /
@@ -194,7 +194,7 @@ cross-account signals (long-window coordination, beneficiary concentration,
 etc.) mostly still have to be computed by the platform itself, and the
 pipeline has not been validated on real data — synthetic examples running
 smoothly doesn't mean a real community would be scored accurately. At a
-realistic 1% rate, converted precision is about 34.7% (98.3% is at 52% of labeled accounts; 30 ambiguous excluded from precision/recall, all flagged), and roughly 19 of every
+realistic 1% rate, converted precision is about 21.0% (96.6% is at 52% of labeled accounts; 30 ambiguous excluded from precision/recall, all flagged), and roughly 38 of every
 1,000 normal new members get a soft challenge; a farm that suppresses
 coordination signals or splits into small clusters may still slip through
 (the known-rules floor). So the integration order is always: shadow first and
@@ -203,7 +203,7 @@ For field definitions and estimation guidance, see
 [../docs/DEVELOPER.md](../docs/DEVELOPER.md) and
 [../schemas/account-signals.schema.json](../schemas/account-signals.schema.json).
 
-Supplement (re-run and updated on v0.11.0, 2026-12-30): 98.3% is the synthetic figure at 52% of labeled accounts being problem-account
+Supplement (re-run and updated on v0.14.0, 2027-01-01): 96.6% is the synthetic figure at 52% of labeled accounts being problem-account
 rate **among labeled accounts** (360 total, 330 labeled, 30 ambiguous
 excluded from precision/recall and all flagged as challenges); program
 output is English by default (`VERANTH_LOCALE=zh-TW` for Traditional

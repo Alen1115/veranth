@@ -3,7 +3,7 @@
 > Written by Muse (Built with Muse).
 
 > [Documentation index](INDEX.md) · [README](../README.md) · [Contributing](../CONTRIBUTING.md) · [Security policy](../SECURITY.md) · [繁體中文](MAINTENANCE.zh-TW.md)
-> Status: in effect (current as of v0.13.0).
+> Status: in effect (current as of v0.14.0).
 
 ## Who maintains this (up front)
 

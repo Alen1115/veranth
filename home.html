@@ -140,7 +140,7 @@ footer a{color:var(--muted)}
 <h1 data-zh="分辨真人、協同假帳號與經授權的 AI 代理，並說明理由。">Tell real people, coordinated fakes, and authorized AI agents apart — with reasons.</h1>
 <p class="lede" data-zh="有人加入你的 Discord 伺服器時，VERANTH 只看公開的加入訊號，在私人管理員頻道貼一張建議卡。只建議模式（shadow only）：不踢人、不封鎖、不讀訊息。最後由人決定。">When someone joins your Discord server, VERANTH reads only public join signals and posts a suggestion card in your private admin channel. Shadow only — no kicks, no bans, no message reading. Humans decide.</p>
 <div class="badges">
-<span class="badge"><strong>v0.13.0</strong></span>
+<span class="badge"><strong>v0.14.0</strong></span>
 <span class="badge" data-zh="開源 Apache-2.0">Open source · Apache-2.0</span>
 <span class="badge" data-zh="零依賴">Zero dependencies</span>
 <span class="badge" data-zh="由 Muse 撰寫">Built with Muse</span>
@@ -158,7 +158,7 @@ footer a{color:var(--muted)}
 </div></div>
 
 <div class="wrap"><div class="stats">
-<div class="stat"><b>650/650</b><span data-zh="測試通過">tests passing</span></div>
+<div class="stat"><b>705/705</b><span data-zh="測試通過">tests passing</span></div>
 <div class="stat"><b>0</b><span data-zh="執行依賴">runtime dependencies</span></div>
 <div class="stat"><b>3</b><span data-zh="bot 權限（看頻道／發訊息／嵌入連結）">bot permissions — view, send, embed</span></div>
 <div class="stat"><b data-zh="只建議">Suggest</b><span data-zh="永不自動處置">never auto-enforces</span></div>
@@ -167,7 +167,7 @@ footer a{color:var(--muted)}
 <section id="demo"><div class="wrap">
 <p class="sec-eyebrow" data-zh="互動示範 · 練習資料">Interactive demo · practice data</p>
 <h2 data-zh="一個帳號進來，VERANTH 這樣判斷。">An account joins. This is how VERANTH reads it.</h2>
-<p class="sec-lead" data-zh="三個練習案例，點一點看。分數是風險建議，不是「這是假帳號」的判決。">Three practice cases — tap through them. Scores are risk advice, not a verdict that someone is fake.</p>
+<p class="sec-lead" data-zh="三個練習案例，點一點看。分數是示意練習值，不是引擎對你伺服器的即時輸出；分數是風險建議，不是「這是假帳號」的判決。">Three practice cases — tap through them. The scores are illustrative practice values, not live engine output for your server; scores are risk advice, not a verdict that someone is fake.</p>
 <div class="demo">
 <div class="demo-tabs" role="tablist" aria-label="Demo cases">
 <button class="demo-tab" type="button" role="tab" id="tab-human" data-case="human" tabindex="0" aria-selected="true" aria-controls="demo-panel" data-zh="一般新成員">Ordinary new member</button>
@@ -226,7 +226,7 @@ footer a{color:var(--muted)}
 </div></section>
 
 <section id="new"><div class="wrap">
-<p class="sec-eyebrow" data-zh="v0.11.0 · 準確率">v0.11.0 · Accuracy</p>
+<p class="sec-eyebrow" data-zh="v0.14.0 · 稽核修復">v0.14.0 · Audit-fix</p>
 <h2 data-zh="讓誤判更少、漏抓更少。">Fewer false flags. Fewer misses.</h2>
 <p class="sec-lead" data-zh="五項改善，全部只用公開加入訊號，不讀訊息、不拿 IP、不做裝置指紋。">Five improvements, all from public join signals only — no message reading, no IPs, no device fingerprinting.</p>
 <div class="grid3">
@@ -243,7 +243,7 @@ footer a{color:var(--muted)}
 <p class="sec-eyebrow" data-zh="先把不好聽的講清楚">Honest numbers first</p>
 <h2 data-zh="我們不拿合成數字冒充真實準確率。">We do not dress synthetic numbers up as real accuracy.</h2>
 <div class="honest">
-<p data-zh="目前所有準確率都來自編造的練習資料，問題帳號比例故意拉高（52%）。真實社群若假帳號只佔約 1%，被挑出來的人裡真的有問題的比例可能只剩約 34.7%——大約每 3 個被挑出來的人，只有 1 個真的有問題。所以 VERANTH 只建議模式、只給建議、不自動封鎖：寧可多看一眼，也不要誤封真人。老帳號農場、五人以下小群、慢速滲入仍可能漏抓；只看加入那一刻，有些情況本來就分不出來，我們寫在文件裡，不藏。">Every accuracy figure so far comes from synthetic practice data with problem accounts deliberately over-represented (52%). At a realistic 1% problem rate, only about <span class="big">34.7%</span> of flagged people would actually be problems — roughly 1 in 3. That is why VERANTH is shadow only （只建議模式）: suggestions, never auto-enforcement. Aged-account farms, groups of five or fewer, and slow drips can still slip through; join-time signals alone cannot separate everything, and the docs say so plainly.</p>
+<p data-zh="目前所有準確率都來自編造的練習資料，問題帳號比例故意拉高（52%）。真實社群若假帳號只佔約 1%，被挑出來的人裡真的有問題的比例可能只剩約 21.0%——大約每 3 個被挑出來的人，只有 1 個真的有問題。所以 VERANTH 只建議模式、只給建議、不自動封鎖：寧可多看一眼，也不要誤封真人。老帳號農場、三人以下小格（約 0.45 協同訊號時）、慢速滲入仍可能漏抓；只看加入那一刻，有些情況本來就分不出來，我們寫在文件裡，不藏。">Every accuracy figure so far comes from synthetic practice data with problem accounts deliberately over-represented (52%). At a realistic 1% problem rate, only about <span class="big">21.0%</span> of flagged people would actually be problems — roughly 1 in 3. That is why VERANTH is shadow only （只建議模式）: suggestions, never auto-enforcement. Aged-account farms, cells of three or fewer (at about 0.45 coordination signals), and slow drips can still slip through; join-time signals alone cannot separate everything, and the docs say so plainly.</p>
 </div>
 <div style="margin-top:36px">
 <details><summary data-zh="被誤會了，怎麼辦？">What if I was flagged by mistake?</summary>
@@ -267,7 +267,7 @@ footer a{color:var(--muted)}
 </main>
 
 <footer><div class="wrap">
-<span>VERANTH v0.13.0 · Apache-2.0</span>
+<span>VERANTH v0.14.0 · Apache-2.0</span>
 <span data-zh="由 Muse 撰寫（Built with Muse）">Built with Muse</span>
 <a href="https://github.com/Alen1115/veranth/blob/main/docs/INDEX.md" data-zh="文件索引">Docs index</a>
 <a href="https://www.npmjs.com/package/veranth">npm</a>

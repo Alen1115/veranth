@@ -2,7 +2,7 @@
 
 > [文件總覽](INDEX.zh-TW.md) · [VERANTH Pass 說明](VERANTH_PASS.zh-TW.md) ·
 > [English](PASS_SPEC.md)
-> 狀態：開放規格草案，由 VERANTH Pass v0.13.0 實作（Apache-2.0）。
+> 狀態：開放規格草案，由 VERANTH Pass v0.14.0 實作（Apache-2.0）。
 > 英文為準，繁體中文版同步維護。由 **Muse** 撰寫（Built with Muse）。
 
 **讓 AI 帶著責任，光明正大進社群。**
@@ -189,8 +189,13 @@ Payload 欄位（任何地方出現不認識的欄位，整張證就是格式錯
 1. 社群發出挑戰：`{ nonce, communityId, action, issuedAt, expiresAt }`，
    五分鐘效期。隨機碼永遠是社群新鑄的 32 位元組隨機值——不能
    自選，所以證明沒辦法對自選隨機碼預先簽好。社群要**登記自己
-   發出的挑戰**並對照驗證（參考實作的 `issuedNonces`；bot 流程
-   用 `pass-cli challenge --registry --agent-id`）：回答自己鑄的
+   發出的完整挑戰**——隨機碼、社群、動作、發給哪個 agent、發出／
+   到期窗口——並把簽好的證明逐欄對照那份紀錄（參考實作的
+   `issuedNonces`；bot 流程用
+   `pass-cli challenge --registry --agent-id`）。只登記隨機碼
+   **綁不住**挑戰：收到挑戰的人知道隨機碼，可以之後用新的時間戳
+   重簽，所以只拿到裸隨機碼集合或不完整紀錄的實作必須失敗關閉
+   （參考實作回 `pass-issued-challenge-unbound`）。回答自己鑄的
    ／預先簽好的挑戰的證明會被拒絕
    （`pass-challenge-not-issued`），不放行、沒標籤、不啟動
    觀察期，隨機碼也不消耗。
@@ -218,11 +223,12 @@ Payload 欄位（任何地方出現不認識的欄位，整張證就是格式錯
 
 
 驗證必填輸入：每次驗證都**必須**帶 `revocations` 與 `issuedNonces`，
-連同 `consumedNonces`。沒拿到社群目前撤銷清單與已發挑戰集合的實作
-必須失敗關閉（永不放行）：沒有它們，已撤銷的證、自己鑄的／預先
-簽好的證明跟真的分不出來。傳空清單／空集合是明確表示「沒有」；
-省略輸入是錯誤，不是捷徑。參考實作回
-`pass-revocations-missing`／`pass-issued-nonces-missing`；
+連同 `consumedNonces`。沒拿到社群目前撤銷清單與完整已發挑戰紀錄的
+實作必須失敗關閉（永不放行）：沒有它們，已撤銷的證、自己鑄的／
+預先簽好的證明跟真的分不出來。傳空清單是明確表示「沒有發過」；
+省略輸入、或只傳裸隨機碼代替完整紀錄，都是錯誤、不是捷徑。
+參考實作回 `pass-revocations-missing`／
+`pass-issued-nonces-missing`／`pass-issued-challenge-unbound`；
 `allowSelfMintedUnsafe:true` 是僅針對 `issuedNonces` 的明示
 不安全例外。時鐘偏差：證的 `issuedAt` 在未來
 5 分鐘內視為發證端與驗證端的時鐘偏差容忍；超過就無效。請用 NTP

@@ -10,9 +10,11 @@ const read = (rel) => readFileSync(join(root, rel), 'utf8');
 const PKG_VERSION = JSON.parse(read('package.json')).version;
 const versionRe = new RegExp(PKG_VERSION.replaceAll('.', '\\.'));
 
-// Directories owned by other workstreams / historical snapshots are excluded:
-// bot/ (bot workstream), versions/ (frozen old releases).
-const SKIP_DIRS = new Set(['node_modules', '.git', 'versions', 'bot', 'internal']);
+// Historical snapshots are excluded: versions/ (frozen old releases)
+// and internal/ (process notes). bot/ IS covered (audit 2027-01-01,
+// written by Muse): its setup guides are user-facing docs and their
+// links/anchors rot exactly like the rest.
+const SKIP_DIRS = new Set(['node_modules', '.git', 'versions', 'internal']);
 
 function walk(dir, out = []) {
   for (const name of readdirSync(dir)) {
@@ -24,7 +26,32 @@ function walk(dir, out = []) {
   return out;
 }
 
-test('internal markdown/html links point at existing files', () => {
+// GitHub-style heading slug + explicit id/name anchors, so a link
+// to file.md#some-heading is checked against the heading that
+// actually exists, not just the file (audit 2027-01-01, Muse).
+const slugify = (s) => s.trim().toLowerCase()
+  .replace(/<[^>]+>/g, '').replace(/[`*_~]/g, '')
+  .replace(/[^\p{L}\p{N}\s\-_]/gu, '').trim().replace(/\s+/g, '-');
+const anchorCache = new Map();
+function anchorsOf(file) {
+  if (anchorCache.has(file)) return anchorCache.get(file);
+  const text = readFileSync(file, 'utf8')
+    .replace(/```[\s\S]*?```/g, ''); // headings in code fences are not anchors
+  const set = new Set();
+  const seen = new Map();
+  for (const m of text.matchAll(/^#{1,6}\s+(.+?)\s*#*\s*$/gm)) {
+    let slug = slugify(m[1]);
+    const dup = seen.get(slug) || 0;
+    seen.set(slug, dup + 1);
+    if (dup) slug = `${slug}-${dup}`;
+    set.add(slug);
+  }
+  for (const m of text.matchAll(/\b(?:id|name)="([^"]+)"/g)) set.add(m[1]);
+  anchorCache.set(file, set);
+  return set;
+}
+
+test('internal markdown/html links point at existing files and anchors', () => {
   const broken = [];
   for (const file of walk(root)) {
     const text = readFileSync(file, 'utf8');
@@ -33,11 +60,19 @@ test('internal markdown/html links point at existing files', () => {
       ...text.matchAll(/href="([^"]+)"/g),
     ].map((m) => m[1].trim().split(/\s+/)[0].replace(/^<|>$/g, ''));
     for (const link of links) {
-      if (/^(https?:|mailto:|#|data:)/.test(link)) continue;
-      const target = decodeURIComponent(link.split('#')[0]);
-      if (!target) continue;
-      if (!existsSync(normalize(join(dirname(file), target)))) {
-        broken.push(`${file.slice(root.length + 1)} -> ${link}`);
+      if (/^(https?:|mailto:|data:)/.test(link)) continue;
+      const [pathPart, anchor] = link.split('#');
+      let target = file;
+      if (pathPart) {
+        target = normalize(join(dirname(file), decodeURIComponent(pathPart)));
+        if (!existsSync(target)) {
+          broken.push(`${file.slice(root.length + 1)} -> ${link} (missing file)`);
+          continue;
+        }
+      }
+      if (anchor && /\.(md|html)$/.test(target) &&
+          !anchorsOf(target).has(decodeURIComponent(anchor))) {
+        broken.push(`${file.slice(root.length + 1)} -> ${link} (missing anchor)`);
       }
     }
   }
@@ -62,9 +97,9 @@ test('home and simulation pages are offline and mobile-ready', () => {
 
 test('headline numbers stay consistent and stale numbers do not resurface', () => {
   const readme = read('README.md');
-  assert.match(readme, /Precision 98\.3%/);
-  assert.match(readme, /34\.7%/);
-  assert.match(read('home.html'), /34\.7%/);
+  assert.match(readme, /Precision 96\.6%/);
+  assert.match(readme, /21.0%/);
+  assert.match(read('home.html'), /21.0%/);
   // pilot-viewer is an internal fragment but must not present superseded
   // benchmark numbers as current.
   const viewerPath = join(root, 'internal/pilot-viewer.html');
@@ -75,17 +110,42 @@ test('headline numbers stay consistent and stale numbers do not resurface', () =
   }
 });
 
-test('README test count matches the actual number of tests', () => {
+// Actual test count, read dynamically (audit 2027-01-01, written by
+// Muse): every surface that states a count is guarded against the
+// real number, English first — not only the ZH README. When tests
+// are added, update every doc named here in the same change.
+function actualTestCount() {
   let count = 0;
   for (const name of readdirSync(join(root, 'tests'))) {
     if (!name.endsWith('.test.js')) continue;
     count += (read(join('tests', name)).match(/^\s*test\(/gm) || []).length;
   }
-  const readme = read('README.zh-TW.md');
-  assert.ok(
-    readme.includes(`${count} 個測試`) && readme.includes(`${count}/${count}`),
-    `README must state the current test count (${count}); update it when adding tests`,
-  );
+  return count;
+}
+
+test('stated test counts match the actual number of tests', () => {
+  const count = actualTestCount();
+  const guarded = [
+    ['README.md', [`${count} tests`, `${count}/${count}`]],
+    ['README.zh-TW.md', [`${count} 個測試`, `${count}/${count}`]],
+    ['QUICKSTART.en.md', [`${count} tests`, `${count}/${count}`]],
+    ['QUICKSTART.zh-TW.md', [`${count} 個測試`, `${count}/${count}`]],
+    ['docs/QUICKSTART.md', [`tests ${count} / pass ${count}`]],
+    ['docs/QUICKSTART.zh-TW.md', [`tests ${count} / pass ${count}`]],
+    ['BENCHMARK.md', [`${count}/${count}`]],
+    ['BENCHMARK.zh-TW.md', [`${count}/${count}`]],
+    ['home.html', [`<b>${count}/${count}</b>`]],
+    ['CONTRIBUTING.md', [`${count} tests`, `${count}/${count}`]],
+    ['CONTRIBUTING.zh-TW.md', [`${count}/${count}`]],
+  ];
+  for (const [doc, needles] of guarded) {
+    const text = read(doc);
+    for (const needle of needles) {
+      assert.ok(text.includes(needle),
+        `${doc} must state the current test count (${count}); ` +
+        `missing "${needle}" — update it when adding tests`);
+    }
+  }
 });
 
 test('open source decided: Apache-2.0 LICENSE, NOTICE attribution, package published on npm', () => {
@@ -130,15 +190,16 @@ test('user-facing docs explain jargon and do not claim the bot does not exist', 
   // (assertions live inside this existing test so the headline test
   // count does not change when guards are added)
   for (const doc of ['CONTRIBUTING.md', 'CONTRIBUTING.zh-TW.md']) {
-    assert.match(read(doc), /650/, `${doc}: current test count`);
+    // Count itself is guarded dynamically above; stale counts stay out.
     assert.doesNotMatch(read(doc), /\b209\b|\b243\b/, `${doc}: stale test count`);
   }
   // The PR template must not hardcode a test count that goes stale
   // (written by Muse); contributors report their own run's count.
-  assert.doesNotMatch(read('.github/PULL_REQUEST_TEMPLATE.md'), /\b650\b/,
+  assert.doesNotMatch(read('.github/PULL_REQUEST_TEMPLATE.md'),
+    new RegExp(`\\b${actualTestCount()}\\b`),
     'PR template: hardcoded test count');
   for (const doc of ['SECURITY.md', 'SECURITY.zh-TW.md']) {
-    assert.match(read(doc), /0.13.x/, `${doc}: supported version`);
+    assert.match(read(doc), /0.14.x/, `${doc}: supported version`);
     assert.doesNotMatch(read(doc), /0.5.x|0.6.x|0.7.x|0.8.x|0.11.x|0.12.x/, `${doc}: stale supported version`);
   }
   // Optional memory file: documented as off by default, both languages,

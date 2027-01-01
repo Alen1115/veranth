@@ -4,7 +4,7 @@
 
 <img src="https://raw.githubusercontent.com/Alen1115/veranth/main/assets/logo.svg" alt="VERANTH — Account Trust Infrastructure（logo A：人，在網絡裡）" width="320">
 
-`開源 · Apache-2.0` `只建議模式（shadow）` `離線示範` `免費自架（雲端可能付費）` `650 個測試全過` `Built with Muse`
+`開源 · Apache-2.0` `只建議模式（shadow）` `離線示範` `免費自架（雲端可能付費）` `705 個測試全過` `Built with Muse`
 
 **給中型 Discord 社群的管理員：raid／假帳號農場灌進來時，不用再一個
 一個看帳號。** VERANTH 把一批新帳號先分群，**14 個帳號變成只要看
@@ -51,7 +51,7 @@
 ![VERANTH 產品展示示意圖：14 個帳號同批加入，管理員只看 1 個群集單位，2 名共用網路真人放行](https://raw.githubusercontent.com/Alen1115/veranth/main/assets/showcase.zh-TW.svg)
 
 *上圖是照下方範例實跑數字畫的**示意圖，不是截圖**，資料是練習資料；
-合成指標不代表真實準確率（問題帳號佔 1% 時換算約 34.7%，見下方比例警告）。
+合成指標不代表真實準確率（問題帳號佔 1% 時換算約 21.0%，見下方比例警告）。
 品牌資產與 logo 守則見 [assets/README.zh-TW.md](https://github.com/Alen1115/veranth/blob/main/assets/README.zh-TW.md)，
 常見問題先看 [docs/FAQ.zh-TW.md](https://github.com/Alen1115/veranth/blob/main/docs/FAQ.zh-TW.md)。*
 
@@ -97,7 +97,7 @@
 
 ## 狀態與誠實限制
 
-> 狀態：**開源（Apache-2.0）、免費自架**（v0.13.0；bot 放雲端平台可能
+> 狀態：**開源（Apache-2.0）、免費自架**（v0.14.0；bot 放雲端平台可能
 > 要付費，見 [docs/CLOUD_DEPLOY.zh-TW.md](https://github.com/Alen1115/veranth/blob/main/docs/CLOUD_DEPLOY.zh-TW.md)）。
 > 練習資料為合成資料、示範頁離線可用，官方託管 bot 已在免費主機
 > 上線、免費使用（可能短暫中斷；安裝見
@@ -113,14 +113,15 @@
 bot 只看加入當下公開訊號（見下方「bot 訊號範圍」），不能拿合成召回
 當 bot 召回宣傳。用合成的召回 100.0%、
 誤標率 1.9% 示意換算：問題帳號佔 **1%** 時，被標記者真的有問題的只剩約
-**34.7%**；每 1000 名正常新成員約 **19 人會被挑戰**（軟性處置：延遲權限／
+**21.0%**；每 1000 名正常新成員約 **19 人會被挑戰**（軟性處置：延遲權限／
 額外驗證／限速／觀察，不是封鎖、不是 CAPTCHA，見
 [docs/CHALLENGE_MENU.zh-TW.md](https://github.com/Alen1115/veranth/blob/main/docs/CHALLENGE_MENU.zh-TW.md)）。
 佔 0.1% 時精確率約 5.0%。**合成指標不代表真實世界準確率**，
 完整換算見 [BENCHMARK.zh-TW.md](https://github.com/Alen1115/veranth/blob/main/BENCHMARK.zh-TW.md)「先講比例」。這也是為什麼預設是
-shadow mode（只建議模式：只給建議、不執行）。還有知規則底線：農場若讀懂規則、把協同訊號
-壓到約 0.38 以下或拆成 3 人以下小群，仍可能被放行——公開後效果會下降，
-不能宣傳成「抓得到所有假帳號」（見 [BENCHMARK.zh-TW.md](https://github.com/Alen1115/veranth/blob/main/BENCHMARK.zh-TW.md) 與 [docs/FAQ.zh-TW.md](https://github.com/Alen1115/veranth/blob/main/docs/FAQ.zh-TW.md)）。
+shadow mode（只建議模式：只給建議、不執行）。還有知規則底線（量測條件：
+老帳號、已驗證、行為多樣、五個協同訊號一起動）：把協同訊號壓到約 0.38
+以下仍全放行；約 0.45 時拆成 3 人以下小格仍放行、4 人以上小格全挑戰
+——其他訊號組合結果不同，不能宣傳成「抓得到所有假帳號」（見 [BENCHMARK.zh-TW.md](https://github.com/Alen1115/veranth/blob/main/BENCHMARK.zh-TW.md) 與 [docs/FAQ.zh-TW.md](https://github.com/Alen1115/veranth/blob/main/docs/FAQ.zh-TW.md)）。
 
 ## 你是誰？從這裡進去
 
@@ -243,7 +244,7 @@ Agent 憑證見 [docs/DEVELOPER.zh-TW.md](https://github.com/Alen1115/veranth/bl
 ```powershell
 # Windows PowerShell：在專案資料夾空白處 Shift+右鍵「在終端機中開啟」，或 cd 進來
 node --version
-npm test            # 650 個測試（650/650 全過）
+npm test            # 705 個測試（705/705 全過）
 npm run benchmark   # 重跑合成基準（數字見 BENCHMARK.md）
 npm run examples    # 網站註冊 / Discord 加入（mock）/ Agent 授權 / 訊號管線 / VERANTH Pass
 ```
@@ -313,11 +314,11 @@ Pass 欄位；查不到 Pass 的 bot 帳號也會明講。老實說，Pass 加�
 
 v0.3 固定基準（共 360 帳號；有標籤 330 個，其中問題帳號 172 個，
 即佔**有標籤帳號的 52%**；另有 30 個模稜帳號不進 Precision／
-Recall，而且 30 個全部被標記為軟挑戰、不是默默放行）：Precision 98.3%、Recall 100.0%、
-F1 99.1%、FPR 1.9%、Hard FP 0.0%、負例零阻擋（TP 172 / FP 3 / TN 155 / FN 0）；
+Recall，而且 30 個全部被標記為軟挑戰、不是默默放行）：Precision 96.6%、Recall 100.0%、
+F1 98.3%、FPR 3.8%、Hard FP 0.0%、負例零阻擋（TP 172 / FP 3 / TN 155 / FN 0）；
 慢速與真人代操農場標記率皆 100%（多為挑戰）。人工逐帳號審核負擔 20.6%，
 批次審核 45 單位（12.5%，含被盜帳號逐帳號復原審核）。Held-out（換種子＋參數擾動，1080 帳號）：
-Precision 97.5%、Recall 99.8%、F1 98.7%、FPR 2.7%；extended held-out x10（3,600 帳號）：Precision 96.0%、Recall 98.3%、FPR 4.4%。本輪弱點修復後誤標只剩 3 人軟挑戰（宿舍真人、稀疏新用戶摩擦大幅下降），Hard FP 仍 0.0%；代價是人工審核負擔上升（被盜帳號改逐帳號復原審核）。可用 `npm run benchmark` 重跑驗證。
+Precision 97.5%、Recall 99.8%、F1 98.7%、FPR 2.7%；extended held-out x10（3,600 帳號）：Precision 96.0%、Recall 96.6%、FPR 4.4%。本輪弱點修復後誤標只剩 3 人軟挑戰（宿舍真人、稀疏新用戶摩擦大幅下降），Hard FP 仍 0.0%；代價是人工審核負擔上升（被盜帳號改逐帳號復原審核）。可用 `npm run benchmark` 重跑驗證。
 方法、分片、校準、消融與錯誤分析見 [BENCHMARK.zh-TW.md](https://github.com/Alen1115/veranth/blob/main/BENCHMARK.zh-TW.md)。
 Risk Score 不是機率，只能排序，不能講成「幾 % 是假帳號」。
 這些數字的適用範圍：只有完整訊號合成引擎——不是 bot（bot 只看加入
@@ -445,8 +446,8 @@ bot 是每有人加入貼一張建議卡（附「這波加入」上下文），�
 
 - **它會自動封人嗎？** 不會。預設 shadow mode 只給建議卡與理由，
   程式裡沒有踢人／封鎖功能，最後決定永遠是管理員。
-- **98.3% 是真實準確率嗎？** 不是。那是問題帳號佔**有標籤帳號 52%** 的合成基準；
-  真實比例 1% 時換算精確率約 34.7%（見上方比例警告）。
+- **96.6% 是真實準確率嗎？** 不是。那是問題帳號佔**有標籤帳號 52%** 的合成基準；
+  真實比例 1% 時換算精確率約 21.0%（見上方比例警告）。
 - **要花錢／要裝東西嗎？** 看畫面雙擊 HTML 就好、免費；
   跑範例要 Node.js 20+（bot 要 22+），零外部依賴；從複製（clone）下來的倉庫跑不用 `npm install`（把 SDK 裝進自己專案則是上面的 `npm install veranth`）。
   在自己機器自架免費；bot 放雲端平台超出免費方案可能要付費。

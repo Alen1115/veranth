@@ -52,9 +52,9 @@
 ## Honest limits at a glance (check any public claim against these)
 
 1. **Synthetic is not real**: synthetic metrics do not represent real-world accuracy; any citation must include the problem-account rate.
-2. **The 1% conversion**: synthetic precision of 98.3% (problem accounts at 52% of labeled accounts) becomes about 34.7% at a realistic 1% rate;
+2. **The 1% conversion**: synthetic precision of 96.6% (problem accounts at 52% of labeled accounts) becomes about 21.0% at a realistic 1% rate;
    about 19 of every 1000 normal newcomers get a soft challenge. See "Base rates first" in `../BENCHMARK.md`.
-3. **Known-rules floor**: diluting coordination signals to about 0.38 or below, or splitting into groups of ≤3, can still pass;
+3. **Known-rules floor**: diluting the five coordination signals to about 0.38 or below still passes, and at about 0.45 cells of ≤3 still pass while cells of ≥4 are challenged (old, verified, diverse accounts; other combinations differ);
    effectiveness drops after publication, and marketing must not claim more than this. See [../BENCHMARK.md](../BENCHMARK.md).
 4. **Shadow only**: recommends only, enforces nothing, never auto-blocks; the admin is always the final decision-maker,
    and anyone flagged must have an appeal path. A challenge is a soft action; see [CHALLENGE_MENU.md](CHALLENGE_MENU.md).

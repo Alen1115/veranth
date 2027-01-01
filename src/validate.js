@@ -131,7 +131,7 @@ export function errorCodeFor(path, message) {
 // SDK — a validation error must never forge a second log line
 // (log injection, red-team M2 Low, written by Muse).
 const ERROR_TEXT_UNSAFE_RE =
-  /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060\ufeff]|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g;
+  /[\u0000-\u001f\u007f-\u009f\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180e\u200b-\u200f\u202a-\u202e\u2060-\u206f\u2800\u3164\ufe00-\ufe0d\ufeff\uffa0\ufff0-\ufffb]|\udb40[\udc00-\udc7f\udd00-\uddef]|(?<![^\s\ufe0e\ufe0f])[\ufe0e\ufe0f]|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g;
 /** Replace log-unsafe characters in error text with U+FFFD. */
 export const sanitizeErrorText = v =>
   String(v ?? '').replace(ERROR_TEXT_UNSAFE_RE, '\ufffd');
@@ -169,21 +169,109 @@ export class VeranthValidationError extends Error {
 }
 
 const isObject = v => v !== null && typeof v === 'object' && !Array.isArray(v);
-// Control / bidi-override / zero-width characters have no place in ids:
-// they forge log lines, spoof admin UI, and split one identity into two
-// visually identical ones. Lone surrogates are rejected too (red-team
-// M2 Low, written by Muse): they are not valid Unicode text, break
-// UTF-8 encoders/log pipelines downstream, and let two different
-// byte strings claim to be one id. Valid surrogate pairs (emoji and
-// other astral characters) still pass. Padding is rejected for the
-// same reason (' a' vs 'a' duplicate evasion); callers trim first.
+// Control / bidi / format / tag characters have no place in ids or
+// display names: they forge log lines, spoof admin UI, and split one
+// identity into two visually identical ones (audit 2027-01-01,
+// written by Muse). The set covers, beyond C0/C1 controls:
+// soft hyphen U+00AD, combining grapheme joiner U+034F, Arabic
+// letter mark U+061C, Hangul/Khmer fillers U+115F/U+1160/U+17B4/
+// U+17B5, Mongolian vowel separator U+180E, zero-width and bidi
+// marks U+200B-U+200F, bidi embeddings/overrides U+202A-U+202E,
+// word joiner / invisible operators / bidi isolates / deprecated
+// format controls U+2060-U+206F, braille blank U+2800, Hangul
+// filler U+3164, variation selectors U+FE00-U+FE0D, BOM U+FEFF,
+// halfwidth filler U+FFA0, specials U+FFF0-U+FFF8, language/tag
+// characters U+E0000-U+E007F and variation-selector supplement
+// U+E0100-U+E01EF (the last two written as surrogate pairs so the
+// pattern needs no u flag and schemas can mirror it). Lone
+// surrogates are rejected too (red-team M2 Low): they are not valid
+// Unicode text and let two different byte strings claim to be one
+// id. Padding is rejected for the same reason (' a' vs 'a'
+// duplicate evasion); callers trim first.
+//
+// Deliberate allowances for legitimate names (decided 2027-01-01):
+// - Ordinary emoji and other astral characters pass.
+// - U+FE0E/U+FE0F (text/emoji presentation selectors, as in a heart
+//   followed by U+FE0F) pass only immediately after a visible
+//   character; a standalone or doubled selector is invisible
+//   padding and is rejected.
+// - U+200D (ZWJ) is rejected by UNSAFE_TEXT_RE itself, but
+//   hasUnsafeTextChars — the policy check every caller should use —
+//   allows it strictly inside an emoji sequence (pictograph, flag,
+//   skin-tone or presentation selector on the left, pictograph or
+//   flag on the right), so family/profession/flag emoji in a
+//   display name pass while a ZWJ splitting letters does not.
 export const UNSAFE_TEXT_RE =
-  /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060\ufeff]|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;
+  /[\u0000-\u001f\u007f-\u009f\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180e\u200b-\u200f\u202a-\u202e\u2060-\u206f\u2800\u3164\ufe00-\ufe0d\ufeff\uffa0\ufff0-\ufffb]|\udb40[\udc00-\udc7f\udd00-\uddef]|(?<![^\s\ufe0e\ufe0f])[\ufe0e\ufe0f]|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;
+const EMOJI_ZWJ_RE =
+  /(?<=\p{Extended_Pictographic}|\p{Regional_Indicator}|[\u{1F3FB}-\u{1F3FF}\uFE0E\uFE0F])\u200D(?=\p{Extended_Pictographic}|\p{Regional_Indicator})/gu;
 export const hasUnsafeTextChars = v =>
-  typeof v === 'string' && UNSAFE_TEXT_RE.test(v);
+  typeof v === 'string' &&
+  UNSAFE_TEXT_RE.test(v.replace(EMOJI_ZWJ_RE, ''));
 const isNonEmptyString = (v, max) =>
   typeof v === 'string' && v.length > 0 && v.length <= max &&
-  v.trim() === v && !UNSAFE_TEXT_RE.test(v);
+  v.trim() === v && !hasUnsafeTextChars(v);
+
+// Confusable skeleton (audit 2027-01-01, written by Muse): fold an
+// id/name to the shape a human reads — NFKC, lowercase, diacritic
+// stripping, Cyrillic/Greek/Armenian/Latin look-alike folding, common
+// leet folding, then drop everything that is not a letter or digit.
+// Two ids with the same skeleton (admin vs Cyrillic-аdmin vs ADMIN
+// vs adm1n) are visually confusable; they stay distinct ids (the
+// platform owns id uniqueness), but validateAccount warns when an
+// id or display name's skeleton is a reserved role word, and
+// integrators can compare skeletons across their own roster with
+// findConfusableIdCollisions. This is a warning aid with a finite
+// fold table, not a proof that two names cannot be confused.
+const SKELETON_FOLD = {
+  '\u0430': 'a', '\u0435': 'e', '\u043e': 'o', '\u0440': 'p',
+  '\u0441': 'c', '\u0445': 'x', '\u0456': 'i', '\u0458': 'j',
+  '\u04bb': 'h', '\u0455': 's', '\u0443': 'y', '\u0432': 'b',
+  '\u043a': 'k', '\u043c': 'm', '\u043d': 'h', '\u0442': 't',
+  '\u043f': 'n', '\u044f': 'r', '\u044d': 'e',
+  '\u03b1': 'a', '\u03b2': 'b', '\u03b3': 'r', '\u03b5': 'e',
+  '\u03b7': 'n', '\u03b8': 'o', '\u03b9': 'i', '\u03ba': 'k',
+  '\u03bc': 'u', '\u03bd': 'v', '\u03bf': 'o', '\u03c0': 'n',
+  '\u03c1': 'p', '\u03c3': 'o', '\u03c4': 't', '\u03c5': 'u',
+  '\u03c7': 'x', '\u03c9': 'w', '\u03c2': 'c', '\u03f2': 'c',
+  '\u03f3': 'j', '\u0585': 'o', '\u0578': 'n', '\u057d': 'u',
+  '\u0251': 'a', '\u0131': 'i', '\u0142': 'l', '\u00f8': 'o',
+  '\u0111': 'd', '\u0127': 'h', '\u0167': 't', '\u0192': 'f',
+  '\u0269': 'i', '\u0254': 'c', '\u0259': 'e',
+  '0': 'o', '3': 'e', '4': 'a', '5': 's', '7': 't', '1': 'i',
+  '$': 's', '@': 'a', '\u20ac': 'e', '+': 't', '!': 'i', '|': 'i'
+};
+const SKELETON_FOLD_RE = new RegExp(
+  '[' + Object.keys(SKELETON_FOLD).join('') + ']', 'g');
+export function confusableSkeleton(value) {
+  if (typeof value !== 'string') return '';
+  return value.normalize('NFKC').toLowerCase()
+    .normalize('NFD').replace(/\p{Mn}/gu, '').normalize('NFC')
+    .replace(SKELETON_FOLD_RE, ch => SKELETON_FOLD[ch] ?? ch)
+    .replace(/[^\p{L}\p{N}]+/gu, '');
+}
+/** Groups of distinct ids (2+) sharing one confusable skeleton.
+ *  Returns [{skeleton, ids}] with input order preserved; exact
+ *  duplicates of one id are not a collision. Bounded input. */
+export function findConfusableIdCollisions(ids) {
+  if (!Array.isArray(ids) || ids.length > 100000) return [];
+  const bySkeleton = new Map();
+  for (const id of ids) {
+    if (typeof id !== 'string' || id.length > 256) continue;
+    const skeleton = confusableSkeleton(id);
+    if (!skeleton) continue;
+    if (!bySkeleton.has(skeleton)) bySkeleton.set(skeleton, []);
+    const group = bySkeleton.get(skeleton);
+    if (!group.includes(id)) group.push(id);
+  }
+  return [...bySkeleton.entries()]
+    .filter(([, group]) => group.length > 1)
+    .map(([skeleton, group]) => ({ skeleton, ids: group }));
+}
+const RESERVED_SKELETONS = new Set([
+  'admin', 'administrator', 'official', 'system', 'moderator',
+  'staff', 'support', 'verified', 'discord', 'veranth'
+]);
 /** Identifier safe for logs, CSV export and downstream matching:
  *  strict string plus no spreadsheet-formula leading character. */
 export const isSafeIdentifier = (v, max) =>
@@ -488,10 +576,23 @@ function validateAccountInner(rawInput) {
   if (input.displayName !== undefined &&
       (typeof input.displayName !== 'string' ||
        input.displayName.length > MAX_DISPLAY_NAME_LENGTH ||
-       UNSAFE_TEXT_RE.test(input.displayName) ||
+       hasUnsafeTextChars(input.displayName) ||
        hasFormulaLeadingChar(input.displayName))) {
     errors.push({ path: 'displayName',
       message: `must be a string (max ${MAX_DISPLAY_NAME_LENGTH} chars, no control/invisible characters, no spreadsheet-formula leading character = + @ | % - even after spaces)` });
+  }
+  // Confusable-skeleton warning (audit 2027-01-01): an id or display
+  // name that merely LOOKS like a reserved role word (Cyrillic-аdmin,
+  // ADMIN, adm1n) stays a distinct, valid id — the platform owns id
+  // uniqueness — but the integrator is told, because a human admin
+  // reading a card can be fooled by the shape. Warning, never error.
+  for (const [field, value] of [['id', input.id],
+      ['displayName', input.displayName]]) {
+    if (typeof value === 'string' && value.length <= 256 &&
+        RESERVED_SKELETONS.has(confusableSkeleton(value))) {
+      warnings.push({ path: field,
+        message: 'looks like a reserved role word after confusable folding (look-alike letters, case, or leet); verify this is not impersonation before trusting the name' });
+    }
   }
   if (input.platform !== undefined && !['web','discord','forum','marketplace','other'].includes(input.platform)) {
     errors.push({ path: 'platform', message: 'must be web|discord|forum|marketplace|other' });

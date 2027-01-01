@@ -70,7 +70,7 @@ function present(owner, agent, pass, {
     // Audit round 4 (written by Muse): revocations/issuedNonces
     // are required; the helper supplies the legitimately issued
     // challenge unless a test overrides it.
-    issuedNonces: issuedNonces ?? new Set([challenge.nonce]),
+    issuedNonces: issuedNonces ?? [{ nonce: challenge.nonce, communityId, action, agentId: expectedAgentId, issuedAt: challenge.issuedAt, expiresAt: challenge.expiresAt }],
     allowSelfMintedUnsafe,
     consumedNonces, firstSeenAt: firstSeenAt ?? undefined, trustedAttesters,
     communityApprovedOfficial, allowReplayUnsafe,
@@ -267,7 +267,7 @@ test('expired challenge and replayed proof fail', () => {
     expectedAgentId: 'helper-1', communityId: COMMUNITY,
     action: 'public-reply', ownerPublicKey: owner.publicKey,
     consumedNonces: consumed, revocations: [],
-    issuedNonces: new Set([challenge2.nonce])
+    issuedNonces: [{ nonce: challenge2.nonce, communityId: COMMUNITY, action: 'public-reply', agentId: 'helper-1', issuedAt: challenge2.issuedAt, expiresAt: challenge2.expiresAt }]
   };
   assert.equal(verifyPassPresentation(pass, proof2, opts).status, 'verified');
   const replay = verifyPassPresentation(pass, proof2, opts);
@@ -410,7 +410,7 @@ test('coordinated same-owner passes restrict despite valid passes', () => {
       expectedAgentId: `farm-${i}`, communityId: COMMUNITY,
       action: 'public-reply', ownerPublicKey: owner.publicKey,
       consumedNonces: new Set(), revocations: [],
-      issuedNonces: new Set([challenge.nonce]),
+      issuedNonces: [{ nonce: challenge.nonce, communityId: COMMUNITY, action: 'public-reply', agentId: `farm-${i}`, issuedAt: challenge.issuedAt, expiresAt: challenge.expiresAt }],
       firstSeenAt: pass.payload.issuedAt
     });
     assert.equal(res.ownerFingerprint, ownerKeyFingerprint(owner.publicKey));
@@ -795,7 +795,7 @@ test('proof binding: payload hash, replay opt-in, challenge window', () => {
   const base = {
     expectedAgentId: 'helper-1', communityId: COMMUNITY,
     action: 'public-reply', ownerPublicKey: owner.publicKey,
-    revocations: [], issuedNonces: new Set([challenge.nonce])
+    revocations: [], issuedNonces: [{ nonce: challenge.nonce, communityId: COMMUNITY, action: 'public-reply', agentId: 'helper-1', issuedAt: challenge.issuedAt, expiresAt: challenge.expiresAt }]
   };
   const noReplayGuard = verifyPassPresentation(pass, proof, { ...base });
   assert.equal(noReplayGuard.status, 'invalid');
@@ -903,7 +903,7 @@ test('key types: only Ed25519 private keys sign; owner key forms checked', () =>
   const base = {
     expectedAgentId: 'helper-1', communityId: COMMUNITY,
     action: 'public-reply', consumedNonces: new Set(),
-    revocations: [], issuedNonces: new Set([challenge.nonce])
+    revocations: [], issuedNonces: [{ nonce: challenge.nonce, communityId: COMMUNITY, action: 'public-reply', agentId: 'helper-1', issuedAt: challenge.issuedAt, expiresAt: challenge.expiresAt }]
   };
   for (const key of [ec.publicKey, rsa.publicKey,
       { key: owner.publicKey, dsaEncoding: 'ieee-p1363' },

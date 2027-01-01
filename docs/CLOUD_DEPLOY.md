@@ -112,6 +112,17 @@ by the platforms: `Dockerfile` (Fly.io / any Docker platform), `Procfile`
 (Railway and similar), `render.yaml` (Render), and `fly.toml` (Fly.io —
 remember to change the app name).
 
+**Docker state files:** the image runs as the unprivileged `node`
+user. The bot directory and `/app/data` are writable by that user
+(code files are not), so state files can be written — but a
+container filesystem is ephemeral: point state variables at
+`/app/data` (for example
+`VERANTH_GUILD_STORE_FILE=/app/data/veranth-guilds.json`, likewise
+baseline/feedback/activity/memory/Pass-registry files) and mount a
+persistent volume at `/app/data`, or the state is lost on every
+redeploy/restart. Without any state variables set, the bot keeps
+everything in RAM and forgets it on restart, as documented.
+
 ## Option A: Railway (least hassle, recommended for beginners)
 
 1. Register at railway.app and add a payment method (charging starts only
@@ -351,7 +362,7 @@ monthly for stability.
   + SERVER MEMBERS INTENT. No message-content intent, and no kick, ban, or
   administrator permissions.
 - By default the join cohort lives only in RAM (join records from roughly
-  the last 30 minutes) and is cleared on restart — but suggestion cards
+  the last 2 hours) and is cleared on restart — but suggestion cards
   stay in the Discord admin channel and platform logs keep what was
   printed, until you delete them; no private messages, IP
   addresses, or identity documents are collected. The optional memory

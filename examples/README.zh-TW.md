@@ -31,7 +31,7 @@ PowerShell `$env:VERANTH_LOCALE="zh-TW"; npm run examples`；bash
 PowerShell `$env:VERANTH_MODE="enforce"; npm run example:web`；
 bash `VERANTH_MODE=enforce npm run example:web`。
 
-## 預期輸出（v0.11.0，2026-12-30 實跑節錄）
+## 預期輸出（v0.14.0，2027-01-01 實跑節錄）
 
 數字可能因隨機 salt／時間戳小幅不同；**處置方向**應一致。
 看到「建議 阻擋建議 / 實際 放行」是只建議模式，不是壞掉。
@@ -156,10 +156,10 @@ VERANTH signal pipeline（訊號管線範例）：365 筆事件 → 11 個帳號
 模擬「平台已從事件算好訊號」的狀態。範例 4 是訊號管線原型，能把事件
 匯出聚合成部分訊號，但跨帳號訊號（長窗協同、受益者集中等）多半仍要
 平台自己算，且管線未經真實資料驗證——合成範例跑得順，不代表真實
-社群也準。真實比例 1% 時精確率換算約 34.7%、每 1000 名正常新成員約
+社群也準。真實比例 1% 時精確率換算約 21.0%、每 1000 名正常新成員約
 19 人被軟挑戰；農場壓低協同訊號或拆小群仍可能漏放（知規則底線）。
 所以接入順序永遠是：先 shadow 比對管理員決定，再談 enforce。
 欄位定義與推估方向見 [../docs/DEVELOPER.md](../docs/DEVELOPER.zh-TW.md) 與
 [../schemas/account-signals.schema.json](../schemas/account-signals.schema.json)。
 
-補充（v0.11.0，2026-12-30 實跑更新）：98.3% 是問題帳號佔**有標籤帳號** 52% 時的合成數字（共 360、有標籤 330、模稜 30 不進精確率／召回且全部被標記為挑戰）；程式輸出預設英文，設 `VERANTH_LOCALE=zh-TW` 才是繁中加英文處置碼。
+補充（v0.14.0，2027-01-01 實跑更新）：96.6% 是問題帳號佔**有標籤帳號** 52% 時的合成數字（共 360、有標籤 330、模稜 30 不進精確率／召回且全部被標記為挑戰）；程式輸出預設英文，設 `VERANTH_LOCALE=zh-TW` 才是繁中加英文處置碼。

@@ -1,4 +1,4 @@
-# VERANTH API Reference (v0.13.0)
+# VERANTH API Reference (v0.14.0)
 
 > Written by Muse (Built with Muse).
 
@@ -119,17 +119,17 @@ Policy presets (carried over from the v0.3 dashboard thresholds):
 
 | Preset | Orientation | Synthetic benchmark reference |
 |---|---|---|
-| conservative | Fewer false flags, limited staff | Precision (share of flagged accounts that really are a problem) 98.8%, Recall (share of real problems caught) 98.8%, Batch (batch review units share) 12.2% |
-| balanced | Default, batch review + high-harm first | Precision 98.3%, Recall 100.0%, Batch 12.5% |
-| high-recall | During an attack, more challenges and review | Precision 97.7%, Recall 100.0%, FPR 2.5%, Batch 13.9% |
+| conservative | Fewer false flags, limited staff | Precision (share of flagged accounts that really are a problem) 97.2%, Recall (share of real problems caught) 99.4%, Batch (batch review units share) 13.9% |
+| balanced | Default, batch review + high-harm first | Precision 96.6%, Recall 100.0%, Batch 14.2% |
+| high-recall | During an attack, more challenges and review | Precision 95.6%, Recall 100.0%, FPR 5.1%, Batch 15.6% |
 
-> ⚠️ **Read the 98.3% above honestly**: it is a **synthetic** figure
+> ⚠️ **Read the 96.6% above honestly**: it is a **synthetic** figure
 > measured when problem accounts make up 52% of **labeled** accounts
 > (360 total, 330 labeled, 30 ambiguous excluded from precision/recall,
 > all flagged as challenges) — it is **not real-world accuracy**. At a
-> realistic 1% problem rate the same figures convert to about **34.7%**
-> precision, with about 19 of every 1,000 normal newcomers challenged.
-> Never quote 98.3% without this base rate; full math in
+> realistic 1% problem rate the same figures convert to about **21.0%**
+> precision, with about 38 of every 1,000 normal newcomers challenged.
+> Never quote 96.6% without this base rate; full math in
 > `../BENCHMARK.md`.
 
 ## client.assessAccount(input) -> Assessment
@@ -225,15 +225,15 @@ or use `assessBatchSafe` below (note: chunking hides cross-chunk clusters).
 ## client.assessBatchSafe(inputs)
 
 Never throws for individual bad records: invalid/duplicate accounts get a fallback assessment and land in
-`errors[]`; valid accounts are assessed together (internally chunked, 1000 per chunk, total limit 100000).
+`errors[]`; valid accounts are assessed together (internally chunked, 1000 per chunk, total limit 20000).
 The signal-pipeline example (`examples/signal-pipeline/`) uses this.
 Cost: clusters spanning a chunk boundary are invisible; send raid batches in one batch where possible.
 
 
 Memory cost: chunking bounds the cluster computation per chunk, **not**
 total memory. The whole input array, every validated account, and every
-assessment are held in memory at once, so a 100,000-account call needs
-memory proportional to 100,000 accounts + assessments. For very large
+assessment are held in memory at once, so a 20,000-account call needs
+memory proportional to 20,000 accounts + assessments. For very large
 imports, split the input yourself and process/stream the results in
 slices instead of relying on one giant `assessBatchSafe` call.
 
@@ -250,10 +250,23 @@ slices instead of relying on one giant `assessBatchSafe` call.
   completeness/trust); check names against the schema/SDK types.
   A private-key-shaped top-level field name (`privateKey`,
   `seedPhrase`, `mnemonic`, ...) still errors loudly. String fields
-  reject control/invisible characters and lone surrogates (valid
-  emoji/astral characters pass), and error paths/messages have
-  CR/LF and other log-unsafe characters replaced so a hostile field
-  name cannot forge a log line.
+  reject control, bidi, format, and tag characters (including
+  U+2066–U+2069 isolates, U+061C, U+180E, U+00AD, U+034F, and
+  U+E0000–U+E007F tags) and lone surrogates. Ordinary emoji pass,
+  including a presentation selector (U+FE0E/U+FE0F) immediately
+  after a visible character and ZWJ strictly inside an emoji
+  sequence (family/profession/flag emoji); a standalone selector
+  or a ZWJ splitting letters is rejected. The JSON schemas mirror
+  this set and are stricter in one place: they reject ZWJ emoji
+  sequences the runtime display-name check accepts, so
+  schema-valid implies runtime-valid, not the reverse. An id or
+  display name that merely *looks* like a reserved role word after
+  confusable folding (Cyrillic-аdmin, ADMIN, adm1n) stays a
+  distinct valid id but earns a validation **warning** — compare
+  confusable skeletons across your own roster if impersonation
+  matters; a finite fold table is a warning aid, not a proof.
+  Error paths/messages have CR/LF and other log-unsafe characters
+  replaced so a hostile field name cannot forge a log line.
 - `validateEvent(event)` -> event type / accountId / timestamp checks.
   Only known event/metadata fields are read; unknown fields are
   ignored unread (never stored or echoed), no matter how many the
@@ -371,11 +384,18 @@ open spec: [PASS_SPEC.md](PASS_SPEC.md).
 - `verifyPassPresentation(pass, proof, {expectedAgentId, communityId,
   action, now, revocations, ownerPublicKey, consumedNonces,
   issuedNonces, trustedAttesters, communityApprovedOfficial,
-  firstSeenAt})` — pass `issuedNonces` (Set of nonces, or
-  `{nonce, communityId?, action?, agentId?}` records) for the
-  challenges **your community issued**: self-minted/pre-signed
-  proofs are then refused (`pass-challenge-not-issued`, nonce not
-  consumed). Result also carries `officialLikeName` and
+  firstSeenAt})` — pass `issuedNonces` as an array of **full
+  challenge records** `{nonce, communityId, action, agentId,
+  issuedAt, expiresAt}` (`issuedAtMs`/`expiresAtMs` millisecond
+  numbers accepted instead of the ISO strings) for the challenges
+  **your community issued**, stored when you issued each challenge:
+  self-minted/pre-signed proofs are then refused
+  (`pass-challenge-not-issued`, nonce not consumed). A bare Set or
+  array of nonce strings, or a record missing any bound field,
+  fails closed as `pass-issued-challenge-unbound` — a nonce alone
+  does not bind expiry/community/action/agent, because whoever
+  received the challenge could re-sign it later with fresh
+  timestamps. Result also carries `officialLikeName` and
   `attestationScopeBound`.
   -> branded `{status, authorized, reasons, payload, action,
   communityId, verifiedAt, isNewPass, identityAttested}`; screenshot/
@@ -423,7 +443,11 @@ passed on every `verifyPassPresentation` call, together with
 `consumedNonces`. Omitting any of them fails closed — the result never
 earns allow — because without them a revoked pass or a self-minted /
 pre-signed proof cannot be distinguished from a genuine one. An empty
-list/set is a valid explicit "none"; leaving the option out is not.
+array is a valid explicit "none issued"; leaving the option out is
+not, and neither is a bare nonce Set (see `pass-issued-challenge-unbound`
+above). Migration: when you call `createPassChallenge`, store the
+whole challenge plus the `agentId` it was issued for, and pass those
+records back — do not store only `challenge.nonce`.
 Clock skew: a pass `issuedAt` up to 5 minutes in the future is
 tolerated as clock skew; further in the future is rejected. Keep
 issuer and verifier clocks NTP-synced rather than relying on the skew
@@ -555,9 +579,10 @@ coordination inside a large mostly-suspicious cluster; soft
 challenge as a batch; assessment flag `clusterPeerEvidence`).
 Both flags are additive assessment fields; neither ever blocks
 or downgrades a review-qualifying account. Pass verification without the required inputs
-returns `pass-revocations-missing` / `pass-issued-nonces-missing`;
-`allowSelfMintedUnsafe:true` is the explicit, unsafe opt-out for
-`issuedNonces` only.
+returns `pass-revocations-missing` / `pass-issued-nonces-missing`, and
+an unbound (bare-nonce or incomplete) issued record returns
+`pass-issued-challenge-unbound`; `allowSelfMintedUnsafe:true` is the
+explicit, unsafe opt-out for `issuedNonces` only.
 
 ## Errors and versioning
 
@@ -571,7 +596,7 @@ returns `pass-revocations-missing` / `pass-issued-nonces-missing`;
   codes: `VERANTH_ASSESSMENT_FAILED`, `VERANTH_FEEDBACK_STORE_FULL`,
   `VERANTH_DUPLICATE_FEEDBACK`. The frozen list is exported as
   `VERANTH_ERROR_CODES`; branch on `code`, never on message text.
-- Version `0.13.0` (`VERANTH_VERSION`): no compatibility promise
+- Version `0.14.0` (`VERANTH_VERSION`): no compatibility promise
   before 1.0; the API may change. A deprecation policy is still to
   be defined.
 
@@ -593,11 +618,13 @@ returns `pass-revocations-missing` / `pass-issued-nonces-missing`;
   with one; an unescaped export opened in a spreadsheet can execute
   as a formula.
 
-- Synthetic base-rate reminder: Precision 98.3% is the synthetic figure at a 52% problem-account rate **among labeled accounts** (360 total, 330 labeled, 30 ambiguous excluded from precision/recall and all flagged as challenges)
-  and is not real-world accuracy; at 1% it converts to about 34.7%, with about 24 of every 1000 newcomers challenged
+- Synthetic base-rate reminder: Precision 96.6% is the synthetic figure at a 52% problem-account rate **among labeled accounts** (360 total, 330 labeled, 30 ambiguous excluded from precision/recall and all flagged as challenges)
+  and is not real-world accuracy; at 1% it converts to about 21.0%, with about 24 of every 1000 newcomers challenged
   (about 19 of them normal people, i.e. about 19 of every 1000 normal newcomers get a soft challenge).
   Hard FP 0.0% (all 3 false flags are soft challenges); rerun with `npm run benchmark`.
   Cite the base rate and FPR alongside any public figure; see `../BENCHMARK.md`.
-- Known-rules floor: a farm that reads the rules and dilutes coordination signals to about 0.38 or below, or splits into groups of 5
-  or fewer, can still pass. Detection effectiveness drops after weights/thresholds are public; do not present
+- Known-rules floor: a farm that reads the rules and dilutes the five coordination signals to about 0.38 or below
+  still passes, and at about 0.45 cells of 3 or fewer still pass while cells of 4 or more are challenged
+  (measured with old, verified, behaviorally diverse accounts; other signal combinations differ).
+  Detection effectiveness drops after weights/thresholds are public; do not present
   synthetic recall as a real-world guarantee (see `../BENCHMARK.md`).

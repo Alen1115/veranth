@@ -4,9 +4,20 @@
 
 > [Documentation index](docs/INDEX.md) · [README](README.md) · [Maintenance policy](docs/MAINTENANCE.md) · [Privacy and security](docs/PRIVACY_SECURITY.md) · [繁體中文](SECURITY.zh-TW.md)
 
-Status: in effect (2026-12-27). This project is open source (Apache-2.0),
-runs no hosted service, and holds no user data; all data stays with whoever
-deploys it. Written by **Muse**.
+Status: in effect (2026-12-27; hosted-bot wording corrected 2027-01-01).
+This project is open source (Apache-2.0) and comes in two forms that must
+not be confused. Written by **Muse**.
+
+- **Self-hosted code** (the SDK and the bot in this repository, run by
+  whoever deploys it): the project operator receives nothing and holds
+  no user data; all data stays with the deployer.
+- **Official hosted bot** (live and free on a free host, see
+  [docs/OFFICIAL_BOT.md](docs/OFFICIAL_BOT.md)): the operator **does**
+  hold data for the guilds that use it — guild settings, Simple Pass
+  records, join-time signals and recommendation cards, and operational
+  logs, exactly as listed in [docs/PRIVACY.md](docs/PRIVACY.md). There
+  is no hosted API and no payment; the official bot is the one hosted
+  exception.
 
 ## How to report
 
@@ -25,9 +36,15 @@ deploys it. Written by **Muse**.
   longer). Fix timelines depend on severity and maintainer availability;
   **no fix deadline or compensation is promised** — see
   [docs/MAINTENANCE.md](docs/MAINTENANCE.md).
-- Suspected leaks of an adopter's data: this project holds no data, so
-  adopters should follow their own platform's process. If the issue is in
-  this project's code, it will be announced in the CHANGELOG after the fix.
+- Suspected leaks of data: for a **self-hosted** deployment the project
+  holds no data, so adopters follow their own platform's process. For
+  the **official hosted bot**, report it through the same private
+  channel above (never with real member data attached); the operator
+  will investigate the hosted bot's stored guild data and logs, stop
+  the affected collection if needed, and announce code fixes in the
+  CHANGELOG after the fix. Guild admins can delete their guild's
+  hosted data at any time with `/veranth delete-data` or by removing
+  the bot (see [docs/PRIVACY.md](docs/PRIVACY.md)).
 - Fixes are recorded in [CHANGELOG.md](CHANGELOG.md). Reporters are credited
   only with their consent.
 
@@ -35,18 +52,25 @@ deploys it. Written by **Muse**.
 
 | Version | Support |
 |---|---|
-| 0.13.x (current) | Security fixes (best effort); no compatibility promise before 1.0 |
+| 0.14.x (current) | Security fixes (best effort); no compatibility promise before 1.0 |
 | Older versions | Not supported; please upgrade or fork and maintain your own copy |
 
 See [docs/MAINTENANCE.md](docs/MAINTENANCE.md) for the full version policy.
 
 ## Scope
 
-- In scope: the `src/` engine and validation, schemas, the example server,
-  dashboard import handling, and agent authorization verification logic.
-- Out of scope: third-party platforms themselves, misconfiguration of a
-  self-hosted deployment, and "false positives" on synthetic data (that is an
-  accuracy topic — use a regular issue with a synthetic reproduction).
+- In scope: the `src/` engine and validation, schemas, the `bot/`
+  Discord bot (self-hosted mode **and** the official hosted bot running
+  the same code), the example server, dashboard import handling, and
+  agent authorization / VERANTH Pass verification logic. Permission
+  boundaries count: destructive actions, admin-channel redirects, and
+  Official announcements pack changes require the Administrator
+  permission; a route that lets Manage Server alone do those is a
+  security bug, not a feature.
+- Out of scope: third-party platforms themselves (Discord, the free
+  host), misconfiguration of a self-hosted deployment, and "false
+  positives" on synthetic data (that is an accuracy topic — use a
+  regular issue with a synthetic reproduction).
 - Known limitations (synthetic calibration, the known-rules floor, the
   example server being local-only) are documented in
   [BENCHMARK.md](BENCHMARK.md) and [docs/FAQ.md](docs/FAQ.md). Do not deploy

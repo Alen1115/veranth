@@ -89,7 +89,11 @@ three permissions above, stop — that is not the intended official bot.
   stops immediately and your guild settings are deleted — see the
   [privacy policy](PRIVACY.md) for exactly what is kept and deleted.
 - **Delete stored data but keep the bot:** run
-  `/veranth delete-data` (Manage Server permission required). It deletes
+  `/veranth delete-data` (**Administrator permission required** —
+  destructive actions, changing the admin channel after setup, and
+  Official announcements pack changes all require Administrator;
+  Manage Server alone is enough only for routine setup/status and
+  the other two Simple Pass packs). It deletes
   this guild's settings, Simple Passes, in-memory join records, baseline aggregates,
   activity windows, and feedback labels (a hashed deletion marker is
   kept so old feedback buttons cannot resurrect labels; a fresh
@@ -97,10 +101,20 @@ three permissions above, stop — that is not the intended official bot.
   again before cards resume. `/veranth disable` pauses cards without
   deleting settings; `/veranth status` shows the current setup.
 - **Setup is the opt-in** (written by Muse): `/veranth feedback`,
-  `feedback-stats`, `activity`, `activity-clear`, `pass`, `pass-list`
-  and `pass-revoke` only work after
-  `/veranth setup` and while the server is not disabled. Before setup,
-  while paused, or after `delete-data`, they store and read nothing.
+  `feedback-stats`, `activity`, `activity-clear`, and `pass` (issuing)
+  only work after `/veranth setup` and while the server is not
+  disabled. Before setup, while paused, or after `delete-data`, they
+  store and read nothing. Two safety exceptions while paused:
+  `/veranth pass-list` and `/veranth pass-revoke` still work while
+  disabled, so a compromised bot's pass can be revoked without
+  re-enabling cards first (revoking an Official announcements pass
+  still needs Administrator).
+- **Activity roster reset** (written by Muse): seat/name rosters are
+  claims anyone can present, not secrets — prefer account-id
+  rosters. If a seat was claimed by the wrong account,
+  `/veranth activity-clear roster-only:true` (Manage Server) clears
+  only the claimed-seat tracking so real members can claim again,
+  without deleting the activity window.
 - **Cards already posted** stay in your admin channel until a moderator
   deletes them; removing the bot does not delete them.
 - **In-flight work cannot undo turning it off** (written by Muse):
@@ -136,16 +150,23 @@ voice; the other two packs need only Manage Server.
 
 - **Renew**: run `/veranth pass` again for the same bot, same pack,
   as the same responsible admin. The days already left are kept and
-  the new days are added, up to 90 days from today — renewing early
-  never wastes remaining time.
+  the new days are added, **capped at 90 days from today**: renewing
+  early never wastes remaining time *unless* the cap trims it — for
+  example, 80 days left plus 30 new days becomes 90 days, not 110,
+  and the reply says when trimming happened. A guild can hold at
+  most **100 active Simple Passes**; issuing beyond that is refused
+  until one expires or is revoked.
 - **Replace**: a different pack, or a different admin issuing, starts
   a new pass from today; the reply names the pack, responsible
   admin, and expiry it replaced.
 - **Check**: `/veranth pass-list` lists active passes soonest-expiry
   first and flags any expiring within 7 days (as does
   `/veranth status`); `/veranth pass-list bot:<@bot>` shows one
-  bot's pack, responsible admin, and expiry. There is no proactive
-  reminder message — check before a pass lapses.
+  bot's pack, responsible admin, and expiry. The list reply is
+  truncated to fit Discord's message limit (about 1,950 characters)
+  and says so when it cuts entries — with many passes, query one bot
+  at a time instead of trusting the full list to fit. There is no
+  proactive reminder message — check before a pass lapses.
 - **Revoke**: `/veranth pass-revoke` ends a pass immediately; the
   reply confirms which pack and whose accountability ended.
 

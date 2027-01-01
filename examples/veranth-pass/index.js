@@ -45,12 +45,19 @@ function demo() {
   const consumedNonces = new Set();
   // And this set of challenges THE COMMUNITY issued: proofs
   // answering self-minted/pre-signed challenges are refused.
-  const issuedNonces = new Set();
+  const issuedNonces = [];
   // revocations is required too (pass [] when none): omitting it
   // fails closed instead of silently trusting a revoked pass.
-  const communityChallenge = input => {
+  // Audit 2027 (written by Muse): store the WHOLE issued challenge
+  // bound to the agent it was issued for — a bare nonce list no
+  // longer verifies (it binds neither expiry nor agent/action).
+  const communityChallenge = (input, agentId) => {
     const challenge = createPassChallenge(input);
-    issuedNonces.add(challenge.nonce);
+    issuedNonces.push({
+      nonce: challenge.nonce, communityId: input.communityId,
+      action: input.action, agentId,
+      issuedAt: challenge.issuedAt, expiresAt: challenge.expiresAt
+    });
     return challenge;
   };
 
@@ -72,7 +79,7 @@ function demo() {
     issuedAt: NOW - 14 * DAY
   });
   const challenge1 = communityChallenge(
-    { communityId: DISCORD, action: 'public-reply' });
+    { communityId: DISCORD, action: 'public-reply' }, 'helper-1');
   const result1 = verifyPassPresentation(
     helperPass, helper.present(helperPass, challenge1), {
       expectedAgentId: 'helper-1', communityId: DISCORD,
@@ -125,7 +132,7 @@ function demo() {
       ownerRef: farmOwner.ownerRefFor(DISCORD)
     });
     const challenge = communityChallenge(
-      { communityId: DISCORD, action: 'public-reply' });
+      { communityId: DISCORD, action: 'public-reply' }, `farm-${i}`);
     const result = verifyPassPresentation(
       pass, agent.present(pass, challenge), {
         expectedAgentId: `farm-${i}`, communityId: DISCORD,
@@ -170,7 +177,7 @@ function demo() {
     issuedAt: NOW - 14 * DAY
   });
   const challenge5a = communityChallenge(
-    { communityId: DISCORD, action: 'post-announcements' });
+    { communityId: DISCORD, action: 'post-announcements' }, 'announcer-1');
   const result5a = verifyPassPresentation(
     selfClaimedPass, announcer.present(selfClaimedPass, challenge5a), {
       expectedAgentId: 'announcer-1', communityId: DISCORD,
@@ -218,7 +225,7 @@ function demo() {
     issuedAt: NOW - 14 * DAY
   });
   const challenge5b = communityChallenge(
-    { communityId: DISCORD, action: 'post-announcements' });
+    { communityId: DISCORD, action: 'post-announcements' }, 'announcer-1');
   const result5b = verifyPassPresentation(
     attestedPass, announcer.present(attestedPass, challenge5b), {
       expectedAgentId: 'announcer-1', communityId: DISCORD,
@@ -250,7 +257,7 @@ function demo() {
     issuedAt: NOW - 14 * DAY
   });
   const challenge6 = communityChallenge(
-    { communityId: FORUM, action: 'public-reply' });
+    { communityId: FORUM, action: 'public-reply' }, 'forum-helper-1');
   const result6 = verifyPassPresentation(
     forumPass, forumAgent.present(forumPass, challenge6), {
       expectedAgentId: 'forum-helper-1', communityId: FORUM,

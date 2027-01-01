@@ -202,10 +202,10 @@ test('established account with sudden behavior change goes to recovery review', 
     longWindowCoordination: 0.05, scopeViolationScore: 0 } });
   assert.equal(young.takeoverRecovery, false);
   assert.equal(young.recommendedAction, 'challenge');
-  // Moderate change (0.40-0.55) on an established account: corroborated
-  // by scope/conflict anomalies it is a soft challenge (re-verify
-  // identity), never review/block; uncorroborated it is a returning
-  // user and stays allowed (written by Muse).
+  // Moderate change (0.40-0.55) on an established account: soft
+  // challenge (re-verify identity), never review/block. Audit 2027:
+  // uncorroborated bc .45 is also a soft challenge — requiring
+  // corroboration was the stolen-account evasion path.
   const moderateBase = {
     accountAgeDays: 2000, activeDays: 900, cadenceRegularity: 0.4,
     contentSimilarity: 0.3, sharedHashClusterSize: 1, networkClustering: 0.2,
@@ -215,8 +215,8 @@ test('established account with sudden behavior change goes to recovery review', 
     scopeViolationScore: 0, signalConflictScore: 0.1 };
   const moderateClean = enforce.assessAccount(
     { id: 'old-3', signals: moderateBase });
-  assert.equal(moderateClean.takeoverSuspect, false);
-  assert.equal(moderateClean.recommendedAction, 'allow');
+  assert.equal(moderateClean.takeoverSuspect, true);
+  assert.equal(moderateClean.recommendedAction, 'challenge');
   const moderateCorr = enforce.assessAccount({ id: 'old-4', signals: {
     ...moderateBase, scopeViolationScore: 0.2, signalConflictScore: 0.5 } });
   assert.equal(moderateCorr.takeoverSuspect, true);

@@ -6,12 +6,17 @@
 
 > **Historical document.** This is the original planning record from
 > 2026-12-26. VERANTH has since been published as open source (Apache-2.0;
-> current release v0.13.0). For the current state, `README.md`,
+> current release v0.14.0). For the current state, `README.md`,
 > `BENCHMARK.md`, and `docs/API.md` govern — fields, scope, and status
 > statements below may lag the implementation, and on conflict those
 > documents and the code win. Ideas floated below such as a paid hosted
-> cloud offering were **not adopted**: there is no hosted service, no
-> payments, and no contracts; self-hosting is the only deployment model.
+> cloud offering were **not adopted**: no payments and no contracts.
+> ⚠️ **Stale-status warning (2027-01-01):** the "no hosted service /
+> self-hosting only" framing in this historical plan is **out of date**.
+> The official hosted bot is live and free on a free host and the
+> operator holds its guilds' data (see `docs/OFFICIAL_BOT.md`,
+> `docs/PRIVACY.md`, and `SECURITY.md`); self-hosting remains available
+> for full control. Nothing below describes the current deployment.
 
 ## 0. Conclusions from deep reflection
 

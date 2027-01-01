@@ -69,7 +69,8 @@ import { resolveLocale, t, localizeBilingualMessage } from './i18n.js';
 import { createHash } from 'node:crypto';
 import {
   memberToAccount, membersToAccounts, cheapJoinPrecheck,
-  batchCoordinationFlag, scamNameFlag, toJoinRecord
+  batchCoordinationFlag, scamNameFlag, toJoinRecord,
+  COHORT_LONG_WINDOW_MS
 } from './signals.js';
 import {
   buildCard, buildPassCoordinationAlertCard,
@@ -153,6 +154,8 @@ function trimMember(member) {
   return {
     guild_id: String(member?.guild_id ?? '').slice(0, 32),
     ...(typeof member?.pending === 'boolean' ? { pending: member.pending } : {}),
+    ...(typeof member?.nick === 'string'
+      ? { nick: cleanShortString(member.nick, 128) } : {}),
     ...(typeof member?.joined_at === 'string'
       ? { joined_at: member.joined_at.slice(0, 64) } : {}),
     user: {
@@ -312,9 +315,14 @@ export function createJoinTracker({
   // cohorts survive restarts; when disabled nothing below runs and
   // behaviour is exactly the old RAM-only tracker.
   const memory = (memoryStore && memoryStore.enabled) ? memoryStore : null;
+  // RAM retention is the 2-hour cohort long window (audit
+  // 2027-01-01): a 5-10 minute drip and its retro alert need the
+  // earlier joins still present. Still RAM-only and capped at
+  // MAX_RECENT_JOINS per guild; nothing new is persisted.
   const pruneOptions = memory
-    ? { windowMs: memory.retentionMs, maxEntries: memory.maxEntries }
-    : undefined;
+    ? { windowMs: Math.max(memory.retentionMs, COHORT_LONG_WINDOW_MS),
+        maxEntries: memory.maxEntries }
+    : { windowMs: COHORT_LONG_WINDOW_MS };
   let memoryTimer = null;
   let lastMemorySaveAtMs = 0;
   if (memory) {
@@ -430,9 +438,13 @@ export function createJoinTracker({
       reloadError: passResult.reloadError ?? null
     };
   }
+  // Server nick counts too (audit 2027-01-01): when a nick is
+  // present at join time it is a presented name like any other,
+  // and an official-looking nick alone must warn.
   const officialNameOf = member =>
     isOfficialImpersonationName(member?.user?.username)
-    || isOfficialImpersonationName(member?.user?.global_name);
+    || isOfficialImpersonationName(member?.user?.global_name)
+    || isOfficialImpersonationName(member?.nick);
   /**
    * Bot-layer join guards shared by the individual and burst paths.
    * Returns the floors/notices that mergePassAction alone cannot see:
@@ -2997,6 +3009,9 @@ export function createBot(config, deps = {}) {
           const interactionResult = await handleInteraction(payload.d, {
             token: cfg.token, guildStore, trackers,
             rateLimiter: commandRateLimiter, locale: cfg.locale, deps,
+            // Bot's own user id (READY) for the self-pass check
+            // when Discord omits interaction.application_id.
+            botUserId: selfId,
             feedbackStore, batchContext, recheck: cfg.recheck,
             onDeleteGuild, guildEpochs
           });

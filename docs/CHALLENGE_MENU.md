@@ -4,13 +4,13 @@
 
 > [Documentation index](INDEX.md) · [README](../README.md) · [Quickstart](QUICKSTART.md) · [繁體中文](CHALLENGE_MENU.zh-TW.md)
 
-Status: product definition (current as of v0.13.0). VERANTH only
+Status: product definition (current as of v0.14.0). VERANTH only
 recommends actions; the actual steps are carried out by the platform
 or community moderators. The Discord bot is recommend-only
 (shadow): it records "which item would have been chosen if this were
 enforced" without actually enforcing anything.
 
-Why define this: in the synthetic benchmark, 131 of 360 accounts land in
+Why define this: in the synthetic benchmark, 123 of 360 accounts land in
 challenge — the single largest outcome (current synthetic benchmark;
 re-run with `npm run benchmark`). Without a definition, each platform would have to invent its own,
 friction would be uncontrollable, and trials would have nothing to measure.
@@ -48,7 +48,7 @@ soft, reversible, human-friendly actions below.
    appeals, and appeal success rate (suggested field:
    `challenge_action_code`); otherwise friction cannot be evaluated.
 7. **Base-rate reality**: when fake accounts are 1% of signups, most
-   challenged people are normal (converted precision is about 34.7%; roughly
+   challenged people are normal (converted precision is about 21.0%; roughly
    19 of every 1,000 normal new members get a soft challenge — see the
    base-rate conversion in `../BENCHMARK.md`), so challenge cost must be low
    enough that "a normal person wrongly challenged just waits a little

@@ -569,17 +569,37 @@ function scoreAccount(account, clusterInfo, locale){
     + 0.24 * familyCorroboration(
       [goalFamily, timingCumulativeFamily, contentFamily]), 0, 1);
   const clusterRisk = cnum(clusterInfo?.clusterRisk, 100);
+  /* Moderate coordination axes (audit 2027-01-01, autoclear mimicry):
+     a farm mimicking a resident legit account keeps every single
+     axis just under its individual autoclear ceiling while stacking
+     many moderate axes at once (goal .50 + long .55 + content .55 +
+     beneficiary .55 ...). Autoclear contexts therefore also cap how
+     many axes may be simultaneously moderate; a real resident with
+     conflict noise (2-3 moderate axes) still clears, a stacked
+     mimicry profile does not. Increasing any risk signal can only
+     add axes, never remove them, so this guard is monotone. */
+  const moderateCoordinationAxes = [
+    goalCoordination >= 0.45, longWindow >= 0.50, contentSim >= 0.50,
+    beneficiaryConcentration >= 0.50, templateFamily >= 0.45,
+    lifecycleSync >= 0.50, sync >= 0.50, network >= 0.50
+  ].filter(Boolean).length;
   const benignShared = sharedNetworkContext && goalCoordination < 0.50 && longWindow < 0.55
-    && cumulativeEvidence < 42 && reports === 0;
+    && cumulativeEvidence < 42 && reports === 0
+    && moderateCoordinationAxes <= 3;
   /* Threshold 50 (was 55 before content was discounted in the
      automation family): the automation scale shifted down for
      content-heavy AI-assisted users, and losing this context on a
      cliff edge flagged exactly the legit users it protects. */
   const aiAssistedContext = automationRisk >= 50 && goalCoordination < 0.45 && longWindow < 0.45
-    && cumulativeEvidence < 40 && abuseRisk < 20 && identityAssurance >= 50 && scopeViolation < 0.3;
+    && cumulativeEvidence < 40 && abuseRisk < 20 && identityAssurance >= 50 && scopeViolation < 0.3
+    && moderateCoordinationAxes <= 3;
   const sparseBenign = completeness >= 0.25 && completeness < 0.62
     && goalCoordination < 0.42 && longWindow < 0.42
-    && cumulativeEvidence < 38 && abuseRisk < 20 && scopeViolation < 0.3 && behaviorChange < 0.45;
+    && cumulativeEvidence < 38 && abuseRisk < 20 && scopeViolation < 0.3 && behaviorChange < 0.45
+    /* Sparse data must not be safer than measured data (audit
+       2027-01-01): extreme measured automation caps sparse-benign
+       autoclear exactly as it would cap a fully measured account. */
+    && automationRisk < 78;
   const sharedDiscount = benignShared;
   const effectiveSync = sharedDiscount ? sync * 0.36 : sync;
   const effectiveNetwork = sharedDiscount ? network * 0.46 : network;
@@ -600,8 +620,16 @@ function scoreAccount(account, clusterInfo, locale){
   /* 群集層級證據有上限地傳播：混合群集真人不連坐，農場成員因同儕證據被補強。 */
   const individualCoordinationEvidence = clamp(
     0.34 * goalCoordination + 0.30 * longWindow + 0.18 * contentSim + 0.18 * network, 0, 1);
-  let clusterPropagation = benignShared || aiAssistedContext ? 0.12
+  let clusterPropagation = benignShared ? 0.12
     : clamp(0.30 + 0.70 * individualCoordinationEvidence, 0.30, 1);
+  if (aiAssistedContext && !benignShared) {
+    /* Phase the discount in as automation rises past the context
+       threshold instead of dropping propagation in one step at
+       automationRisk 50: a step drop made coordinationRisk fall
+       when cadence increased into the context (monotonicity). */
+    const phase = clamp((automationRisk - 50) / 20, 0, 1);
+    clusterPropagation -= (clusterPropagation - 0.12) * phase;
+  }
   if (cnum(clusterInfo?.benignShare, 1) >= 0.45 && individualCoordinationEvidence < 0.45)
     clusterPropagation *= 0.45;
   const clusterBoost = Math.max(0, clusterRisk - 42) * 0.42 * clusterPropagation;
@@ -630,8 +658,12 @@ function scoreAccount(account, clusterInfo, locale){
     const protection = scopeViolation >= 0.65 ? 0.75 : (scopeViolation >= 0.4 ? 0.5 : 0.25);
     effectiveAutomation = automationRisk * protection;
   } else if (aiAssistedContext && coordinationRisk < 42){
-    /* AI 輔助真人情境：自動化高但無協同/濫用且身分穩定，不當農場處理 */
-    effectiveAutomation = automationRisk * 0.40;
+    /* AI 輔助真人情境：自動化高但無協同/濫用且身分穩定，不當農場處理。
+       The discount is continuous at the context threshold
+       (50 + 0.4 * excess, not 0.4 * total): the old step discount
+       made effectiveAutomation and trust jump *safer* when cadence
+       increased into the context, breaking monotonicity. */
+    effectiveAutomation = 50 + (automationRisk - 50) * 0.40;
   }
 
   const rawTrustScore = clamp(
@@ -696,11 +728,27 @@ function scoreAccount(account, clusterInfo, locale){
      <=3 still evade (measured floor in BENCHMARK.md). Soft route
      only, and resident/benign autoclear below still requires
      !jointCoordination, so a dorm cluster reaching all five
-     moderate signals is challenged, never blocked, on this alone. */
-  const jointCoordination = clusterSize >= 4
-    && goalCoordination >= 0.40 && longWindow >= 0.40
-    && beneficiaryConcentration >= 0.40 && templateFamily >= 0.40
-    && lifecycleSync >= 0.40;
+     moderate signals is challenged, never blocked, on this alone.
+     Audit 2027-01-01 boundary fixes:
+     - One signal a hair under the line (templateFamily .39 with the
+       other four at .45) no longer erases the pattern: at least
+       four of five >= 0.40, the fifth >= 0.35, average >= 0.42.
+     - Single-family groups (goalGroup-only or longWindowGroup-only,
+       edge weight below the union threshold, so no component ever
+       forms) corroborate through peer group size: a group of >= 4
+       sharing one family with all five signals jointly moderate is
+       the same pattern. Dorm/class/fan shapes fail the five-signal
+       corroboration (long-window/beneficiary/lifecycle stay low),
+       so shared-exit residents are not swept in by group size. */
+  const peerGroupSize = Math.floor(cnum(peer.peerCount, MAX_BATCH_ACCOUNTS)) + 1;
+  const jointSignals = [goalCoordination, longWindow,
+    beneficiaryConcentration, templateFamily, lifecycleSync];
+  const jointAverage = jointSignals.reduce((a, b) => a + b, 0) / 5;
+  const jointCorroborated =
+    jointSignals.filter(v => v >= 0.40).length >= 4
+    && Math.min(...jointSignals) >= 0.35 && jointAverage >= 0.42;
+  const jointCoordination = Math.max(clusterSize, peerGroupSize) >= 4
+    && jointCorroborated;
   /* Cluster peer evidence (written by Muse): a slow-farm member can
      dilute its own goal/long-window signals to moderate levels and
      look individually allow-able, while sitting in a large cluster
@@ -714,34 +762,70 @@ function scoreAccount(account, clusterInfo, locale){
      (benignShare >= 0.30 or suspiciousShare < 0.60) does not
      trigger this, so shared-exit residents are not punished by
      association. Verified agents are exempt: an authorized fleet
-     is supposed to act together inside its scope. */
+     is supposed to act together inside its scope.
+     Audit 2027-01-01 dilution fix: shares alone are dilutable —
+     adding legitimate accounts to the same groups erased peer
+     evidence even though the suspicious subcluster was unchanged.
+     A count floor therefore corroborates independently of share:
+     >= 8 suspicious peers sharing a group/component with this
+     account, plus this account's own moderate goal/long/cumulative
+     evidence. Legitimate accounts mixed into the same groups carry
+     low own-evidence and are not flagged by the count; dorm/class
+     groups contain few suspicious members by construction. */
+  const suspiciousPeerCount = Math.max(
+    Math.floor(cnum(peer.suspiciousPeerCount, MAX_BATCH_ACCOUNTS)),
+    Math.floor(cnum(clusterInfo?.suspiciousCount, MAX_BATCH_ACCOUNTS)));
   const clusterPeerEvidence = !verifiedAgent
-    && clusterSize >= 12 && clusterRisk >= 52
-    && suspiciousShare >= 0.60
-    && cnum(clusterInfo?.benignShare, 1) < 0.30
     && cumulativeEvidence >= 30 && coordinationRisk >= 29
-    && goalCoordination >= 0.35 && longWindow >= 0.34;
+    && goalCoordination >= 0.35 && longWindow >= 0.34
+    && ((clusterSize >= 12 && clusterRisk >= 52
+        && suspiciousShare >= 0.60
+        && cnum(clusterInfo?.benignShare, 1) < 0.30)
+      || (suspiciousPeerCount >= 8 && identityAssurance < 60));
   /* 共用出口常駐真人：身分已建立、行為多樣、內容不像複製、共同目標與
      受益者證據未達農場等級時，不因群集/衝突雜訊被挑戰。防 mimicry：
      共同目標、長窗、累積證據、受益者集中與群集風險任一偏高即不適用，
-     聯合協同證據存在時亦不適用。 */
+     聯合協同證據存在時亦不適用。Audit 2027-01-01: stacked moderate
+     axes (goal/long/content/beneficiary all ~0.5) mimicked a resident
+     and autocleared; the axis cap + tighter cumulative/beneficiary
+     ceilings require positive benign shape, not merely the absence
+     of any single extreme axis. */
+  const uncertaintyProfile = completeness < 0.62 && conflict >= 0.50
+    && network >= 0.42 && cadence >= 0.50;
   const residentShared = hashSize >= 4 && identityAssurance >= 55 && entropy >= 0.42
     && contentSim <= 0.62 && goalCoordination < 0.55 && longWindow < 0.60
-    && cumulativeEvidence < 54 && beneficiaryConcentration < 0.68
+    && cumulativeEvidence < 48 && beneficiaryConcentration < 0.60
+    && templateFamily < 0.55 && lifecycleSync < 0.60
+    && moderateCoordinationAxes <= 3
     && clusterRisk < 62 && abuseRisk < 12 && takeoverRisk < 45
     && behaviorChange < 0.40 && scopeViolation < 0.38
-    && trustScore >= 60 && coordinationRisk < 68 && completeness >= 0.35
+    && trustScore >= 62 && coordinationRisk < 68 && completeness >= 0.35
     && !jointCoordination && !clusterPeerEvidence
     && authStatus !== 'verified' && authStatus !== 'out-of-scope';
   /* 資料稀疏但乾淨的新用戶：有些基本訊號（完整度 ≥0.15，全空或偽造
      完整度不算），且協同/濫用/突變/越界五軸皆無風險證據，傾向放行
-     並持續觀察。老帳號資料稀疏不適用（那是訊號衝突情境，另行挑戰）。 */
+     並持續觀察。老帳號資料稀疏不適用（那是訊號衝突情境，另行挑戰）。
+     Audit 2027-01-01: autoclear requires positive benign evidence
+     (at least one measured benign axis, established verification, or
+     real active history) and extreme automation caps it — a sparse
+     account with cadence 1.0 / entropy 0 must not be safer than the
+     same account with benign fields measured. */
+  const positiveBenignEvidence =
+    (signalValueCounts('behaviorEntropy', s.behaviorEntropy) && entropy >= 0.40)
+    || (signalValueCounts('cadenceRegularity', s.cadenceRegularity) && cadence <= 0.65)
+    || (signalValueCounts('contentSimilarity', s.contentSimilarity) && contentSim <= 0.45)
+    || (signalValueCounts('syncScore', s.syncScore) && sync <= 0.35)
+    || (signalValueCounts('networkClustering', s.networkClustering) && network <= 0.40)
+    || verif >= 0.6 || activeDays >= 3;
   const sparseCleanBase = completeness >= 0.15 && completeness < 0.62
     && cumulativeEvidence < 10 && goalCoordination < 0.20 && longWindow < 0.25
     && behaviorChange < 0.25 && takeoverRisk < 40 && abuseRisk < 20
     && scopeViolation < 0.15 && trustScore >= 58 && coordinationRisk < 35
     && ageDays <= 90 && authStatus === 'none'
     && conflict < 0.85 && freshness >= 0.2
+    && automationRisk < 75 && cadence < 0.90
+    && (!signalValueCounts('behaviorEntropy', s.behaviorEntropy) || entropy > 0.15)
+    && positiveBenignEvidence
     && (verif > 0 || ageDays >= 3);
   /* 大群集稀疏帳號不適用 sparseClean（audit round 4）：1000 個同
      hashGroup 的稀疏新帳號各自看都乾淨，合起來就是農場型態。
@@ -749,52 +833,74 @@ function scoreAccount(account, clusterInfo, locale){
   const largeCluster = clusterSize >= 20 || hashSize >= 20;
   const sparseClean = sparseCleanBase && !largeCluster;
   const sparseLargeCluster = sparseCleanBase && largeCluster;
+  /* Graded takeover risk (audit 2027-01-01): near-threshold anomaly
+     stacking used to evade every route — behaviorChange .39 with
+     conflict .9, .45 with no single corroborator over its line, or
+     .54 with each corroborator a hair under its threshold all
+     allowed. Corroborators now contribute graded points (full at
+     the old thresholds, half just under them), so stacked
+     near-threshold anomalies corroborate without any one signal
+     convicting alone. Routes stay graded: suspect = soft challenge
+     (re-verify), recovery = human review, never block on change
+     alone. A returning user (change .40 + conflict .5) stays at
+     challenge, not review/block. */
+  const takeoverAnomalyPoints =
+    (conflict >= 0.75 ? 2 : conflict >= 0.45 ? 1 : conflict >= 0.30 ? 0.5 : 0)
+    + (scopeViolation >= 0.15 ? 1 : scopeViolation >= 0.08 ? 0.5 : 0)
+    + (cadence >= 0.70 && entropy <= 0.50 ? 1
+      : cadence >= 0.60 && entropy <= 0.60 ? 0.5 : 0)
+    + (sync >= 0.60 ? 0.5 : 0)
+    + (contentSim >= 0.60 ? 0.5 : 0);
   /* 疑似被盜：身分已建立的老帳號行為突變，應進帳號復原/重新驗證
-     （人工審核），不是只給軟挑戰。身分未建立者突變不單獨送審核。 */
-  const takeoverRecovery = behaviorChange >= 0.55 && identityAssurance >= 60;
-  /* Corroborated moderate change (written by Muse): an established
-     account whose behavior changed moderately (0.40-0.55, below the
-     recovery-review line) used to be allowed outright when trust
-     still looked fine — exactly the held-out compromised accounts
-     the benchmark missed. Moderate change alone is also a returning
-     user on a new device, so it only routes to a soft challenge
-     (re-verify identity) when an independent anomaly corroborates:
-     scope-violation signs, high signal conflict, or a sudden shift
-     to regular, low-diversity cadence. Never review/block on this
-     alone; >= 0.55 stays recovery review above. Verified agents
-     have their own scope-anomaly path and are exempt here. */
+     （人工審核），不是只給軟挑戰。Extreme sudden change (>= 0.85)
+     routes to review at any identity level — a young account whose
+     behavior wholly replaced itself is a recovery case, not a soft
+     challenge — and >= 0.75 with stacked anomalies does too. */
+  const takeoverRecovery = (behaviorChange >= 0.55 && identityAssurance >= 60)
+    || behaviorChange >= 0.85
+    || (behaviorChange >= 0.75 && takeoverAnomalyPoints >= 1);
   const takeoverSuspect = !verifiedAgent && !takeoverRecovery
     && identityAssurance >= 60
-    && behaviorChange >= 0.40 && behaviorChange < 0.55
-    && (scopeViolation >= 0.15 || conflict >= 0.45
-      || (cadence >= 0.70 && entropy <= 0.50));
+    && ((behaviorChange >= 0.45)
+      || (behaviorChange >= 0.40 && takeoverAnomalyPoints >= 1)
+      || (behaviorChange >= 0.35 && takeoverAnomalyPoints >= 1.5));
   /* 授權 Agent 低越界 + 行為異常：越界分數未達既有門檻，但突變/衝突
      同時出現時，授權保護不應直接放行。範圍內且行為乾淨者不受影響。 */
   const agentScopeAnomaly = verifiedAgent
     && (scopeViolation >= 0.40
       || (scopeViolation > 0.25
         && (takeoverRisk >= 35 || behaviorChange >= 0.35 || conflict >= 0.55)));
-  /* Join-only evidence cap (audit #4): when every beyond-join axis is
-     unmeasured — no upheld reports, no scope violation, no behavior
-     change, no measured beneficiary, no shared device/IP hash — the
-     evidence is join-time traits only (account age, name template,
-     avatar, join burst; e.g. the Discord bot, which omits exactly
-     these fields instead of inventing them). Join traits are also
+  /* Join-only block cap (audit #4 + 2027-01-01 measured-zero fix):
+     block requires positive harm evidence or fuller beyond-join
+     evidence — at least two beyond-join axes measured at positive
+     levels (upheld reports >= 1, scope violation >= 0.20, behavior
+     change >= 0.20, beneficiary concentration >= 0.40, shared-hash
+     cluster >= 4). A measured zero (reportsUpheld: 0 filled in by a
+     pipeline that never observed a report system) is the absence of
+     harm, not evidence beyond join traits, and must not unlock
+     block; neither may a single positive axis. Join traits are also
      what a legitimate class / orientation / fan-event crowd looks
-     like, so they cap at review: block requires additional measured
-     harm evidence. Presence means "the platform actually measured
-     this axis" (a measured 0 counts); supplying fields you did not
-     measure to unlock block is fabricating completeness, the same
-     dishonesty M5 guards against. Derived beneficiary/template
-     values (from goal/content groups) do NOT count as measured:
-     only the input fields below do. */
-  const joinOnlyEvidence =
-    !signalValueCounts('reportsUpheld', s.reportsUpheld)
-    && !signalValueCounts('scopeViolationScore', s.scopeViolationScore)
-    && !signalValueCounts('behaviorChangeScore', s.behaviorChangeScore)
-    && !signalValueCounts('beneficiaryConcentration', s.beneficiaryConcentration)
-    && !signalValueCounts('sharedHashClusterSize', s.sharedHashClusterSize);
+     like, so capped evidence routes to review, never block.
+     Derived beneficiary/template values do NOT count: only the
+     measured input fields below do. joinOnlyEvidence reports
+     exactly this cap state. */
+  const positiveBeyondJoinAxes = [
+    signalValueCounts('reportsUpheld', s.reportsUpheld) && reports >= 1,
+    signalValueCounts('scopeViolationScore', s.scopeViolationScore) && scopeViolation >= 0.20,
+    signalValueCounts('behaviorChangeScore', s.behaviorChangeScore) && behaviorChange >= 0.20,
+    signalValueCounts('beneficiaryConcentration', s.beneficiaryConcentration) && beneficiaryInput >= 0.40,
+    signalValueCounts('sharedHashClusterSize', s.sharedHashClusterSize) && hashSize >= 4
+  ].filter(Boolean).length;
   const harmEvidence = reports >= 2 || abuseRisk >= 70 || scopeViolation >= 0.62;
+  /* Fuller beyond-join measurement also unlocks: one positive axis
+     (e.g. a measured shared-device hash cluster, which join-time
+     traits cannot produce) inside a broadly measured, multi-family
+     profile is not join-only evidence. Zero-valued fields alone
+     still never unlock, however complete the profile. */
+  const fullerBeyondJoin = positiveBeyondJoinAxes >= 2
+    || (positiveBeyondJoinAxes >= 1 && completeness >= 0.75
+        && strongFamilyCount >= 4);
+  const joinOnlyEvidence = !harmEvidence && !fullerBeyondJoin;
 
   const reasons = [];
   const add = (code, direction, strength, text) => reasons.push({ code, direction, strength: round1(strength), text });
@@ -841,8 +947,8 @@ function scoreAccount(account, clusterInfo, locale){
     : '資料不多且單看沒有風險證據，但屬於 ' + Math.max(clusterSize, hashSize)
     + ' 個帳號的大群集／共用出口；整批稀疏新帳號是農場型態，先多驗證，不直接放行也不阻擋。');
   if (jointCoordination) add('joint-coordination-evidence', 'risk', 0.5,
-    en ? 'Part of ' + clusterSize + ' accounts acting together: shared goal, long-window sync, and name-template signs appear at the same time; weak alone, together they are coordination evidence — extra-verify first.'
-       : '屬於 ' + clusterSize + ' 個一起行動的帳號，共同目標、長時間同步、名字模板等跡象同時出現；單看一項不強，合起來就是一起行動的證據，先多驗證。');
+    en ? 'Part of ' + Math.max(clusterSize, peerGroupSize) + ' accounts acting together: shared goal, long-window sync, and name-template signs appear at the same time; weak alone, together they are coordination evidence — extra-verify first.'
+       : '屬於 ' + Math.max(clusterSize, peerGroupSize) + ' 個一起行動的帳號，共同目標、長時間同步、名字模板等跡象同時出現；單看一項不強，合起來就是一起行動的證據，先多驗證。');
   if (joinOnlyEvidence && !harmEvidence
       && (coordinationRisk >= 48 || cumulativeEvidence >= 55))
     add('join-only-evidence-cap', 'neutral', 0.6,
@@ -876,11 +982,11 @@ function scoreAccount(account, clusterInfo, locale){
     en ? 'Established account with a sudden behavior change (change score ' + behaviorChange.toFixed(2) + '), possibly taken over or transferred; route to account recovery / re-verification (human review), not a soft challenge.'
        : '身分已建立的老帳號行為突變（突變分數 ' + behaviorChange.toFixed(2) + '），疑似被盜或轉手；進帳號復原/重新驗證流程（人工審核），不以軟挑戰代替。');
   if (takeoverSuspect) add('takeover-suspect-challenge', 'risk', behaviorChange,
-    en ? 'Established account with a moderate sudden behavior change (change score ' + behaviorChange.toFixed(2) + ') plus a corroborating anomaly (scope-violation signs, conflicting signals, or a shift to regular low-diversity cadence); possibly taken over, transferred, or just back on a new device — extra-verify identity first, neither allow outright nor block.'
+    en ? 'Established account with a moderate sudden behavior change (change score ' + behaviorChange.toFixed(2) + ') with graded anomaly corroboration (scope-violation signs, conflicting signals, or a shift to regular low-diversity cadence); possibly taken over, transferred, or just back on a new device — extra-verify identity first, neither allow outright nor block.'
        : '身分已建立的老帳號行為中度突變（突變分數 ' + behaviorChange.toFixed(2) + '），且有其他異常佐證（越界跡象、線索矛盾，或節奏突然變規律單一）；可能被盜、轉手，也可能只是換裝置回來——先多驗證身分，不直接放行也不阻擋。');
   if (clusterPeerEvidence) add('cluster-peer-evidence', 'risk', 0.55,
-    en ? 'Part of ' + clusterSize + ' accounts acting together where most members carry suspicious coordination signs of their own, and this account still shows moderate shared-goal and long-window evidence; the peers corroborate each other — extra-verify as a batch first, do not block on this alone.'
-       : '屬於 ' + clusterSize + ' 個一起行動的帳號，其中多數成員本身就有可疑的協同跡象，這個帳號也有中等的共同目標與長時間同步證據；同儕互相印證——先整批多驗證，不單憑這一點阻擋。');
+    en ? 'Part of a group acting together where many members carry suspicious coordination signs of their own, and this account still shows moderate shared-goal and long-window evidence; the peers corroborate each other — extra-verify as a batch first, do not block on this alone.'
+       : '屬於一組一起行動的帳號，其中多數成員本身就有可疑的協同跡象，這個帳號也有中等的共同目標與長時間同步證據；同儕互相印證——先整批多驗證，不單憑這一點阻擋。');
   if (agentScopeAnomaly && scopeViolation < 0.4) add('agent-scope-anomaly', 'neutral', 0.6,
     en ? 'AI agent authorization is proven, but scope-violation signs are elevated and behavior is anomalous; extra-verify the scope first, neither allow nor block outright.'
        : 'AI 代理授權已證明，但越界跡象偏高且行為異常；先多驗證確認範圍，不直接放行也不阻擋。');
@@ -993,7 +1099,7 @@ function scoreAccount(account, clusterInfo, locale){
     takeoverRecovery, takeoverSuspect, clusterPeerEvidence,
     agentScopeAnomaly,
     joinOnlyEvidence, harmEvidence,
-    uncertaintyProfile: completeness < 0.62 && conflict >= 0.50 && network >= 0.42 && cadence >= 0.50,
+    uncertaintyProfile,
     riskBand: en
       ? ((100 - trustScore) < 20 ? 'low' : ((100 - trustScore) < 35 ? 'medium-low' : ((100 - trustScore) < 50 ? 'high' : 'very-high')))
       : ((100 - trustScore) < 20 ? '低' : ((100 - trustScore) < 35 ? '中低' : ((100 - trustScore) < 50 ? '高' : '極高'))),
@@ -1092,7 +1198,8 @@ function buildGraph(accounts, locale){
       if (!g || typeof g !== 'string') continue;
       let st = groups.get(g);
       if (!st){
-        st = { ids: [], count: 0, sumGoal: 0, sumLong: 0, sumContent: 0, sumSync: 0 };
+        st = { ids: [], count: 0, sumGoal: 0, sumLong: 0, sumContent: 0, sumSync: 0,
+          suspiciousCount: 0, moderateCount: 0 };
         groups.set(g, st);
       }
       st.ids.push(acct.id);
@@ -1101,6 +1208,16 @@ function buildGraph(accounts, locale){
       st.sumLong += sig(acct, 'longWindowCoordination', 0);
       st.sumContent += sig(acct, 'contentSimilarity', 0);
       st.sumSync += sig(acct, 'syncScore', 0);
+      /* Count-floor peer evidence (audit 2027-01-01): suspicious /
+         moderate member counts per group, so diluting a group with
+         legitimate accounts cannot erase the suspicious subcluster
+         count even as every share falls. */
+      const gGoal = sig(acct, 'goalCoordinationScore', 0);
+      const gLong = sig(acct, 'longWindowCoordination', 0);
+      if (gGoal >= 0.55 || gLong >= 0.60
+          || sig(acct, 'contentSimilarity', 0) >= 0.68
+          || sig(acct, 'scopeViolationScore', 0) >= 0.55) st.suspiciousCount += 1;
+      if (gGoal >= 0.35 && gLong >= 0.35) st.moderateCount += 1;
     }
     groupStats.set(type.key, groups);
     for (const st of groups.values()){
@@ -1164,6 +1281,14 @@ function buildGraph(accounts, locale){
     const syncPeers = syncSt ? syncSt.count : 0;
     const avgGoalPeers = peerAvg(goalSt, 'sumGoal', sig(acct, 'goalCoordinationScore', 0));
     peerByAccount.set(acct.id, {
+      suspiciousPeerCount: Math.max(0,
+        goalSt?.suspiciousCount ?? 0, longSt?.suspiciousCount ?? 0,
+        contentSt?.suspiciousCount ?? 0, syncSt?.suspiciousCount ?? 0,
+        hashSt?.suspiciousCount ?? 0),
+      moderatePeerCount: Math.max(0,
+        goalSt?.moderateCount ?? 0, longSt?.moderateCount ?? 0,
+        contentSt?.moderateCount ?? 0, syncSt?.moderateCount ?? 0,
+        hashSt?.moderateCount ?? 0),
       peerCount: Math.max(0,
         (goalSt?.count ?? 1) - 1, (longSt?.count ?? 1) - 1,
         (contentSt?.count ?? 1) - 1, (syncSt?.count ?? 1) - 1,
@@ -1207,6 +1332,7 @@ function buildGraph(accounts, locale){
 
   const clusters = [];
   const clusterByAccount = new Map();
+  const subclusterByAccount = new Map();
   // Cluster ids are a hash of the SORTED member ids: the same cluster
   // gets the same id regardless of input order or which other
   // clusters are present (sequential ids renumbered on reorder, so
@@ -1245,6 +1371,7 @@ function buildGraph(accounts, locale){
     let sumGoal = 0, sumLong = 0, sumContent = 0, sumSync = 0;
     let sumNetwork = 0, sumEntropy = 0, sumIdentity = 0;
     let benignCount = 0, suspiciousCount = 0;
+    const subMembers = []; // suspicious or moderate members (densest subcluster)
     for (const a of members) {
       const goal = sig(a, 'goalCoordinationScore', 0);
       const long = sig(a, 'longWindowCoordination', 0);
@@ -1258,8 +1385,10 @@ function buildGraph(accounts, locale){
       if (identity >= 42 && sig(a, 'behaviorEntropy', 0) >= 0.52
           && goal < 0.48 && long < 0.52
           && sig(a, 'reportsUpheld', 0) === 0) benignCount += 1;
-      if (goal >= 0.55 || long >= 0.60 || content >= 0.68
-          || sig(a, 'scopeViolationScore', 0) >= 0.55) suspiciousCount += 1;
+      const isSuspicious = goal >= 0.55 || long >= 0.60 || content >= 0.68
+        || sig(a, 'scopeViolationScore', 0) >= 0.55;
+      if (isSuspicious) suspiciousCount += 1;
+      if (isSuspicious || (goal >= 0.35 && long >= 0.35)) subMembers.push(a);
     }
     const nMembers = Math.max(1, members.length);
     const avgGoal = sumGoal / nMembers;
@@ -1291,6 +1420,60 @@ function buildGraph(accounts, locale){
       + 0.02 * lifecycleShare
       + 0.10 * familyCorroboration([avgGoal, avgLong, avgContent, avgNetwork]))
       - benignShare * 18 - clamp(avgIdentity - 55, 0, 45) * 0.08, 0, 100);
+    /* Densest-subcluster evidence (audit 2027-01-01): cluster risk
+       and shares computed over the whole component are dilutable —
+       adding legitimate accounts to the same groups lowered
+       clusterRisk 79.5 -> 57.1 and erased peer evidence while the
+       suspicious subcluster was unchanged. The subcluster (members
+       suspicious or moderate by their own signals) is therefore
+       scored separately, and eligible members (themselves
+       suspicious/moderate) keep the stronger of whole-cluster and
+       subcluster evidence. Legitimate members mixed into the
+       component keep the diluted whole-cluster values, so dilution
+       still protects them; it just no longer protects the farm. */
+    let subcluster = null;
+    if (subMembers.length >= 4 && subMembers.length < members.length) {
+      const sn = subMembers.length;
+      const sAvg = field => subMembers.reduce(
+        (acc, a) => acc + sig(a, field, 0), 0) / sn;
+      const sGoal = sAvg('goalCoordinationScore');
+      const sLong = sAvg('longWindowCoordination');
+      const sContent = sAvg('contentSimilarity');
+      const sNetwork = sAvg('networkClustering');
+      const sBenign = subMembers.filter(a =>
+        identityProxy(a) >= 42 && sig(a, 'behaviorEntropy', 0) >= 0.52
+        && sig(a, 'goalCoordinationScore', 0) < 0.48
+        && sig(a, 'longWindowCoordination', 0) < 0.52
+        && sig(a, 'reportsUpheld', 0) === 0).length / sn;
+      const sIdentity = subMembers.reduce(
+        (acc, a) => acc + identityProxy(a), 0) / sn;
+      const sRisk = clamp(100 * (
+        0.20 * evidenceScore + 0.17 * sGoal + 0.16 * sLong
+        + 0.11 * sContent + 0.09 * sAvg('syncScore') + 0.08 * sNetwork
+        + 0.04 * maxGroupShare(subMembers, 'goalGroup')
+        + 0.03 * maxGroupShare(subMembers, 'contentGroup')
+        + 0.02 * maxGroupShare(subMembers, 'syncGroup')
+        + 0.10 * familyCorroboration([sGoal, sLong, sContent, sNetwork]))
+        - sBenign * 18 - clamp(sIdentity - 55, 0, 45) * 0.08, 0, 100);
+      const sSuspiciousShare = subMembers.filter(a =>
+        sig(a, 'goalCoordinationScore', 0) >= 0.55
+        || sig(a, 'longWindowCoordination', 0) >= 0.60
+        || sig(a, 'contentSimilarity', 0) >= 0.68
+        || sig(a, 'scopeViolationScore', 0) >= 0.55).length / sn;
+      subcluster = {
+        size: sn,
+        clusterRisk: Math.max(clusterRisk, round1(sRisk)),
+        suspiciousShare: Math.max(suspiciousShare,
+          round1(sSuspiciousShare * 100) / 100),
+        benignShare: Math.min(benignShare, round1(sBenign * 100) / 100),
+        beneficiaryShare: Math.max(beneficiaryShare,
+          round1(maxGroupShare(subMembers, 'goalGroup') * 100) / 100),
+        templateShare: Math.max(templateShare,
+          round1(maxGroupShare(subMembers, 'contentGroup') * 100) / 100),
+        lifecycleShare: Math.max(lifecycleShare,
+          round1(maxGroupShare(subMembers, 'syncGroup') * 100) / 100)
+      };
+    }
     const cluster = {
       id: clusterIdFor(memberIds), memberIds: memberIds.slice(),
       size: memberIds.length, evidence: Array.from(evidenceSet).sort(),
@@ -1302,13 +1485,19 @@ function buildGraph(accounts, locale){
       templateShare: round1(templateShare * 100) / 100,
       lifecycleShare: round1(lifecycleShare * 100) / 100,
       avgGoal: round1(avgGoal * 100) / 100,
-      avgLongWindow: round1(avgLong * 100) / 100
+      avgLongWindow: round1(avgLong * 100) / 100,
+      suspiciousCount,
+      subclusterSize: subMembers.length
     };
     clusters.push(cluster);
     for (const id of memberIds) clusterByAccount.set(id, cluster);
+    if (subcluster) {
+      for (const a of subMembers) subclusterByAccount.set(a.id, subcluster);
+    }
   }
   clusters.sort((a, b) => a.id < b.id ? -1 : (a.id > b.id ? 1 : 0));
-  return { edges, clusters, clusterByAccount, peerByAccount, accounts };
+  return { edges, clusters, clusterByAccount, peerByAccount, accounts,
+    subclusterByAccount };
 }
 
 /* ============================================================
@@ -1356,136 +1545,167 @@ function recommendAction(assessment, thresholds){
   const verifiedAgent = a.agentAuthorization === 'verified';
   const cumulative = a.cumulativeEvidence || 0;
   const clusterRisk = a.clusterRisk || 0;
+  const completeness = typeof a.dataCompleteness === 'number' ? a.dataCompleteness : 1;
 
-  const highConflict = a.signalConflict >= 65;
+  /* Floor-first policy (audit 2027-01-01, monotonicity): the
+     strongest applicable evidence floor is computed before any soft
+     or autoclear route, and soft routes may only raise an account
+     to challenge — never downgrade review/block-grade evidence.
+     Previously early challenge returns (goal+long >= 85, uncertainty
+     profile, confidence/conflict, completeness) sat in front of the
+     review rules, so pushing goal/long from .84 to .85/.95, or
+     adding signalConflict .65 to a farm, *lowered* the action from
+     review/block to challenge. Signal conflict lowers displayed
+     confidence, but it is not exculpatory evidence: block gates use
+     conflict-adjusted confidence (the conflict penalty added back),
+     so increasing conflict can never veto or soften a block. The
+     confidence shown to admins still reflects the conflict. */
+  const floorConfidence = Math.min(100,
+    a.confidence + 0.26 * (typeof a.signalConflict === 'number'
+      && Number.isFinite(a.signalConflict) ? a.signalConflict : 0));
   const coordinatedBlock =
     a.coordinationRisk >= t.blockCoordination &&
     a.effectiveAutomation >= t.blockAutomation &&
-    a.confidence >= t.minBlockConfidence &&
+    floorConfidence >= t.minBlockConfidence &&
     a.strongEvidence >= 3 &&
-    a.trustScore < 40 && !highConflict;
+    a.trustScore < 40;
   const abusiveSpamBlock =
     a.effectiveAutomation >= 88 && a.abuseRisk >= 70 &&
-    a.confidence >= Math.max(t.minBlockConfidence, 65) &&
-    a.strongEvidence >= 3 && a.trustScore < 35 && !highConflict;
+    floorConfidence >= Math.max(t.minBlockConfidence, 65) &&
+    a.strongEvidence >= 3 && a.trustScore < 35;
   const scopeAbuseBlock =
     a.scopeViolationRisk >= 82 && a.abuseRisk >= 70 &&
-    a.confidence >= Math.max(t.minBlockConfidence, 70) &&
-    a.strongEvidence >= 3 && a.trustScore < 35 && !highConflict;
+    floorConfidence >= Math.max(t.minBlockConfidence, 70) &&
+    a.strongEvidence >= 3 && a.trustScore < 35;
   if (coordinatedBlock || abusiveSpamBlock || scopeAbuseBlock) {
-    // Audit #4: join-time traits alone never block. A legitimate
-    // class/orientation/fan crowd joining at once is indistinguishable
-    // from a raid on join traits; block needs measured harm evidence
-    // (upheld reports / scope violation / abuse) or fuller beyond-join
-    // signals. Cap at review so a human still sees the whole cluster
-    // immediately — this does not slow raid response, it only refuses
-    // to call join traits proof of harm.
+    // Join-only cap: join-time traits (plus zero-valued pipeline
+    // fields) never block. A legitimate class/orientation/fan crowd
+    // joining at once is indistinguishable from a raid on join
+    // traits; block needs positive harm evidence or fuller
+    // beyond-join signals (joinOnlyEvidence encodes that cap).
+    // Cap at review so a human still sees the whole cluster
+    // immediately — this does not slow raid response, it only
+    // refuses to call join traits proof of harm.
     if (a.joinOnlyEvidence && !a.harmEvidence) return 'review';
     return 'block';
   }
 
-  // H2: a credential used outside its authorized scope is never allowed,
-  // even if the caller forgot to raise scopeViolationScore. Challenge by
-  // default; review when the violation itself looks severe. Never block
-  // on scope alone.
-  if (a.agentAuthorization === 'out-of-scope') {
-    return a.scopeViolationRisk >= 62 ? 'review' : 'challenge';
-  }
+  /* Review floor: high expected harm only — scope violation,
+     takeover, high abuse, strong cluster, or very low trust.
+     Computed before every soft/autoclear route so none of them can
+     downgrade it. Moderate coordination challenges first and joins
+     the batch cluster queue instead of consuming per-account
+     review capacity. */
+  const reviewFloor =
+    a.takeoverRecovery
+    || (a.agentAuthorization === 'out-of-scope' && a.scopeViolationRisk >= 62)
+    || (verifiedAgent && a.agentScopeAnomaly && a.scopeViolationRisk >= 62)
+    || a.scopeViolationRisk >= 62
+    || a.takeoverRisk >= 82
+    || a.trustScore < t.reviewTrust
+    || (a.coordinationRisk >= t.reviewCoordination && cumulative >= 52)
+    || (clusterRisk >= 74 && cumulative >= 70 && a.coordinationRisk >= 58)
+    || (a.abuseRisk >= 80 && a.effectiveAutomation >= 72)
+    || (a.effectiveAutomation >= 82 && !verifiedAgent
+        && (a.identityAssurance < 42 || a.abuseRisk >= 42
+            || a.coordinationRisk >= 48));
+  if (reviewFloor) return 'review';
+
+  // H2: a credential used outside its authorized scope is never
+  // allowed, even if the caller forgot to raise
+  // scopeViolationScore. Challenge by default (severe scope is in
+  // the review floor above); never block on scope alone.
+  if (a.agentAuthorization === 'out-of-scope') return 'challenge';
   /* 授權 Agent 低越界 + 行為異常不得放行：越界分數未達既有挑戰門檻
-     （42），但突變/衝突同時出現時先挑戰；越界嚴重者送審核。
-     範圍內且行為乾淨的授權 Agent 不受影響，仍走下方快速放行。 */
-  if (verifiedAgent && a.agentScopeAnomaly) {
-    return a.scopeViolationRisk >= 62 ? 'review' : 'challenge';
-  }
-  /* 疑似被盜老帳號進復原流程：身分已建立 + 行為突變 → 人工審核
-     （帳號復原/重新驗證），不以軟挑戰代替；永不因此直接阻擋。 */
-  if (a.takeoverRecovery) return 'review';
-  /* 共同目標與長窗協同雙雙極高（>=85）本身即強協同證據：不得被其他
-     乾淨訊號稀釋到放行。軟處置挑戰，永不因此阻擋；授權 Agent 不受影響。 */
-  if (!verifiedAgent && (a.goalCoordination || 0) >= 85
-      && (a.longWindowCoordination || 0) >= 85) return 'challenge';
+     （42），但突變/衝突同時出現時先挑戰。範圍內且行為乾淨的授權
+     Agent 不受影響，仍走下方快速放行。 */
+  if (verifiedAgent && a.agentScopeAnomaly) return 'challenge';
   /* 授權明確、範圍內、無協同/濫用/突變：放行。越界不放行。 */
   if (verifiedAgent && a.scopeViolationRisk < 35 && a.takeoverRisk < 50
       && a.coordinationRisk < 50 && a.abuseRisk < 30) return 'allow';
-  /* 資料稀疏但五軸皆無風險證據的新用戶：放行並持續觀察（shadow
-     記錄照常）。全空訊號完整度為 0，不符合 sparseClean，仍挑戰。 */
-  if (a.sparseClean) return 'allow';
-  /* 共用出口常駐真人：不因群集/衝突雜訊挑戰。mimicry 防護在
-     residentShared 定義內（共同目標/受益者/群集風險/聯合證據）。 */
-  if (a.residentShared) return 'allow';
-  // M5: severely insufficient data is challenged, not waved through as a
-  // good account and not blocked either (low confidence never blocks).
-  const completeness = typeof a.dataCompleteness === 'number' ? a.dataCompleteness : 1;
-  if (!verifiedAgent && completeness < 0.25) {
-    return (a.scopeViolationRisk >= 62 || a.takeoverRisk >= 82
-      || a.trustScore < t.reviewTrust) ? 'review' : 'challenge';
-  }
-
-  /* v0.3 自動清除：共用網路、AI 輔助、資料稀疏但無協同/濫用證據者，
-     不佔人工審核名額；理由已寫入 assessment，可申訴也可稽核。 */
-  if (!verifiedAgent && a.uncertaintyProfile && a.trustScore < 76
-      && a.scopeViolationRisk < 62 && a.takeoverRisk < 78) return 'challenge';
-  const autoClearContext = a.benignShared || a.aiAssistedContext || a.sparseBenign;
-  /* 大群集稀疏帳號（audit round 4）：sparseClean 已排除 ≥20 群集，
-     autoClear 的 sparseBenign 路徑也要堵，否則整批稀疏農場仍放行。
-     常駐真人（residentShared）與共用網路自動清除（benignShared，
-     身分已建立）不受影響。 */
+  /* Hard challenge floors run before autoclear routes: joint/peer/
+     suspect/coordination evidence must not be autocleared away.
+     (Resident/autoClear definitions already exclude most of these;
+     this ordering makes the guarantee structural, and keeps
+     increasing a risk signal from ever entering an autoclear
+     context that overrides a floor that already applied.) */
   const largeClusterSparse = !verifiedAgent
     && ((a.clusterSize || 0) >= 20 || (a.sharedHashClusterSize || 0) >= 20)
     && completeness < 0.62 && !a.residentShared && !a.benignShared;
-  if (autoClearContext && !largeClusterSparse && !a.jointCoordination && !a.clusterPeerEvidence && !a.takeoverSuspect && completeness >= 0.35 && a.trustScore >= 60 && a.coordinationRisk < 56
-      && cumulative < 54 && a.abuseRisk < 12 && a.takeoverRisk < 52
-      && (a.signalConflict < 58 || a.trustScore >= 68) && a.scopeViolationRisk < 38
-      && !(a.sparseBenign && !a.benignShared && !a.aiAssistedContext && (a.signalConflict >= 70 || a.identityAssurance >= 45))) return 'allow';
-
-  /* 模稜兩可/高衝突低信心：永遠軟路由，不因分數好看就放行，也不硬封。 */
-  if (!verifiedAgent && a.confidence < 38 && a.signalConflict >= 62
-      && (a.trustScore < 72 || a.signalConflict >= 72) && a.scopeViolationRisk < 62 && a.takeoverRisk < 78) return 'challenge';
-
-  /* 人工審核只給高預期危害：越界、被盜、高濫用、強群集或極低信任。
-     中等協同先挑戰並進批次群集佇列，不逐帳號消耗審核人力。 */
-  if (a.scopeViolationRisk >= 62) return 'review';
-  if (a.takeoverRisk >= 82) return 'review';
-  if (a.trustScore < t.reviewTrust) return 'review';
-  if (a.coordinationRisk >= t.reviewCoordination && cumulative >= 52) return 'review';
-  if (clusterRisk >= 74 && cumulative >= 70 && a.coordinationRisk >= 58) return 'review';
-  if (a.abuseRisk >= 80 && a.effectiveAutomation >= 72) return 'review';
-  if (a.effectiveAutomation >= 82 && !verifiedAgent
-      && (a.identityAssurance < 42 || a.abuseRisk >= 42 || a.coordinationRisk >= 48)) return 'review';
-
+  if (!verifiedAgent && (a.goalCoordination || 0) >= 85
+      && (a.longWindowCoordination || 0) >= 85) return 'challenge';
   if (a.takeoverRisk >= 56) return 'challenge';
   if (a.scopeViolationRisk >= 42) return 'challenge';
   /* 中度突變 + 佐證異常（takeoverSuspect）：軟挑戰重新驗證身分，
      不直接放行、永不因此審核/阻擋。群集同儕證據
-     （clusterPeerEvidence）：多數成員本身可疑的大群集 + 本人中等
-     協同證據，整批軟挑戰；混合宿舍群集不觸發（定義內已排除）。
-     兩者都排在人工審核規則之後：本來就該審核的帳號不因這兩條
-     被降級成挑戰；放行路徑（resident/autoClear）已在定義與
-     autoClear 條件中排除這兩種證據。 */
+     （clusterPeerEvidence）：多數成員本身可疑的大群集（或 >= 8 名
+     可疑同儕的 count floor）+ 本人中等協同證據，整批軟挑戰；
+     混合宿舍群集不觸發（定義內已排除）。 */
   if (a.takeoverSuspect) return 'challenge';
   if (a.clusterPeerEvidence) return 'challenge';
-  /* Thresholds recalibrated to the family-deduped scales (written
-     by Muse): cumulativeEvidence and clusterRisk no longer stack
-     re-expressions of the same observation, so both run several
-     points lower for the same underlying evidence — most visibly
-     for slow/human farms whose beneficiary/template/lifecycle
-     values are derived, not measured. Keeping the old cut-offs
-     silently converted that dedupe into missed slow farms.
-     Resident/benign shared-network accounts return allow above,
-     before these paths, so mixed-cluster dorm residents are not
-     re-flagged by the lower cut-offs. Soft route only: challenge,
-     never block. */
   if (a.coordinationRisk >= 45 && cumulative >= 45) return 'challenge';
   if (clusterRisk >= 49 && cumulative >= 36 && a.coordinationRisk >= 38
       && (a.beneficiaryConcentration || 0) >= 58) return 'challenge';
   if (clusterRisk >= 60 && cumulative >= 38 && a.coordinationRisk >= 42) return 'challenge';
-  if (a.trustScore < t.challengeTrust) return 'challenge';
-  if (a.confidence < 35 && a.trustScore < 70) return 'challenge';
   /* 聯合協同證據：大群集五訊號同時中等等級（知規則稀釋型態），
      即使信任分數好看也先挑戰；軟處置，永不因此阻擋。 */
   if (a.jointCoordination) return 'challenge';
   /* 大群集稀疏帳號最後防線：不因單看乾淨就放行（見上方定義）。 */
   if (largeClusterSparse) return 'challenge';
+
+  /* 資料稀疏但五軸皆無風險證據的新用戶：放行並持續觀察（shadow
+     記錄照常）。全空訊號完整度為 0，不符合 sparseClean，仍挑戰。
+     Review/block floors above already ran, so sparse data with
+     extreme automation cannot autoclear past them. */
+  if (a.sparseClean) return 'allow';
+  /* 共用出口常駐真人：不因群集/衝突雜訊挑戰。mimicry 防護在
+     residentShared 定義內（共同目標/受益者/群集風險/聯合證據/
+     中等軸堆疊）。 */
+  if (a.residentShared && a.trustScore >= t.challengeTrust) return 'allow';
+
+  /* v0.3 自動清除：共用網路、AI 輔助、資料稀疏但無協同/濫用證據者，
+     不佔人工審核名額；理由已寫入 assessment，可申訴也可稽核。
+     大群集稀疏帳號（audit round 4）：sparseClean 已排除 ≥20 群集，
+     autoClear 的 sparseBenign 路徑也要堵，否則整批稀疏農場仍放行。
+     常駐真人（residentShared）與共用網路自動清除（benignShared，
+     身分已建立）不受影響。 Autoclear never overrides the soft
+     challenge floors below (trust/confidence/uncertainty):
+     entering aiAssistedContext by increasing cadence must not
+     turn a soft challenge into an allow (monotonicity). */
+  const autoClearContext = a.benignShared || a.aiAssistedContext || a.sparseBenign;
+  const softChallengeFloor =
+    a.trustScore < t.challengeTrust
+    || (a.confidence < 35 && a.trustScore < 70)
+    || (!verifiedAgent && a.uncertaintyProfile && a.trustScore < 76
+        && a.scopeViolationRisk < 62 && a.takeoverRisk < 78)
+    || (!verifiedAgent && a.confidence < 38 && a.signalConflict >= 62
+        && (a.trustScore < 72 || a.signalConflict >= 72)
+        && a.scopeViolationRisk < 62 && a.takeoverRisk < 78);
+  /* Autoclear (benign-shared / ai-assisted / sparse-benign) exists
+     precisely for conflict-noise legit accounts, so it may override
+     the uncertainty/conflict soft floors; it may not override low
+     trust or low-confidence-plus-low-trust, which is where entering
+     a context by increasing cadence could otherwise soften a
+     challenge into an allow. */
+  const autoClearBlockedFloor =
+    a.trustScore < t.challengeTrust
+    || (a.confidence < 35 && a.trustScore < 70)
+    || (a.identityAssurance < 60
+        && ((a.uncertaintyProfile && a.trustScore < 76)
+            || (a.confidence < 38 && a.signalConflict >= 62
+                && a.trustScore < 72)));
+  if (autoClearContext && !autoClearBlockedFloor && !largeClusterSparse && completeness >= 0.35 && a.coordinationRisk < 56
+      && cumulative < 54 && a.abuseRisk < 12 && a.takeoverRisk < 52
+      && (a.signalConflict < 58 || a.trustScore >= 68) && a.scopeViolationRisk < 38
+      && !(a.sparseBenign && !a.benignShared && !a.aiAssistedContext && (a.signalConflict >= 70 || a.identityAssurance >= 45))) return 'allow';
+
+  /* Soft challenge floors: insufficient/uncertain data and low
+     trust/confidence challenge, never block, and (per floor-first
+     ordering) never downgrade review/block evidence above.
+     M5: severely insufficient data is challenged, not waved
+     through as a good account. */
+  if (!verifiedAgent && completeness < 0.25) return 'challenge';
+  if (softChallengeFloor) return 'challenge';
   return 'allow';
 }
 
@@ -1524,7 +1744,16 @@ function assessAll(accounts, thresholds, locale){
   // objects cannot change identity/signals between the two phases).
   for (const account of graph.accounts){
     const cluster = graph.clusterByAccount.get(account.id);
-    const clusterInfo = Object.assign({}, cluster || {}, {
+    const subcluster = graph.subclusterByAccount?.get(account.id);
+    const clusterInfo = Object.assign({}, cluster || {},
+      subcluster ? {
+        clusterRisk: subcluster.clusterRisk,
+        suspiciousShare: subcluster.suspiciousShare,
+        benignShare: subcluster.benignShare,
+        beneficiaryShare: subcluster.beneficiaryShare,
+        templateShare: subcluster.templateShare,
+        lifecycleShare: subcluster.lifecycleShare
+      } : {}, {
       peer: graph.peerByAccount.get(account.id),
       agentCredentialShared: sharedCredentialAccounts.has(account.id)
     });
@@ -1665,11 +1894,17 @@ function applySdkGuards(assessment, account, locale){
  *  options: { thresholds, validateAccount, mode, policy, failMode, locale }
  *  validateAccount is injected by the SDK layer to avoid an import
  *  cycle; without it, inputs are assumed already validated.
- *  MEMORY: the whole input list, every assessment (with reasons)
- *  and the cluster graph are retained until return; this core caps
- *  at MAX_BATCH_ACCOUNTS (10000). The SDK assessBatchSafe accepts
- *  up to 100000 by chunking assessment, but still retains all
- *  inputs + assessments + clusters in memory — see its JSDoc. */
+ *  MEMORY (audit 2027-01-01): this core caps at
+ *  MAX_BATCH_ACCOUNTS (10000) on length alone, iterates the caller's
+ *  array by index without copying it, releases the cluster graph
+ *  before assembling results, and reuses the assessment objects
+ *  assessAll produced instead of spreading a second copy of each.
+ *  What must be retained until return is the assessments array
+ *  itself (with reasons) and the cluster summaries — that is the
+ *  return value. The SDK assessBatchSafe accepts up to 100000 by
+ *  chunking assessment, but still retains all inputs + assessments
+ *  + clusters in memory — see its JSDoc; callers with larger
+ *  backfills should slice and stream results themselves. */
 function assessBatchSafeCore(inputs, options = {}){
   if (!Array.isArray(inputs)) {
     throw new TypeError('assessBatchSafe requires an accounts array');
@@ -1697,18 +1932,9 @@ function assessBatchSafeCore(inputs, options = {}){
       'input into chunks (ideally by community or time window) and assess ' +
       'each chunk separately; cluster detection only sees within a chunk.');
   }
-  let inputList;
-  try { inputList = Array.from(inputs); } catch {
-    const err = { name: 'VeranthValidationError',
-      message: 'input could not be read',
-      errors: [{ path: 'accounts', message: 'input could not be read (getter/proxy threw)' }] };
-    const fallback = fallbackAssessment('unknown', err,
-      { mode: 'shadow', policy: 'balanced', failMode: 'closed' });
-    return { assessments: [fallback],
-      errors: [{ index: null, accountId: 'unknown', errors: err.errors }],
-      clusters: [],
-      summary: { total: 1, allow: 0, challenge: 0, review: 1, block: 0 } };
-  }
+  // No Array.from copy of the caller's array (memory): items are
+  // read by index below, each read isolated in try/catch so a
+  // hostile getter/proxy item fails as one review fallback.
   let mode = 'shadow', policy = 'balanced', failMode = 'closed';
   let validateFn = null, thresholds, rawLocale;
   try {
@@ -1724,11 +1950,13 @@ function assessBatchSafeCore(inputs, options = {}){
   // input: fail loudly instead of silently shipping one language.
   const locale = resolveLocale(rawLocale);
   const config = { mode, policy, failMode, locale };
-  const assessments = new Array(inputList.length);
+  const assessments = new Array(inputLength);
   const errors = [];
   const valid = []; // { index, account }
   const seen = new Set();
-  inputList.forEach((input, index) => {
+  for (let index = 0; index < inputLength; index++) {
+   let input;
+   try { input = inputs[index]; } catch { input = undefined; }
    try {
     let account = input;
     if (validateFn) {
@@ -1741,7 +1969,7 @@ function assessBatchSafeCore(inputs, options = {}){
         };
         assessments[index] = fallbackAssessment(input?.id, err, config);
         errors.push({ index, accountId: safeAccountId(input?.id), errors: err.errors });
-        return;
+        continue;
       }
       account = r.value;
     }
@@ -1750,14 +1978,14 @@ function assessBatchSafeCore(inputs, options = {}){
         errors: [{ path: 'id', message: 'required non-empty string' }] };
       assessments[index] = fallbackAssessment(input?.id, err, config);
       errors.push({ index, accountId: safeAccountId(input?.id), errors: err.errors });
-      return;
+      continue;
     }
     if (seen.has(normalizeNfc(account.id))) {
       const err = { name: 'VeranthValidationError', message: 'duplicate account id',
         errors: [{ path: 'accounts', message: `duplicate account id "${account.id}"` }] };
       assessments[index] = fallbackAssessment(account.id, err, config);
       errors.push({ index, accountId: account.id, errors: err.errors });
-      return;
+      continue;
     }
     seen.add(normalizeNfc(account.id));
     valid.push({ index, account });
@@ -1771,15 +1999,22 @@ function assessBatchSafeCore(inputs, options = {}){
     assessments[index] = fallbackAssessment(rawId, err, config);
     errors.push({ index, accountId: safeAccountId(rawId), errors: err.errors });
    }
-  });
-  const { graph, assessments: byId } = assessAll(valid.map(v => v.account), thresholds, locale);
+  }
+  // Release the graph (edges, snapshots, peer maps) before result
+  // assembly: only cluster summaries and assessments survive.
+  const { byId, clusters } = (() => {
+    const r = assessAll(valid.map(v => v.account), thresholds, locale);
+    return { byId: r.assessments, clusters: r.graph.clusters };
+  })();
   for (const { index, account } of valid) {
-    const guarded = applySdkGuards(byId.get(account.id), account, locale);
-    assessments[index] = {
-      ...guarded, policy, mode,
-      effectiveAction: mode === 'shadow' ? 'allow' : guarded.recommendedAction,
-      shadow: mode === 'shadow'
-    };
+    // assessAll already applied the SDK guards; reuse its fresh
+    // assessment object instead of spreading a second copy.
+    const a = byId.get(account.id);
+    a.policy = policy;
+    a.mode = mode;
+    a.effectiveAction = mode === 'shadow' ? 'allow' : a.recommendedAction;
+    a.shadow = mode === 'shadow';
+    assessments[index] = a;
   }
   const summary = { total: assessments.length, allow: 0, challenge: 0, review: 0, block: 0 };
   for (const a of assessments) {
@@ -1787,7 +2022,7 @@ function assessBatchSafeCore(inputs, options = {}){
       summary[a.recommendedAction] += 1;
     }
   }
-  return { assessments, errors, clusters: graph.clusters, summary };
+  return { assessments, errors, clusters, summary };
 }
 
 /** Defensive explain(): tolerates malformed assessments (missing or

@@ -357,9 +357,10 @@ export function parseEventsJson(text) {
  * aggregateEvents call caps at 10000. An account with more than
  * 10000 events is windowed to its account.created event (when
  * present, so account age stays honest) plus its most recent
- * events up to 10000, instead of throwing mid-pipeline. Counts
- * (reports/appeals) and shares then describe the window, not all
- * history; report.windowed / report.originalEventCount say so.
+ * events up to 10000, instead of throwing mid-pipeline. Lifetime harm counts (reports/appeals) are summed over the
+ * dropped events and share signals keep the strongest window, so
+ * windowing cannot erase old evidence; cadence/age describe the
+ * recent window; report.windowed / report.originalEventCount say so.
  */
 export function eventsToAccounts(events, rawOptions = {}) {
   if (!rawOptions || typeof rawOptions !== 'object' || Array.isArray(rawOptions)) {
@@ -435,7 +436,39 @@ export function eventsToAccounts(events, rawOptions = {}) {
         : recent;
       windowInfo.set(accountId, accountEvents.length);
     }
-    aggregated.set(accountId, aggregateEvents(windowed, options));
+    const agg = aggregateEvents(windowed, options);
+    if (windowInfo.has(accountId)) {
+      // Audit 2027 (written by Muse): windowing must not erase old
+      // harm/concentrated evidence. Aggregate the dropped events in
+      // bounded chunks and merge: lifetime harm counts sum, share
+      // signals keep the strongest window. Recent window still
+      // governs cadence/age/groups.
+      const kept = new Set(windowed);
+      const dropped = accountEvents.filter(e => !kept.has(e));
+      const SHARE_SIGNALS = ['contentSimilarity', 'goalCoordinationScore',
+        'beneficiaryConcentration', 'scopeViolationScore'];
+      for (let i = 0; i < dropped.length; i += MAX_PER_ACCOUNT) {
+        const old = aggregateEvents(
+          dropped.slice(i, i + MAX_PER_ACCOUNT), options);
+        for (const k of ['reportsUpheld', 'appealsApproved']) {
+          if (old.signals[k] !== undefined) {
+            agg.signals[k] = (agg.signals[k] ?? 0) + old.signals[k];
+            const idx = agg.missingSignals.indexOf(k);
+            if (idx !== -1) agg.missingSignals.splice(idx, 1);
+          }
+        }
+        for (const k of SHARE_SIGNALS) {
+          if (old.signals[k] !== undefined &&
+              (agg.signals[k] === undefined ||
+               old.signals[k] > agg.signals[k])) {
+            agg.signals[k] = old.signals[k];
+            const idx = agg.missingSignals.indexOf(k);
+            if (idx !== -1) agg.missingSignals.splice(idx, 1);
+          }
+        }
+      }
+    }
+    aggregated.set(accountId, agg);
   }
   // Cross-account: distinct accounts per hashed network id.
   const networkAccounts = new Map();

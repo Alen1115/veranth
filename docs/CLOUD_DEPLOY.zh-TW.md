@@ -87,6 +87,14 @@ bot 本身很輕（零依賴、記憶體用量小），最小規格的機器就�
 `Dockerfile`（Fly.io／任何 Docker 平台）、`Procfile`（Railway 等）、
 `render.yaml`（Render）、`fly.toml`（Fly.io，記得改 app 名字）。
 
+**Docker 狀態檔：** 映像以非特權 `node` 使用者執行。bot 目錄與
+`/app/data` 該使用者可寫（程式檔不可寫），所以狀態檔寫得進去——
+但容器檔案系統是暫時的：請把狀態變數指向 `/app/data`（例如
+`VERANTH_GUILD_STORE_FILE=/app/data/veranth-guilds.json`，基準／
+回饋／活動／記憶／Pass 登記檔同理），並在 `/app/data` 掛持久
+volume，否則每次重新部署／重開狀態就消失。完全不設狀態變數時，
+bot 全部放記憶體、重開就忘，如文件所述。
+
 ## 做法 A：Railway（最省事，推薦新手）
 
 1. 到 railway.app 註冊、綁付款方式（試用額度用完才開始扣，記得設用量提醒）。
@@ -270,7 +278,7 @@ bot 本身很輕（零依賴、記憶體用量小），最小規格的機器就�
 - 雲端平台帳號開兩步驟驗證（2FA）；能登入平台的人等於能拿到鑰匙。
 - bot 權限維持最小：看頻道＋發訊息＋嵌入連結（Embed Links）＋SERVER MEMBERS INTENT；
   不開訊息內容意圖，不給踢人／封鎖／管理員權限。
-- 預設加入群集只放記憶體（近 30 分鐘加入紀錄），程式重啟就清空
+- 預設加入群集只放記憶體（近 2 小時加入紀錄），程式重啟就清空
   ——但建議卡會留在 Discord 管理員頻道、平台紀錄會留印過的東西，
   直到你刪掉；不收集私訊、IP、證件。選配記憶檔（`VERANTH_MEMORY_FILE`，預設關閉）
   可保留 7 天最小加入特徵，選配基準／回饋／活動／Pass 儲存也一樣

@@ -19,7 +19,15 @@
 //
 // Safety rules:
 //  - Only members with Manage Server (ManageGuild) or Administrator
-//    may run any subcommand. The check reads the interaction's own
+//    may run any subcommand. Destructive / trust-moving actions
+//    additionally require Administrator (audit 2027-01-01):
+//    delete-data, redirecting setup to a different channel, and
+//    revoking/replacing/downgrading an official-announcements
+//    pass or changing its responsible admin. Ordinary setup
+//    (first setup / same channel), status, non-official pass
+//    issue/list/revoke stay Manage Server. pass-list/pass-revoke
+//    also work while the guild is disabled (issuance does not),
+//    so a compromised bot's pass can be revoked while paused. The check reads the interaction's own
 //    member.permissions bitfield and fails closed on anything
 //    malformed; default_member_permissions only hides the command
 //    in Discord's UI, it is not the security boundary (a guild can
@@ -221,7 +229,14 @@ export const VERANTH_COMMAND = Object.freeze({
       description: 'Clear this server\'s declared activity windows',
       description_localizations: {
         'zh-TW': '清除這個伺服器已宣告的活動時間窗'
-      }
+      },
+      options: [{
+        name: 'roster-only', type: 5, required: false,
+        description: 'Only reset used roster entries (seat/name stealing), keep windows',
+        description_localizations: {
+          'zh-TW': '只重置已用名單（座號／名字被冒用時），保留時間窗'
+        }
+      }]
     },
     {
       name: 'pass', type: 1,
@@ -312,6 +327,12 @@ export function hasManagePermission(member) {
   const bits = parsePermissions(member?.permissions);
   if (bits === null) return false;
   return (bits & ADMINISTRATOR) !== 0n || (bits & MANAGE_GUILD) !== 0n;
+}
+
+/** Administrator only, fail closed (audit 2027-01-01 boundary). */
+export function hasAdministratorPermission(member) {
+  const bits = parsePermissions(member?.permissions);
+  return bits !== null && (bits & ADMINISTRATOR) !== 0n;
 }
 
 /**
@@ -666,15 +687,30 @@ export async function handleInteraction(interaction, ctx = {}) {
     && typeof ctx.guildEpochs.isCurrent === 'function')
     ? ctx.guildEpochs : defaultGuildEpochs;
 
+  const isAdmin = hasAdministratorPermission(interaction.member);
+  const needsAdminReply = async (whatEn, whatZh) => {
+    await reply(t(guildLocale,
+      `${whatEn} needs the Administrator permission, not just Manage Server, so nothing was changed. Ask a server administrator to run this.`,
+      `${whatZh}需要「管理員」權限，只有「管理伺服器」不夠，所以沒有任何設定被改動。請伺服器管理員來跑這個指令。`),
+      guildLocale);
+    return { handled: true, reason: 'needs-administrator' };
+  };
+
   try {
     // Opt-in gate (written by Muse, route 1): data commands need
     // an enabled setup. `existing` was read synchronously above
     // and every branch below writes synchronously before its
     // first await, so this cannot race a disable/delete-data.
     const DATA_COMMANDS = ['feedback', 'feedback-stats',
-      'activity', 'activity-clear', 'pass', 'pass-list',
-      'pass-revoke'];
-    if (DATA_COMMANDS.includes(name)
+      'activity', 'activity-clear', 'pass'];
+    // pass-list / pass-revoke stay available while disabled
+    // (audit 2027-01-01): pausing VERANTH must not trap a
+    // compromised bot's pass. Issuance ('pass') stays gated.
+    const passReadWhileDisabled = (name === 'pass-list'
+      || name === 'pass-revoke') && existing && !existing.enabled;
+    if ((DATA_COMMANDS.includes(name)
+        || ((name === 'pass-list' || name === 'pass-revoke')
+          && !passReadWhileDisabled))
       && (!existing || !existing.enabled)) {
       await reply(t(guildLocale,
         existing
@@ -717,6 +753,15 @@ export async function handleInteraction(interaction, ctx = {}) {
           'Pick a channel from the list; nothing was saved.',
           '請從清單選一個頻道，沒有儲存任何設定。'), chosenLocale);
         return { handled: true, reason: 'bad-channel' };
+      }
+      // Channel redirect requires Administrator (audit
+      // 2027-01-01): moving cards to a different channel moves
+      // who can see them. First setup and same-channel re-setup
+      // stay Manage Server.
+      if (existing && existing.channelId !== channelId && !isAdmin) {
+        return needsAdminReply(
+          'Moving VERANTH cards to a different channel',
+          '把 VERANTH 建議卡移到不同頻道');
       }
       // Same privacy guard as card posting, forced fresh: a public
       // or unverifiable channel is refused and never stored.
@@ -870,6 +915,11 @@ export async function handleInteraction(interaction, ctx = {}) {
     }
 
     if (name === 'delete-data') {
+      if (!isAdmin) {
+        return needsAdminReply(
+          'Deleting this server\'s VERANTH data',
+          '刪除這個伺服器的 VERANTH 資料');
+      }
       // Bump the generation first, even when no setup exists
       // (written by Muse): an in-flight setup, queued card,
       // overflow summary or pending recheck from before the
@@ -1002,17 +1052,33 @@ export async function handleInteraction(interaction, ctx = {}) {
       await reply(t(guildLocale,
         `✅ Activity window declared for ${hours} hour(s): ${declared.rosterCount} roster ` +
         `entr${declared.rosterCount === 1 ? 'y' : 'ies'}. ` +
-        'Roster text was hashed and is not stored. Seat rosters match the seat number in the joining username/display name. Matching joins get dampened ' +
+        'Roster text was hashed and is not stored. Seat rosters match the seat number in the joining username/display name. ' +
+        (rosterKind === 'account'
+          ? 'Account-id roster: the strongest form. '
+          : '⚠️ Seat/name rosters are claims anyone can present (seat stealing is possible); account-id rosters are stronger. If a seat is claimed by a suspicious join first, the real member still matches with a warning, and /veranth activity-clear roster-only resets used entries. ') +
+        'Matching joins get dampened ' +
         'batch suspicion only — never an automatic allow; unmatched joins are judged normally. ' +
         'Use /veranth activity-clear to end it early.',
         `✅ 已宣告 ${hours} 小時活動時間窗：名單 ${declared.rosterCount} 筆。` +
         '名單文字已雜湊、不存明文。座號名單比對加入者使用者名稱／顯示名稱中的座號。' +
+        (rosterKind === 'account'
+          ? '帳號 ID 名單：最強的形式。'
+          : '⚠️ 座號／名字名單是任何人都能呈現的主張（可能被冒用）；帳號 ID 名單更強。若座號先被可疑加入冒用，名單本人仍會以警告方式符合，/veranth activity-clear roster-only 可重置已用名單。') +
         '符合的加入只降低批次警戒——永不自動放行；不符合的照常判斷。' +
         '用 /veranth activity-clear 可提早結束。'), guildLocale);
       return { handled: true, reason: 'activity', declared };
     }
 
     if (name === 'activity-clear') {
+      if (optionValue(options, 'roster-only') === true) {
+        const cleared = ctx.batchContext
+          ?.resetActivityRoster?.(guildId) ?? 0;
+        await reply(t(guildLocale,
+          `Reset ${cleared} used roster entr${cleared === 1 ? 'y' : 'ies'} for this server; activity windows stay declared and roster members can match again.`,
+          `已重置這個伺服器 ${cleared} 筆已用名單；活動時間窗保留，名單成員可再次符合。`),
+          guildLocale);
+        return { handled: true, reason: 'activity-roster-reset', cleared };
+      }
       const removed = ctx.batchContext?.clearActivity?.(guildId) ?? 0;
       await reply(t(guildLocale,
         removed
@@ -1048,12 +1114,38 @@ export async function handleInteraction(interaction, ctx = {}) {
           guildLocale);
         return { handled: true, reason: 'simple-pass-not-bot' };
       }
-      if (String(interaction.application_id ?? '') === botId) {
+      // Self-pass check fails closed (audit 2027-01-01): use
+      // application_id, else the bot's own user id from client
+      // context (READY selfId via ctx.botUserId); if neither is
+      // known, refuse rather than guess.
+      const selfBotId = [interaction.application_id, ctx.botUserId,
+        ctx.selfId, deps.botUserId]
+        .map(v => String(v ?? '')).find(isSnowflake) ?? '';
+      if (!isSnowflake(selfBotId)) {
+        await reply(t(guildLocale,
+          'VERANTH cannot confirm its own bot account id right now, so no pass was issued (fail-closed self-pass check). Try again after the bot reconnects.',
+          'VERANTH 現在無法確認自己的 bot 帳號 ID，所以沒有發證（自我發證檢查 fail-closed）。請等 bot 重新連線後再試。'),
+          guildLocale);
+        return { handled: true, reason: 'simple-pass-self-unknown' };
+      }
+      if (selfBotId === botId) {
         await reply(t(guildLocale,
           'VERANTH cannot issue a Simple Pass to itself; nothing was saved.',
           'VERANTH 不能發簡單 Pass 給自己；沒有儲存任何設定。'),
           guildLocale);
         return { handled: true, reason: 'simple-pass-self' };
+      }
+      // Replacing/downgrading an official-announcements pass or
+      // changing its responsible admin needs Administrator
+      // (audit 2027-01-01), even when the new pack is lower.
+      const existingPass = guildStore.getSimplePass?.(guildId, botId, now);
+      if (existingPass?.permissionPack === 'official-announcements'
+        && (permissionPack !== 'official-announcements'
+          || existingPass.responsibleAdminId !== userId)
+        && !isAdmin) {
+        return needsAdminReply(
+          'Replacing, downgrading, or changing the responsible admin of an Official announcements pass',
+          '取代、降級官方公告 Pass，或更換其負責管理員');
       }
       // Security boundary (written by Muse): Official
       // announcements is the one pack that can make a bot look
@@ -1239,6 +1331,12 @@ export async function handleInteraction(interaction, ctx = {}) {
       // Muse) so the reply confirms exactly which pack, whose
       // accountability, and what expiry just ended.
       const before = guildStore.getSimplePass(guildId, botId, now);
+      if (before?.permissionPack === 'official-announcements'
+        && !isAdmin) {
+        return needsAdminReply(
+          'Revoking an Official announcements pass',
+          '撤銷官方公告 Pass');
+      }
       const revoked = guildStore.revokeSimplePass(guildId, botId, now);
       await reply(t(guildLocale,
         revoked

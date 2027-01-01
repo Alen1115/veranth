@@ -202,37 +202,70 @@ export function aggregateValidatedEvents(validatedAll, now) {
     omit('behaviorEntropy');
   }
 
-  /* Share denominators (audit round 4): a mode share over only the
-     metadata-bearing events is dilution-blind — 3 template events
-     among 10000 posts read as contentSimilarity 1.0. Shares are now
-     mode count / relevant events (events of the types that could
-     carry the metadata, plus any event actually carrying it), and
-     the signal is omitted when metadata coverage of relevant events
-     is under 10% (too sparse to measure; omission lowers
-     completeness instead of inventing a 1.0). */
-  const relevantCount = (field, types) => sorted.filter(
-    e => types.includes(e.type) || e.metadata[field]).length;
-  const shareSignal = (values, relevant) => {
-    if (values.length < 3 || relevant === 0 ||
-        values.length / relevant < 0.1) return null;
-    return round2(modeOf(values).count / relevant);
+  /* Share denominators + evidence preservation (audit round 4 +
+     2027-01-01): a mode share over only the metadata-bearing events
+     is dilution-blind in one direction (3 template events among
+     10000 posts read as contentSimilarity 1.0), and a share over
+     all relevant events is dilution-blind in the other (10
+     concentrated template/target/beneficiary posts followed by 100
+     benign posts read as omitted or 0.09 — benign volume erased
+     concentrated harm evidence). Shares therefore combine three
+     views and keep the strongest:
+       overall  modal count / relevant events (the honest share)
+       windowed best modal share inside any 20-relevant-event
+                window containing >= 5 modal events (concentrated
+                bursts survive later benign volume)
+       count    a graded floor from the modal count itself
+                (>= 5 modal events: count/(count+20), capped 0.5),
+                so repeated identical evidence cannot wash to ~0
+     Omission still applies when evidence is truly sparse: fewer
+     than 3 bearing events, or coverage under 10% with no
+     concentrated/count evidence (3 templates among 10000 posts
+     stays omitted, not 1.0 and not a count floor). */
+  const relevantEvents = (field, types) => sorted.filter(
+    e => types.includes(e.type) || e.metadata[field]);
+  const shareSignal = (field, types) => {
+    const relevant = relevantEvents(field, types);
+    const values = relevant.map(e => e.metadata[field]).filter(Boolean);
+    if (values.length < 3 || relevant.length === 0) return null;
+    const mode = modeOf(values);
+    const overall = mode.count / relevant.length;
+    let windowed = 0;
+    if (mode.count >= 5) {
+      const W = 20;
+      let inWindow = 0;
+      for (let i = 0; i < relevant.length; i++) {
+        if (relevant[i].metadata[field] === mode.value) inWindow += 1;
+        if (i >= W && relevant[i - W].metadata[field] === mode.value) {
+          inWindow -= 1;
+        }
+        // Full windows only: a growing partial window at the start
+        // would read the first 10 concentrated events as share 1.0
+        // regardless of what follows.
+        if (i + 1 >= W && inWindow >= 5) {
+          windowed = Math.max(windowed, inWindow / W);
+        }
+      }
+    }
+    const countFloor = mode.count >= 5
+      ? Math.min(0.5, mode.count / (mode.count + 20)) : 0;
+    if (values.length / relevant.length < 0.1
+        && windowed === 0 && countFloor === 0) return null;
+    return round2(Math.max(overall, windowed, countFloor));
   };
   const GOAL_TYPES = ['content.posted', 'invite.sent', 'reward.claimed',
     'agent.action'];
 
   const templates = sorted.map(e => e.metadata.templateId).filter(Boolean);
   const templateMode = modeOf(templates);
-  const contentSimilarity = shareSignal(
-    templates, relevantCount('templateId', ['content.posted']));
+  const contentSimilarity = shareSignal('templateId', ['content.posted']);
   if (contentSimilarity !== null) {
     signals.contentSimilarity = contentSimilarity;
   } else {
     omit('contentSimilarity');
   }
 
-  const targets = sorted.map(e => e.metadata.targetId).filter(Boolean);
-  const goalCoordination = shareSignal(
-    targets, relevantCount('targetId', GOAL_TYPES));
+  const goalCoordination = shareSignal('targetId', GOAL_TYPES);
   if (goalCoordination !== null) {
     signals.goalCoordinationScore = goalCoordination;
   } else {
@@ -241,9 +274,7 @@ export function aggregateValidatedEvents(validatedAll, now) {
   // Beneficiary concentration is separate evidence from goal targeting;
   // it is only computed from explicit beneficiaryId metadata so the
   // same targetId share is not double-counted as two signals.
-  const beneficiaries = sorted.map(e => e.metadata.beneficiaryId).filter(Boolean);
-  const beneficiaryConcentration = shareSignal(
-    beneficiaries, relevantCount('beneficiaryId', GOAL_TYPES));
+  const beneficiaryConcentration = shareSignal('beneficiaryId', GOAL_TYPES);
   if (beneficiaryConcentration !== null) {
     signals.beneficiaryConcentration = beneficiaryConcentration;
   } else {
@@ -253,21 +284,84 @@ export function aggregateValidatedEvents(validatedAll, now) {
   const agentActions = sorted.filter(e => e.type === 'agent.action');
   if (agentActions.length > 0) {
     const outOfScope = agentActions.filter(e => e.metadata.inScope === false).length;
-    signals.scopeViolationScore = round2(outOfScope / agentActions.length);
+    /* Scope violations are harm counts, not just shares (audit
+       2027-01-01): 1 out-of-scope action among 99 in-scope read as
+       0.01 — diluted to nothing. Keep the strongest of the overall
+       share, the best 20-action window share, and a graded count
+       floor (1 violation ~0.18, saturating ~0.45): a single mistake
+       in a long clean history stays well under challenge/review
+       scope thresholds, but it no longer vanishes, and repeated
+       violations cannot be washed out by benign volume. */
+    let windowedScope = 0;
+    let inWindow = 0;
+    for (let i = 0; i < agentActions.length; i++) {
+      if (agentActions[i].metadata.inScope === false) inWindow += 1;
+      if (i >= 20 && agentActions[i - 20].metadata.inScope === false) {
+        inWindow -= 1;
+      }
+      if (agentActions.length <= 20 || i + 1 >= 20) {
+        windowedScope = Math.max(windowedScope,
+          inWindow / Math.min(agentActions.length, 20));
+      }
+    }
+    const countFloor = outOfScope > 0
+      ? 0.45 * (1 - Math.exp(-outOfScope / 2)) : 0;
+    signals.scopeViolationScore = round2(Math.max(
+      outOfScope / agentActions.length, windowedScope, countFloor));
   } else {
     omit('scopeViolationScore');
   }
 
-  // verificationLevel is validated by validateEvent; latest wins.
-  signals.verificationLevel = [...sorted].reverse()
-    .map(e => e.metadata.verificationLevel).find(Boolean) ?? 'none';
-  // Observed counts: zero here is a measurement, not a guess.
-  signals.reportsUpheld = sorted.filter(
-    e => e.type === 'report.filed' && e.metadata.reportUpheld === true).length;
-  signals.appealsApproved = sorted.filter(
-    e => e.type === 'appeal.submitted' && e.metadata.appealApproved === true).length;
-  signals.appealsRejected = sorted.filter(
-    e => e.type === 'appeal.submitted' && e.metadata.appealApproved === false).length;
+  /* verificationLevel provenance (audit 2027-01-01): latest-wins let
+     one final event upgrade an account to community vouching with
+     no corroboration. The first observation sets the level; after
+     that, a change (up or down) requires two consecutive
+     observations of the new level. A single stray/forged event in
+     the stream cannot move verification either way. */
+  signals.verificationLevel = (() => {
+    let current = null;
+    let pending = null;
+    let pendingCount = 0;
+    for (const e of sorted) {
+      const level = e.metadata.verificationLevel;
+      if (!level) continue;
+      if (current === null) { current = level; continue; }
+      if (level === current) { pending = null; pendingCount = 0; continue; }
+      if (level === pending) {
+        pendingCount += 1;
+        if (pendingCount >= 2) {
+          current = level; pending = null; pendingCount = 0;
+        }
+      } else {
+        pending = level; pendingCount = 1;
+      }
+    }
+    return current ?? 'none';
+  })();
+  /* Harm counts are lifetime counts over the supplied events and
+     are never diluted by benign volume. A count is emitted only
+     when its observation system actually appears in the events
+     (audit 2027-01-01 join-only fix): with no report.filed events,
+     reportsUpheld is omitted — a pipeline-filled 0 must not read
+     as measured harm evidence or unlock block. Report events with
+     none upheld emit a measured 0. Same for appeals. */
+  const reportEvents = sorted.filter(e => e.type === 'report.filed');
+  if (reportEvents.length > 0) {
+    signals.reportsUpheld = reportEvents.filter(
+      e => e.metadata.reportUpheld === true).length;
+  } else {
+    omit('reportsUpheld');
+  }
+  const appealEvents = sorted.filter(e => e.type === 'appeal.submitted');
+  if (appealEvents.length > 0) {
+    signals.appealsApproved = appealEvents.filter(
+      e => e.metadata.appealApproved === true).length;
+    signals.appealsRejected = appealEvents.filter(
+      e => e.metadata.appealApproved === false).length;
+  } else {
+    omit('appealsApproved');
+    omit('appealsRejected');
+  }
 
   // Cross-account signals cannot be derived from one account's events.
   omit('sharedHashClusterSize');
@@ -288,14 +382,20 @@ export function aggregateValidatedEvents(validatedAll, now) {
   signals.dataCompleteness = round2(Math.min(
     computeDataCompleteness(signals), Math.min(1, sorted.length / 40)));
 
-  /* Group assignment minimum share (audit round 4): one stray
-     group id among 100 events used to assign cluster membership.
-     Activity groups (sync/goal/long-window/content) now require
-     the modal value on at least 10% of all events, at least 25% of
-     field-bearing events, and at least 2 occurrences (3 for
-     content templates). hashGroup is an identity attribute, not an
-     activity share — exports commonly stamp hashedNetworkId only
-     on account.created — so it requires a strict majority of
+  /* Group assignment minimum share (audit round 4) + count floor
+     (audit 2027-01-01): one stray group id among 100 events used to
+     assign cluster membership, so activity groups require the modal
+     value on at least 10% of all events, at least 25% of
+     field-bearing events, and at least 2 occurrences (3 for content
+     templates). But share-only assignment is dilutable: 10
+     concentrated template posts followed by 100 benign posts lost
+     their content group entirely. A modal count >= 10 with >= 25%
+     of bearing events therefore assigns the group regardless of
+     total share — concentrated evidence survives benign volume,
+     while a stray or sparse minority still does not assign.
+     hashGroup is an identity attribute, not an activity share —
+     exports commonly stamp hashedNetworkId only on
+     account.created — so it requires a strict majority of
      hash-bearing observations instead of a share of all events;
      a single signup observation still assigns, but 1 farm-hash
      observation among many own-network observations does not. */
@@ -304,9 +404,10 @@ export function aggregateValidatedEvents(validatedAll, now) {
     const values = sorted.map(e => e.metadata[field]).filter(Boolean);
     if (values.length === 0) return null;
     const mode = modeOf(values);
-    if (mode.count < minCount ||
-        mode.count / sorted.length < minTotalShare ||
-        mode.count / values.length < minBearingShare) return null;
+    if (mode.count < minCount) return null;
+    if (mode.count >= 10) return mode.value; // concentrated count floor
+    if (mode.count / values.length < minBearingShare) return null;
+    if (mode.count / sorted.length < minTotalShare) return null;
     return mode.value;
   };
   const hashValues = sorted.map(e => e.metadata.hashedNetworkId).filter(Boolean);
@@ -314,8 +415,9 @@ export function aggregateValidatedEvents(validatedAll, now) {
   const hashGroup = hashMode && hashMode.count / hashValues.length > 0.5
     ? hashMode.value : null;
   const contentGroupValue = templateMode && templateMode.count >= 3 &&
-      templateMode.count / sorted.length >= 0.1 &&
-      templateMode.count / templates.length >= 0.25
+      (templateMode.count >= 10 ||
+        (templateMode.count / templates.length >= 0.25 &&
+         templateMode.count / sorted.length >= 0.1))
     ? `template:${templateMode.value}` : null;
 
   return {
@@ -340,7 +442,7 @@ export function aggregateValidatedEvents(validatedAll, now) {
       'Prototype aggregation only; cross-account signals remain platform-supplied.',
       'Unmeasurable signals are omitted (see missingSignals) and lower completeness; they are not filled with benign defaults.',
       'beneficiaryConcentration requires beneficiaryId metadata; targetId alone only feeds goalCoordinationScore.',
-      'accountAgeDays/activeDays are UTC calendar days; template/target/beneficiary shares use relevant-event denominators and are omitted below 10% metadata coverage; group ids require a minimum share (hashGroup: majority of hash observations).'
+      'accountAgeDays/activeDays are UTC calendar days; template/target/beneficiary shares keep the strongest of overall, windowed, and count-floor evidence so benign volume cannot erase concentrated evidence, and are omitted only when truly sparse; group ids require a minimum share or a concentrated count floor (hashGroup: majority of hash observations); reportsUpheld/appeals are omitted when no report/appeal events were observed; verificationLevel changes require two consecutive observations.'
     ]
   };
 }

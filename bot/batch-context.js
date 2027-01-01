@@ -50,6 +50,8 @@ import {
 } from './activity-mode.js';
 import { BOT_DIR, resolveLogger, resolvePassRegistryPath } from './config.js';
 import { resolveLocale, t } from './i18n.js';
+import { duplicateJsonKey } from './pass-registry.js';
+import { snowflakeCreatedMs } from './signals.js';
 
 export const BATCH_CONTEXT_VERSION = 1;
 export const BASELINE_WINDOW_MS = 60 * 60 * 1000;
@@ -218,13 +220,13 @@ function corruptError(locale, what, detail) {
     `${what}檔損壞或讀不到（${detail}），bot 拒絕啟動，不會默默忘掉它。檔案沒有被改動。請修好它，或先移到旁邊重新開始。`));
 }
 
-function loadJsonFile(path, locale, what) {
+function loadJsonFile(path, locale, what, byteBudget = MAX_FILE_BYTES) {
   if (!existsSync(path)) return null;
   let text;
   try {
     const stat = statSync(path);
     if (!stat.isFile()) throw corruptError(locale, what, 'not a file');
-    if (stat.size > MAX_FILE_BYTES) {
+    if (stat.size > byteBudget) {
       throw corruptError(locale, what, 'file too large');
     }
     text = readFileSync(path, 'utf8');
@@ -233,6 +235,9 @@ function loadJsonFile(path, locale, what) {
       || err.message.includes('損壞或讀不到')) throw err;
     throw corruptError(locale, what, 'read failed');
   }
+  if (duplicateJsonKey(text) !== null) {
+    throw corruptError(locale, what, 'duplicate JSON key');
+  }
   try {
     return JSON.parse(text);
   } catch {
@@ -240,12 +245,20 @@ function loadJsonFile(path, locale, what) {
   }
 }
 
-function persistJsonFile(path, payload) {
+function persistJsonFile(path, payload, byteBudget = MAX_FILE_BYTES) {
+  // Compact JSON + persist-time byte budget (audit 2027-01-01):
+  // never write a file the loader would refuse on restart.
+  const text = JSON.stringify(payload) + '\n';
+  if (Buffer.byteLength(text, 'utf8') > byteBudget) {
+    const err = new Error(
+      `state file byte budget exceeded (${byteBudget}); not written`);
+    err.code = 'byte-budget';
+    throw err;
+  }
   const tmp = `${path}.tmp-${process.pid}-${randomBytes(6).toString('hex')}`;
   try {
     mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-    writeFileSync(tmp, JSON.stringify(payload, null, 2),
-      { encoding: 'utf8', mode: 0o600 });
+    writeFileSync(tmp, text, { encoding: 'utf8', mode: 0o600 });
     renameSync(tmp, path);
     try { chmodSync(path, 0o600); } catch { /* Windows: best effort */ }
   } catch (err) {
@@ -275,8 +288,11 @@ const observationOf = (entry, nowMs) => {
  */
 export function createBatchContext({
   baselineFile = null, activityFile = null, locale = 'en',
-  log, errorLog, baseDir = BOT_DIR, rosterKey = null
+  log, errorLog, baseDir = BOT_DIR, rosterKey = null,
+  maxFileBytes = MAX_FILE_BYTES
 } = {}) {
+  const byteBudget = Number.isInteger(maxFileBytes) && maxFileBytes >= 256
+    ? Math.min(maxFileBytes, MAX_FILE_BYTES) : MAX_FILE_BYTES;
   const loc = resolveLocale(locale);
   const safeLog = resolveLogger(log, console.log);
   const safeError = resolveLogger(errorLog, console.error);
@@ -337,7 +353,7 @@ export function createBatchContext({
   }
 
   if (baselinePath) {
-    const parsed = loadJsonFile(baselinePath, loc, 'baseline');
+    const parsed = loadJsonFile(baselinePath, loc, 'baseline', byteBudget);
     if (parsed !== null) {
       if (!isPlainObject(parsed)
         || parsed.version !== BATCH_CONTEXT_VERSION
@@ -364,7 +380,7 @@ export function createBatchContext({
     }
   }
   if (activityPath) {
-    const parsed = loadJsonFile(activityPath, loc, 'activity');
+    const parsed = loadJsonFile(activityPath, loc, 'activity', byteBudget);
     if (parsed !== null) {
       if (!isPlainObject(parsed)
         || parsed.version !== BATCH_CONTEXT_VERSION
@@ -408,13 +424,33 @@ export function createBatchContext({
     if (!force && nowMs - lastBaselinePersistMs < PERSIST_THROTTLE_MS) {
       return false; // throttled: a raid must not become disk writes
     }
-    const guilds = Object.create(null);
+    // Trim least-recently-used guild baselines until the file
+    // fits the byte budget (audit 2027-01-01): an evicted guild
+    // cold-starts (factor 1); writing an unloadable file would
+    // brick every guild instead.
+    let guilds = Object.create(null);
     for (const [guildId, state] of baselines) {
       guilds[guildId] = serializeBaselineState(state);
     }
+    let payload = { version: BATCH_CONTEXT_VERSION, guilds };
+    if (Buffer.byteLength(JSON.stringify(payload), 'utf8') > byteBudget) {
+      const sizes = [...baselines.keys()].map(gid => [gid,
+        Buffer.byteLength(JSON.stringify(guilds[gid]), 'utf8')
+        + gid.length + 4]);
+      let total = Buffer.byteLength(JSON.stringify(payload), 'utf8');
+      for (const [gid, size] of sizes) {
+        if (total <= byteBudget || baselines.size <= 1) break;
+        baselines.delete(gid);
+        delete guilds[gid];
+        total -= size;
+      }
+      payload = { version: BATCH_CONTEXT_VERSION, guilds };
+      safeError(t(loc,
+        '⚠️ The baseline file hit its byte budget; least-recently-used guild baselines were trimmed so the file stays loadable. Trimmed guilds cold-start.',
+        '⚠️ 基準線檔達到位元組上限；已修剪最久未用的伺服器基準線，讓檔案保持可載入。被修剪的伺服器會冷啟動。'));
+    }
     try {
-      persistJsonFile(baselinePath,
-        { version: BATCH_CONTEXT_VERSION, guilds });
+      persistJsonFile(baselinePath, payload, byteBudget);
       baselineDirty = false;
       lastBaselinePersistMs = nowMs;
       return true;
@@ -434,7 +470,7 @@ export function createBatchContext({
     }
     try {
       persistJsonFile(activityPath,
-        { version: BATCH_CONTEXT_VERSION, windows });
+        { version: BATCH_CONTEXT_VERSION, windows }, byteBudget);
       activityDirty = false;
       return true;
     } catch {
@@ -502,6 +538,19 @@ export function createBatchContext({
     return state;
   }
 
+  // Suspicious first claim (audit 2027-01-01): a brand-new
+  // account with no avatar / pending screening claiming a seat
+  // is exactly the seat-stealing shape. Its consumption is
+  // marked contested so the real member's later match is
+  // allowed with a warning instead of permanently denied.
+  function joinLooksSuspicious(join, nowMs) {
+    if (join?.suspicious === true) return true;
+    const created = snowflakeCreatedMs(String(join?.accountId ?? ''));
+    if (created == null) return false;
+    const ageDays = (nowMs - created) / 86400000;
+    return ageDays <= 7
+      && (join?.hasAvatar === false || join?.pending === true);
+  }
   function matchActivity(guildId, join, nowMs, { consumeRoster = true } = {}) {
     const windows = activities.get(guildId) ?? [];
     let best = null;
@@ -522,31 +571,49 @@ export function createBatchContext({
         const usedKey = windowKey(guildId, result.activityId);
         let used = usedRoster.get(usedKey);
         if (!used) {
-          used = new Set();
+          used = new Map(); // hash -> {count, suspicious}
           usedRoster.set(usedKey, used);
         }
-        if (used.has(result.matchedRosterHash)
+        const prior = used.get(result.matchedRosterHash);
+        if (prior && prior.suspicious && prior.count === 1) {
+          prior.count += 1;
+          result = {
+            ...result, rosterContested: true,
+            warnings: [...(result.warnings ?? []),
+              'roster-entry-contested'],
+            reasons: [...result.reasons,
+              { code: 'roster-entry-contested',
+                label: t(loc,
+                  'This roster entry was first claimed by a suspicious-looking join (new account, no avatar or pending), so this repeat match is allowed with a warning instead of permanently denying the real roster member. Admins: check both joins; prefer account-id rosters.',
+                  '這個名單項目先被一個看起來可疑的加入冒用（新帳號、沒頭像或待審核），所以這次重複符合以警告方式允許，不永久拒絕名單本人。管理員請檢查這兩次加入；優先用帳號 ID 名單。') }]
+          };
+        } else if (prior
           || used.size >= MAX_USED_ROSTER_HASHES
           || totalUsedHashes >= MAX_USED_ROSTER_HASHES_TOTAL) {
-          // Capacity full also fails closed (route 1): if the
-          // used-entry cannot be recorded, repeat use could not
-          // be detected, so this join gets no dampening instead
-          // of silently reusing seats forever.
-          // One seat, five accounts is not five students.
+          // Capacity full also fails closed (route 1). The
+          // reused result is alert-visible (rosterReused +
+          // warning + reset hint): if this is the real member,
+          // an earlier join may have stolen their seat/name.
           result = {
             ...result, matched: false, effect: 'none', batchFactor: 1,
+            rosterReused: true,
+            warnings: [...(result.warnings ?? []),
+              'roster-entry-reused'],
             reasons: [...result.reasons.filter(
               r => r.code !== 'batch-dampened'),
             { code: 'roster-entry-reused',
               label: t(loc,
-                'This roster entry was already used by an earlier join (or the used-entry record is full); no dampening for the repeat.',
-                '這個名單項目已被先前的加入使用（或已用紀錄已滿），重複者不降低警戒。') }]
+                'This roster entry was already used by an earlier join (or the used-entry record is full); no dampening for the repeat. If this is the real roster member, their seat/name may have been claimed earlier — an admin can reset used roster entries (/veranth activity-clear roster-only) or redeclare with account ids.',
+                '這個名單項目已被先前的加入使用（或已用紀錄已滿），重複者不降低警戒。如果這位才是名單本人，座號／名字可能已被冒用——管理員可重置已用名單（/veranth activity-clear roster-only），或改用帳號 ID 重新宣告。') }]
           };
           if (!best?.matched) best = result;
           continue;
+        } else {
+          used.set(result.matchedRosterHash, {
+            count: 1, suspicious: joinLooksSuspicious(join, nowMs)
+          });
+          totalUsedHashes++;
         }
-        used.add(result.matchedRosterHash);
-        totalUsedHashes++;
       }
       if (!best?.matched || result.batchFactor < best.batchFactor) {
         best = result;
@@ -604,6 +671,8 @@ export function createBatchContext({
       // the real join path (global display name + server nick).
       globalName: typeof user.global_name === 'string' ? user.global_name : null,
       nick: typeof member?.nick === 'string' ? member.nick : null,
+      hasAvatar: typeof user.avatar === 'string' && user.avatar.length > 0,
+      pending: member?.pending === true,
       inviteCode
     }, now, { consumeRoster: observe });
     const baselineFactor = baseline?.anomalyFactor ?? 1;
@@ -676,6 +745,27 @@ export function createBatchContext({
           `The bot's activity roster capacity is full (${ACTIVITY_MAX_HASHES_TOTAL} roster entries across all servers); try again after some windows end. Nothing was declared, and no other server's window was removed.`,
           `bot 的活動名單容量已滿（所有伺服器合計 ${ACTIVITY_MAX_HASHES_TOTAL} 筆）；等一些時間窗結束後再試。沒有宣告任何活動，也沒有移除其他伺服器的時間窗。`));
       }
+      // Byte-budget pre-check (audit 2027-01-01): refuse a
+      // declaration whose persisted form would exceed the load
+      // cap, before anything is stored.
+      if (activityPath) {
+        const prospective = [];
+        for (const [gid2, list2] of activities) {
+          for (const w of list2) {
+            if (gid2 === gid && w.id === windowState.id) continue;
+            prospective.push(serializeActivityWindow(w));
+          }
+        }
+        prospective.push(serializeActivityWindow(windowState));
+        const bytes = Buffer.byteLength(JSON.stringify(
+          { version: BATCH_CONTEXT_VERSION, windows: prospective }),
+          'utf8');
+        if (bytes > byteBudget) {
+          throw new Error(t(loc,
+            `This activity declaration would exceed the activity file byte budget (${byteBudget}); declare a smaller roster or clear a window first. Nothing was declared.`,
+            `這個活動宣告會超過活動檔位元組上限（${byteBudget}）；請宣告較小的名單或先清除一個時間窗。沒有宣告任何活動。`));
+        }
+      }
       if (replaced) untrackWindow(replaced);
       list.push(windowState);
       activities.set(gid, list);
@@ -731,6 +821,24 @@ export function createBatchContext({
         persistActivity();
       }
       return removed;
+    },
+    /**
+     * Admin override (audit 2027-01-01): forget which roster
+     * entries were used (all windows for the guild, or one id),
+     * keeping the windows themselves. For seat/name stealing:
+     * the real member can match again after a reset.
+     */
+    resetActivityRoster(guildId, id = null) {
+      const gid = String(guildId ?? '');
+      let cleared = 0;
+      for (const [key, used] of [...usedRoster]) {
+        if (!key.startsWith(`${gid}:`)) continue;
+        if (id != null && key !== windowKey(gid, id)) continue;
+        cleared += used.size;
+        totalUsedHashes -= used.size;
+        usedRoster.delete(key);
+      }
+      return cleared;
     },
     baselineStatus(guildId) {
       const state = baselines.get(String(guildId ?? ''));

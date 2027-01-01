@@ -550,7 +550,7 @@ export interface VeranthClient {
    * assessed together, chunked at maxBatchSize.
    * MEMORY: chunking does not bound total retention — all inputs,
    * assessments, clusters and errors (up to maxBatchSafeSize =
-   * 100000 accounts, ~100 MB+ retained) are held until return. Slice
+   * 20000 accounts, tens of MB retained) are held until return. Slice
    * large backfills and stream results out between calls.
    */
   assessBatchSafe(inputs: AccountInput[]): BatchResult;
@@ -669,6 +669,13 @@ export function agentFromVerification(
   result: AgentVerificationResult, fallback?: AgentInfo
 ): AgentInfo & { authorizationStatus: AgentAuthorizationInputStatus };
 export const VERANTH_VERSION: string;
+/** Confusable skeleton for id collision warnings (audit 2027):
+ * folds look-alike characters (e.g. Cyrillic а) and leet so
+ * 'аdmin' and 'admin' compare equal. Warning aid, not identity. */
+export function confusableSkeleton(value: string): string;
+export function findConfusableIdCollisions(
+  ids: string[]
+): Array<{ skeleton: string; ids: string[] }>;
 export const VERANTH_API_VERSION: string;
 export const VERANTH_ERROR_CODES: readonly string[];
 export const THRESHOLD_KEYS: readonly (keyof Thresholds)[];
@@ -909,15 +916,22 @@ export interface VerifyPassOptions {
   communityApprovedOfficial?: boolean;
   /** When this community first saw the pass (observation anchor). */
   firstSeenAt?: string | number | Date;
-  /** Challenges THIS community issued: a Set of nonce strings, or
-   *  records {nonce, communityId?, action?, agentId?}. When given,
-   *  self-minted/pre-signed proofs are refused
-   *  (pass-challenge-not-issued) and their nonce is not consumed.
-   *  Strongly recommended; without it any fresh proof verifies. */
-  issuedNonces?: Set<string> | Array<{
-    nonce: string; communityId?: string; action?: string;
-    agentId?: string;
+  /** FULL challenge records THIS community issued. Every field is
+   *  required and must equal the signed proof; a bare nonce Set or
+   *  an incomplete record fails closed
+   *  (pass-issued-challenge-unbound), and a proof answering a
+   *  challenge the community never issued is refused
+   *  (pass-challenge-not-issued, nonce not consumed). Required
+   *  unless allowSelfMintedUnsafe is explicitly true; an empty
+   *  array is the explicit "none issued". */
+  issuedNonces?: Array<{
+    nonce: string; communityId: string; action: string;
+    agentId: string;
+    issuedAt?: string; expiresAt?: string;
+    issuedAtMs?: number; expiresAtMs?: number;
   }>;
+  /** Explicitly accept self-minted/pre-signed proofs (unsafe). */
+  allowSelfMintedUnsafe?: boolean;
 }
 export interface PassBehaviorInput {
   cleanRecord?: boolean;

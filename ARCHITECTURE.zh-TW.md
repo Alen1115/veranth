@@ -5,10 +5,15 @@
 > [文件總覽](docs/INDEX.zh-TW.md) · [README（繁中）](README.zh-TW.md) · [English](ARCHITECTURE.md)
 
 > **歷史文件。** 這是 2026-12-26 的原始規劃紀錄。VERANTH 之後已公開為
-> 開源專案（Apache-2.0；目前版本 v0.13.0）。現況以 `README.zh-TW.md`、
+> 開源專案（Apache-2.0；目前版本 v0.14.0）。現況以 `README.zh-TW.md`、
 > `BENCHMARK.zh-TW.md`、`docs/API.zh-TW.md` 為準——下方欄位、範圍與狀態
 > 敘述可能落後實作，衝突時以那些文件與程式碼為準。下文曾構想的付費
-> 託管雲端**未採用**：不託管、不收款、不簽約，只有自架一種部署方式。
+> 託管雲端**未採用**：不收款、不簽約。
+> ⚠️ **過時狀態警告（2027-01-01）：** 這份歷史規劃裡「不託管、只有
+> 自架」的說法**已經過時**。官方託管 bot 已上線、免費跑在免費主機上，
+> 營運者保管使用它的 guild 的資料（見 `docs/OFFICIAL_BOT.zh-TW.md`、
+> `docs/PRIVACY.zh-TW.md`、`SECURITY.zh-TW.md`）；自架仍可選、控制最
+> 完整。下文不描述目前的部署方式。
 
 ## 0. 深度沉思結論
 

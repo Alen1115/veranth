@@ -412,6 +412,45 @@ function memoryOptions(values, keys, baseDir = BOT_DIR) {
   };
 }
 
+
+/** Same file for multiple stores (audit 2027-01-01): two stores
+ *  writing one path corrupt each other (last writer wins, the
+ *  other store's data vanishes or fails to load). Refuse at
+ *  startup, naming both settings. The Pass registry's derived
+ *  state file (<registry>.state.json) counts too. Case-insensitive
+ *  compare on Windows-style paths is approximated by lowercasing
+ *  only when the path looks Windows-ish; POSIX stays exact. */
+function checkDistinctStorePaths(entries) {
+  const seen = new Map();
+  for (const [name, path] of entries) {
+    if (!path) continue;
+    const key = /^[A-Za-z]:[\\/]/.test(path) || path.includes('\\')
+      ? path.toLowerCase() : path;
+    if (seen.has(key)) {
+      throw new Error(`${seen.get(key)} 和 ${name} 指到同一個檔案（${path}）：兩個儲存庫寫同一個檔案會互相覆蓋、資料會消失，所以 bot 拒絕啟動。請給每個設定不同的檔案路徑。(EN: ${seen.get(key)} and ${name} point at the same file (${path}) — two stores writing one file overwrite each other, so the bot refuses to start. Give each setting its own file path.)`);
+    }
+    seen.set(key, name);
+  }
+}
+const STORE_ENV_NAMES = {
+  memoryFile: 'VERANTH_MEMORY_FILE',
+  passRegistryFile: 'VERANTH_PASS_REGISTRY',
+  guildStoreFile: 'VERANTH_GUILD_STORE_FILE',
+  baselineFile: 'VERANTH_BASELINE_FILE',
+  feedbackFile: 'VERANTH_FEEDBACK_FILE',
+  activityFile: 'VERANTH_ACTIVITY_FILE'
+};
+function distinctPathsFor(cfg, names) {
+  const entries = names.map(name =>
+    [STORE_ENV_NAMES[name] ?? name, cfg[name] ?? null]);
+  if (cfg.passRegistryFile) {
+    entries.push(['VERANTH_PASS_REGISTRY state file',
+      `${cfg.passRegistryFile}.state.json`]);
+  }
+  checkDistinctStorePaths(entries);
+  return cfg;
+}
+
 /**
  * Validate raw config values -> { token, channelId, guildId }.
  * Pure and exported for tests. Throws plain-language errors.
@@ -439,18 +478,14 @@ export function validateConfig(values = {}, { envDir = BOT_DIR } = {}) {
     // VERANTH_LOCALE stays allowed as the operator default language
     // (command replies before a guild picks its own, operator logs);
     // each guild's card language comes from /veranth setup.
-    return {
+    return distinctPathsFor({
       mode, token, channelId: null, guildId: null,
       locale: checkLocale(safe.VERANTH_LOCALE),
-      // null, not defaults: official mode has no memory file, and a
-      // validated official config must round-trip through
-      // validateBotConfig without tripping the rejection above.
       memoryFile: null, memoryDays: null, memoryMaxEntries: null,
       passRegistryFile: null, passPreset: null, guildStoreFile,
-      // S-tier storage is operator opt-in in both modes; records
-      // are keyed per guild, so official guilds stay isolated.
       ...sTierOptions(safe, S_TIER_ENV_KEYS, envDir)
-    };
+    }, ['guildStoreFile', 'baselineFile', 'feedbackFile',
+      'activityFile']);
   }
   const channelId = checkChannelId(cleanValue(safe.VERANTH_ADMIN_CHANNEL_ID));
   const guildId = checkGuildId(cleanValue(safe.VERANTH_GUILD_ID));
@@ -461,11 +496,12 @@ export function validateConfig(values = {}, { envDir = BOT_DIR } = {}) {
   const pass = passOptions(safe, {
     file: 'VERANTH_PASS_REGISTRY', preset: 'VERANTH_PASS_PRESET'
   }, envDir);
-  return {
+  return distinctPathsFor({
     mode, token, channelId, guildId, guildStoreFile: null,
     locale: checkLocale(safe.VERANTH_LOCALE), ...memory, ...pass,
     ...sTierOptions(safe, S_TIER_ENV_KEYS, envDir)
-  };
+  }, ['memoryFile', 'passRegistryFile', 'baselineFile',
+    'feedbackFile', 'activityFile']);
 }
 
 /**
@@ -500,16 +536,14 @@ export function validateBotConfig(config = {}) {
     ['passPreset', safe.passPreset]
   ]);
   if (mode === 'official') {
-    return {
+    return distinctPathsFor({
       mode, token, channelId: null, guildId: null,
       locale: checkLocale(safe.locale),
-      // null, not defaults: official mode has no memory file, and a
-      // validated official config must round-trip through
-      // validateBotConfig without tripping the rejection above.
       memoryFile: null, memoryDays: null, memoryMaxEntries: null,
       passRegistryFile: null, passPreset: null, guildStoreFile,
       ...sTierOptions(safe, S_TIER_SHAPED_KEYS, BOT_DIR)
-    };
+    }, ['guildStoreFile', 'baselineFile', 'feedbackFile',
+      'activityFile']);
   }
   const channelId = checkChannelId(cleanValue(safe.channelId));
   const guildId = checkGuildId(cleanValue(safe.guildId));
@@ -522,11 +556,12 @@ export function validateBotConfig(config = {}) {
   const pass = passOptions(safe, {
     file: 'passRegistryFile', preset: 'passPreset'
   }, BOT_DIR);
-  return {
+  return distinctPathsFor({
     mode, token, channelId, guildId, guildStoreFile: null,
     locale: checkLocale(safe.locale), ...memory, ...pass,
     ...sTierOptions(safe, S_TIER_SHAPED_KEYS, BOT_DIR)
-  };
+  }, ['memoryFile', 'passRegistryFile', 'baselineFile',
+    'feedbackFile', 'activityFile']);
 }
 
 /**

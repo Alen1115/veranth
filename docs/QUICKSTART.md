@@ -1,7 +1,7 @@
 # VERANTH Quickstart (10 minutes)
 
 > [Documentation index](INDEX.md) · [README (English)](../README.md) · [Traditional Chinese](QUICKSTART.zh-TW.md)
-> Status: open source (Apache-2.0, v0.13.0), synthetic practice data. Default is shadow mode: recommend only, enforce nothing.
+> Status: open source (Apache-2.0, v0.14.0), synthetic practice data. Default is shadow mode: recommend only, enforce nothing.
 > Attribution: VERANTH was written by Muse (Built with Muse).
 > Note: language is **English by default** everywhere — SDK reason lines
 > (`createVeranthClient({ locale: 'en' })`, or omit it), examples/mock
@@ -10,11 +10,13 @@
 > `locale: 'zh-TW'` / `VERANTH_LOCALE=zh-TW` / the demo switch.
 >
 > **Honest limits (read before you run anything)**: synthetic metrics are not real-world
-> accuracy. The synthetic 98.3% precision is at a 52% problem-account rate among labeled accounts (30 ambiguous excluded from precision/recall, all flagged as challenges);
-> at a realistic 1% rate the same figures imply about 34.7% precision, and
+> accuracy. The synthetic 96.6% precision is at a 52% problem-account rate among labeled accounts (30 ambiguous excluded from precision/recall, all flagged as challenges);
+> at a realistic 1% rate the same figures imply about 21.0% precision, and
 > about 19 of every 1000 normal newcomers get a soft challenge (not a ban).
 > A farm that reads the rules and dilutes coordination signals to about 0.38 or
-> below, or splits into groups of 5 or fewer, can still pass (known-rules
+> below still passes, and at about 0.45 cells of 3 or fewer still pass
+> while cells of 4 or more are challenged (old, verified, diverse
+> accounts; other combinations differ) — it can still pass (known-rules
 > floor). Always start in shadow mode (recommendations only); do not enforce
 > bans directly. Full conversion: `../BENCHMARK.md`.
 
@@ -38,7 +40,7 @@ Shift+right-click and choose "Open terminal here", or open PowerShell and `cd` i
 
 ```powershell
 node --version      # should show v20 or later
-npm test            # expected: tests 650 / pass 650 / fail 0
+npm test            # expected: tests 705 / pass 705 / fail 0
 npm run examples    # expected output below and in ../examples/README.md
 npm run example:pass # VERANTH Pass demo (bot accounts only; guide: VERANTH_PASS.md)
 ```

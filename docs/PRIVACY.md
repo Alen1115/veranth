@@ -35,13 +35,20 @@ Only public join-time signals and the settings needed to run in your server
   pack, and issue/expiry times, stored per guild in the guild settings
   file. Revoking removes the record; `/veranth delete-data` deletes all
   of that guild's Simple Passes. Expired passes never authorize.
-- **Join signals for people who join after setup**: Discord user ID,
-  username / display name (and server nickname if one is set — all presented
-  names are checked for scam-lure words and name templates), whether the
-  account has an avatar (and the avatar reference Discord provides; identical
-  avatar references across a join wave are compared, in RAM only), account
-  age (derived from the account creation date Discord exposes), and the time
-  they joined your guild.
+- **Join signals for people who join after setup** — the complete list of
+  join-time fields the bot reads from Discord's join event: Discord user
+  ID; username, global display name (including whether one is set at
+  all), and server nickname if one is set (all presented names are
+  checked for scam-lure words and name templates); whether the account
+  has an avatar (and the avatar reference Discord provides; identical
+  avatar references across a join wave are compared, in RAM only);
+  account age (derived from the account creation date Discord exposes);
+  the time they joined your guild; whether membership screening is
+  still pending (`pending`); whether Discord flags the account as a
+  bot; the account's public badge flags (`public_flags`, for example
+  staff/partner/early-supporter badges); and the legacy discriminator
+  value if Discord still provides one. Nothing else about the account
+  is read at join time.
 - **Derived results**: the recommendation card the bot posts in your private
   admin channel (scores and plain-language reasons), short-lived join
   memory used to notice a wave of accounts joining together, and
@@ -97,7 +104,7 @@ another guild.
   deleted when the bot is removed from the guild or when an admin runs
   `/veranth delete-data`.
 - **Join memory**: the join cohort used to spot waves covers roughly
-  the last 30 minutes and lives in RAM; provisional-card recheck
+  the last 2 hours and lives in RAM; provisional-card recheck
   records also live in RAM for up to 24 hours. A restart forgets both.
   They are not a permanent history of your members.
 - **Baseline / activity / feedback**: baseline hourly aggregates are

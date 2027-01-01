@@ -55,7 +55,7 @@ function presentCore({ owner, agent, pass, community }, {
     ownerPublicKey: owner.publicKey, consumedNonces: new Set(),
     firstSeenAt: Date.now() - 14 * DAY,
     revocations: revocations ?? [],
-    issuedNonces: issuedNonces ?? new Set([challenge.nonce]),
+    issuedNonces: issuedNonces ?? [{ nonce: challenge.nonce, communityId: community, action, agentId: 'helper-1', issuedAt: challenge.issuedAt, expiresAt: challenge.expiresAt }],
     ...(trustedAttesters ? { trustedAttesters } : {}),
     ...(communityApprovedOfficial !== undefined
       ? { communityApprovedOfficial } : {})
@@ -266,7 +266,7 @@ test('audit3-10: self-minted challenge proof refused when issued set given', () 
   const ok = verifyPassPresentation(ctx.pass, proof, {
     expectedAgentId: 'helper-1', communityId: ctx.community,
     action: 'public-reply', ownerPublicKey: ctx.owner.publicKey,
-    consumedNonces: consumed, issuedNonces: new Set([challenge.nonce]),
+    consumedNonces: consumed, issuedNonces: [{ nonce: challenge.nonce, communityId: ctx.community, action: 'public-reply', agentId: 'helper-1', issuedAt: challenge.issuedAt, expiresAt: challenge.expiresAt }],
     revocations: [], firstSeenAt: Date.now() - 14 * DAY
   });
   assert.equal(ok.status, 'verified');

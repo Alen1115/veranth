@@ -16,16 +16,16 @@ meets a "challenge" first — a soft measure (delayed privileges, extra
 verification, rate limiting, observation) — not a ban, and your community must provide an appeal path (see question 7; appeal/override are dashboard practice + SDK feedback, not bot built-ins). When data is thin or signals conflict, the
 principle is to challenge or review first, not to recommend blocking outright.
 
-## 2. Is 98.3% the real-world accuracy?
+## 2. Is 96.6% the real-world accuracy?
 
 No. That number comes from synthetic practice data: 360 accounts
 total, 330 labeled (172 problem accounts = 52% **of labeled
 accounts**; far higher than in a real community) plus 30 ambiguous
 accounts. The ambiguous 30 are excluded from the precision/recall
 denominator — and all 30 are flagged as soft challenges, so
-excluding them does not hide silent allows; it does mean 98.3% is
-not "98.3% of everyone who joined was judged correctly". Converting the same figures
-to a more realistic rate: when problem accounts are 1%, only about 34.7% of
+excluding them does not hide silent allows; it does mean 96.6% is
+not "96.6% of everyone who joined was judged correctly". Converting the same figures
+to a more realistic rate: when problem accounts are 1%, only about 21.0% of
 flagged people are actually a problem, and roughly 19 out of every 1,000
 normal new members get challenged (a soft measure, not a ban). That's exactly
 why it defaults to recommend-only and takes no action itself. See the full
@@ -171,7 +171,7 @@ image and one display name such as "Free Nitro" — is now measured as
 a cohort and flagged for review; sharing an avatar and display name
 with an innocent name floors at challenge (a clan/fan event looks
 like that too).
-The 98.3% / 100.0% synthetic numbers measure the full-signal engine,
+The 96.6% / 100.0% synthetic numbers measure the full-signal engine,
 not the bot. Catching aged farms needs beyond-join signals; until
 then, treat the bot as a raid/cluster review aid, not a farm guarantee.
 

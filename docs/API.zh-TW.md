@@ -1,4 +1,4 @@
-# VERANTH API 參考（v0.13.0）
+# VERANTH API 參考（v0.14.0）
 
 > 由 Muse 撰寫（Built with Muse）。
 
@@ -115,15 +115,15 @@ const veranth = createVeranthClient({
 
 | 預設 | 取向 | 合成基準參考 |
 |---|---|---|
-| conservative | 少誤傷、人力有限 | Precision（被標記者真的有問題的比例）98.8%、Recall（真問題被抓到的比例）98.8%、Batch（批次審核單位比例）12.2% |
-| balanced | 預設，批次審核 + 高危害優先 | Precision 98.3%、Recall 100.0%、Batch 12.5% |
-| high-recall | 攻擊期間，多挑戰多審核 | Precision 97.7%、Recall 100.0%、FPR 2.5%、Batch 13.9% |
+| conservative | 少誤傷、人力有限 | Precision（被標記者真的有問題的比例）97.2%、Recall（真問題被抓到的比例）99.4%、Batch（批次審核單位比例）13.9% |
+| balanced | 預設，批次審核 + 高危害優先 | Precision 96.6%、Recall 100.0%、Batch 14.2% |
+| high-recall | 攻擊期間，多挑戰多審核 | Precision 95.6%、Recall 100.0%、FPR 5.1%、Batch 15.6% |
 
-> ⚠️ **上面的 98.3% 要誠實讀**：它是**合成數字**，量測時問題帳號佔
+> ⚠️ **上面的 96.6% 要誠實讀**：它是**合成數字**，量測時問題帳號佔
 > **有標籤帳號**的 52%（共 360、有標籤 330、模稜 30 不進精確率／
 > 召回、全部被標記為挑戰）——**不代表真實準確率**。真實比例 1% 時
-> 同一組數字換算精確率約 **34.7%**，每 1000 名正常新成員約 19 人
-> 被挑戰。引用 98.3% 必須同時講這個比例；完整換算見
+> 同一組數字換算精確率約 **21.0%**，每 1000 名正常新成員約 19 人
+> 被挑戰。引用 96.6% 必須同時講這個比例；完整換算見
 > `../BENCHMARK.zh-TW.md`。
 
 ## client.assessAccount(input) → Assessment
@@ -209,14 +209,14 @@ headroom 的 30%、第三訊號 12%，堆疊相關加入特徵造不出強度。
 ## client.assessBatchSafe(inputs)
 
 不因單筆問題丟例外：無效／重複的帳號拿到 fallback assessment 並進
-`errors[]`，有效帳號一起評（內部分塊、每塊 1000，總量上限 100000）。
+`errors[]`，有效帳號一起評（內部分塊、每塊 1000，總量上限 20000）。
 訊號管線範例（`examples/signal-pipeline/`）用的就是它。
 代價：分塊邊界兩側的群集看不到，raid 批次請盡量同一批送。
 
 
 記憶體代價：分塊只限制每一塊的群集計算，**不**限制總記憶體。整個輸入
 陣列、每筆驗證後帳號、每筆評估結果都同時留在記憶體裡，所以一次餵
-100,000 個帳號就需要約 100,000 筆帳號＋評估結果的記憶體。大量匯入時
+20,000 個帳號就需要約 20,000 筆帳號＋評估結果的記憶體。大量匯入時
 請自己切分輸入、分段處理／串流輸出，不要靠一次巨大的
 `assessBatchSafe` 呼叫。
 
@@ -230,9 +230,19 @@ headroom 的 30%、第三訊號 12%，堆疊相關加入特徵造不出強度。
   欄位名拼錯會靜默丟掉該欄位（訊號／agent 主張只會降低完整度／
   信任，不會提高）；請對照 schema／SDK 型別檢查欄位名。
   私鑰形狀的頂層欄位名（`privateKey`、`seedPhrase`、`mnemonic`
-  等）仍會大聲報錯。字串欄位拒絕控制／隱形字元與孤立代理字元
-  （正常 emoji 等星平面字元可通過），錯誤 path／message 裡的
-  CR/LF 等不安全字元會被換掉，惡意欄位名不能偽造 log 行。
+  等）仍會大聲報錯。字串欄位拒絕控制、bidi、格式與 tag 字元
+  （含 U+2066–U+2069 isolate、U+061C、U+180E、U+00AD、U+034F、
+  U+E0000–U+E007F tag）與孤立代理字元。正常 emoji 可通過，包括
+  緊跟在可見字元後的呈現選擇符（U+FE0E／U+FE0F）、以及嚴格在
+  emoji 序列內的 ZWJ（家庭／職業／旗幟 emoji）；獨立的選擇符或
+  把字母拆開的 ZWJ 會被拒絕。JSON schema 鏡像同一組字元，只有一
+  處更嚴：schema 拒絕 runtime 顯示名稱檢查接受的 ZWJ emoji 序列，
+  所以 schema 通過 ⇒ runtime 通過，反過來不保證。id 或顯示名稱
+  經 confusable 折疊後只是「看起來像」保留角色字（西里爾-аdmin、
+  ADMIN、adm1n）仍是不同且合法的 id，但會拿到驗證 **warning**
+  ——在意冒充就自己比對名冊的 confusable skeleton；有限的折疊表
+  是警告輔助，不是證明。錯誤 path／message 裡的 CR/LF 等不安全
+  字元會被換掉，惡意欄位名不能偽造 log 行。
 - `validateEvent(event)` → 事件類型／accountId／timestamp 檢查。
   只讀已知事件／metadata 欄位；未知欄位一律不讀、不存、不回顯，
   不管物件帶了多少個——跟上面 `validateAccount` 同一個列舉
@@ -337,9 +347,14 @@ metadata 只放已最小化／已雜湊的值（`hashedNetworkId`、`templateId`
   action, now, revocations, ownerPublicKey, consumedNonces,
   issuedNonces, trustedAttesters, communityApprovedOfficial,
   firstSeenAt})`——把**你社群發出的挑戰**用 `issuedNonces`
-  傳入（nonce 的 Set，或 `{nonce, communityId?, action?,
-  agentId?}` 紀錄）：自己鑄的／預先簽好的證明會被拒絕
-  （`pass-challenge-not-issued`，隨機碼不消耗）。結果另帶
+  傳入，格式是**完整挑戰紀錄**陣列 `{nonce, communityId, action,
+  agentId, issuedAt, expiresAt}`（`issuedAtMs`／`expiresAtMs`
+  毫秒數字可代替 ISO 字串），在發出挑戰時就保存：自己鑄的／預先
+  簽好的證明會被拒絕（`pass-challenge-not-issued`，隨機碼不
+  消耗）。只給 nonce 的 Set／陣列、或紀錄缺任何綁定欄位，會以
+  `pass-issued-challenge-unbound` 失敗關閉——光有 nonce 綁不住
+  到期／社群／動作／agent，因為收到挑戰的人可以之後用新的時間戳
+  重簽。結果另帶
   `officialLikeName` 與 `attestationScopeBound`。
   → 帶品牌標記的 `{status, authorized, reasons, payload, action,
   communityId, verifiedAt, isNewPass, identityAttested}`；截圖／自稱、
@@ -377,8 +392,11 @@ metadata 只放已最小化／已雜湊的值（`hashedNetworkId`、`templateId`
 傳 `revocations`（社群目前的撤銷清單）與 `issuedNonces`（你的社群
 實際發出過的挑戰），連同 `consumedNonces`。缺任何一個都失敗關閉——
 結果永遠拿不到放行——因為沒有它們，分不出撤銷的證、自己鑄的／
-預先簽好的證明跟真的差在哪。空清單／空集合是合法的「明確表示沒有」；
-把選項整個省略不是。時鐘偏差：證的 `issuedAt` 在未來 5 分鐘內視為
+預先簽好的證明跟真的差在哪。空陣列是合法的「明確表示沒有發過」；
+把選項整個省略不是，只給 nonce 的 Set 也不是（見上方
+`pass-issued-challenge-unbound`）。遷移方式：呼叫
+`createPassChallenge` 時把整個挑戰加上發給哪個 `agentId` 一起保存，
+驗證時傳回那些紀錄——不要只存 `challenge.nonce`。時鐘偏差：證的 `issuedAt` 在未來 5 分鐘內視為
 時鐘偏差容忍；超過就拒絕。發證與驗證端請用 NTP 同步時鐘，不要靠
 這個容忍額度。第二級標籤：第二級證宣稱綁主人在社群的帳號，但除非
 你的社群自己驗證過這個綁定（例如用自己的流程登記了
@@ -476,7 +494,8 @@ HMAC-SHA256 雜湊群組 id（`h_` 加 32 個 hex 字元），用 salt 當金鑰
 `cluster-peer-evidence`（中等協同混在多數可疑的大群集，整批軟
 挑戰；assessment 旗標 `clusterPeerEvidence`）。兩旗標皆為新增
 assessment 欄位；都不阻擋、也不把本已符合審核的帳號降級。Pass 驗證缺必填輸入回
-`pass-revocations-missing`／`pass-issued-nonces-missing`；
+`pass-revocations-missing`／`pass-issued-nonces-missing`，未綁定
+（只給 nonce 或紀錄不完整）回 `pass-issued-challenge-unbound`；
 `allowSelfMintedUnsafe:true` 是僅針對 `issuedNonces` 的明示
 不安全例外。
 信任（節錄）：`agent-verified`、`shared-network-autoclear`、
@@ -495,7 +514,7 @@ assessment 欄位；都不阻擋、也不把本已符合審核的帳號降級。
 ## 錯誤與版本
 
 - 輸入錯誤：`VeranthValidationError`（`code: 'VERANTH_VALIDATION_FAILED'`），`errors[]` 逐欄位 `{path, message, code}`；欄位碼：`required`、`unknown_field`、`invalid_type`、`invalid_enum`、`invalid_value`、`out_of_range`、`too_large`、`duplicate`。設定錯誤（policy/mode/failMode/locale/options 不合法）：`TypeError` 加 `code: 'VERANTH_INVALID_OPTION'`；其他穩定碼 `VERANTH_ASSESSMENT_FAILED`、`VERANTH_FEEDBACK_STORE_FULL`、`VERANTH_DUPLICATE_FEEDBACK`，完整清單匯出為 `VERANTH_ERROR_CODES`，用 `code` 判斷、不要看訊息文字。
-- 版本 `0.13.0`（`VERANTH_VERSION`）：1.0 之前無相容性承諾；API 可能調整，棄用政策尚待定義。
+- 版本 `0.14.0`（`VERANTH_VERSION`）：1.0 之前無相容性承諾；API 可能調整，棄用政策尚待定義。
 
 ## 處置與顯示提醒
 
@@ -511,11 +530,13 @@ assessment 欄位；都不阻擋、也不把本已符合審核的帳號降級。
   Tab／CR，含前置空白之後的）——在前面加單引號。帳號 id 本來就拒絕
   公式開頭字元，但顯示名稱與理由文字受使用者影響、可能以公式字元
   開頭；沒跳脫的匯出檔在試算表打開可能被當公式執行。
-- 合成指標比例提醒：Precision 98.3% 是問題帳號佔**有標籤帳號** 52% 時的合成數字（共 360、有標籤 330、模稜 30 不進精確率／召回且全部被標記為挑戰），
-  不代表真實準確率；1% 時換算約 34.7%，每 1000 名新成員約 24 人被挑戰
+- 合成指標比例提醒：Precision 96.6% 是問題帳號佔**有標籤帳號** 52% 時的合成數字（共 360、有標籤 330、模稜 30 不進精確率／召回且全部被標記為挑戰），
+  不代表真實準確率；1% 時換算約 21.0%，每 1000 名新成員約 24 人被挑戰
   （其中約 19 人是正常人，即每 1000 名正常新成員約 19 人被軟挑戰）。
   Hard FP 0.0%（誤標 3 人全為軟挑戰）；可用 `npm run benchmark` 重跑。
   對外引用附比例與 FPR，見 `../BENCHMARK.zh-TW.md`。
-- 知規則底線：農場讀懂規則、把協同訊號壓到約 0.38 以下或拆成 5 人
-  以下小群，仍可能被放行。公開權重／門檻後偵測效果會下降，不要把
+- 知規則底線：農場讀懂規則、把五個協同訊號壓到約 0.38 以下仍會放行；
+  約 0.45 時拆成 3 人以下小格仍放行、4 人以上小格全挑戰（量測條件為
+  老帳號、已驗證、行為多樣；其他訊號組合結果不同）。公開權重／門檻後
+  偵測效果會下降，不要把
   合成召回講成真實保證（見 `../BENCHMARK.zh-TW.md`）。

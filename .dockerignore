@@ -25,3 +25,42 @@ exports/
 *.state.json
 *veranth-state*.json
 internal/
+
+# Documented bot state defaults (bot/.env.example) and generated
+# VERANTH Pass flow files stay out of the image, at the root or in
+# bot/ (where relative state paths resolve). Trailing * covers
+# atomic-write temp files.
+veranth-guilds.json*
+veranth-baseline.json*
+veranth-feedback.json*
+veranth-activity.json*
+veranth-memory.json*
+veranth-passes.json*
+**/veranth-guilds.json*
+**/veranth-baseline.json*
+**/veranth-feedback.json*
+**/veranth-activity.json*
+**/veranth-memory.json*
+**/veranth-passes.json*
+**/*guilds*.json
+**/*baseline*.json
+**/*feedback*.json
+**/*activity*.json
+**/*passes*.json
+**/*pass-registry*.json
+**/*registry*.json
+**/*memory*.json
+**/*.state.json
+**/*veranth-state*.json
+pass.json
+proof.json
+challenge.json
+attestation.json
+attestation*.json
+draft.json
+**/pass.json
+**/proof.json
+**/challenge.json
+**/attestation.json
+**/attestation*.json
+**/draft.json

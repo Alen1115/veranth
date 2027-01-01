@@ -22,7 +22,8 @@ import {
   VeranthValidationError, VERANTH_ERROR_CODES, errorCodeFor, withErrorCodes,
   SIGNAL_FIELDS, UNIT_FIELDS, COUNT_FIELDS, EVENT_TYPES,
   hasUnsafeTextChars, snapshotObject, normalizeNfc,
-  findPrivateKeyFieldName, isIsoTimestampString, sanitizeErrorText
+  findPrivateKeyFieldName, isIsoTimestampString, sanitizeErrorText,
+  confusableSkeleton, findConfusableIdCollisions
 } from './validate.js';
 import {
   validateFeedbackRecord, applyAppealOutcome, summarizeFeedback,
@@ -75,10 +76,11 @@ export {
   issuePass, renewPass, revokePass, createPassChallenge, presentPass,
   verifyPassPresentation, evaluatePassPreset, recommendPassAction,
   formatPassAdminCard, formatPassMemberLabel,
-  isOfficialImpersonationName, isPassId, normalizePassId
+  isOfficialImpersonationName, isPassId, normalizePassId,
+  confusableSkeleton, findConfusableIdCollisions
 };
 
-export const VERANTH_VERSION = '0.13.0';
+export const VERANTH_VERSION = '0.14.0';
 
 /** Every `reasons[].code` an assessment can carry. Branch on these
  *  stable codes in your UI/logs; `reasons[].text` is human wording and
@@ -124,15 +126,15 @@ export const VERANTH_LIMITS = Object.freeze({
   maxBatchSize: 1000,
   // assessBatchSafe chunks internally but the total is still capped so
   // a hostile caller cannot force unbounded allocation. WARNING: the
-  // cap is not a memory guarantee — a 100000-account call retains
+  // cap is not a memory guarantee — a 20000-account call retains
   // every input, normalized account, assessment (with reasons),
   // cluster and review-queue entry until it returns (audit round 4;
-  // measured ~1 KB retained per sparse account, ~100 MB at the
+  // measured ~1 KB retained per sparse account, ~20-80 MB at the
   // cap, more with richer signals/reasons, plus transient chunk
   // graphs). For large backfills, call assessBatchSafe in slices
   // to hold (e.g. 1000-10000) and stream results out between calls;
   // note clusters/credential-reuse spanning slices are not seen.
-  maxBatchSafeSize: 100000,
+  maxBatchSafeSize: 20000,
   maxEventsPerAggregate: 10000,
   maxIdLength: 128,
   maxDisplayNameLength: 200,
@@ -831,8 +833,8 @@ export function createVeranthClient(rawOptions = {}) {
    * MEMORY WARNING (audit round 4): chunking bounds the per-chunk
    * graph, not total retention — all inputs, normalized accounts,
    * assessments, clusters and errors for the whole call (up to
-   * maxBatchSafeSize = 100000) are held until return. Measured
-   * ~100 MB retained at the cap for sparse accounts (more with
+   * maxBatchSafeSize = 20000) are held until return. Measured
+   * tens of MB retained at the cap for sparse accounts (more with
    * richer signals); slice large backfills yourself and
    * stream results out between calls.
    */

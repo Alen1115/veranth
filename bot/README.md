@@ -10,7 +10,8 @@ discord.js, no `npm install`. For a first install, follow
 Traditional Chinese version: [README.zh-TW.md](README.zh-TW.md).
 
 - Someone joins → public join signals are computed (account age, join rate
-  over 1/10/30 minutes, same-cohort same-age share, no-avatar share, name
+  over 1/10/30 minutes plus a 2-hour count-based resemblance
+  sub-cohort (dilution/drip resistant), same-cohort same-age share, no-avatar share, name
   templates, pending = has not finished membership screening,
   public_flags = public badges, and more) → VERANTH evaluates in batch (so
   clusters are visible) → a plain-language suggestion card is posted to the
@@ -83,10 +84,10 @@ loud startup error naming the key, not silently ignored.
 ## Honest limitations (know these before installing)
 
 - Synthetic calibration is not real-world accuracy: the synthetic precision
-  of 98.3% is measured when problem accounts make up 52% of **labeled**
+  of 96.6% is measured when problem accounts make up 52% of **labeled**
   accounts (30 ambiguous excluded from precision/recall, all flagged
   as challenges); at a
-  realistic 1% share the conversion gives about 34.7%, so most flagged
+  realistic 1% share the conversion gives about 21.0%, so most flagged
   accounts are normal people. That is why suggestion cards lean on soft
   challenges and never auto-ban (shadow only).
 - Signals that cannot be measured (IP, message content, reports,

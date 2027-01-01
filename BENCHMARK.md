@@ -1,16 +1,28 @@
-# VERANTH Synthetic Adversarial Benchmark (v0.3 fixed benchmark, still current in v0.13.0)
+# VERANTH Synthetic Adversarial Benchmark (v0.3 fixed benchmark, still current in v0.14.0)
+
+
+> **2027-01-01 audit-fix round (written by Muse) — current numbers:**
+> fixing monotonicity/cluster-dilution/autoclear/takeover evasions
+> traded synthetic precision for recall: fixed benchmark Precision
+> 98.3% -> 96.6%, Recall 100.0%, FPR 1.9% -> 3.8% (FP 3 -> 6, all
+> soft challenges, Hard FP 0); held-out x3 Precision 95.6%, Recall
+> 99.8% -> 100.0% (FN 1 -> 0), FPR 2.7% -> 5.1%; extended x10
+> Precision 95.3%, Recall 98.3% -> 99.3% (FN 29 -> 12), FPR 4.4% ->
+> 5.4%. At a realistic 1% problem rate converted precision is about
+> 21.0%. Synthetic only, not real-world accuracy. Tables below
+> marked v0.3 are historical; held-out/preset tables are current.
 
 > Written by Muse (Built with Muse).
 
 > [Documentation index](docs/INDEX.md) · [README (English)](README.md) · [Traditional Chinese](BENCHMARK.zh-TW.md)
 
 Benchmark created: 2026-12-27 (the v0.3 fixed benchmark). This document was
-last updated for v0.13.0: the fixed benchmark and its numbers below are
+last updated for v0.14.0: the fixed benchmark and its numbers below are
 unchanged since the 2026-12-27 weakness fixes — the title names the
 benchmark's origin, not the current release version.
 Status: synthetic benchmark for the open-source release (Apache-2.0).
 Fixed benchmark: `adversarial` scenario, seed `20261227`, 360 accounts. Held-out: seeds `20270101`, `20270202`, `20270303`, 360 accounts each with parameter perturbation. Extended held-out: ten more perturbed seeds (`20280101` + 137k, k=0..9), 3600 accounts, aggregated in the benchmark output so a threshold tweak cannot hide behind three seeds.
-Rerun: `npm run benchmark` (machine-readable: `npm run --silent benchmark -- --json`); tests `npm test` pass 650/650.
+Rerun: `npm run benchmark` (machine-readable: `npm run --silent benchmark -- --json`); tests `npm test` pass 705/705.
 
 > **Numbers update (rerun after the 2026-12-27 weakness fixes)**: this round fixed five known weaknesses (shared-network resident real-user autoclear, sparse-but-clean new users allowed, authorized agents with low scope violation plus behavior anomalies challenged, suspected compromised old accounts routed to recovery review, joint coordination evidence lowering the known-rules dilution floor). On the fixed benchmark, Precision 91.9% -> 98.3%, Recall 99.4% -> 100.0%, FPR 9.5% -> 1.9%, Hard FP stays 0.0%, FN 1 -> 0, FP 15 -> 3 (all soft challenges). The cost, stated plainly: Human Review Burden 18.6% -> 20.6%, Batch Review Burden 8.1% (29 units) -> 12.5% (45 units), mainly because compromised accounts moved to per-account recovery review (+17 units, cannot be batched). Verify by rerunning `npm run benchmark`. All tables below are post-fix numbers; previously published figures such as 91.9% are superseded (headline numbers in README / home.html are in sync; after the 2026-12-27 adversarial deep-dive the engine was fixed again — evidence-family deduplication later moved human review to 74 people and challenge to 131 people; held-out and preset numbers below are the post-dedupe rerun).
 
@@ -95,10 +107,10 @@ Interpretation: Flagged Burden of 56.9% is still high, mainly due to the synthet
 
 | Seed | Precision | Recall | F1 | FPR | Hard FP | Flagged | Human | Batch | Negatives blocked | Ambiguous safe |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 20270101 | 96.1% | 100.0% | 98.0% | 4.4% | 0.0% | 58.1% | 22.5% | 13.1% | 0 | 100.0% |
-| 20270202 | 98.9% | 100.0% | 99.4% | 1.3% | 0.0% | 56.7% | 21.9% | 13.1% | 0 | 100.0% |
-| 20270303 | 97.7% | 99.4% | 98.6% | 2.5% | 0.0% | 56.9% | 21.9% | 11.9% | 0 | 100.0% |
-| **Total 1080** | **97.5%** | **99.8%** | **98.7%** | **2.7%** | **0.0%** | **57.2%** | **22.1%** | **12.7%** | **0** | **100.0%** |
+| 20270101 | 94.0% | 100.0% | 96.9% | 7.0% | 0.0% | 59.2% | 25.6% | 15.0% | 0 | 100.0% |
+| 20270202 | 97.2% | 100.0% | 98.6% | 3.2% | 0.0% | 57.5% | 25.0% | 14.2% | 0 | 100.0% |
+| 20270303 | 95.6% | 100.0% | 97.7% | 5.1% | 0.0% | 58.3% | 25.0% | 13.9% | 0 | 100.0% |
+| **Total 1080** | **95.6%** | **100.0%** | **97.7%** | **5.1%** | **0.0%** | **58.3%** | **25.2%** | **14.4%** | **0** | **100.0%** |
 
 Held-out aggregate (after the 2026-12-31 accuracy round below): Precision 97.5%, Recall 99.8% (FN 6 -> 1), F1 98.7%, FPR 2.7% (unchanged), negatives blocked 0. Extended held-out x10 (3600 accounts, same generator): Precision 96.0%, Recall 98.3%, F1 97.2%, FPR 4.4%, TP 1691 / FP 70 / TN 1510 / FN 29, negatives blocked 0 — before this round the same ten seeds measured Precision 96.1%, Recall 97.5%, FPR 4.3% (TP 1677 / FP 68 / FN 43), so the round bought +14 TP for +2 FP there; on a separate 20-seed check Recall rose 96.8% -> 97.9% with FP +2. Synthetic only: the extended seeds rule out seed-memorizing, not real-world generalization.
 
@@ -132,9 +144,9 @@ Key slices:
 
 | Preset | Precision | Recall | FPR | Flagged | Human | Batch | Notes |
 |---|---:|---:|---:|---:|---:|---:|---|
-| Conservative (fewer false flags) | 98.8% | 99.4% | 1.3% | 56.4% | 20.3% | 12.2% | Limited review staffing, real-user experience first; more misses |
-| Balanced (default) | 98.3% | 100.0% | 1.9% | 56.9% | 20.6% | 12.5% | Batch cluster review + high-harm first; balances recall and staffing |
-| High-recall (more review) | 97.7% | 100.0% | 2.5% | 57.2% | 25.8% | 13.9% | For use during attacks; catches more, but challenge and review burden rise |
+| Conservative (fewer false flags) | 97.2% | 99.4% | 3.2% | 57.2% | 23.1% | 13.9% | Limited review staffing, real-user experience first; more misses |
+| Balanced (default) | 96.6% | 100.0% | 3.8% | 57.8% | 23.6% | 14.2% | Batch cluster review + high-harm first; balances recall and staffing |
+| High-recall (more review) | 95.6% | 100.0% | 5.1% | 58.3% | 30.0% | 15.6% | For use during attacks; catches more, but challenge and review burden rise |
 
 ## Threshold sweep
 
@@ -245,7 +257,7 @@ What this establishes, plainly:
 
 ## Regression usage
 
-Whenever weights, thresholds, or policy change, rerun `npm run benchmark` on the fixed seed `20261227`, the three held-out seeds, and the extended held-out x10 aggregate (and run `npm test`, currently 650/650), comparing Precision, Recall, FPR, Hard FP, Flagged/Human/Batch Burden, slow and human-operated farm slices, negative examples blocked, and ambiguous safe rate. Any metric trade-off must be stated explicitly.
+Whenever weights, thresholds, or policy change, rerun `npm run benchmark` on the fixed seed `20261227`, the three held-out seeds, and the extended held-out x10 aggregate (and run `npm test`, currently 705/705), comparing Precision, Recall, FPR, Hard FP, Flagged/Human/Batch Burden, slow and human-operated farm slices, negative examples blocked, and ambiguous safe rate. Any metric trade-off must be stated explicitly.
 
 ## Known-rules attacker (M13, measured)
 
@@ -262,9 +274,9 @@ so performance will necessarily drop. The floor of that drop is measured by `tes
 - Mitigation relies on platform-side signal richness and shadow-feedback calibration, not threshold secrecy.
   License: see `LICENSE` (Apache-2.0) and `NOTICE`.
 
-## Local performance measurements (v0.7.3 measured; not re-measured for v0.11.0)
+## Local performance measurements (v0.7.3 measured; not re-measured for v0.14.0)
 
-Measured locally on 2026-12-28 on v0.7.3; v0.7.4–v0.11.0 were not re-measured, so treat these as reference only. treat as a sanity check, not a
+Measured locally on 2026-12-28 on v0.7.3; v0.7.4–v0.14.0 were not re-measured, so treat these as reference only — a sanity check, not a
 guarantee for other hardware or real traffic:
 
 - 300-account raid batch assessed in **842 ms**.

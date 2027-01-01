@@ -308,7 +308,7 @@ test('audit4-5: omitted revocations/issuedNonces never verifies', () => {
   };
   const fresh = () => ({ ...base, consumedNonces: new Set() });
   const noRevocations = verifyPassPresentation(pass, proof, {
-    ...fresh(), issuedNonces: new Set([challenge.nonce])
+    ...fresh(), issuedNonces: [{ nonce: challenge.nonce, communityId: GUILD, action: 'public-reply', agentId: entry.agentId, issuedAt: challenge.issuedAt, expiresAt: challenge.expiresAt }]
   });
   assert.equal(noRevocations.status, 'invalid');
   assert.ok(noRevocations.reasons.some(
@@ -322,7 +322,7 @@ test('audit4-5: omitted revocations/issuedNonces never verifies', () => {
   const neither = verifyPassPresentation(pass, proof, { ...fresh() });
   assert.equal(neither.status, 'invalid');
   const ok = verifyPassPresentation(pass, proof, {
-    ...fresh(), revocations: [], issuedNonces: new Set([challenge.nonce])
+    ...fresh(), revocations: [], issuedNonces: [{ nonce: challenge.nonce, communityId: GUILD, action: 'public-reply', agentId: entry.agentId, issuedAt: challenge.issuedAt, expiresAt: challenge.expiresAt }]
   });
   assert.equal(ok.status, 'verified');
   const unsafe = verifyPassPresentation(pass, proof, {

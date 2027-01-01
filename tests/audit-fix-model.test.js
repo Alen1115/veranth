@@ -59,7 +59,7 @@ test('audit4: template raid caps at review with join-only reason; drip accumulat
   const drip = scenario('new-drip');
   assert.equal(drip.counts.block, 0);
   assert.ok(drip.counts.review > 0, 'drip cohort evidence must accumulate');
-  assert.equal(drip.firstReviewAtJoin, 7);
+  assert.equal(drip.firstReviewAtJoin, 6); // audit 2027: stronger joint/peer evidence
   assert.ok(drip.counts.challenge > 0);
 });
 

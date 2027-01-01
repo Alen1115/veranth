@@ -53,6 +53,7 @@ import {
 import { dirname } from 'node:path';
 import { BOT_DIR, resolveLogger, resolvePassRegistryPath } from './config.js';
 import { resolveLocale, t } from './i18n.js';
+import { duplicateJsonKey } from './pass-registry.js';
 
 export const FEEDBACK_STORE_VERSION = 1;
 export const FEEDBACK_LABELS = Object.freeze(
@@ -158,7 +159,8 @@ export function createFeedbackStore({
   rng = defaultRng, maxRecords = DEFAULT_FEEDBACK_MAX_RECORDS,
   maxRecordsPerGuild = null,
   auditTtlDays = DEFAULT_AUDIT_TTL_DAYS,
-  log, errorLog, locale = 'en', baseDir = BOT_DIR
+  log, errorLog, locale = 'en', baseDir = BOT_DIR,
+  maxFileBytes = MAX_FILE_BYTES
 } = {}) {
   const loc = resolveLocale(locale);
   const L = (en, zh) => t(loc, en, zh);
@@ -173,6 +175,8 @@ export function createFeedbackStore({
     ? resolvePassRegistryPath(filePath.trim(), baseDir) : null;
   const cap = Number.isInteger(maxRecords) && maxRecords >= 1
     ? Math.min(maxRecords, 100000) : DEFAULT_FEEDBACK_MAX_RECORDS;
+  const byteBudget = Number.isInteger(maxFileBytes) && maxFileBytes >= 256
+    ? Math.min(maxFileBytes, MAX_FILE_BYTES) : MAX_FILE_BYTES;
   // Per-guild fair quota (written by Muse). A store bound to one
   // guild (self-hosted) keeps the whole cap; a shared multi-guild
   // store caps each guild at a tenth by default.
@@ -188,6 +192,7 @@ export function createFeedbackStore({
   const guildCounts = new Map(); // guildId -> record count (quota)
   const tombstones = new Map(); // sha256(guildId) -> deletedAtMs
   let dirty = false;
+  let persistTimer = null;
   const tombstoneHash = guildIdInput => createHash('sha256')
     .update(`veranth-feedback-deleted-guild:${guildIdInput}`, 'utf8')
     .digest('hex');
@@ -219,12 +224,15 @@ export function createFeedbackStore({
     try {
       const stat = statSync(path);
       if (!stat.isFile()) throw corruptError('not a file');
-      if (stat.size > MAX_FILE_BYTES) throw corruptError('file too large');
+      if (stat.size > byteBudget) throw corruptError('file too large');
       text = readFileSync(path, 'utf8');
     } catch (err) {
       if (err.message.includes('feedback label file')
         || err.message.includes('回饋標籤檔')) throw err;
       throw corruptError('read failed');
+    }
+    if (duplicateJsonKey(text) !== null) {
+      throw corruptError('duplicate JSON key');
     }
     let parsed;
     try { parsed = JSON.parse(text); } catch { parsed = null; }
@@ -279,16 +287,29 @@ export function createFeedbackStore({
       `[VERANTH] 已從 ${path} 載入 ${records.size} 筆管理員回饋標籤。`));
   }
 
-  /** Rewrite the whole file atomically (0600). Throws on failure. */
-  function persist() {
-    if (!enabled) { dirty = false; return; }
-    const payload = JSON.stringify({
+  function payloadText() {
+    return JSON.stringify({
       version: FEEDBACK_STORE_VERSION,
       guildId: boundGuildId,
       records: [...records.values()],
       deletedGuilds: [...tombstones.entries()]
         .map(([guildHash, deletedAtMs]) => ({ guildHash, deletedAtMs }))
-    }, null, 2);
+    }) + '\n';
+  }
+  /** Rewrite the whole file atomically (0600). Throws on failure. */
+  function persist() {
+    if (persistTimer) { clearTimeout(persistTimer); persistTimer = null; }
+    if (!enabled) { dirty = false; return; }
+    // Compact JSON + persist-time byte budget (audit
+    // 2027-01-01): never write a file the loader would refuse.
+    const payload = payloadText();
+    if (Buffer.byteLength(payload, 'utf8') > byteBudget) {
+      const err = new Error(L(
+        `The feedback label store is full (byte budget ${byteBudget}); nothing was saved. Export and delete old labels before recording more.`,
+        `回饋標籤庫已滿（位元組上限 ${byteBudget}），沒有儲存任何標籤。請先匯出並刪除舊標籤再繼續。`));
+      err.code = 'byte-budget';
+      throw err;
+    }
     const tmp = `${path}.tmp-${process.pid}-${randomBytes(6).toString('hex')}`;
     try {
       mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
@@ -302,6 +323,25 @@ export function createFeedbackStore({
     }
   }
 
+  // Coalesced persist for audit sampling (audit 2027-01-01):
+  // sampling runs on the join path, so a burst of sampled joins
+  // must not become a burst of synchronous whole-file writes.
+  // Labels/deletes still persist immediately (durability where
+  // an admin was told "saved"); a pending audit sample lost to
+  // a crash inside the debounce window only loses that sample.
+  function schedulePersist() {
+    if (!enabled || persistTimer) return;
+    persistTimer = setTimeout(() => {
+      persistTimer = null;
+      try { persist(); } catch {
+        dirty = true;
+        safeError(L(
+          '⚠️ The feedback label file could not be written; labels keep working in memory and the write is retried on the next label/delete. Check the file path and permissions.',
+          '⚠️ 回饋標籤檔寫不進去；標籤先在記憶體運作，下次標籤／刪除時會重試寫入。請檢查檔案路徑與權限。'));
+      }
+    }, 2000);
+    persistTimer?.unref?.();
+  }
   function writeFailedError() {
     return new Error(L(
       'The feedback label file could not be written, so nothing was saved. The bot operator should check the file path and permissions.',
@@ -374,10 +414,13 @@ export function createFeedbackStore({
     filePath: path,
     guildId: boundGuildId,
     maxRecords: cap,
+    maxFileBytes: byteBudget,
     maxRecordsPerGuild: perGuildCap,
     auditTtlDays: ttlMs / DAY_MS,
     size() { return records.size; },
-    isDirty() { return dirty; },
+    isDirty() { return dirty || persistTimer !== null; },
+    /** Flush a coalesced audit-sample write now (shutdown/tests). */
+    flush() { if (persistTimer) persist(); },
     auditRate() { return rate; },
     /** Change the audit sampling rate at runtime (0 = off, 1 = all). */
     setAuditRate(value) { rate = checkRate(value); return rate; },
@@ -484,9 +527,10 @@ export function createFeedbackStore({
       if (!existing) bumpCount(guildIdInput, 1);
       try {
         persist();
-      } catch {
+      } catch (err) {
         if (existing) records.set(key, existing);
         else { records.delete(key); bumpCount(guildIdInput, -1); }
+        if (err?.code === 'byte-budget') throw err;
         throw writeFailedError();
       }
       return { record: copy(record), duplicate: false, updated: Boolean(existing) };
@@ -563,13 +607,16 @@ export function createFeedbackStore({
       };
       records.set(key, record);
       if (!existing) bumpCount(guildIdInput, 1);
-      try {
-        persist();
-      } catch {
+      // Byte-budget pre-check, then coalesced write (above).
+      // Sampling is opportunistic: a full byte budget means
+      // "not sampled", never a join-path error.
+      if (enabled
+        && Buffer.byteLength(payloadText(), 'utf8') > byteBudget) {
         if (existing) records.set(key, existing);
         else { records.delete(key); bumpCount(guildIdInput, -1); }
-        throw writeFailedError();
+        return result(false, 'store-full');
       }
+      schedulePersist();
       return result(true, 'sampled', record);
     },
 

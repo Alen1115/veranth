@@ -82,16 +82,24 @@ Members）或封鎖成員（Ban Members），你也不要給。如果邀請頁�
   你的 guild 設定會被刪除——確切保留與刪除什麼見
   [隱私政策](PRIVACY.zh-TW.md)。
 - **刪已存資料但保留 bot：** 執行 `/veranth delete-data` 指令
-  （需要「管理伺服器」權限）。它會刪除這個 guild 的設定、簡單 Pass、記憶體
+  （需要**「管理員」權限**——破壞性動作、setup 後更改管理員頻道、
+  官方公告權限包的變更都需要「管理員」；只有「管理伺服器」只夠做
+  日常 setup／status 與另外兩種簡單 Pass 權限包）。它會刪除這個 guild 的設定、簡單 Pass、記憶體
   加入紀錄、基準彙總、活動窗與回饋標籤（會留一個雜湊刪除標記，
   避免舊回饋按鈕讓標籤復活；重新 `/veranth setup` 會清掉它）。
   之後要重跑 `/veranth setup`，卡片才會恢復。`/veranth disable`
   是暫停不刪設定；`/veranth status` 看目前設定。
 - **setup 是加入開關**（由 Muse 撰寫）：`/veranth feedback`、
-  `feedback-stats`、`activity`、`activity-clear`、`pass`、`pass-list`、
-  `pass-revoke` 只在跑過
-  `/veranth setup` 且伺服器未停用時能用。未設定、暫停中或
-  `delete-data` 之後，它們不儲存也不讀取任何資料。
+  `feedback-stats`、`activity`、`activity-clear`、`pass`（發證）只在
+  跑過 `/veranth setup` 且伺服器未停用時能用。未設定、暫停中或
+  `delete-data` 之後，它們不儲存也不讀取任何資料。暫停中有兩個
+  安全例外：`/veranth pass-list` 與 `/veranth pass-revoke` 停用時
+  仍可用，被盜 bot 的 Pass 不必先重開卡片就能撤銷（撤銷官方公告
+  Pass 仍需 Administrator）。
+- **活動名單重置**（由 Muse 撰寫）：座號／名字名單是任何人都能
+  冒用的宣稱、不是秘密，優先用帳號 ID 名單。座號被別人先佔走
+  時，`/veranth activity-clear roster-only:true`（Manage Server）
+  只清已佔座號追蹤，讓真成員能重新宣稱，不刪活動窗。
 - **已貼出的卡**會留在管理員頻道，直到管理員刪除；移出 bot
   不會刪掉它們。
 - **進行中的工作不能把關閉 undo 回來**（由 Muse 撰寫）：每個伺服器
@@ -122,14 +130,19 @@ bot 在**本伺服器**的負責管理員。權限包選項本身就寫明意思
 起來像伺服器的官方聲音；另外兩種有「管理伺服器」就夠。
 
 - **續發**：同一個負責管理員對同一個 bot 用同一個權限包再跑
-  `/veranth pass`，剩下的天數保留、新天數往後加，最多從今天起
-  90 天——提早續發不浪費剩餘時間。
+  `/veranth pass`，剩下的天數保留、新天數往後加，**上限是從今天起
+  90 天**：提早續發不浪費剩餘時間，*除非*被上限裁掉——例如剩
+  80 天再加 30 天會變 90 天、不是 110 天，回覆會明講有裁切。
+  一個 guild 最多 **100 張有效簡單 Pass**；超過會被拒絕，要等
+  一張到期或被撤銷。
 - **換發**：選不同權限包、或由不同管理員發證，新 Pass 從今天
   起算；回覆會寫明取代了哪個權限包、哪位負責管理員、原本到期日。
 - **查詢**：`/veranth pass-list` 依快到期排序列出有效 Pass 並標出
   7 天內到期的（`/veranth status` 也會標）；
   `/veranth pass-list bot:<@bot>` 查單一 bot 的權限包、負責
-  管理員與到期日。沒有主動推播提醒——請在到期前自己查。
+  管理員與到期日。清單回覆會截斷到 Discord 訊息上限（約 1,950 字）
+  並在截斷時明講——Pass 很多時請逐一查單一 bot，不要以為整份
+  清單都塞得下。沒有主動推播提醒——請在到期前自己查。
 - **撤銷**：`/veranth pass-revoke` 立即結束一張 Pass；回覆會確認
   結束的是哪個權限包、誰的責任。
 

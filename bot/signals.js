@@ -141,6 +141,19 @@ const leetFold = text => text.replace(/[013457@$]/g,
 // free-gift still count; the strong list above is unchanged.
 const WEAK_KEYWORD_RE =
   /(^|[^a-z])(free|gift|win|prize|reward)(?=$|[^a-z]|\d)/i;
+// Scam-compound normalization (audit 2027-01-01, written by Muse):
+// separators, repeated letters and reversed compounds must not
+// dodge the keyword check — free_gift, giftfree, winprize,
+// claimnow, discordgift, freeeegift and f.r.e.e.g.i.f.t are the
+// same lure as freegift. Two views of the name are checked: the
+// separator-stripped form, and that form with repeated letters
+// collapsed (freeeegift -> fregift). Only multi-word lure
+// compounds match here, so ordinary names that merely contain
+// "gift"/"win"/"free" (gifted, winter, freedom) stay clean.
+const SCAM_COMPOUND_RE =
+  /(freegift|giftfree|freenitro|nitrofree|winprize|prizewin|claimnow|discordgift|giftdiscord|steamgift|giftcard|airdrop|giveaway)/;
+const SCAM_COMPOUND_COLLAPSED_RE =
+  /(fregift|giftfre|frenitro|nitrofre|winprize|prizewin|claimnow|discordgift|giftdiscord|steamgift|giftcard|airdrop|giveaway)/;
 // Generic bases where a year-like tail is a template, not a birthday.
 const GENERIC_NAME_BASE_RE =
   /^(user|users|admin|test|guest|player|account|member|bot|official|support|helper|temp|unknown|discord)$/;
@@ -161,8 +174,36 @@ export function usernameFeatures(username) {
   const base = lower.replace(/[\d._-]+$/, '');
   const templateKey = lower.replace(/\d+/g, '#').slice(0, 48);
   const entropy = shannonEntropy(lower);
+  const stripped = lower.replace(/[._\-\s]+/g, '');
+  const collapsed = stripped.replace(/(.)\1+/g, '$1');
   const hasKeyword = KEYWORD_RE.test(lower)
-    || KEYWORD_RE.test(leetFold(lower));
+    || KEYWORD_RE.test(leetFold(lower))
+    || SCAM_COMPOUND_RE.test(stripped)
+    || SCAM_COMPOUND_RE.test(leetFold(stripped))
+    || SCAM_COMPOUND_COLLAPSED_RE.test(collapsed);
+  // Strong multi-keyword lure phrase in ONE presented name
+  // ("Free Nitro Gift", audit 2027-01-01): two or more lure words
+  // together are a scam phrase even with no digit tail and a clean
+  // username. Token-based, so "gifted" / "freedom" never count.
+  const lureTokens = new Set(lower.split(/[^a-z]+/).filter(Boolean));
+  // A glued compound (freenitrogift) contributes its words too,
+  // but only via a real lure compound — "freedomgifted" merely
+  // contains the letters and must not become a phrase.
+  const compound = stripped.match(SCAM_COMPOUND_RE)?.[1] ?? '';
+  for (const word of ['free', 'gift', 'nitro', 'prize', 'win',
+    'claim']) {
+    if (compound.includes(word)) lureTokens.add(word);
+  }
+  if (compound && stripped.includes('nitro')) lureTokens.add('nitro');
+  if (compound && stripped.includes('gift')) lureTokens.add('gift');
+  const scamPhrase = (lureTokens.has('free')
+      && (lureTokens.has('nitro') || lureTokens.has('gift')
+        || lureTokens.has('prize')))
+    || (lureTokens.has('nitro') && lureTokens.has('gift'))
+    || (lureTokens.has('claim')
+      && (lureTokens.has('prize') || lureTokens.has('gift')
+        || lureTokens.has('nitro')))
+    || (lureTokens.has('win') && lureTokens.has('prize'));
   const hasWeakKeyword = !hasKeyword && WEAK_KEYWORD_RE.test(lower);
   // Birth-year tail (audit round 3, written by Muse): kevin1998 /
   // mei_ling2007 / winnie98 is how real people name accounts in many
@@ -184,6 +225,7 @@ export function usernameFeatures(username) {
   else if (digitTail === 3) risk += 0.2;
   else if (digitTail >= 1) risk += 0.08;
   if (hasKeyword) risk += digitTail > 0 ? 0.4 : 0.25;
+  if (scamPhrase) risk += 0.25;
   else if (hasWeakKeyword && digitTail >= 3 && !birthYearTail) risk += 0.2;
   if (/^user\d+$/.test(lower)) risk += 0.35;
   if (!birthYearTail && /^[a-z]+\d+$/.test(lower)
@@ -201,6 +243,7 @@ export function usernameFeatures(username) {
     templateKey,
     entropy: round3(entropy),
     hasKeyword,
+    scamPhrase,
     hasWeakKeyword,
     birthYearTail,
     patternRisk: clamp01(risk)
@@ -277,6 +320,7 @@ export function toJoinRecord(entry, fallbackJoinedAtMs = Date.now()) {
     templateKey: cleanString(restoredName.templateKey, 64) ?? '',
     entropy: boundedNum(restoredName.entropy, 0, 8),
     hasKeyword: restoredName.hasKeyword === true,
+    scamPhrase: restoredName.scamPhrase === true,
     hasWeakKeyword: restoredName.hasWeakKeyword === true,
     birthYearTail: restoredName.birthYearTail === true,
     patternRisk: boundedNum(restoredName.patternRisk, 0, 1)
@@ -336,11 +380,23 @@ export function toJoinRecord(entry, fallbackJoinedAtMs = Date.now()) {
  * stored); live records carry the plain derived key. Hashing the
  * plain form here makes both compare equal without storing raw names.
  */
+// Bounded memo (written by Muse): cohort scoring re-hashes the same
+// template/base keys for every join in a raid; caching keeps a
+// 200-join burst from starving the gateway heartbeat. Keys are
+// derived name templates already held in RAM, capped and FIFO-evicted.
+const cohortKeyCache = new Map();
 export function cohortNameKey(key) {
   const text = typeof key === 'string' ? key : '';
   if (!text) return '';
   if (/^h:[0-9a-f]{32}$/.test(text)) return text;
-  return `h:${createHash('sha256').update(text, 'utf8').digest('hex').slice(0, 32)}`;
+  const cached = cohortKeyCache.get(text);
+  if (cached) return cached;
+  const hashed = `h:${createHash('sha256').update(text, 'utf8').digest('hex').slice(0, 32)}`;
+  if (cohortKeyCache.size >= 4096) {
+    cohortKeyCache.delete(cohortKeyCache.keys().next().value);
+  }
+  cohortKeyCache.set(text, hashed);
+  return hashed;
 }
 const templateKeyOf = r => cohortNameKey(r.name.templateKey);
 const baseKeyOf = r => (r.name.base.length >= 3 ? cohortNameKey(r.name.base) : '');
@@ -403,7 +459,12 @@ function knownShare(records, known, pred) {
 export function cohortStats(inputRecords, nowMs = Date.now()) {
   const now = Number.isFinite(nowMs) ? nowMs : Date.now();
   // Tolerate malformed records instead of crashing the join handler.
-  const records = (Array.isArray(inputRecords) ? inputRecords : [])
+  // Record cap (audit 2027-01-01): exported helper, so a direct
+  // caller handing in 100k records must not buy 100k records of
+  // CPU. Only the most recent 1000 entries are ever examined;
+  // cohort shares saturate far below that.
+  const records = (Array.isArray(inputRecords)
+    ? inputRecords.slice(-1000) : [])
     .filter(r => r && typeof r === 'object' && r.name && typeof r.name === 'object')
     .map(r => ({
       ...r,
@@ -413,6 +474,7 @@ export function cohortStats(inputRecords, nowMs = Date.now()) {
         length: Number.isFinite(r.name.length) ? r.name.length : 0,
         digitTail: Number.isFinite(r.name.digitTail) ? r.name.digitTail : 0,
         hasKeyword: r.name.hasKeyword === true,
+        scamPhrase: r.name.scamPhrase === true,
         birthYearTail: r.name.birthYearTail === true,
         patternRisk: Number.isFinite(r.name.patternRisk) ? r.name.patternRisk : 0
       }
@@ -554,6 +616,120 @@ function profileEntropyProxy(record, { sameAvatar = 0 } = {}) {
 const MAX_COHORT_RECORDS = 999; // + self = at most 1000 cohort records
 const MAX_FUTURE_JOIN_SKEW_MS = 60 * 1000;
 
+
+/**
+ * Count-based resemblance sub-cohort (audit 2027-01-01, written by
+ * Muse). Share-based cohort suspicion is dilutable: 10 raid
+ * accounts mixed with 10 aged legit joins drop every share to
+ * ~0.5 and the raid slips to challenge/allow, and a 5-10 minute
+ * drip never accumulates inside a 10/30-minute share window.
+ * This counts instead: how many joins in the long window
+ * (2 hours, decayed with a 60-minute half-life so old joins fade
+ * instead of vanishing at a window edge) actually resemble THIS
+ * account — same name template/base/avatar/display name, scam
+ * keyword, new-account trait cluster, or new accounts created
+ * the same day (the dressed diverse drip: avatar + global name
+ * do not help when every account was created together and joins
+ * keep arriving). Legit joins mixed into the window do not
+ * dilute the count, and a legit join that does not resemble the
+ * sub-cohort gets no evidence from it. Aged innocent template
+ * groups (fan/clan) do not qualify: template members must be
+ * new (<=30d) or carry a scam keyword. Floors cap at review;
+ * join traits alone never block.
+ */
+export const COHORT_LONG_WINDOW_MS = 2 * 60 * 60 * 1000;
+const SUBCOHORT_HALF_LIFE_MS = 60 * 60 * 1000;
+const ageDaysOf = (r, nowMs) => (r.createdMs == null
+  || r.createdMs > nowMs + 5 * 60 * 1000
+  ? null : Math.max(0, (nowMs - r.createdMs) / DAY_MS));
+export function subcohortEvidence(self, records, nowMs = Date.now()) {
+  const now = Number.isFinite(nowMs) ? nowMs : Date.now();
+  const pool = (Array.isArray(records) ? records.slice(-1000) : [])
+    .filter(r => r && typeof r === 'object' && r.name
+      && Number.isFinite(r.joinedAtMs)
+      && now - r.joinedAtMs <= COHORT_LONG_WINDOW_MS
+      && r.joinedAtMs - now <= MAX_FUTURE_JOIN_SKEW_MS);
+  if (!self || !pool.length) return null;
+  const selfAge = ageDaysOf(self, now);
+  const selfTemplates = new Set(templateKeysOf(self));
+  const selfBases = new Set(baseKeysOf(self));
+  const qualifiesNewOrKeyword = r => {
+    const age = ageDaysOf(r, now);
+    return r.name.hasKeyword === true || (age !== null && age <= 30);
+  };
+  const traitOf = r => {
+    const age = ageDaysOf(r, now);
+    return age !== null && age <= 7
+      && (!r.hasAvatar || !(r.hasGlobalName ?? r.globalName)
+        || r.pending === true);
+  };
+  const candidates = [];
+  const addCandidate = (kind, members) => {
+    if (!members.some(r => r.id === self.id)) return;
+    const sorted = [...members].sort((a, b) => a.joinedAtMs - b.joinedAtMs);
+    const decayed = sorted.reduce((sum, r) => sum
+      + 2 ** (-Math.max(0, now - r.joinedAtMs) / SUBCOHORT_HALF_LIFE_MS), 0);
+    candidates.push({
+      kind, members: sorted, count: sorted.length,
+      decayed: round3(decayed),
+      spanMs: sorted.length >= 2
+        ? sorted[sorted.length - 1].joinedAtMs - sorted[0].joinedAtMs : 0
+    });
+  };
+  // Resemblance group: shared template/base/avatar/display name.
+  addCandidate('template', pool.filter(r => qualifiesNewOrKeyword(r)
+    && (templateKeysOf(r).some(k => selfTemplates.has(k))
+      || baseKeysOf(r).some(k => selfBases.has(k))
+      || (self.avatarKey && r.avatarKey === self.avatarKey)
+      || (self.globalNameKey && r.globalNameKey === self.globalNameKey))));
+  if (self.name.hasKeyword) {
+    addCandidate('keyword', pool.filter(r => r.name.hasKeyword === true));
+  }
+  if (traitOf(self)) addCandidate('trait', pool.filter(traitOf));
+  // Dressed diverse drip: new accounts created within a day of
+  // each other. Orientation crowds (ages spread over weeks) and
+  // aged friends do not form this group.
+  if (selfAge !== null && selfAge <= 7 && self.createdMs != null) {
+    addCandidate('same-day-new', pool.filter(r => {
+      const age = ageDaysOf(r, now);
+      return age !== null && age <= 7 && r.createdMs != null
+        && Math.abs(r.createdMs - self.createdMs) <= DAY_MS;
+    }));
+  }
+  let best = null;
+  for (const c of candidates) {
+    let floorAction = null;
+    if (c.kind === 'same-day-new') {
+      // Burst-shaped same-day crowds are the existing burst
+      // logic's job (dorm/class); this path is for the drip:
+      // accumulation over time is the evidence.
+      if (c.spanMs >= 20 * 60000 && c.decayed >= 8.5) floorAction = 'review';
+      else if (c.spanMs >= 20 * 60000 && c.decayed >= 6) {
+        floorAction = 'challenge';
+      }
+    } else if (c.count >= 5 && c.decayed >= 4.9) floorAction = 'review';
+    else if (c.count >= 8 && c.decayed >= 4) floorAction = 'review';
+    else if (c.count >= 4 && c.decayed >= 3.2 && c.spanMs >= 15 * 60000) {
+      floorAction = 'challenge';
+    }
+    const score = floorAction === 'review' ? 0.85
+      : floorAction === 'challenge' ? 0.62
+        : clamp01(c.decayed / 8) * 0.5;
+    const rank = floorAction === 'review' ? 2
+      : floorAction === 'challenge' ? 1 : 0;
+    if (!best || rank > best.rank
+      || (rank === best.rank && c.decayed > best.decayed)) {
+      best = { ...c, floorAction, score: round3(score), rank };
+    }
+  }
+  if (!best) return null;
+  return {
+    kind: best.kind, count: best.count, decayed: best.decayed,
+    spanMs: best.spanMs, floorAction: best.floorAction,
+    score: best.score, ids: best.members.map(r => r.id)
+  };
+}
+
 /**
  * Shared cohort context: window slices, cohort stats, template/base
  * counts and anchors, computed ONCE for a whole batch.
@@ -576,6 +752,14 @@ function buildCohortContext(records, nowMs) {
   const w1 = inWindow(60 * 1000);
   const w10 = inWindow(10 * 60 * 1000);
   const w30 = all;
+  // Long window (audit 2027-01-01): 2 hours for count-based
+  // sub-cohort evidence, so a 5-10 minute drip accumulates
+  // instead of expiring out of the 30-minute window. The tracker
+  // retains joins this long in RAM (bot/index.js).
+  const wLong = records
+    .filter(r => r.joinedAtMs - nowMs <= MAX_FUTURE_JOIN_SKEW_MS
+      && nowMs - r.joinedAtMs <= COHORT_LONG_WINDOW_MS)
+    .map(r => (r.joinedAtMs > nowMs ? { ...r, joinedAtMs: nowMs } : r));
   const templateCounts10 = countKeys(w10, templateKeysOf);
   const baseCounts10 = countKeys(w10, baseKeysOf);
   const avatarCounts10 = countKeys(w10,
@@ -615,7 +799,7 @@ function buildCohortContext(records, nowMs) {
     if (r.joinedAtMs < anchorSlow) anchorSlow = r.joinedAtMs;
   }
   return {
-    w1, w10, w30, slow,
+    w1, w10, w30, wLong, slow,
     s10: cohortStats(w10, nowMs),
     s30: cohortStats(w30, nowMs),
     sSlow: cohortStats(slow, nowMs),
@@ -627,7 +811,7 @@ function buildCohortContext(records, nowMs) {
 }
 
 function accountFromRecord(self, ctx, nowMs) {
-  const { w1, w10, w30, slow, s10, s30, sSlow } = ctx;
+  const { w1, w10, w30, wLong, slow, s10, s30, sSlow } = ctx;
 
   const accountAgeDays = self.createdMs
     ? Math.max(0, Math.floor((nowMs - self.createdMs) / DAY_MS)) : 0;
@@ -756,6 +940,23 @@ function accountFromRecord(self, ctx, nowMs) {
         (sameGlobalName30 / w30.length) * 0.7);
     }
   }
+  // Count-based sub-cohort (audit 2027-01-01): dilution-proof,
+  // drip-accumulating evidence. Only accounts resembling the
+  // sub-cohort are boosted; legit joins mixed into the window
+  // neither dilute it nor inherit it.
+  const subcohort = subcohortEvidence(self, wLong ?? w30, nowMs);
+  if (subcohort?.floorAction) {
+    goalCoordinationScore = Math.max(goalCoordinationScore, subcohort.score);
+    longWindowCoordination = Math.max(
+      longWindowCoordination, subcohort.score);
+    networkClustering = Math.max(networkClustering,
+      subcohort.score * 0.85);
+    syncScore = Math.max(syncScore, subcohort.score * 0.8);
+    if (subcohort.kind === 'template' || subcohort.kind === 'keyword') {
+      templateFamilyScore = Math.max(templateFamilyScore, subcohort.score);
+      contentSimilarity = Math.max(contentSimilarity, subcohort.score * 0.9);
+    }
+  }
   let lifecycleSyncScore = clamp01(
     syncScore
     * clamp01(0.65 * s10.sameDayCreatedShare + 0.35 * s10.sameWeekCreatedShare)
@@ -773,6 +974,10 @@ function accountFromRecord(self, ctx, nowMs) {
       cohort30Score * clamp01(0.65 * s30.sameDayCreatedShare
         + 0.35 * s30.sameWeekCreatedShare)
       * clamp01(s30.new30dShare * 1.2));
+  }
+  if (subcohort?.floorAction
+    && (subcohort.kind === 'same-day-new' || subcohort.kind === 'trait')) {
+    lifecycleSyncScore = Math.max(lifecycleSyncScore, subcohort.score * 0.8);
   }
 
   const behaviorEntropy = profileEntropyProxy(self, { sameAvatar });
@@ -825,6 +1030,7 @@ function accountFromRecord(self, ctx, nowMs) {
       - (ctx.templateCounts10.get(a) ?? 0))[0] ?? templateKeyOf(self);
   const contentGroup = sameTemplate >= 3 || sameTemplateSlow >= 3
       || sameTemplate30 >= 3
+      || (subcohort?.floorAction && subcohort.kind === 'template')
     ? `name-template:${bestTemplateKey}`.slice(0, 120)
     : sameAvatar >= 3 || sameAvatar30 >= 3
       ? `same-avatar:${self.avatarKey}`.slice(0, 120)
@@ -833,11 +1039,12 @@ function accountFromRecord(self, ctx, nowMs) {
       : null;
   const goalGroup = w10.length >= 4 && s10.suspicion >= 0.55 && goalCoordinationScore >= 0.5
     ? `join-goal:${guildTag}:${Math.floor(anchor10 / 60000)}`
-    : cohort30Score >= 0.5
+    : cohort30Score >= 0.5 || subcohort?.floorAction
       ? `join-goal:${guildTag}:${Math.floor(anchor30 / 60000)}` : null;
   const longWindowGroup = slowScore >= 0.4
     ? `join-slow:${guildTag}:${Math.floor(ctx.anchorSlow / DAY_MS)}`
-    : w30.length >= 5 && s30.suspicion >= 0.55 && longWindowCoordination >= 0.45
+    : (w30.length >= 5 && s30.suspicion >= 0.55 && longWindowCoordination >= 0.45)
+        || subcohort?.floorAction
       ? `join-long:${guildTag}:${Math.floor(anchor30 / 60000)}` : null;
 
   return {
@@ -888,6 +1095,11 @@ function accountFromRecord(self, ctx, nowMs) {
         score: round3(cohort30Score),
         sameTemplate: sameTemplate30
       },
+      subcohort: subcohort ? {
+        kind: subcohort.kind, count: subcohort.count,
+        decayed: subcohort.decayed, floorAction: subcohort.floorAction,
+        spanMinutes: Math.round(subcohort.spanMs / 60000)
+      } : null,
       slowCohort: {
         joins: slow.length,
         spanDays: Math.round(slowSpanDays * 10) / 10,
@@ -931,7 +1143,7 @@ export function memberToAccount(member, recentJoins = [], nowMs = Date.now()) {
   // Self is always in its own cohort, even if its stored entry is
   // stale or future-dated relative to now.
   const ctx = buildCohortContext(records, now);
-  if (self.id && !ctx.w30.some(r => r.id === self.id)) {
+  if (self.id && !ctx.wLong.some(r => r.id === self.id)) {
     records = [...records.filter(r => r.id !== self.id), self];
     return accountFromRecord(self, buildCohortContext(records, now), now);
   }
@@ -948,7 +1160,9 @@ export function membersToAccounts(entries, nowMs = Date.now()) {
   const now = Number.isFinite(nowMs) ? nowMs : Date.now();
   const records = [...recordsFromEntries(entries, now).values()];
   const ctx = buildCohortContext(records, now);
-  const inCohort = new Set(ctx.w30.map(r => r.id));
+  // Long-window members stay in the batch (audit 2027-01-01) so
+  // drip peers are visible to the engine, not just to the guard.
+  const inCohort = new Set(ctx.wLong.map(r => r.id));
   // Slow cross-day cohort (optional memory file): the engine needs
   // peer evidence, so when a suspicious slow cohort exists its most
   // recent members join the batch (capped, so raid CPU stays bounded).
@@ -995,7 +1209,11 @@ export function scamNameFlag(member, nowMs = Date.now()) {
   const keywordDigit = self.name.hasKeyword === true
     && self.name.digitTail >= 3;
   const multiKeyword = (self.presentedKeywordCount ?? 0) >= 2;
-  if (!keywordDigit && !multiKeyword) return null;
+  // Clean username + a "Free Nitro Gift" display name (audit
+  // 2027-01-01): a strong multi-keyword lure phrase in one
+  // presented name flags even with no digit tail anywhere.
+  const scamPhrase = self.name.scamPhrase === true;
+  if (!keywordDigit && !multiKeyword && !scamPhrase) return null;
   return {
     flagged: true,
     floorAction: 'challenge',
@@ -1079,11 +1297,15 @@ export function batchCoordinationFlag(member, recentJoins = [],
     const rec = toJoinRecord(entry, now);
     if (!rec.id || rec.id === self.id) continue;
     if (now - rec.joinedAtMs < -60000
-        || now - rec.joinedAtMs > BATCH_WINDOW_MS) continue;
+        || now - rec.joinedAtMs > COHORT_LONG_WINDOW_MS) continue;
     byId.set(rec.id, rec);
   }
-  const records = [...byId.values(), self]
+  const recordsLong = [...byId.values(), self]
     .sort((a, b) => a.joinedAtMs - b.joinedAtMs);
+  // Existing rate rules keep their 10-minute window; the
+  // count-based sub-cohort below reads the 2-hour window.
+  const records = recordsLong.filter(
+    r => now - r.joinedAtMs <= BATCH_WINDOW_MS);
   const bots = records.filter(r => r.isBot);
   const verified = records.filter(r => r.passVerified === true);
   const stats = cohortStats(records, now);
@@ -1139,6 +1361,46 @@ export function batchCoordinationFlag(member, recentJoins = [],
       'templates / same avatar / same display name / scam keywords stacked ' +
       'together); this person matches the batch traits');
   }
+  // Count-based sub-cohort (audit 2027-01-01): resembling joins
+  // counted over 2 hours with decay, so mixing in legit joins
+  // cannot dilute the raid away and a 5-10 minute drip still
+  // accumulates. Crossing = this join first pushed the
+  // sub-cohort over its floor, so earlier joins that may have
+  // been allowed one by one are named in a retro alert.
+  const subcohort = subcohortEvidence(self, recordsLong, now);
+  let subcohortCrossing = false;
+  if (subcohort?.floorAction) {
+    raise(subcohort.floorAction);
+    const spanMin = Math.max(1, Math.round(subcohort.spanMs / 60000));
+    reasonsZh.push(
+      `兩小時內已有 ${subcohort.count} 個與這個人特徵相像的帳號加入` +
+      `（跨約 ${spanMin} 分鐘；混入正常加入者或慢慢滴進來都不會把這批證據稀釋掉；` +
+      '合法班級／活動也可能長這樣，所以只請管理員一起看）');
+    reasonsEn.push(
+      `${subcohort.count} accounts resembling this one joined within ` +
+      `two hours (spanning about ${spanMin} minutes; mixing in legit ` +
+      'joins or dripping in slowly does not dilute this evidence; a ' +
+      'legitimate class/event can look like this too, so a human ' +
+      'should look at the batch together)');
+    const rankOf = f => (f === 'review' ? 2 : f === 'challenge' ? 1 : 0);
+    const earlier = recordsLong.filter(r => r.id !== self.id);
+    const prev = [...earlier].reverse()
+      .find(r => subcohort.ids.includes(r.id));
+    // Judge the previous member as of ITS join time, not now:
+    // decay since then must not re-cross a floor it already
+    // crossed (that would retro-alert again and again).
+    const prevEvidence = prev
+      ? subcohortEvidence(prev,
+          earlier.filter(r => r.joinedAtMs <= prev.joinedAtMs),
+          prev.joinedAtMs) : null;
+    // No duplicate retro alert when the 10-minute suspicious
+    // batch rule already flagged this burst: its cards/summary
+    // already name the batch. Dilution/drip crossings (where
+    // that rule did not fire) still alert.
+    subcohortCrossing = !suspiciousBatch
+      && rankOf(prevEvidence?.floorAction)
+        < rankOf(subcohort.floorAction);
+  }
   // Shared profile alone (written by Muse): 4+ joins in ten minutes
   // sharing BOTH one avatar image and one display name is a batch
   // even when the name is innocent and the accounts are aged — but
@@ -1161,6 +1423,8 @@ export function batchCoordinationFlag(member, recentJoins = [],
   if (!floorAction) return null;
   const relevant = self.passVerified && verified.length >= 3 ? verified
     : self.isBot && bots.length >= 3 ? bots
+    : subcohort?.floorAction
+      ? recordsLong.filter(r => subcohort.ids.includes(r.id))
     : sharedProfile && !suspiciousBatch
       ? records.filter(r => sameAvatarRecords.includes(r)
           && sameGlobalRecords.includes(r))
@@ -1168,8 +1432,13 @@ export function batchCoordinationFlag(member, recentJoins = [],
   return {
     flagged: true,
     floorAction,
-    windowMinutes: 10,
+    windowMinutes: subcohort?.floorAction ? 120 : 10,
     joins10m: records.length,
+    subcohort: subcohort?.floorAction ? {
+      kind: subcohort.kind, count: subcohort.count,
+      decayed: subcohort.decayed,
+      spanMinutes: Math.round(subcohort.spanMs / 60000)
+    } : null,
     botCount: bots.length,
     passVerifiedCount: verified.length,
     suspicion: stats.suspicion,
@@ -1183,7 +1452,8 @@ export function batchCoordinationFlag(member, recentJoins = [],
     // already card as challenge/review. Shared-profile crossing
     // does, because the first three aged look-alikes may have
     // allowed one by one before the pattern was visible.
-    crossing: (self.passVerified && verified.length === 3)
+    crossing: subcohortCrossing
+      || (self.passVerified && verified.length === 3)
       || (self.isBot && bots.length === 6)
       || (sharedProfile
         && Math.min(sameAvatarRecords.length,

@@ -357,7 +357,7 @@ function officialHarness({ registerStatus = 200 } = {}) {
     // defaults apply only when the key is absent entirely.
     const guildId = 'guildId' in opts ? opts.guildId : GUILD_A;
     const userId = opts.userId ?? ADMIN;
-    const permissions = 'permissions' in opts ? opts.permissions : '32';
+    const permissions = 'permissions' in opts ? opts.permissions : '40';
     const sub = opts.sub ?? 'status';
     const options = opts.options ?? [];
     const before = calls.callbacks.length;

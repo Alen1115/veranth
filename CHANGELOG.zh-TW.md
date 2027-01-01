@@ -8,8 +8,48 @@ VERANTH 以 **Apache-2.0** 開源（見 [LICENSE](LICENSE)、[NOTICE](NOTICE)）
 讀數字前先知道：所有準確率都是**合成練習資料**的結果，不代表真實世界
 準確率。合成基準裡問題帳號佔**有標籤帳號的 52%**（330 個有標籤
 帳號裡 172 個；另 30 個模稜帳號不計）；換算到真實一點的 1% 比例，
-被標記的人裡真的有問題的只剩約 34.7%（見 [BENCHMARK.zh-TW.md](BENCHMARK.zh-TW.md)
+被標記的人裡真的有問題的只剩約 21.0%（見 [BENCHMARK.zh-TW.md](BENCHMARK.zh-TW.md)
 「先講比例」）。這也是為什麼預設是只建議模式：只給建議、不執行。
+
+## v0.14.0 — 2027-01-01（30 分鐘對抗稽核：全部發現修復）
+
+由 Muse 撰寫。30 分鐘對抗稽核沒找到一按全破的洞，但找到真的
+繞過／正確性／信任 bug；全部確認發現都在此版修復並加回歸測試
+（650 -> 705 項測試，全過）。
+
+- 引擎：monotonicity 修復（證據更可疑處置不得更輕；訊號衝突
+  不再否決 block）；群集稀釋關閉（最密子群＋計數下限同儕證據、
+  單一家族佐證群組）；autoclear 模仿與稀疏乾淨上限；被盜帳號
+  分級風險（近門檻異常堆疊、年輕帳號突變送審）；join-only
+  block 上限不能再被 measured-zero 欄位解鎖；事件／回饋稀釋
+  關閉（良性量與重播標籤洗不掉危害證據）；批次記憶體上限收緊
+  （assessBatchSafe 總量 100000 -> 20000）。
+- Bot：2 小時計數型相似子群（稀釋、打扮、5-10 分鐘慢滴 raid
+  都累積；正常加入不繼承證據；上限 review）加 retro-alert；
+  store byte budget（永不寫出讀不回來的檔）；delete-data、setup
+  換頻道、官方公告 Pass 撤銷／降級改需 Administrator；停用時
+  pass-list／pass-revoke 可用；詐騙名變體（分隔符／重複字母／
+  反序複合）標記；活動名單座號竊取防護＋roster-only 重置；
+  recheck heap＋高風險防擠出；channel-privacy map 上限；未來
+  日期 Simple Pass 不生效；重複 JSON key 拒絕；self-pass
+  fail-closed。
+- Pass／驗證：**破壞性變更**——`issuedNonces` 必須是完整綁定
+  challenge 紀錄 {nonce, communityId, action, agentId, issuedAt,
+  expiresAt}；裸 nonce Set 改 fail-closed
+  （`pass-issued-challenge-unbound`）。Unicode format／bidi／tag
+  字元拒絕；confusable skeleton 輔助函式公開。
+- 文件／信任：SECURITY.md 分清自架程式與官方託管 bot，scope
+  納入 `bot/`；state 檔完整 git／docker ignore；隱私訊號清單
+  補全；過時數字／頁面中英同步更新。
+- 合成取捨老實講（非真實準確率）：固定基準 Precision
+  98.3% -> 96.6%、FPR 1.9% -> 3.8%（FP 3 -> 6，皆軟挑戰、
+  Hard FP 0）；held-out recall 99.8% -> 100.0%、FPR 2.7% ->
+  5.1%；extended x10 recall 98.3% -> 99.3%、FPR 4.4% -> 5.4%。
+  真實 1% 問題率換算精確率約 21.0%。
+- 已知殘餘：GitHub workflow 檔本機已釘版（actions SHA、npm
+  版號）但 Muse GitHub App 無 workflows 權限推不上去；遠端
+  workflow 仍舊版，等登入瀏覽器推送。Docker base image 釘
+  版號、未釘 digest。
 
 ## v0.13.0 — 2027-01-01（準確度一輪＋Pass 簡單版續發／到期）
 

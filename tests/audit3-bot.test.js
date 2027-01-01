@@ -485,8 +485,8 @@ test('audit3-10: birth-year tails and Winnie are not scam signals; real scam wor
   assert.equal(usernameFeatures('winnie').hasWeakKeyword, false);
   assert.equal(usernameFeatures('winter').hasWeakKeyword, false);
   assert.equal(usernameFeatures('freedom').hasWeakKeyword, false);
-  assert.equal(usernameFeatures('win_prize123').hasWeakKeyword, true);
-  assert.equal(usernameFeatures('free-gift99').hasWeakKeyword, true);
+  assert.equal(usernameFeatures('win_prize123').hasKeyword, true); // audit 2027: separator compound is strong
+  assert.equal(usernameFeatures('free-gift99').hasKeyword, true);
   const scam = usernameFeatures('freegift1998');
   assert.equal(scam.hasKeyword, true);
   assert.equal(scam.birthYearTail, false);

@@ -42,6 +42,7 @@ import {
 import { dirname } from 'node:path';
 import { BOT_DIR, resolveLogger, resolvePassRegistryPath } from './config.js';
 import { resolveLocale, t } from './i18n.js';
+import { duplicateJsonKey } from './pass-registry.js';
 
 export const GUILD_STORE_VERSION = 1;
 export const DEFAULT_MAX_GUILDS = 10000;
@@ -142,7 +143,9 @@ function validateRecord(raw) {
  */
 export function createGuildStore({
   filePath = null, maxGuilds = DEFAULT_MAX_GUILDS,
-  log, errorLog, locale = 'en', baseDir = BOT_DIR
+  log, errorLog, locale = 'en', baseDir = BOT_DIR,
+  // Injectable for cap tests; production uses MAX_FILE_BYTES.
+  maxFileBytes = MAX_FILE_BYTES
 } = {}) {
   const loc = resolveLocale(locale);
   const L = (en, zh) => t(loc, en, zh);
@@ -156,6 +159,8 @@ export function createGuildStore({
   const path = resolvePassRegistryPath(filePath.trim(), baseDir);
   const cap = Number.isInteger(maxGuilds) && maxGuilds >= 1
     ? Math.min(maxGuilds, 100000) : DEFAULT_MAX_GUILDS;
+  const byteBudget = Number.isInteger(maxFileBytes) && maxFileBytes >= 256
+    ? Math.min(maxFileBytes, MAX_FILE_BYTES) : MAX_FILE_BYTES;
   const guilds = new Map(); // guildId -> record (validated snowflake keys only)
   let dirty = false; // a delete could not be persisted yet
 
@@ -164,12 +169,18 @@ export function createGuildStore({
     try {
       const stat = statSync(path);
       if (!stat.isFile()) throw corruptError(loc, 'not a file');
-      if (stat.size > MAX_FILE_BYTES) throw corruptError(loc, 'file too large');
+      if (stat.size > byteBudget) throw corruptError(loc, 'file too large');
       text = readFileSync(path, 'utf8');
     } catch (err) {
       if (err.message.includes('guild settings file')
         || err.message.includes('guild 設定檔')) throw err;
       throw corruptError(loc, 'read failed');
+    }
+    // Duplicate keys (audit 2027-01-01): JSON.parse silently
+    // keeps the last value, so a hand-edited file with two
+    // channelId/enabled lines must fail closed, not half-read.
+    if (duplicateJsonKey(text) !== null) {
+      throw corruptError(loc, 'duplicate JSON key');
     }
     let parsed;
     try { parsed = JSON.parse(text); } catch { parsed = null; }
@@ -202,8 +213,19 @@ export function createGuildStore({
     // can never smuggle a prototype-polluting key into the file.
     const out = Object.create(null);
     for (const [guildId, record] of guilds) out[guildId] = { ...record };
+    // Compact JSON + persist-time byte budget (audit
+    // 2027-01-01): never write a file the loader would refuse.
+    // Refusing the new data with a clear error beats bricking
+    // every guild on the next restart.
     const payload = JSON.stringify(
-      { version: GUILD_STORE_VERSION, guilds: out }, null, 2);
+      { version: GUILD_STORE_VERSION, guilds: out }) + '\n';
+    if (Buffer.byteLength(payload, 'utf8') > byteBudget) {
+      const err = new Error(L(
+        `The guild settings store is full (byte budget ${byteBudget}); nothing was saved. The bot operator must raise capacity or remove old servers before new setups/passes can be stored.`,
+        `guild 設定庫已滿（位元組上限 ${byteBudget}），沒有儲存任何設定。bot 營運者需提高容量或移除舊伺服器，才能再存新設定／Pass。`));
+      err.code = 'byte-budget';
+      throw err;
+    }
     const tmp = `${path}.tmp-${process.pid}-${randomBytes(6).toString('hex')}`;
     try {
       mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
@@ -261,6 +283,7 @@ export function createGuildStore({
       // Roll back: "not saved" must be the truth, in memory too.
       if (existing) guilds.set(guildId, existing);
       else guilds.delete(guildId);
+      if (err?.code === 'byte-budget') throw err;
       throw new Error(L(
         'The guild settings file could not be written, so nothing was saved. The bot operator should check the file path and permissions.',
         'guild 設定檔寫不進去，所以沒有儲存任何設定。請 bot 營運者檢查檔案路徑與權限。'));
@@ -277,8 +300,9 @@ export function createGuildStore({
     guilds.set(guildId, record);
     try {
       persist();
-    } catch {
+    } catch (err) {
       guilds.set(guildId, existing);
+      if (err?.code === 'byte-budget') throw err;
       throw new Error(L(
         'The guild settings file could not be written, so the Simple Pass change was not saved. The bot operator should check the file path and permissions.',
         'guild 設定檔寫不進去，所以簡單 Pass 變更沒有儲存。請 bot 營運者檢查檔案路徑與權限。'));
@@ -288,6 +312,7 @@ export function createGuildStore({
   return {
     filePath: path,
     maxGuilds: cap,
+    maxFileBytes: byteBudget,
     size() { return guilds.size; },
     /** True when a delete is only in memory so far (write failed). */
     isDirty() { return dirty; },
@@ -329,7 +354,10 @@ export function createGuildStore({
       if (!isSnowflake(guildId)) return [];
       const now = Number.isFinite(nowMs) ? nowMs : Date.now();
       return (guilds.get(guildId)?.simplePasses ?? [])
-        .filter(pass => Date.parse(pass.expiresAt) > now)
+        // Future issuedAt is not active yet (audit 2027-01-01):
+        // a crafted/clock-rolled record must not authorize early.
+        .filter(pass => Date.parse(pass.issuedAt) <= now + 5 * 60 * 1000
+          && Date.parse(pass.expiresAt) > now)
         .map(pass => ({ ...pass }))
         .sort((a, b) => Date.parse(a.expiresAt) - Date.parse(b.expiresAt)
           || (a.botId < b.botId ? -1 : 1));
@@ -394,7 +422,8 @@ export function createGuildStore({
       }
       const now = Number.isFinite(nowMs) ? nowMs : Date.now();
       const active = (existing.simplePasses ?? [])
-        .filter(pass => Date.parse(pass.expiresAt) > now);
+        .filter(pass => Date.parse(pass.issuedAt) <= now + 5 * 60 * 1000
+          && Date.parse(pass.expiresAt) > now);
       const previous = active.find(pass => pass.botId === botId) ?? null;
       const replaced = Boolean(previous);
       if (!replaced && active.length >= SIMPLE_PASS_MAX_PER_GUILD) {
@@ -444,7 +473,8 @@ export function createGuildStore({
       if (!existing || !isSnowflake(botId)) return false;
       const now = Number.isFinite(nowMs) ? nowMs : Date.now();
       const active = (existing.simplePasses ?? [])
-        .filter(pass => Date.parse(pass.expiresAt) > now);
+        .filter(pass => Date.parse(pass.issuedAt) <= now + 5 * 60 * 1000
+          && Date.parse(pass.expiresAt) > now);
       if (!active.some(pass => pass.botId === botId)) {
         // Still prune expired records opportunistically, but do not
         // claim a revocation that did not happen.

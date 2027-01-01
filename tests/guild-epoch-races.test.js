@@ -154,7 +154,7 @@ function commandHarness() {
   const command = (sub, options = []) => handleInteraction({
     id: nextId('923456789012345678'), token: 'a'.repeat(40), type: 2,
     guild_id: GUILD,
-    member: { user: { id: ADMIN }, permissions: '32' },
+    member: { user: { id: ADMIN }, permissions: '40' },
     data: { name: 'veranth', options: [{ name: sub, type: 1, options }] }
   }, ctx);
   const setup = channelId => command('setup', [

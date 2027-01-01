@@ -197,22 +197,16 @@ function validateFeedbackRecordInner(rawInput) {
 export function applyAppealOutcome(rawAssessment, appealOutcome, rawOptions) {
   const en = feedbackLocale(rawOptions) === 'en';
   let assessment = rawAssessment;
-  let assessmentTooLarge = false;
   try {
     if (isObject(rawAssessment)) {
-      const snap = snapshotObject(rawAssessment, 128,
-        ['recommendedAction', 'reasons']);
-      // Key-cap overflow fails closed instead of falling back to
-      // the raw object, whose spread below would enumerate/read
-      // every key and getter unbounded (red-team M2 residual).
-      if (!snap) assessmentTooLarge = true;
-      else assessment = snap;
+      // Known-fields-only snapshot (audit 2027-01-01): only
+      // recommendedAction/reasons are ever read or echoed, so an
+      // attacker-sized assessment object is never enumerated
+      // (enumerating a million-key object cost ~0.4s per call).
+      assessment = snapshotObject(rawAssessment, 128,
+        ['recommendedAction', 'effectiveAction', 'reasons'], { knownOnly: true });
     }
   } catch { assessment = null; }
-  if (assessmentTooLarge) {
-    throw new VeranthValidationError(
-      [err('assessment', 'too many fields')]);
-  }
   if (!isObject(assessment) || !ACTIONS.includes(assessment.recommendedAction)) {
     throw new VeranthValidationError(
       [err('assessment.recommendedAction', `must be one of ${ACTIONS.join('|')}`)]);
@@ -282,7 +276,7 @@ function normalizeFeedbackRecords(records) {
   }
   const seenIds = new Set();
   const seenAppeals = new Set();
-  return list.map((record, i) => {
+  const validated = list.map((record, i) => {
     const r = validateFeedbackRecord(record);
     if (!r.ok) {
       throw new VeranthValidationError(
@@ -300,9 +294,7 @@ function normalizeFeedbackRecords(records) {
          r.value.appealOutcome === 'rejected')) {
       // No-id decided appeals dedupe on accountId+decidedAt+outcome
       // (audit round 4): replaying the same appeal record used to
-      // inflate appeal rates and appealsApproved signals. Records
-      // with caller ids are distinct decisions by assertion; label
-      // records without a decided appeal are not deduped here.
+      // inflate appeal rates and appealsApproved signals.
       const key = normalizeNfc(r.value.accountId) + '\0' +
         r.value.decidedAt + '\0' + r.value.appealOutcome;
       if (seenAppeals.has(key)) {
@@ -313,11 +305,56 @@ function normalizeFeedbackRecords(records) {
     }
     return r.value;
   });
+  /* Dedupe + per-account influence cap (audit 2027-01-01): 100
+     identical {raid1, review, confirmed-legit} records read as
+     FP=100 / precision 0, and 50 distinct-id replays of one
+     approved appeal read as 50 approvals. Calibration counts
+     decisions, not replays:
+     - Exact decision replays dedupe on account + action + label +
+       appeal outcome + source + cluster + decision window (UTC
+       day; undated records share one window), regardless of
+       caller id. Distinct decisions on distinct days still count.
+     - Per-account influence caps at 3 counted records per
+       account+label+action and per account+appeal outcome, so
+       varying dates cannot launder one account into unbounded
+       precision/recall weight either.
+     Removed records are reported (duplicatesRemoved), never
+     silently hidden, and summaries still never tune thresholds. */
+  const seenDecisions = new Set();
+  const labelInfluence = new Map();
+  const appealInfluence = new Map();
+  const kept = [];
+  let duplicatesRemoved = 0;
+  for (const r of validated) {
+    const window = r.decidedAt ? r.decidedAt.slice(0, 10) : 'undated';
+    const decisionKey = [normalizeNfc(r.accountId), r.recommendedAction,
+      r.humanLabel, r.appealOutcome, r.source,
+      r.clusterId ?? '', window].join('\0');
+    if (seenDecisions.has(decisionKey)) { duplicatesRemoved += 1; continue; }
+    const labelKey = [normalizeNfc(r.accountId), r.humanLabel,
+      r.recommendedAction].join('\0');
+    const appealKey = r.appealOutcome === 'approved' ||
+        r.appealOutcome === 'rejected'
+      ? normalizeNfc(r.accountId) + '\0' + r.appealOutcome : null;
+    if ((labelInfluence.get(labelKey) ?? 0) >= 3 ||
+        (appealKey !== null && (appealInfluence.get(appealKey) ?? 0) >= 3)) {
+      duplicatesRemoved += 1;
+      continue;
+    }
+    seenDecisions.add(decisionKey);
+    labelInfluence.set(labelKey, (labelInfluence.get(labelKey) ?? 0) + 1);
+    if (appealKey !== null) {
+      appealInfluence.set(appealKey, (appealInfluence.get(appealKey) ?? 0) + 1);
+    }
+    kept.push(r);
+  }
+  return { records: kept, rawTotal: validated.length, duplicatesRemoved };
 }
 
 export function summarizeFeedback(records, rawOptions) {
   const en = feedbackLocale(rawOptions) === 'en';
-  const normalized = normalizeFeedbackRecords(records);
+  const { records: normalized, rawTotal, duplicatesRemoved } =
+    normalizeFeedbackRecords(records);
   let tp = 0, fp = 0, tn = 0, fn = 0, ambiguous = 0;
   let appealApproved = 0, appealRejected = 0, appealPending = 0;
   const byAction = { allow: 0, challenge: 0, review: 0, block: 0 };
@@ -351,12 +388,19 @@ export function summarizeFeedback(records, rawOptions) {
       ? `${fn} confirmed-abuse account(s) were allowed (FN): check for missing cross-account signals instead of only lowering thresholds.`
       : `有 ${fn} 筆確認濫用被放行（FN）：檢查是否缺跨帳號訊號，不要只靠降門檻硬抓。`);
   }
+  if (duplicatesRemoved > 0) {
+    notes.push(en
+      ? `${duplicatesRemoved} duplicate/replay record(s) were deduped and per-account influence capped before counting; calibration counts decisions, not replays.`
+      : `${duplicatesRemoved} 筆重複／重播紀錄已在計數前去重並限制單一帳號影響力；校準計算的是決策，不是重播次數。`);
+  }
   notes.push(en
     ? 'This summary never changes thresholds automatically; any change should be human-reviewed and validated in shadow mode.'
     : '本摘要不會自動改門檻；任何調整都應人工審核後以 shadow 模式驗證。');
   return {
     apiVersion: VERANTH_API_VERSION,
     total: normalized.length,
+    rawTotal,
+    duplicatesRemoved,
     labeled,
     ambiguous,
     tp, fp, tn, fn,
@@ -381,7 +425,7 @@ export function summarizeFeedback(records, rawOptions) {
  * the next assessment round. Pending/none appeals produce no event.
  */
 export function feedbackToEvents(records) {
-  const normalized = normalizeFeedbackRecords(records);
+  const { records: normalized } = normalizeFeedbackRecords(records);
   const events = [];
   normalized.forEach((value, i) => {
     if (value.appealOutcome !== 'approved' && value.appealOutcome !== 'rejected') return;

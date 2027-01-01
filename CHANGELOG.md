@@ -10,9 +10,59 @@ Before reading any numbers: every accuracy figure here comes from
 **synthetic practice data** and does not represent real-world accuracy. In
 the synthetic benchmark, problem accounts make up 52% of labeled accounts
 (172 of 330 labeled; 30 ambiguous accounts excluded); converted to
-a more realistic 1% share, only about 34.7% of flagged people are actually
+a more realistic 1% share, only about 21.0% of flagged people are actually
 problem accounts (see "base rates first" in [BENCHMARK.md](BENCHMARK.md)).
 That is why the default is shadow mode: suggestions only, no enforcement.
+
+## v0.14.0 — 2027-01-01 (30-minute adversarial audit: all findings fixed)
+
+Built with Muse. A 30-minute adversarial audit found no
+one-click-total-break hole, but real evasion/correctness/trust bugs;
+all confirmed findings are fixed here with regression tests
+(650 -> 705 tests, all passing).
+
+- Engine: monotonicity restored (more suspicious evidence can never
+  produce a lighter action; signal conflict no longer vetoes block);
+  cluster dilution closed (densest-subcluster + count-floor peer
+  evidence, single-family corroborated groups); autoclear mimicry
+  and sparse-clean caps; graded stolen-account risk (near-threshold
+  anomalies stack, young-account sudden change reviews); join-only
+  block cap can no longer be unlocked by measured-zero fields;
+  event/feedback dilution closed (benign volume and replayed labels
+  cannot erase harm evidence); batch memory caps tightened
+  (assessBatchSafe total cap 100000 -> 20000).
+- Bot: 2-hour count-based resemblance sub-cohort (dilution, profile
+  dressing, and 5-10 minute drip raids accumulate; legit joins do
+  not inherit evidence; capped at review) with retro-alerts;
+  store byte budgets (never writes a file it cannot reload);
+  Administrator now required for delete-data, setup channel
+  redirect, and official-announcements pack revoke/downgrade;
+  pass-list/pass-revoke work while disabled; scam-name variants
+  (separators/repeated letters/reversed compounds) flagged;
+  activity roster seat-stealing guards + roster-only reset;
+  recheck heap + high-risk eviction protection; channel-privacy
+  map caps; future-dated Simple Passes inactive; duplicate JSON
+  keys rejected; self-pass fail-closed.
+- Pass/validate: **breaking** — `issuedNonces` must be full bound
+  challenge records {nonce, communityId, action, agentId, issuedAt,
+  expiresAt}; a bare nonce Set now fails closed
+  (`pass-issued-challenge-unbound`). Unicode format/bidi/tag
+  characters rejected; confusable-skeleton helpers exported.
+- Docs/trust: SECURITY.md now distinguishes self-hosted code from
+  the official hosted bot and includes `bot/` in scope; state files
+  fully git/docker-ignored; privacy signal list complete; stale
+  numbers/pages refreshed EN/ZH.
+- Synthetic trade-off, stated plainly (not real-world accuracy):
+  fixed benchmark Precision 98.3% -> 96.6%, FPR 1.9% -> 3.8%
+  (FP 3 -> 6, all soft challenges, Hard FP 0); held-out recall
+  99.8% -> 100.0%, FPR 2.7% -> 5.1%; extended x10 recall
+  98.3% -> 99.3%, FPR 4.4% -> 5.4%. At a realistic 1% problem
+  rate, converted precision is about 21.0%.
+- Known residual: GitHub workflow files are pinned locally
+  (actions by SHA, npm version pinned) but cannot be pushed by the
+  Muse GitHub App (no workflows permission); remote workflows
+  remain the older versions until pushed via a signed-in browser.
+  Docker base image is version-pinned, not digest-pinned.
 
 ## v0.13.0 — 2027-01-01 (accuracy round + Simple Pass renewal/expiry)
 

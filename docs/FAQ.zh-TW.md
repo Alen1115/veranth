@@ -19,19 +19,19 @@
 *EN: It never bans anyone. There is no kick/ban code path — it only posts
 recommendation cards, and a moderator always decides.*
 
-## 2. 98.3% 是真實準確率嗎？
+## 2. 96.6% 是真實準確率嗎？
 
 不是。那是合成練習資料的數字，裡面問題帳號佔**有標籤帳號的 52%**，比真實社群高很多。
 把同樣的數字換算到真實一點的比例：問題帳號佔 1% 時，被標記的人裡
-真的有問題的只剩約 34.7%；每 1000 名正常新成員約 19 人會被挑戰
+真的有問題的只剩約 21.0%；每 1000 名正常新成員約 19 人會被挑戰
 （軟性處置，不是封鎖）。所以它才預設只建議、不執行。
 合成基準共 360 帳號，有標籤 330 個（問題帳號 172 個），另有 30 個
 模稜帳號不進精確率／召回分母、且全部被標記為軟挑戰，不是默默放行；
-所以 98.3% 不是「加入的人 98.3% 都判對」。完整換算見
+所以 96.6% 不是「加入的人 96.6% 都判對」。完整換算見
 [../BENCHMARK.zh-TW.md](../BENCHMARK.zh-TW.md)「先講比例」。
 
-*EN: No. 98.3% is a synthetic benchmark at a 52% problem-account rate among labeled accounts;
-at a realistic 1% rate the same figures imply about 34.7% precision.*
+*EN: No. 96.6% is a synthetic benchmark at a 52% problem-account rate among labeled accounts;
+at a realistic 1% rate the same figures imply about 21.0% precision.*
 
 ## 3. 它會看我的訊息嗎？隱私怎麼辦？
 
@@ -160,7 +160,7 @@ traits — a farm can time itself to your event.*
 放行（bot 加入基準實測，`npm run benchmark`）。以前會漏掉的那種
 農場——老帳號共用同一個頭像、同一個「Free Nitro」之類的顯示名稱
 ——現在會被當成一個 cohort 量測並標記審核；共用頭像與顯示名稱但
-名字無辜時只到挑戰（戰隊／粉絲活動也會這樣）。98.3%／100.0% 合成數字量的是完整訊號引擎，
+名字無辜時只到挑戰（戰隊／粉絲活動也會這樣）。96.6%／100.0% 合成數字量的是完整訊號引擎，
 不是 bot。抓老帳號農場需要加入後訊號；在那之前，把 bot 當 raid/
 群集審核助手，不要當農場保證。
 
