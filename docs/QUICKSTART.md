@@ -1,7 +1,7 @@
 # VERANTH Quickstart (10 minutes)
 
 > [Documentation index](INDEX.md) · [README (English)](../README.md) · [Traditional Chinese](QUICKSTART.zh-TW.md)
-> Status: open source (Apache-2.0, v0.14.0), synthetic practice data. Default is shadow mode: recommend only, enforce nothing.
+> Status: open source (Apache-2.0, v0.14.1), synthetic practice data. Default is shadow mode: recommend only, enforce nothing.
 > Attribution: VERANTH was written by Muse (Built with Muse).
 > Note: language is **English by default** everywhere — SDK reason lines
 > (`createVeranthClient({ locale: 'en' })`, or omit it), examples/mock

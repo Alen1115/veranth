@@ -4,7 +4,7 @@
 
 > [Documentation index](INDEX.md) · [README](../README.md) · [Quickstart](QUICKSTART.md) · [繁體中文](CHALLENGE_MENU.zh-TW.md)
 
-Status: product definition (current as of v0.14.0). VERANTH only
+Status: product definition (current as of v0.14.1). VERANTH only
 recommends actions; the actual steps are carried out by the platform
 or community moderators. The Discord bot is recommend-only
 (shadow): it records "which item would have been chosen if this were

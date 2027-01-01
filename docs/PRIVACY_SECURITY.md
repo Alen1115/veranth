@@ -137,7 +137,7 @@ An appeal process must at minimum do the following (write it before the trial; d
   licensed under Apache-2.0, see `../LICENSE` and `../NOTICE`.
 - Security reporting process: see `../SECURITY.md`.
 
-Current-state reminder (v0.14.0): "memory only" needs correcting —
+Current-state reminder (v0.14.1): "memory only" needs correcting —
 by default the join cohort lives in RAM and is forgotten on restart,
 but suggestion cards stay in your Discord admin channel until you
 delete them, logs keep what was printed, and the optional memory

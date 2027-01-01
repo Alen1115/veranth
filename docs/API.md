@@ -1,4 +1,4 @@
-# VERANTH API Reference (v0.14.0)
+# VERANTH API Reference (v0.14.1)
 
 > Written by Muse (Built with Muse).
 
@@ -596,7 +596,7 @@ explicit, unsafe opt-out for `issuedNonces` only.
   codes: `VERANTH_ASSESSMENT_FAILED`, `VERANTH_FEEDBACK_STORE_FULL`,
   `VERANTH_DUPLICATE_FEEDBACK`. The frozen list is exported as
   `VERANTH_ERROR_CODES`; branch on `code`, never on message text.
-- Version `0.14.0` (`VERANTH_VERSION`): no compatibility promise
+- Version `0.14.1` (`VERANTH_VERSION`): no compatibility promise
   before 1.0; the API may change. A deprecation policy is still to
   be defined.
 

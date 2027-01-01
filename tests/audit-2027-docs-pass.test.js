@@ -251,7 +251,7 @@ test('audit17: README garbles and stale version surfaces are gone', () => {
       'examples/README.md']) {
     assert.doesNotMatch(read(doc), /v0\.11\.0/, `${doc}: stale version`);
   }
-  assert.match(read('home.html'), /v0.14.0 · Audit-fix/);
+  assert.match(read('home.html'), /v0.14.1 · Supply-chain pin/);
 });
 
 test('audit17: known-rules floor numbers agree (cells of 3, not groups of 5)', () => {
@@ -325,7 +325,8 @@ test('audit18: actions and npm are pinned; Docker state dir is writable', () => 
   assert.doesNotMatch(publish, /npm@latest/);
   assert.match(publish, /npm install -g npm@\d+\.\d+\.\d+/);
   const dockerfile = read('Dockerfile');
-  assert.match(dockerfile, /FROM node:22\.\d+\.\d+-alpine/);
+  assert.match(dockerfile,
+    /FROM node:22\.\d+\.\d+-alpine[\d.]+@sha256:[0-9a-f]{64}/);
   assert.match(dockerfile, /chown node:node \/app\/bot \/app\/data/);
   assert.match(dockerfile, /USER node/);
   assert.match(read('docs/CLOUD_DEPLOY.md'), /\/app\/data/);

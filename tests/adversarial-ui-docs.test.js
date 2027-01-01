@@ -295,7 +295,7 @@ test('layout does not jump and copy stays plain-language', () => {
   }
   assert.match(home, /bot\/SETUP\.md/, 'home: install entry for moderators');
   assert.match(home, /real-card-en\.svg/, 'home: real card on the first screen');
-  assert.match(home, /v0\.14\.0/, 'home: current version stated');
+  assert.match(home, /v0\.14\.1/, 'home: current version stated');
   assert.match(home, /class="skip" href="#main"/, 'home: skip link for keyboard users');
   assert.match(home, /<main id="main">/, 'home: skip link target exists');
   assert.match(home, /render\("human", false\)/, 'home: first render must not replay the fade animation');

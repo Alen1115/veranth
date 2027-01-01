@@ -11,6 +11,17 @@ VERANTH 以 **Apache-2.0** 開源（見 [LICENSE](LICENSE)、[NOTICE](NOTICE)）
 被標記的人裡真的有問題的只剩約 21.0%（見 [BENCHMARK.zh-TW.md](BENCHMARK.zh-TW.md)
 「先講比例」）。這也是為什麼預設是只建議模式：只給建議、不執行。
 
+## v0.14.1 — 2027-01-01（Docker digest 釘版）
+
+由 Muse 撰寫。只釘供應鏈，行為不變。
+
+- Dockerfile 基礎映像改為版號＋digest 雙釘：
+  `node:22.24.0-alpine3.24@sha256:c61d3350…ff8a75`（2027-01-01
+  已向 Docker registry 驗證）。重建拿到的是同一包、一個位元都不差；
+  之後升版要版號與 digest 一起換。回歸測試已要求 digest 形式。
+- 關閉 v0.14.0 明寫的最後殘餘（「釘版號、未釘 digest」）。
+  其他什麼都沒改。
+
 ## v0.14.0 — 2027-01-01（30 分鐘對抗稽核：全部發現修復）
 
 由 Muse 撰寫。30 分鐘對抗稽核沒找到一按全破的洞，但找到真的

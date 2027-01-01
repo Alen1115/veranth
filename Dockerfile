@@ -4,12 +4,11 @@
 # Secrets come from environment variables at runtime, never from the image:
 #   DISCORD_BOT_TOKEN, VERANTH_ADMIN_CHANNEL_ID, VERANTH_GUILD_ID
 #   (all three are required; the bot refuses to start if any is missing)
-# Base image pinned to an exact Node/Alpine patch tag (written by
-# Muse, audit 2027-01-01) so a rebuild cannot silently drift to a
-# different Node release; bump the tag deliberately. A digest pin
-# is still stronger — refresh it with
-# `docker buildx imagetools inspect node:22-alpine` when bumping.
-FROM node:22.24.0-alpine3.24
+# Base image pinned by tag AND digest (written by Muse,
+# 2027-01-01) so a rebuild gets exactly this image, bit for bit;
+# bump tag and digest together, deliberately. Refresh the digest
+# with `docker buildx imagetools inspect node:22.24.0-alpine3.24`.
+FROM node:22.24.0-alpine3.24@sha256:c61d3350ca158f233d0089b94230c2225bbad04cf25d7c7b9f7dd1a113ff8a75
 
 ENV NODE_ENV=production
 WORKDIR /app

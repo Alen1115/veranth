@@ -14,6 +14,18 @@ a more realistic 1% share, only about 21.0% of flagged people are actually
 problem accounts (see "base rates first" in [BENCHMARK.md](BENCHMARK.md)).
 That is why the default is shadow mode: suggestions only, no enforcement.
 
+## v0.14.1 — 2027-01-01 (Docker digest pin)
+
+Built with Muse. Supply-chain pin only; no behavior change.
+
+- Dockerfile base image is now pinned by tag **and** digest:
+  `node:22.24.0-alpine3.24@sha256:c61d3350…ff8a75` (digest verified
+  against the Docker registry on 2027-01-01). A rebuild gets exactly
+  this image, bit for bit; bump tag and digest together, deliberately.
+  A regression test now requires the digest form.
+- This closes the last stated residual from v0.14.0 ("version-pinned,
+  not digest-pinned"). Nothing else changed.
+
 ## v0.14.0 — 2027-01-01 (30-minute adversarial audit: all findings fixed)
 
 Built with Muse. A 30-minute adversarial audit found no

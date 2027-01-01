@@ -1,7 +1,7 @@
 # VERANTH Quickstart (10 minutes)
 
 > Written by Muse (Built with Muse).
-> Status: open source (Apache-2.0, v0.14.0), synthetic practice data.
+> Status: open source (Apache-2.0, v0.14.1), synthetic practice data.
 > Default is shadow mode: recommend only, enforce nothing.
 
 This file is only a signpost so old links keep working. The canonical
