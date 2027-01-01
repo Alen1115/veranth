@@ -14,6 +14,32 @@ a more realistic 1% share, only about 34.7% of flagged people are actually
 problem accounts (see "base rates first" in [BENCHMARK.md](BENCHMARK.md)).
 That is why the default is shadow mode: suggestions only, no enforcement.
 
+## v0.13.0 — 2027-01-01 (accuracy round + Simple Pass renewal/expiry)
+
+Accuracy round (Built with Muse): corroborated behavior change on
+established accounts (stolen-account pattern) now soft-challenges
+instead of allowing; cluster peer evidence inside large
+mostly-suspicious clusters; joint-coordination cell floor 6 → 4; the
+bot accumulates join cohorts for 30 minutes so a slow-drip raid no
+longer stops at a challenge; benchmark gained an extended held-out
+x10 aggregate so a threshold tweak cannot hide behind three seeds.
+Synthetic measurement only, not real-world accuracy: held-out recall
+98.8% → 99.8% at unchanged FPR 2.7%; extended x10 recall
+97.5% → 98.3% for +2 FP. All new routes are soft challenges, never
+block. Honest limit: a legitimate class slowly joining and a drip
+raid still look alike from join data alone — both go to human review,
+neither is blocked.
+
+Simple Pass: renewing keeps the remaining days (new days add on, up
+to 90 days from today), reissue replies state what was replaced, the
+official-announcements pack now requires the Administrator
+permission (Manage Server alone is not enough), `/veranth pass-list`
+sorts soonest-expiry first with remaining days and a warning inside
+7 days (single-bot query supported, capped at 100), and
+`/veranth status` reports how many passes expire soon. There is no
+proactive expiry push — check before expiry. 650/650 tests pass.
+Docs EN/ZH synced.
+
 ## v0.12.0 — 2026-12-31 (official bot live + Simple Pass)
 
 Official bot is live (Built with Muse): invite it, create a private

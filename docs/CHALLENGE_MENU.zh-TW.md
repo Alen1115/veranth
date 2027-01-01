@@ -4,7 +4,7 @@
 
 > [文件總覽](INDEX.zh-TW.md) · [README（繁中）](../README.zh-TW.md) · [快速開始](QUICKSTART.zh-TW.md)
 
-狀態：產品定義（現行 v0.12.0）。VERANTH 只給建議處置；
+狀態：產品定義（現行 v0.13.0）。VERANTH 只給建議處置；
 實際動作由平台／社群管理員執行。Discord bot 只建議（shadow），只記錄「若執行會選哪一項」，不真的執行。
 
 為什麼要定義：合成基準 360 帳號中 131 個進 challenge，是最大宗處置（現行合成基準；可用 `npm run benchmark` 重跑）。

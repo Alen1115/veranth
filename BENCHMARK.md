@@ -1,11 +1,11 @@
-# VERANTH Synthetic Adversarial Benchmark (v0.3 fixed benchmark, still current in v0.11.0)
+# VERANTH Synthetic Adversarial Benchmark (v0.3 fixed benchmark, still current in v0.13.0)
 
 > Written by Muse (Built with Muse).
 
 > [Documentation index](docs/INDEX.md) · [README (English)](README.md) · [Traditional Chinese](BENCHMARK.zh-TW.md)
 
 Benchmark created: 2026-12-27 (the v0.3 fixed benchmark). This document was
-last updated for v0.11.0: the fixed benchmark and its numbers below are
+last updated for v0.13.0: the fixed benchmark and its numbers below are
 unchanged since the 2026-12-27 weakness fixes — the title names the
 benchmark's origin, not the current release version.
 Status: synthetic benchmark for the open-source release (Apache-2.0).

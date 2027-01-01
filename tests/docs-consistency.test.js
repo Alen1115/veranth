@@ -138,8 +138,8 @@ test('user-facing docs explain jargon and do not claim the bot does not exist', 
   assert.doesNotMatch(read('.github/PULL_REQUEST_TEMPLATE.md'), /\b650\b/,
     'PR template: hardcoded test count');
   for (const doc of ['SECURITY.md', 'SECURITY.zh-TW.md']) {
-    assert.match(read(doc), /0.12.x/, `${doc}: supported version`);
-    assert.doesNotMatch(read(doc), /0.5.x|0.6.x|0.7.x|0.8.x|0.11.x/, `${doc}: stale supported version`);
+    assert.match(read(doc), /0.13.x/, `${doc}: supported version`);
+    assert.doesNotMatch(read(doc), /0.5.x|0.6.x|0.7.x|0.8.x|0.11.x|0.12.x/, `${doc}: stale supported version`);
   }
   // Optional memory file: documented as off by default, both languages,
   // and commented out in .env.example so nobody enables it by accident.
