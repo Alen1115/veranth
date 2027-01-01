@@ -1,5 +1,7 @@
-# CI：push / PR 時自動跑測試與範例（GitHub 免費額度內）。
-# 只跑測試與範例，不部署、不發布、不需要任何 secret。
+# CI (written by Muse): run tests and examples on every push / PR.
+# Test-only: no deploy, no publish, no secrets needed.
+# Node versions: package.json engines is ">=20" (the SDK), the bot
+# needs 22+, and publishing uses 24 — so CI tests all three.
 name: CI
 
 on:
@@ -16,17 +18,19 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node: [20, 22]
+        node: [20, 22, 24]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: ${{ matrix.node }}
-      # 零外部依賴：不需 npm install / npm ci
+      # Zero external dependencies: no npm install / npm ci needed.
       - name: Run tests
         run: npm test
-      - name: Run examples (smoke)
+      - name: Run examples (smoke, English default)
         run: npm run examples
+      - name: Run examples (smoke, Traditional Chinese)
+        run: VERANTH_LOCALE=zh-TW npm run examples
       # No new dependencies: node one-liners / existing tests only.
       - name: Validate schema JSON files parse
         run: node -e "const fs=require('fs');for(const f of fs.readdirSync('schemas')){if(f.endsWith('.json'))JSON.parse(fs.readFileSync('schemas/'+f,'utf8'))}console.log('schemas OK')"
