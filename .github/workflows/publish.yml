@@ -1,20 +1,73 @@
+# Publish to npm (written by Muse) via Trusted Publishing (OIDC,
+# no stored npm token). Node 24 here is one of the versions CI
+# tests (20 / 22 / 24); package.json engines is ">=20".
+#
+# Version safety: a release publish must match the release tag, and
+# a manual run must name the exact version to publish. Either way
+# the version must match package.json, have a CHANGELOG entry, and
+# not already exist on npm — a manual click can no longer publish
+# whatever happens to be on the selected branch unchecked.
 name: Publish to npm
 on:
   release:
     types: [published]
   workflow_dispatch:
+    inputs:
+      version:
+        description: "Exact version to publish (must match package.json, e.g. 0.11.0)"
+        required: true
+        type: string
 permissions:
   contents: read
   id-token: write
+concurrency:
+  group: publish-npm
+  cancel-in-progress: false
 jobs:
   publish:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '24'
           registry-url: 'https://registry.npmjs.org'
-      - run: npm install -g npm@latest
-      - run: npm test
-      - run: npm publish
+      - name: Verify version (tag / manual input vs package.json, CHANGELOG, npm)
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          set -eu
+          PKG_VERSION="$(node -p "require('./package.json').version")"
+          if [ "$EVENT_NAME" = "release" ]; then
+            EXPECTED="${RELEASE_TAG#v}"
+          else
+            EXPECTED="$INPUT_VERSION"
+          fi
+          echo "package.json version: $PKG_VERSION"
+          echo "requested version:    $EXPECTED"
+          if [ -z "$EXPECTED" ] || [ "$EXPECTED" != "$PKG_VERSION" ]; then
+            echo "::error::Version mismatch: requested '$EXPECTED' but package.json is '$PKG_VERSION'. Bump package.json (and CHANGELOG) first, or re-run with the matching version."
+            exit 1
+          fi
+          if ! grep -q "^## v$PKG_VERSION " CHANGELOG.md; then
+            echo "::error::CHANGELOG.md has no '## v$PKG_VERSION' entry; add release notes before publishing."
+            exit 1
+          fi
+          if npm view "veranth@$PKG_VERSION" version >/dev/null 2>&1; then
+            echo "::error::veranth@$PKG_VERSION is already published on npm; bump the version instead of re-publishing."
+            exit 1
+          fi
+          echo "Version checks passed for veranth@$PKG_VERSION."
+      # Pinned npm (written by Muse, audit 2027-01-01): Trusted
+      # Publishing needs npm >= 11.5.1; 12.2.3 was the current
+      # stable release when pinned. Never a floating npm tag here — this
+      # job holds id-token: write.
+      # Bump deliberately after checking the npm release notes.
+      - name: Update npm (pinned; Trusted Publishing needs npm >= 11.5.1)
+        run: npm install -g npm@12.2.3
+      - name: Run tests
+        run: npm test
+      - name: Publish
+        run: npm publish
