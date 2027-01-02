@@ -107,6 +107,8 @@ bot 的鑰匙只放在你自己的雲端／電腦設定裡，不要傳給任何�
 也不要寫進程式碼。雲端是「你自己的」雲端帳號。也可以完全不用
 自己託管：[官方託管 bot](https://discord.com/oauth2/authorize?client_id=1586463576959221974&permissions=19456&scope=bot%20applications.commands) 已上線、免費——邀請它、建私人
 管理員頻道、執行 `/veranth setup`（見 [OFFICIAL_BOT.zh-TW.md](OFFICIAL_BOT.zh-TW.md)）。
+不知道從哪開始？任何人都能在伺服器跑 `/veranth help`——私下回覆
+設定步驟、全部指令與支援連結，不用管理員權限。
 
 *EN: Local terminal runs are for testing; for real use, deploy the
 self-hosted bot to your own cloud account, or use the live free

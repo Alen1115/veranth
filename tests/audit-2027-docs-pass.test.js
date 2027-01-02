@@ -251,7 +251,7 @@ test('audit17: README garbles and stale version surfaces are gone', () => {
       'examples/README.md']) {
     assert.doesNotMatch(read(doc), /v0\.11\.0/, `${doc}: stale version`);
   }
-  assert.match(read('home.html'), /v0.14.1 · Supply-chain pin/);
+  assert.match(read('home.html'), /v0.14.2 · \/veranth help/);
 });
 
 test('audit17: known-rules floor numbers agree (cells of 3, not groups of 5)', () => {

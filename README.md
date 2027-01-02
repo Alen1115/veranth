@@ -4,7 +4,7 @@ English · [繁體中文](README.zh-TW.md)
 
 <img src="https://raw.githubusercontent.com/Alen1115/veranth/main/assets/logo.svg" alt="VERANTH — Account Trust Infrastructure (logo A: a person inside the network)" width="320">
 
-`Open source · Apache-2.0` `Recommend-only (shadow)` `Offline demo` `Free self-hosted (cloud may cost)` `705 tests passing` `Built with Muse`
+`Open source · Apache-2.0` `Recommend-only (shadow)` `Offline demo` `Free self-hosted (cloud may cost)` `716 tests passing` `Built with Muse`
 
 **For moderators of mid-sized Discord communities: when a raid or a
 fake-account farm floods in, you should not have to review accounts one by
@@ -24,6 +24,8 @@ always makes the final call.
   [docs/OFFICIAL_BOT.md](docs/OFFICIAL_BOT.md); privacy/terms:
   [docs/PRIVACY.md](docs/PRIVACY.md), [docs/TERMS.md](docs/TERMS.md).
   It runs 24/7 on a free host, so brief interruptions are possible.
+  Anyone can run `/veranth help` in the server for setup steps and
+  every command in plain language (private reply, no admin needed).
 - 👩‍💻 **Developers:** [quickstart](docs/QUICKSTART.md) — SDK (a code library you plug into your own project) on npm, zero dependencies.
 - 💬 **Community:** [Join the VERANTH Discord community](https://discord.gg/54aWSUnhWD) — latest updates, questions, and discussion. (This is the community server invite, not the official-bot invite above.)
 
@@ -119,7 +121,7 @@ means it worked) (expected output:
 
 ## Status and honest limits
 
-> Status: **open source (Apache-2.0), free to self-host** (v0.14.1; running
+> Status: **open source (Apache-2.0), free to self-host** (v0.14.2; running
 > the bot on a cloud platform may cost money — see [docs/CLOUD_DEPLOY.md](https://github.com/Alen1115/veranth/blob/main/docs/CLOUD_DEPLOY.md)).
 > Practice data is synthetic, the demo pages run offline, and the
 > official hosted bot is live and free on a free host (brief interruptions
@@ -299,7 +301,7 @@ Developers working from this repository (Node.js 20+, zero external dependencies
 ```powershell
 # Windows PowerShell: Shift+right-click in the project folder -> "Open terminal here", or cd in
 node --version
-npm test            # 705 tests (705/705 passing)
+npm test            # 716 tests (716/716 passing)
 npm run benchmark   # re-run the synthetic benchmark (see BENCHMARK.md)
 npm run examples    # web signup / Discord join (mock) / agent authorization / signal pipeline / VERANTH Pass
 ```

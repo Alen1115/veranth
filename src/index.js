@@ -80,7 +80,7 @@ export {
   confusableSkeleton, findConfusableIdCollisions
 };
 
-export const VERANTH_VERSION = '0.14.1';
+export const VERANTH_VERSION = '0.14.2';
 
 /** Every `reasons[].code` an assessment can carry. Branch on these
  *  stable codes in your UI/logs; `reasons[].text` is human wording and

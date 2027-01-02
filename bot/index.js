@@ -100,12 +100,15 @@ import { createMemoryStore } from './memory.js';
 import { createGuildStore } from './guild-store.js';
 import {
   createCommandRateLimiter, handleInteraction,
+  handleSelfHostedInteraction,
   handleComponentInteraction, registerSlashCommands,
   defaultGuildEpochs
 } from './official.js';
 export { createGuildStore } from './guild-store.js';
 export {
-  VERANTH_COMMAND, createCommandRateLimiter, handleInteraction,
+  VERANTH_COMMAND, VERANTH_HELP_COMMAND, buildHelpEmbed,
+  createCommandRateLimiter, handleInteraction,
+  handleSelfHostedInteraction,
   handleComponentInteraction, parseFeedbackCustomId,
   registerSlashCommands, hasManagePermission,
   createGuildEpochs, defaultGuildEpochs
@@ -2680,7 +2683,7 @@ export function createBot(config, deps = {}) {
   let lastPrivacyResult = null;
   let lastPrivacySequence = 0;
   let pendingReconnect = null; // {resume, delayMs?} set by op7/op9/zombie/deadlines
-  let commandsRegistered = false; // official mode: /veranth registered once
+  let commandsRegistered = false; // /veranth registered once (full official / help-only self-hosted)
 
   const isCurrent = conn => conn === currentConn && !conn.closed;
 
@@ -2882,17 +2885,21 @@ export function createBot(config, deps = {}) {
         log(t(cfg.locale,
           `Official mode: ${guildStore.size()} guild(s) configured. Guild admins run /veranth setup to choose their private admin channel and language; unconfigured guilds get no cards.`,
           `官方模式：已設定 ${guildStore.size()} 個伺服器。各伺服器管理員跑 /veranth setup 選自己的私人管理員頻道與語言；沒設定的伺服器不會貼卡。`));
-        if (!commandsRegistered) {
-          // Registration failure only logs (official.js) and retries
-          // on the next READY; it never blocks join handling.
-          registerSlashCommands({
-            token: cfg.token, applicationId: selfId,
-            fetchImpl: deps.fetchImpl, log, errorLog, locale: cfg.locale
-          }).then(ok => { if (ok) commandsRegistered = true; })
-            .catch(() => {});
-        }
       } else {
         log(t(cfg.locale, 'It works: when someone joins, a suggestion card is posted to the admin channel and you decide.', '成功了：有人加入伺服器時，建議卡會貼到管理員頻道，你看卡再決定。'));
+      }
+      if (!commandsRegistered) {
+        // Registration failure only logs (official.js) and retries
+        // on the next READY; it never blocks join handling.
+        // Official registers the full command; self-hosted only
+        // /veranth help (setup stays in bot/.env) — written by
+        // Muse, v0.14.2.
+        registerSlashCommands({
+          token: cfg.token, applicationId: selfId,
+          fetchImpl: deps.fetchImpl, log, errorLog, locale: cfg.locale,
+          mode: cfg.mode
+        }).then(ok => { if (ok) commandsRegistered = true; })
+          .catch(() => {});
       }
       log(t(cfg.locale, 'It only looks at public join-time data, never message content. Keep this window open (minimizing is fine); Ctrl+C stops it.', '它只看加入時的公開資料，不看訊息內容。這個視窗不要關（可以最小化）；按 Ctrl+C 關閉。'));
     } else if (payload.op === 0 && payload.t === 'RESUMED') {
@@ -3035,8 +3042,12 @@ export function createBot(config, deps = {}) {
                 '⚠️ 設定已儲存，但回饋刪除標記清不掉；這個伺服器的回饋標籤會先保持封鎖，直到再跑一次 setup。請營運者檢查回饋檔路徑與權限。'));
             }
           }
+        } else {
+          // Self-hosted: only /veranth help (written by Muse).
+          await handleSelfHostedInteraction(payload.d, {
+            rateLimiter: commandRateLimiter, locale: cfg.locale, deps
+          });
         }
-        // Self-hosted slash commands are not registered/answered.
       } catch {
         errorLog(t(cfg.locale, '⚠️ A /veranth command was not handled cleanly (nothing was changed, bot keeps running).', '⚠️ 有一個 /veranth 指令沒處理好（沒有任何設定被改動，bot 繼續運作）。'));
       }
@@ -3303,7 +3314,7 @@ export function createBot(config, deps = {}) {
         mode: cfg.mode,
         guildId: cfg.guildId, channelId: cfg.channelId, locale: cfg.locale,
         configuredGuilds: official ? guildStore.size() : null,
-        commandsRegistered: official ? commandsRegistered : null,
+        commandsRegistered,
         memoryEnabled: Boolean(cfg.memoryFile),
         passRegistryEnabled: Boolean(cfg.passRegistryFile),
         recheckEnabled: cfg.recheck !== false,

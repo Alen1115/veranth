@@ -4,7 +4,7 @@
 
 <img src="https://raw.githubusercontent.com/Alen1115/veranth/main/assets/logo.svg" alt="VERANTH — Account Trust Infrastructure（logo A：人，在網絡裡）" width="320">
 
-`開源 · Apache-2.0` `只建議模式（shadow）` `離線示範` `免費自架（雲端可能付費）` `705 個測試全過` `Built with Muse`
+`開源 · Apache-2.0` `只建議模式（shadow）` `離線示範` `免費自架（雲端可能付費）` `716 個測試全過` `Built with Muse`
 
 **給中型 Discord 社群的管理員：raid／假帳號農場灌進來時，不用再一個
 一個看帳號。** VERANTH 把一批新帳號先分群，**14 個帳號變成只要看
@@ -21,7 +21,9 @@
   完整步驟見 [docs/OFFICIAL_BOT.zh-TW.md](docs/OFFICIAL_BOT.zh-TW.md)；
   隱私／條款見 [docs/PRIVACY.zh-TW.md](docs/PRIVACY.zh-TW.md)、
   [docs/TERMS.zh-TW.md](docs/TERMS.zh-TW.md)。
-  它在免費主機 24 小時運作，可能短暫中斷。要跑 bot
+  它在免費主機 24 小時運作，可能短暫中斷。任何人都能在伺服器跑
+  `/veranth help` 看設定步驟與全部指令的白話說明（私下回覆，
+  不用管理員權限）。要跑 bot
   請用上面自架的方式。
 - 👩‍💻 **開發者：**[快速開始](docs/QUICKSTART.zh-TW.md)——SDK（給開發者接進自己程式的工具包）已上 npm，零依賴。
 - 💬 **社群：**[加入 VERANTH Discord 社群](https://discord.gg/54aWSUnhWD)——最新更新、提問與討論。（這是社群伺服器邀請，不是上面的官方 bot 邀請。）
@@ -97,7 +99,7 @@
 
 ## 狀態與誠實限制
 
-> 狀態：**開源（Apache-2.0）、免費自架**（v0.14.1；bot 放雲端平台可能
+> 狀態：**開源（Apache-2.0）、免費自架**（v0.14.2；bot 放雲端平台可能
 > 要付費，見 [docs/CLOUD_DEPLOY.zh-TW.md](https://github.com/Alen1115/veranth/blob/main/docs/CLOUD_DEPLOY.zh-TW.md)）。
 > 練習資料為合成資料、示範頁離線可用，官方託管 bot 已在免費主機
 > 上線、免費使用（可能短暫中斷；安裝見
@@ -244,7 +246,7 @@ Agent 憑證見 [docs/DEVELOPER.zh-TW.md](https://github.com/Alen1115/veranth/bl
 ```powershell
 # Windows PowerShell：在專案資料夾空白處 Shift+右鍵「在終端機中開啟」，或 cd 進來
 node --version
-npm test            # 705 個測試（705/705 全過）
+npm test            # 716 個測試（716/716 全過）
 npm run benchmark   # 重跑合成基準（數字見 BENCHMARK.md）
 npm run examples    # 網站註冊 / Discord 加入（mock）/ Agent 授權 / 訊號管線 / VERANTH Pass
 ```

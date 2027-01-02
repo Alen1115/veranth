@@ -409,9 +409,11 @@ test('READY registers /veranth once; identify keeps minimal intents', async () =
   const [cmd] = h.calls.register[0].body;
   assert.equal(cmd.name, 'veranth');
   assert.equal(cmd.dm_permission, false);
-  assert.equal(cmd.default_member_permissions, '40'); // ManageGuild|Administrator
+  // No default_member_permissions: /veranth help stays visible to
+  // every member; admin subcommands are gated at runtime.
+  assert.equal(cmd.default_member_permissions, undefined);
   assert.deepEqual(cmd.options.map(o => o.name),
-    ['setup', 'status', 'disable', 'delete-data',
+    ['help', 'setup', 'status', 'disable', 'delete-data',
       'feedback', 'feedback-stats', 'activity', 'activity-clear',
       'pass', 'pass-list', 'pass-revoke']);
   assert.equal(h.bot.getState().mode, 'official');

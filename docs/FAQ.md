@@ -115,7 +115,10 @@ free-tier steps). Keep the bot token only in your own cloud/computer settings;
 don't send it to anyone and don't write it into code. The cloud account is
 *yours*. Or skip hosting entirely: the [official hosted bot](https://discord.com/oauth2/authorize?client_id=1586463576959221974&permissions=19456&scope=bot%20applications.commands)
 is live and free — invite it, create a private admin channel, and run
-`/veranth setup` (see [OFFICIAL_BOT.md](OFFICIAL_BOT.md)).
+`/veranth setup` (see [OFFICIAL_BOT.md](OFFICIAL_BOT.md)). Not sure
+where to start? Anyone can run `/veranth help` in the server — a
+private reply with setup steps, every command, and support links,
+no admin permission needed.
 
 ## 9. On a shared dorm/company network, does everyone get punished together?
 

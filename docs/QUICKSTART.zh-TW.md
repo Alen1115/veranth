@@ -1,7 +1,7 @@
 # VERANTH 快速開始（10 分鐘）
 
 > [文件總覽](INDEX.zh-TW.md) · [README（繁中）](../README.zh-TW.md) · English: [QUICKSTART.md](QUICKSTART.md)
-> 狀態：開源（Apache-2.0，v0.14.1）、合成練習資料。預設 shadow mode：只建議、不執行。
+> 狀態：開源（Apache-2.0，v0.14.2）、合成練習資料。預設 shadow mode：只建議、不執行。
 > 署名：本專案由 Muse 撰寫（Built with Muse）。
 > 語言：所有地方**預設英文**——SDK 理由行（`createVeranthClient({ locale: 'en' })` 或不填）、範例／假測試（`VERANTH_LOCALE=en` 或不設）、bot 卡片、示範網頁（頁面上的語言切換）。要繁體中文用 `locale: 'zh-TW'`／`VERANTH_LOCALE=zh-TW`／示範頁切換。
 >
@@ -33,7 +33,7 @@ Shift+右鍵「在終端機中開啟」，或開 PowerShell `cd` 到專案資料
 
 ```powershell
 node --version      # 應顯示 v20 以上
-npm test            # 預期：tests 705 / pass 705 / fail 0
+npm test            # 預期：tests 716 / pass 716 / fail 0
 npm run examples    # 預期輸出見下方與 ../examples/README.zh-TW.md
 npm run example:pass # VERANTH Pass 示範（只給 bot 帳號；說明：VERANTH_PASS.zh-TW.md）
 ```

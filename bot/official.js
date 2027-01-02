@@ -1,7 +1,10 @@
 // VERANTH official bot — slash commands (written by Muse).
 //
-// Official multi-guild mode only; self-hosted mode never registers
-// or answers these. One command, subcommands:
+// Official multi-guild mode registers the full command;
+// self-hosted mode registers a help-only variant (VERANTH_HELP_
+// COMMAND) so anyone can read what VERANTH is, while its setup
+// stays in bot/.env. One command, subcommands:
+//   /veranth help
 //   /veranth setup channel:<#channel> [locale:en|zh-TW]
 //   /veranth status
 //   /veranth disable
@@ -18,8 +21,15 @@
 // only, record-only, never a moderation action (written by Muse).
 //
 // Safety rules:
+//  - /veranth help is for ANY member (written by Muse,
+//    v0.14.2): ephemeral, read-only, works before setup and
+//    while disabled — it is the entry point new admins and
+//    bot-list reviewers (who invite with permissions=0) use.
+//    That is why the command carries no default_member_
+//    permissions: hiding it from non-admins would hide help.
+//    Every other subcommand re-checks permission at runtime.
 //  - Only members with Manage Server (ManageGuild) or Administrator
-//    may run any subcommand. Destructive / trust-moving actions
+//    may run any other subcommand. Destructive / trust-moving actions
 //    additionally require Administrator (audit 2027-01-01):
 //    delete-data, redirecting setup to a different channel, and
 //    revoking/replacing/downgrading an official-announcements
@@ -96,7 +106,16 @@ export const COMMAND_RATE_LIMIT = 5;
 export const COMMAND_RATE_WINDOW_MS = 60000;
 const RATE_LIMIT_MAX_KEYS = 10000;
 
-/** The /veranth command definition registered on READY. */
+/** The help subcommand, shared by both command definitions. */
+const HELP_OPTION = Object.freeze({
+  name: 'help', type: 1,
+  description: 'What VERANTH is, setup steps, and every command',
+  description_localizations: {
+    'zh-TW': 'VERANTH 是什麼、設定步驟與全部指令'
+  }
+});
+
+/** The /veranth command definition registered on READY (official). */
 export const VERANTH_COMMAND = Object.freeze({
   name: 'veranth',
   description: 'VERANTH join suggestion cards (shadow only, humans decide)',
@@ -105,10 +124,13 @@ export const VERANTH_COMMAND = Object.freeze({
   },
   type: 1,
   dm_permission: false,
-  // UI hint only (Manage Server | Administrator); the runtime
-  // permission check below is authoritative.
-  default_member_permissions: String(MANAGE_GUILD | ADMINISTRATOR),
+  // No default_member_permissions (written by Muse, v0.14.2):
+  // /veranth help must stay visible to every member, including
+  // in a server that never ran setup. Admin subcommands are
+  // refused at runtime for anyone without Manage Server /
+  // Administrator — that check, not UI hiding, is the boundary.
   options: [
+    HELP_OPTION,
     {
       name: 'setup', type: 1,
       description: 'Choose the private admin channel and card language',
@@ -313,6 +335,22 @@ export const VERANTH_COMMAND = Object.freeze({
   ]
 });
 
+/**
+ * Self-hosted variant (written by Muse, v0.14.2): only help.
+ * Self-hosted setup lives in bot/.env, so registering admin
+ * subcommands there would promise controls that do not exist.
+ */
+export const VERANTH_HELP_COMMAND = Object.freeze({
+  name: 'veranth',
+  description: 'VERANTH join suggestion cards (shadow only, humans decide)',
+  description_localizations: {
+    'zh-TW': 'VERANTH 加入建議卡（只建議不執行，人做決定）'
+  },
+  type: 1,
+  dm_permission: false,
+  options: [HELP_OPTION]
+});
+
 /** Parse a Discord permission bitfield; null when malformed. */
 export function parsePermissions(raw) {
   if (typeof raw === 'string' && /^\d{1,20}$/.test(raw)) {
@@ -392,6 +430,117 @@ async function fetchWithTimeout(fetchImpl, url, options, timeoutMs) {
   }
 }
 
+
+export const VERANTH_HOME_URL =
+  'https://alen1115.github.io/veranth/home.html';
+export const VERANTH_DOCS_URL =
+  'https://github.com/Alen1115/veranth/blob/main/docs/INDEX.md';
+export const VERANTH_COMMUNITY_URL = 'https://discord.gg/54aWSUnhWD';
+export const VERANTH_GITHUB_URL = 'https://github.com/Alen1115/veranth';
+
+/**
+ * The /veranth help embed (written by Muse, v0.14.2). Static
+ * text only — no guild state, no user input — so it is safe for
+ * any member, before setup, and while disabled, and cannot carry
+ * a mention injection. Command list mirrors VERANTH_COMMAND
+ * exactly (a test keeps them in sync). Within Discord embed
+ * limits: title <= 256, description <= 4096, field value <= 1024,
+ * total <= 6000.
+ */
+export function buildHelpEmbed(locale = 'en', mode = 'official') {
+  const zh = resolveLocale(locale) === 'zh-TW';
+  const selfHosted = mode === 'self-hosted';
+  const links = zh
+    ? `[首頁／示範](${VERANTH_HOME_URL}) · [文件](${VERANTH_DOCS_URL}) · ` +
+      `[支援社群](${VERANTH_COMMUNITY_URL}) · [GitHub](${VERANTH_GITHUB_URL})`
+    : `[Home / demo](${VERANTH_HOME_URL}) · [Docs](${VERANTH_DOCS_URL}) · ` +
+      `[Support community](${VERANTH_COMMUNITY_URL}) · ` +
+      `[GitHub](${VERANTH_GITHUB_URL})`;
+  if (zh) {
+    return {
+      title: 'VERANTH 說明',
+      description:
+        'VERANTH 分辨真人、協同假帳號與經授權的 AI 代理，並說明理由。' +
+        '有人加入時，它在私人管理員頻道貼一張建議卡：放行、審查或挑戰。\n' +
+        '**只建議不執行（shadow only）：不踢人、不封鎖，人做決定。' +
+        '只看加入時的公開資料，不看訊息內容。**',
+      color: 0x111111,
+      fields: [
+        {
+          name: selfHosted ? '設定（自架）' : '設定（管理員，3 步）',
+          value: selfHosted
+            ? '這台 bot 由營運者在 bot/.env 設定（伺服器、私人管理員頻道、語言）。' +
+              '下面的管理指令是官方 bot 模式用的；自架版改設定請改 bot/.env 後重啟。'
+            : '1. 把官方 bot 邀請進伺服器。\n' +
+              '2. 建一個私人頻道：@everyone 不能看，只讓審核的管理員與 bot 能看。\n' +
+              '3. 跑 `/veranth setup channel:#私人頻道`，完成。'
+        },
+        {
+          name: '指令（help 以外都需要「管理伺服器」或「管理員」）',
+          value:
+            '`/veranth help` — 這份說明（所有人可用）\n' +
+            '`/veranth setup` — 選私人管理員頻道與語言\n' +
+            '`/veranth status` — 看這個伺服器的設定\n' +
+            '`/veranth disable` — 暫停建議卡（設定保留）\n' +
+            '`/veranth delete-data` — 刪除設定與加入記憶（限管理員）\n' +
+            '`/veranth feedback` — 記錄管理員標籤（不執行處置）\n' +
+            '`/veranth feedback-stats` — 回饋校準統計\n' +
+            '`/veranth activity` — 宣告活動時間窗／名單\n' +
+            '`/veranth activity-clear` — 清除活動窗／重置名單\n' +
+            '`/veranth pass` — 發簡單 Pass 給一個 bot\n' +
+            '`/veranth pass-list` — 列出／查詢 Pass\n' +
+            '`/veranth pass-revoke` — 撤銷一個 bot 的 Pass'
+        },
+        { name: '連結', value: links }
+      ],
+      footer: { text: '由 Muse 撰寫 · Apache-2.0 · 只建議，人做決定' }
+    };
+  }
+  return {
+    title: 'VERANTH help',
+    description:
+      'VERANTH tells real people, coordinated fake accounts, and ' +
+      'authorized AI agents apart — with reasons. When someone joins, ' +
+      'it posts one suggestion card in a private admin channel: ' +
+      'allow, review, or challenge.\n' +
+      '**Shadow only: no kicks, no bans — a human decides. ' +
+      'Join-moment public data only; it never reads messages.**',
+    color: 0x111111,
+    fields: [
+      {
+        name: selfHosted ? 'Setup (self-hosted)' : 'Setup (admins, 3 steps)',
+        value: selfHosted
+          ? 'This bot is configured by its operator in bot/.env ' +
+            '(server, private admin channel, language). The admin ' +
+            'commands below belong to the official bot mode; to ' +
+            'change a self-hosted setup, edit bot/.env and restart.'
+          : '1. Invite the official bot to your server.\n' +
+            '2. Make a private channel: @everyone cannot view it; ' +
+            'only reviewing admins and the bot can.\n' +
+            '3. Run `/veranth setup channel:#private-channel`. Done.'
+      },
+      {
+        name: 'Commands (all but help need Manage Server / Administrator)',
+        value:
+          '`/veranth help` — this help (everyone)\n' +
+          '`/veranth setup` — choose private admin channel + language\n' +
+          '`/veranth status` — show this server\'s setup\n' +
+          '`/veranth disable` — pause cards, keep settings\n' +
+          '`/veranth delete-data` — delete settings + join memory (Administrator)\n' +
+          '`/veranth feedback` — record an admin label, no action taken\n' +
+          '`/veranth feedback-stats` — calibration counts\n' +
+          '`/veranth activity` — declare an activity window / roster\n' +
+          '`/veranth activity-clear` — clear windows / reset roster\n' +
+          '`/veranth pass` — issue a Simple Pass to a bot\n' +
+          '`/veranth pass-list` — list / check passes\n' +
+          '`/veranth pass-revoke` — revoke a bot\'s pass'
+      },
+      { name: 'Links', value: links }
+    ],
+    footer: { text: 'Built with Muse · Apache-2.0 · Shadow only, humans decide' }
+  };
+}
+
 /**
  * Register the global /veranth command (READY, official mode).
  * Failure only logs: the bot keeps running and retries on the next
@@ -400,8 +549,10 @@ async function fetchWithTimeout(fetchImpl, url, options, timeoutMs) {
  */
 export async function registerSlashCommands({
   token, applicationId, fetchImpl, log, errorLog, locale = 'en',
-  timeoutMs = 10000
+  timeoutMs = 10000, mode = 'official'
 } = {}) {
+  const command = mode === 'self-hosted'
+    ? VERANTH_HELP_COMMAND : VERANTH_COMMAND;
   const loc = resolveLocale(locale);
   const safeLog = resolveLogger(log, console.log);
   const safeError = resolveLogger(errorLog, console.error);
@@ -420,7 +571,7 @@ export async function registerSlashCommands({
           Authorization: `Bot ${token}`,
           'Content-Type': 'application/json'
         },
-        body: JSON.stringify([VERANTH_COMMAND])
+        body: JSON.stringify([command])
       }, timeoutMs);
     if (!res?.ok) {
       safeError(t(loc,
@@ -429,8 +580,12 @@ export async function registerSlashCommands({
       return false;
     }
     safeLog(t(loc,
-      '✅ /veranth command registered: guild admins can run /veranth setup.',
-      '✅ /veranth 指令已註冊：各伺服器管理員可以跑 /veranth setup。'));
+      mode === 'self-hosted'
+        ? '✅ /veranth help registered: anyone can run /veranth help.'
+        : '✅ /veranth command registered: anyone can run /veranth help; guild admins can run /veranth setup.',
+      mode === 'self-hosted'
+        ? '✅ /veranth help 已註冊：所有人都能跑 /veranth help。'
+        : '✅ /veranth 指令已註冊：所有人都能跑 /veranth help；各伺服器管理員可以跑 /veranth setup。'));
     return true;
   } catch {
     safeError(t(loc,
@@ -443,7 +598,7 @@ export async function registerSlashCommands({
 /** Ephemeral interaction reply. Single attempt, never throws, the
  *  interaction token is validated before it reaches the URL and is
  *  never logged. Returns true when Discord accepted the reply. */
-export async function replyEphemeral(interaction, content, deps = {}) {
+async function postInteractionReply(interaction, data, deps = {}) {
   const doFetch = deps.fetchImpl ?? globalThis.fetch;
   const safeError = resolveLogger(deps.errorLog, console.error);
   const id = String(interaction?.id ?? '');
@@ -460,14 +615,7 @@ export async function replyEphemeral(interaction, content, deps = {}) {
       `${API}/interactions/${id}/${token}/callback`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          type: 4,
-          data: {
-            content: String(content).slice(0, 2000),
-            flags: EPHEMERAL,
-            allowed_mentions: { parse: [] }
-          }
-        })
+        body: JSON.stringify({ type: 4, data })
       }, deps.timeoutMs ?? 10000);
     if (!res?.ok) {
       safeError(t(deps.locale,
@@ -482,6 +630,24 @@ export async function replyEphemeral(interaction, content, deps = {}) {
       '⚠️ /veranth 指令回覆失敗（網路錯誤）。'));
     return false;
   }
+}
+
+/** Ephemeral text reply (allowed_mentions empty: no pings). */
+export function replyEphemeral(interaction, content, deps = {}) {
+  return postInteractionReply(interaction, {
+    content: String(content).slice(0, 2000),
+    flags: EPHEMERAL,
+    allowed_mentions: { parse: [] }
+  }, deps);
+}
+
+/** Ephemeral embed reply (help; allowed_mentions empty). */
+export function replyEphemeralEmbed(interaction, embed, deps = {}) {
+  return postInteractionReply(interaction, {
+    embeds: [embed],
+    flags: EPHEMERAL,
+    allowed_mentions: { parse: [] }
+  }, deps);
 }
 
 /**
@@ -664,10 +830,25 @@ export async function handleInteraction(interaction, ctx = {}) {
       '/veranth 指令太密集了。等一分鐘再試；沒有任何設定被改動。'));
     return { handled: true, reason: 'rate-limited' };
   }
+  // Help first (written by Muse, v0.14.2): any member, before
+  // setup, while disabled, even with a broken/absent store —
+  // static text, ephemeral, rate-limited above. Language is the
+  // guild's configured locale when there is one, else English.
+  const earlySub = subcommandOf(interaction).name;
+  if (earlySub === 'help') {
+    let helpLocale = 'en';
+    try {
+      helpLocale = guildStore?.getGuild?.(guildId)?.locale ?? 'en';
+    } catch { helpLocale = 'en'; }
+    await replyEphemeralEmbed(
+      interaction, buildHelpEmbed(helpLocale, 'official'),
+      { ...deps, locale: helpLocale });
+    return { handled: true, reason: 'help' };
+  }
   if (!hasManagePermission(interaction.member)) {
     await reply(bilingual(
-      'Only members with the Manage Server or Administrator permission can use /veranth. Nothing was changed.',
-      '只有擁有「管理伺服器」或「管理員」權限的成員能使用 /veranth。沒有任何設定被改動。'));
+      'Only members with the Manage Server or Administrator permission can use /veranth commands other than /veranth help. Nothing was changed.',
+      '只有擁有「管理伺服器」或「管理員」權限的成員能使用 /veranth help 以外的指令。沒有任何設定被改動。'));
     return { handled: true, reason: 'no-permission' };
   }
   if (!isSnowflake(userId) || !guildStore) {
@@ -1361,8 +1542,8 @@ export async function handleInteraction(interaction, ctx = {}) {
     }
 
     await reply(bilingual(
-      'Unknown /veranth subcommand. Use setup, status, disable, delete-data, feedback, feedback-stats, activity, activity-clear, pass, pass-list, or pass-revoke.',
-      '不認識的 /veranth 子指令。請用 setup、status、disable、delete-data、feedback、feedback-stats、activity、activity-clear、pass、pass-list 或 pass-revoke。'));
+      'Unknown /veranth subcommand. Use help, setup, status, disable, delete-data, feedback, feedback-stats, activity, activity-clear, pass, pass-list, or pass-revoke.',
+      '不認識的 /veranth 子指令。請用 help、setup、status、disable、delete-data、feedback、feedback-stats、activity、activity-clear、pass、pass-list 或 pass-revoke。'));
     return { handled: true, reason: 'unknown-subcommand' };
   } catch (err) {
     // Store write failures land here with a plain-language message;
@@ -1375,6 +1556,53 @@ export async function handleInteraction(interaction, ctx = {}) {
     await reply(message, guildLocale);
     return { handled: true, reason: 'error', error: err };
   }
+}
+
+/**
+ * Self-hosted slash interactions (written by Muse, v0.14.2):
+ * only /veranth help is registered there, and only help is
+ * answered — any member, ephemeral, in the operator's configured
+ * language. Anything else (a stale registration from official
+ * mode) gets a plain refusal; setup stays in bot/.env.
+ * ctx: { rateLimiter, locale, deps }. Never throws.
+ */
+export async function handleSelfHostedInteraction(interaction, ctx = {}) {
+  const deps = ctx.deps ?? {};
+  const locale = resolveLocale(ctx.locale);
+  const reply = content =>
+    replyEphemeral(interaction, content, { ...deps, locale });
+  if (!interaction || interaction.type !== 2
+    || interaction.data?.name !== 'veranth') {
+    return { handled: false, reason: 'not-veranth-command' };
+  }
+  const guildId = String(interaction.guild_id ?? '');
+  const userId = String(interaction.member?.user?.id ?? '');
+  if (!isSnowflake(guildId)) {
+    await reply(bilingual(
+      'Run /veranth help inside a server, not in direct messages.',
+      '請在伺服器裡執行 /veranth help，不要在私訊裡執行。'));
+    return { handled: true, reason: 'no-guild' };
+  }
+  const now = typeof deps.now === 'function' ? deps.now() : Date.now();
+  if (ctx.rateLimiter
+    && !ctx.rateLimiter.check(`${guildId}:${userId}`, now)) {
+    await reply(bilingual(
+      'Too many /veranth commands in a short time. Wait a minute and try again; nothing was changed.',
+      '/veranth 指令太密集了。等一分鐘再試；沒有任何設定被改動。'));
+    return { handled: true, reason: 'rate-limited' };
+  }
+  if (subcommandOf(interaction).name !== 'help') {
+    await reply(t(locale,
+      'This is a self-hosted VERANTH bot: only /veranth help is available here. ' +
+      'Setup lives in the operator\'s bot/.env; admin commands belong to the official bot mode. Nothing was changed.',
+      '這是自架版 VERANTH bot：這裡只有 /veranth help。' +
+      '設定在營運者的 bot/.env；管理指令是官方 bot 模式用的。沒有任何設定被改動。'));
+    return { handled: true, reason: 'self-hosted-help-only' };
+  }
+  await replyEphemeralEmbed(
+    interaction, buildHelpEmbed(locale, 'self-hosted'),
+    { ...deps, locale });
+  return { handled: true, reason: 'help' };
 }
 
 /**

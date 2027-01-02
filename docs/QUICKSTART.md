@@ -1,7 +1,7 @@
 # VERANTH Quickstart (10 minutes)
 
 > [Documentation index](INDEX.md) · [README (English)](../README.md) · [Traditional Chinese](QUICKSTART.zh-TW.md)
-> Status: open source (Apache-2.0, v0.14.1), synthetic practice data. Default is shadow mode: recommend only, enforce nothing.
+> Status: open source (Apache-2.0, v0.14.2), synthetic practice data. Default is shadow mode: recommend only, enforce nothing.
 > Attribution: VERANTH was written by Muse (Built with Muse).
 > Note: language is **English by default** everywhere — SDK reason lines
 > (`createVeranthClient({ locale: 'en' })`, or omit it), examples/mock
@@ -40,7 +40,7 @@ Shift+right-click and choose "Open terminal here", or open PowerShell and `cd` i
 
 ```powershell
 node --version      # should show v20 or later
-npm test            # expected: tests 705 / pass 705 / fail 0
+npm test            # expected: tests 716 / pass 716 / fail 0
 npm run examples    # expected output below and in ../examples/README.md
 npm run example:pass # VERANTH Pass demo (bot accounts only; guide: VERANTH_PASS.md)
 ```

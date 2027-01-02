@@ -3,7 +3,7 @@
 > 由 Muse 撰寫（Built with Muse）。
 
 > [文件總覽](INDEX.zh-TW.md) · [README（繁中）](../README.zh-TW.md) · [貢獻指南](../CONTRIBUTING.zh-TW.md) · [安全政策](../SECURITY.zh-TW.md)
-> 狀態：生效中（現行 v0.14.1）。
+> 狀態：生效中（現行 v0.14.2）。
 
 ## 誰在維護（先講清楚）
 

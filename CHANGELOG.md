@@ -14,6 +14,24 @@ a more realistic 1% share, only about 21.0% of flagged people are actually
 problem accounts (see "base rates first" in [BENCHMARK.md](BENCHMARK.md)).
 That is why the default is shadow mode: suggestions only, no enforcement.
 
+## v0.14.2 — 2027-01-02 (/veranth help)
+
+Built with Muse.
+
+- New `/veranth help`: any member can run it — no admin permission,
+  before setup, and while VERANTH is paused. Private (ephemeral)
+  reply in the server's language (English default): what VERANTH
+  is, shadow-only/no-message-reading, the 3 setup steps, every
+  command in plain language, and demo/docs/community/GitHub links.
+- The command no longer hides from non-admins
+  (`default_member_permissions` removed) so help stays visible;
+  every admin subcommand still checks Manage Server / Administrator
+  at runtime and refuses anyone else.
+- Self-hosted mode now registers a help-only `/veranth` command;
+  its setup stays in `bot/.env` (admin subcommands are official-mode
+  only and are refused with a plain explanation).
+- 705 -> 716 tests, all passing.
+
 ## v0.14.1 — 2027-01-01 (Docker digest pin)
 
 Built with Muse. Supply-chain pin only; no behavior change.

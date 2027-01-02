@@ -69,6 +69,16 @@ Existing members are never scanned, and joins from before setup do not
 appear. The bot only recommends; it never kicks or bans anyone, and a
 moderator always makes the final call.
 
+## Not sure where to start? `/veranth help`
+
+Anyone in the server can run `/veranth help` — no admin permission
+needed, even before setup or while VERANTH is paused. It replies
+privately (only you see it) with what VERANTH is, the 3 setup steps,
+every command in plain language, and links to the demo, docs,
+support community, and GitHub. Every other `/veranth` command still
+needs Manage Server or Administrator; the bot checks that itself on
+every run, so seeing the command in Discord's list grants nothing.
+
 ## Permissions explained (least privilege)
 
 | Permission | Why the bot needs it |

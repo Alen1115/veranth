@@ -9,6 +9,11 @@ discord.js, no `npm install`. For a first install, follow
 [SETUP.md](SETUP.md) step by step; this page is the developer summary.
 Traditional Chinese version: [README.zh-TW.md](README.zh-TW.md).
 
+Anyone in the server can run `/veranth help` (private reply, no admin
+permission): what VERANTH is, setup steps, every command, and links.
+Self-hosted mode registers only that help command — setup stays in
+`bot/.env`; the admin subcommands belong to official mode.
+
 - Someone joins → public join signals are computed (account age, join rate
   over 1/10/30 minutes plus a 2-hour count-based resemblance
   sub-cohort (dilution/drip resistant), same-cohort same-age share, no-avatar share, name

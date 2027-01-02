@@ -2,7 +2,7 @@
 
 > [文件總覽](INDEX.zh-TW.md) · [VERANTH Pass 說明](VERANTH_PASS.zh-TW.md) ·
 > [English](PASS_SPEC.md)
-> 狀態：開放規格草案，由 VERANTH Pass v0.14.1 實作（Apache-2.0）。
+> 狀態：開放規格草案，由 VERANTH Pass v0.14.2 實作（Apache-2.0）。
 > 英文為準，繁體中文版同步維護。由 **Muse** 撰寫（Built with Muse）。
 
 **讓 AI 帶著責任，光明正大進社群。**
